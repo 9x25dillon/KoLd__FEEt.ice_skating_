@@ -1,152 +1,137 @@
 # Hand-off — EDGEWORK / native game
 
 ## Resume here
-**Newest close:** 11 November 2026, 18:30 PST · Claude Code, Opus 5.5 · session `db93fb4b`
-**Where things stand:** Everything is on `main` (`e3ac913`, PRs #92 and #93). Career is still the main game, and four things now sit beside it:
-- **Backstories** for every rival and seven **origins** for your own skater; each sets stats, style and dance.
-- **Create-a-skater** for a new career.
-- **Arcade**, **Exhibition & Free skate**, and **Creation**. Creation's showcase has the computer skate your program.
-- **Watch a demonstration**, with an opaque on-screen controller.
+**Newest close:** 14 November 2026, 14:05 PST · Claude Code, Opus 5.5 · session `50f7edd7`
+**Where things stand:** `main` is `15933b2` (PRs #95–#100, all merged, CI green). Today:
+- a dance style per career event;
+- Blade Explorer's default knee bend under a push (0.6), and words that say RT is the push;
+- spins, spirals and the Ina Bauer play their library poses (arms stay the sim's);
+- 68 new clips (kiss-and-cry, bows, podium, warm-up, footwork), and the upright spin pose fixed;
+- Light and Strong bodies for create-a-skater builds;
+- the podium plays its clips in Godot and Unreal.
 
-All of it is in Godot and Unreal. The owner **played it once** (birthday): First ice on Blade Explorer, with no momentum and stuck on the boards. They also watched the demonstration and asked for a new closing pose, which is done.
-**Corrects the previous hand-off:** none of its claims went false. Its next steps 2 and 3 (dance style per career event, spin positions during spins) were **not** done today; they carry forward.
-**Decision needed:** Blade Explorer's push power is the knee, which on a pad is RT, and nothing says so (see Open questions). Pick: a tutorial cue, a default knee bend, or both.
+**Unfinished:** the kiss-and-cry, on local branch `kiss-and-cry-wip` (`7ae6341`), not pushed. Godot's smoke test fails on it (see In flight).
+**Corrects the previous hand-off:** its "RT decision" was answered: "both" (#96). Its next steps 3 and 4 (per-event dance, spin positions) are done.
+**Decision needed:** none to start. Play-test notes would steer step 2.
 **Start with:**
-1. `git fetch origin; git log --oneline -3 origin/main`: expect `e3ac913` or later.
-2. Make a fresh worktree off `origin/main` and run the One-shot check below.
-3. Then the owner's answer on RT, or next step 2.
+1. `git fetch origin; git log --oneline -3 origin/main`: expect `15933b2` or later. Another session (`2525c6dc`, weight transfer, `.delivery/weight`) was live at this close; check what it merged.
+2. `cd .delivery/scenes && git log --oneline -2`: the kiss-and-cry WIP.
+3. Then In flight's first item.
 
 ## Progress track (newest first)
 | Date | Session | Shipped | State after |
 |---|---|---|---|
-| 2026-11-11 eve | Opus 5.5 `db93fb4b` | PR #93 `bce82fa` | Watch a demonstration + `pad_overlay.gd`; new closing pose (Godot, Unreal); `--capture-pose` |
-| 2026-11-11 eve | Opus 5.5 `db93fb4b` | PR #92 `8b4c2db` | backstories, create-a-skater, Arcade, Exhibition, Creation + showcase pilot; native career applies styles; Unreal menus with per-mode accents |
-| 2026-11-11 | Opus 5.5 `73e1dc5d` | PR #84–#91 | season two, rival models, warm-up, podium, motion library, dance-style arms |
-| 2026-11-10 | Opus 5.5 `33ad` | PR #81–#83 | Unreal to main; Power's entrance search |
-| 2026-11-09 | Opus 5.5 `cd5d8f8d` | PR #75–#80 | JPSE, clockwise jumps, career styles, free-leg raise, custom style |
-| earlier | — | — | `docs/handoff-before-modes-2026-11-11.md` and older archives |
-
-## What's where (new today)
-- `tools/ice-lab/game/backstories.ts`:
-  - `RIVAL_BACKSTORIES`: each rival's stats sit at overall 50 + 20 × (level − 1).
-  - `ORIGINS`: overall 50–50.3. `rivalProfile()`, `massFor()`.
-- `tools/ice-lab/game/creator.ts`:
-  - `SkaterSheet`, `tradePoint` (stats 40–60, overall 49.7–50.3), `parseSheet`.
-  - `Studio`: 8 skaters, 8 programs, 8 dances.
-  - `CareerState.fromSheet` and the career's `skater` field are in `career.ts`.
-- `tools/ice-lab/game/modes.ts`:
-  - `MODES` (career first); `ArcadeRun`/`ArcadeBoard`. The ladder is events 0–4 + 8, targets come from `rivalScore`, 3 lives.
-  - `exhibitionEvent`; `characterParams`.
-- `tools/ice-lab/game/pilot.ts`:
-  - `ProgramPilot`, which is `rival_baseline.mjs`'s pad in TS, plus `doing` captions.
-  - It skates glide/edge/crossover/jump/spin/pose only; `showcaseProgram()` drops the rest.
-- Bridge (`engine.mjs`):
-  - modes `arcade`/`exhibition`/`showcase`;
-  - ops `sheet`, `studio`, `careerStyle`, `arcade`, `newCareer`;
-  - snapshot fields `pilotPad`, `who`, `runDance`.
-- Host saves: `studio-v1.json`, `arcade-v1.json`. Before `newCareer` it copies the save to `career-v1-before-<ISO>.json`.
-- Godot:
-  - `main.gd` `show_mode_page()`;
-  - `scripts/pad_overlay.gd`;
-  - the low pose in `skater.gd`.
-- Unreal:
-  - `Source/IceRun/IceRunModes.cpp`;
-  - `FMenuPage.Kicker/Accent` and `FMenuItem.Meter` (drawn in `IceRunHUD.cpp`);
-  - the low pose in `IceSkater.cpp`.
+| 2026-11-14 | Opus 5.5 `50f7edd7` | PR #100 `7c2764f` | podium plays `podium.wave` / `podium.flowers.mirror` / `podium.medal`; bridge op `motionTrack` bakes a clip at 30 fps |
+| 2026-11-14 | Opus 5.5 `50f7edd7` | PR #99 `0028699` | `skater-build-light/strong.glb`; created skaters wear their build in arcade, exhibition, showcase |
+| 2026-11-14 | Opus 5.5 `50f7edd7` | PR #98 `71e49f8` | 418 clips: new categories `ceremony` 29, `idle` 20, `step` 19; `SP_Upright_Basic` free blade at the knee |
+| 2026-11-14 | Opus 5.5 `50f7edd7` | PR #97 `381465b` | motion layer `body`: spin, spiral and Ina Bauer poses; arms stay the sim's |
+| 2026-11-14 | Opus 5.5 `50f7edd7` | PR #96 `0257be6` | Explorer: knee at least 0.6 under a push; RT words in glide, crossover and push lesson |
+| 2026-11-14 | Opus 5.5 `50f7edd7` | PR #95 `0c0f7df` | `CareerState.dances`; Dance row on the briefing (Godot, Unreal) |
+| 2026-11-11 eve | Opus 5.5 `db93fb4b` | PR #92–#93 | backstories, create-a-skater, Arcade, Exhibition, Creation, demonstration |
+| earlier | — | — | `docs/handoff-before-ceremony-2026-11-14.md` and older archives |
 
 ## In flight
-- Nothing from today: everything is merged.
-- Worktrees left under no-deletes: `.delivery/modes` (merged), `.delivery/main-check` (detached `origin/main`, used to replay the owner's run), `.delivery/handoff-1111b`.
-- Carried over:
-  - **Jump lesson** uncommitted in `.delivery/jumplesson`; it needs the owner's word.
-  - **Unreal director camera** `b230393` on `unreal-choreo`, local only; the repo is PUBLIC.
+- **Kiss-and-cry** on `kiss-and-cry-wip` (local only, `.delivery/scenes`, `7ae6341`).
+  - Done:
+    - `game/kisscry.ts`: `reactionTo`, `kissAndCry`, with `test/kisscry.test.ts`;
+    - the bridge's `result.kissAndCry` (career only);
+    - Godot `scripts/kiss_cry.gd` (bench and board where the podium stands), `main.gd` (bench first, `present_podium()` after), and a smoke stage.
+  - **Broken:** the Godot smoke test fails. "Ice Lab did not respond to [motionTrack, motionTrack, configure]" after 10 s (`engine_link.gd` 10 s rule). Track replies are 60–83 KB (`kc.wait` 83,503 B; the podium's were 27–42 KB and worked).
+  - Unconfirmed cause. Try:
+    - shrink tracks: round numbers to 3 decimals, 15 fps;
+    - or request them one at a time;
+    - then re-run `godot4 --headless --path games/ice-run-godot -- --smoke-test`.
+  - Left: the fix, then Unreal (spawn a seated skater, step through the sequence), then a PR.
+  - Untracked noise in that worktree from the smoke run: `games/ice-run-godot/{arcade-v1,career-v1}.json`. Don't commit them.
+- Carried:
+  - jump lesson uncommitted in `.delivery/jumplesson`;
+  - Unreal director camera `b230393` on `unreal-choreo`, local only. The repo is PUBLIC.
 
 ## Decisions (why things are the way they are)
-- 2026-11-11 **An origin is a shape, not a head start** (my call, inside the owner's ask):
-  - Its stats trade points and its overall stays at 50–50.3, under Club debut's floor of 50.5, so every origin meets the same training gates.
-  - The origin's style starts one week drilled and is the custom style's default nudge.
-- 2026-11-11 **Rival backstory stats never decide medals.** Career scores stay measured `BASELINE` × level. The stats only give a rival a body where the computer skates them.
-- 2026-11-11 **A created skater's stats may start under 50.** `restore` accepts 40 only when the save carries a valid sheet; a bare save under 50 is still treated as tampered.
-- 2026-11-11 **A new career never overwrites the old one.** The host copies it to a dated file first.
-- 2026-11-11 **Arcade targets are the career's own**: `rivalScore` at that event, programs skated full time. No XP, wear or rust.
-- 2026-11-11 **The native career applies `career.activeStyle`**; it was browser-only before. With no style chosen the params are identical (tested).
-- 2026-11-11 **The showcase is a real run with the pilot's hands**, through Simulation's mapping, unaided by coach or steadying hand. It falls when the sim says so.
-- 2026-11-12 **The closing pose is drawn, not simulated** (owner: the old crouch was "nightmare fuel"):
-  - soft knee, tall trunk, fourth en haut;
-  - the sim still skates the cantilever (knee 0.65) underneath; presentation only.
-- 2026-11-11 **Unreal has no text entry.** Names come from a curated list of invented names (decision D6); kept programs are named "Program N".
-- Earlier, still in force: styles are measured Params multipliers; rivals never decide medals; replay stays at `/39`; presentation never moves the sim or a score.
+- 2026-11-14 **Per-event dance is `CareerState.dances`, not `styles`**: `style` already means Power, Finesse and so on. null = the Settings style. A test pins the sim state identical with and without one.
+- 2026-11-14 **Explorer's default push knee is 0.6** (owner: "both", cue and bend).
+  - Measured from a standstill, tapping A every 50 ticks (the owner's median): 3 m/s at 4.7 s; never without the bend.
+  - 0.7 is `jumpLoadKnee`: a push loads a hop and she falls. So the bend is clamped to load − 0.05.
+  - Cost: the steadying hand's scripted novice falls more (jerky 7/4/2 → 10/8/5, calm 6/2/0 → 11/6/6). 0.5 was no better.
+  - Replays record the mapped input, so none move.
+- 2026-11-14 **In spins and formal moves the library poses the body, not the arms**: the arms' reach is the spin's inertia (physics). The clip is mirrored to the sim's support foot. Spirals with Experimental's free-leg raise keep the sim's leg.
+- 2026-11-14 **Athletic is the athlete's body.** Builds change only shape (same rig, skin, hair, height). Career runs still wear the Settings character.
+- 2026-11-14 **Baked tracks travel on request** (`motionTrack`), never inside frames: a frame carrying the podium's tracks would be about 100 KB.
+- 2026-11-14 **Kiss-and-cry reactions** (authored):
+  - joy = first place, or a personal best (a first completion isn't one);
+  - relief = on the podium;
+  - disappointed = otherwise, or the program unfinished.
+- Earlier, still in force: presentation never moves the sim or a score; rivals never decide medals; replay stays at `/39`.
 
 ## Dead ends (don't retry without new information)
-- **Checking the game is running with `pgrep -f "godot4 --path"`.** With the wired Elite connected, the game relaunches itself for the paddles. The real game runs as `~/.local/share/godot/versions/4.7.2/godot` and the original exits 0. I told the owner three times that it had closed when it hadn't.
-- **Launching the game from a background tool call.** Use `setsid -f bash -c 'npm start > log 2>&1'`, then look for that path.
-- **Replaying a native run with `ReplayPlayer` alone.** It diverges at the boards (no rink collision). Use the bridge: `new IceEngine().replay(json)` and `advance()`.
-- **TypeScript parameter properties** (`constructor(readonly x)`). Node's type stripping rejects them; write plain fields.
-- **Sampling `Choreography` with `low = false` in a test.** The pose element reads `mapped.cantilever`.
-- From earlier: a jump straight out of a crossover in a pilot program; pilot elements after a spin without turning forward; `-IceShots` all after the end; mirroring a symmetric fall; `Math.hypot(...) || 1`; Python `str.replace` on twice-occurring lines.
+- **An open-loop replay of the owner's run with one input changed.** My standalone step loop diverged at tick 1261 even with nothing changed (no rink collision; the same as the old `ReplayPlayer` dead end). Measure changes with controlled sweeps instead.
+- **`hanoffed checks.sh` here**: it SKIPs everything (no npm deps installed). Run the project's commands (One-shot check).
+- **Telling whether the game is open with `pgrep` patterns.** Read `~/.local/share/godot/app_userdata/EDGEWORK · Ice Run/logs/godot.log` and the launch log instead. Today's launch ran 13:48:45–13:53:01; whether the owner closed it is unknown.
+- From earlier: `pgrep -f "godot4 --path"`; launching the game from a background call; TS parameter properties; `Choreography` with `low = false`.
 
 ## Open questions (settle these first)
-- **Blade Explorer and RT.** The owner's First ice (replay of 17:55, 75 s): 5 falls, a mean speed of 0.64 m/s, and stuck on the boards from 8 s to 56 s.
-  - Their pushes had knee 0.00.
-  - Measured from a standstill over 6 s: straight legs give 0.93 m/s; RT at 80% gives 3.05 m/s.
-  - The run replays bit-identically on pre-#92 `main`, so this is existing behaviour, not a regression.
-  - Options: a tutorial or HUD cue, a default knee bend under a push on Explorer, a way off the boards, or all three. Owner's call.
-- **Untested on the pad:** create-a-skater, Arcade, Exhibition, the showcase. The demonstration was only watched.
-- **Lio Tarrant:** the backstory names no pronoun; still the owner's call.
-- **All backstory and arcade numbers are authored** (stats, lives, points), not measured.
-- **The demonstration teaches Simulation**, while the owner plays Explorer. A pilot per setup would teach their own controls.
-- Carried over: warm-up falls cost wear? warm-up length? the Championship baseline on today's engine; Autumn Trophy's thin baseline; motion shapes authored by eye.
+- Does 0.6 on Explorer feel right on the pad, or are the extra falls too many? (Owner plays First ice.)
+- Why does the engine link time out on several large replies: size, or something else?
+- Download male MakeHuman sources (men's skater, coach, judges)? Lio Tarrant's pronoun? Should career runs wear the sheet's build?
+- None of today's work has been seen on the pad: Explorer, spin poses, the Light and Strong bodies in a game, the podium in a real career.
+- Carried: warm-up falls cost wear? warm-up length? the Championship baseline.
 
-## State (verified 18:28 PST)
-- `main` `e3ac913`.
-- Open PRs: none in this repo (the `astro_caster` Dependabot PRs belong to another project).
-- Outer checkout `phase17-assurance`: old dirty work. Never sweep it.
-- No game instance left open by me.
+## State (verified 13:54–14:00 PST)
+- `main` `15933b2`, CI green (Ice Lab checks, Native replay). No open PRs in this repo.
+- Session `2525c6dc` was LIVE on `weight-transfer` (`.delivery/weight`, 5 dirty files).
+- Worktrees left (no deletes): `.delivery/eventstyle`, `explorerknee`, `spinposes`, `clips2`, `bodies` (all merged), `scenes` (the WIP), `main-1114` (detached `main`; the game was launched from it), `handoff-1114`.
 
 ## Project health
-- Ice Lab 1018/1018 · Godot bridge 57/57 · typecheck clean · Godot smoke passes · Unreal builds clean and 8/8. All run on `bce82fa`'s tree.
+- On `15933b2`: Ice Lab 1045/1045 · bridge 61/61 · typecheck clean · `replay/verify.ts` verified (240 ticks) · the fidelity report unchanged.
+- Tested on branches today, not on `main`: Unreal builds, 8/8 (#100); Godot smoke passes (#100).
 - Fragile:
-  - A fresh worktree needs `godot4 --headless --path games/ice-run-godot --import` (class cache).
-  - Unreal tests need `node games/ice-run-unreal/tools/prepare.mjs --content` first; without it the menu walk fails at stage 9, "face does not move".
-  - Unreal's menu walk finds home items by label prefix: "The Season", "The Composer", "Wardrobe", "Settings", "Pairs". Keep those prefixes.
-  - This machine's `nodejs` broke on 2026-11-11 after a partial upgrade (`libsimdjson.so.34`). `pacman -S extra/nodejs` (26.13.1) fixed it.
+  - a fresh worktree needs `godot4 --headless --path games/ice-run-godot --import`;
+  - Unreal needs `node games/ice-run-unreal/tools/prepare.mjs --content`;
+  - the first `npm start` in a worktree spends about 3 minutes converting music.
+- All clip shapes, the build bodies' shape weights, and the kiss-and-cry timings are drawn by eye.
 
 ## Next steps, in order
-1. **The RT answer** (Open questions), then build it.
-2. **Owner plays the new modes on the pad**: make a skater, climb Arcade, watch a rival in the showcase. Write timestamped notes.
-3. **A dance style per career event** (carried over):
-   - a `styles` array on `CareerState`;
-   - a briefing row;
-   - `suggestStyles()`;
-   - `MotionPlayer` prefers the event's style.
-4. **Spin positions and spirals play their library poses** (carried over; see `docs/handoff-before-modes-2026-11-11.md`, step 3).
-5. **Measured pads for spiral, step and combo**, so season two and the showcase can use them.
+1. **Owner plays** (timestamped notes):
+   - First ice on Blade Explorer, RT released, then with RT;
+   - a spin;
+   - a created Light and a Strong skater in Exhibition;
+   - a career program to its podium.
+2. **Finish the kiss-and-cry** (In flight), then Unreal, then a PR.
+3. **Put more new clips on screen**:
+   - `idle.*` for the player before a program starts;
+   - `step.*` over step sequences (needs the sim's step state).
+4. Carried: spin variations beyond basic, attitude and I (layback, Biellmann) need sim state; measured pads for spiral, step and combo.
 
 ## One-shot check
     bash ~/.claude/skills/hanoffed/scripts/scan.sh --root ~/KoLd__FEEt.ice_skating_ --fetch
-    (cd tools/ice-lab && node --test test/*.test.ts)
+    (cd tools/ice-lab && node --test test/*.test.ts && node replay/verify.ts test/fixtures/replay-v1.json)
     node games/ice-run-godot/tools/prepare.mjs --engine-only
     node --test --test-isolation=none games/ice-run-godot/tests/*.test.mjs
     godot4 --headless --path games/ice-run-godot --import && godot4 --headless --path games/ice-run-godot -- --smoke-test
     node games/ice-run-unreal/tools/prepare.mjs --content && node --test games/ice-run-unreal/tests/*.test.mjs
 
 Typecheck: `npm install typescript @types/node` in a scratch directory, then from `tools/ice-lab` run `<scratch>/node_modules/.bin/tsc --noEmit -p . --typeRoots <scratch>/node_modules/@types`.
-Unreal C++ alone: `~/UnrealEngine/Linux_Unreal_Engine_5.8.4/Engine/Build/BatchFiles/Linux/Build.sh IceRunEditor Linux Development -Project=$PWD/games/ice-run-unreal/IceRun.uproject -WaitMutex`.
+
+Unreal C++: `~/UnrealEngine/Linux_Unreal_Engine_5.8.4/Engine/Build/BatchFiles/Linux/Build.sh IceRunEditor Linux Development -Project=$PWD/games/ice-run-unreal/IceRun.uproject -WaitMutex`.
+
 Stills:
-- Godot: `godot4 --path games/ice-run-godot -- --capture --capture-pose`, which writes `/tmp/edgework-godot-pose-*.png`.
-- Unreal: `-RenderOffscreen -IceShots=3 -IceShotDir=<dir> -IceOpenMenu=<arcade|create|cast|creation|…>`.
+- Godot pose lab: `node games/ice-run-godot/tools/pose_clip.mjs <clip.json> --motion`, then `godot4 --path games/ice-run-godot --script res://tools/pose_lab.gd -- --clip=<clip.json> --check` (add `--shots=<dir> --ticks=…` for stills).
+- Godot podium: `-- --capture --capture-podium`.
+- Unreal podium: `-RenderOffscreen -IcePodiumPreview -IceShots=5 -IceShotDir=<dir>`.
+- Clip contact sheets: `motion_dump.mjs <category>` → `render_motion.py` → `montage`. Compress with `magick -colors 256`.
+- New bodies: `blender --background --python games/ice-run-godot/tools/build_athlete.py -- --build=<id>`.
+
+Launch for the owner: from a worktree on `main`, run `setsid -f bash -c 'npm start > log 2>&1'`, then read the Godot log.
 
 ## Rules that still apply
-- No deletes, resets, cleans, force pushes or overwrites. Additive only.
-- New work goes in a fresh worktree off `origin/main`. Never do a broad process kill; kill only a PID you launched.
-- New physics stays behind a mode or optional input, so off is byte-identical. Replay stays at `/39`.
-- Measure before claiming. Re-pin a test only for a deliberate change. Authored numbers say so.
-- The owner decides gate policy. `gh pr merge` needs the owner's `!`. Every pushed commit must be in a PR. **Check that a PR is still open before pushing to its branch**: #92 was merged while I was still working, and the next commit needed #93.
+- No deletes, resets, cleans, force pushes or overwrites. Additive only. New work goes in a fresh worktree off `origin/main`. Never a broad process kill.
+- New physics stays behind a mode or optional input; replay stays at `/39`. Presentation never moves the sim or a score.
+- Measure before claiming; label authored numbers; re-pin a test only for a deliberate change, with the reason in the test.
+- The owner decides gate policy. `gh pr merge` needs the owner's `!`. Every pushed commit goes in a PR. Check that a PR is still open before pushing to it. The repo is PUBLIC: unfinished work stays local.
 - Browser checks in Firefox or Brave, never Chromium.
-- Presentation (motion clips, podium, warm-up, the closing pose) never moves the sim or a score.
 
 ## Vocabulary so far
-word, referent, idempotent, provenance, invariant, presupposition, stipulate, contiguous, fast-forward, confabulation, threat model, reaction torque, confound, regression, acceptance criterion, race condition, negative control, preregistration, stacked PR, attestation, opt-in, monotonic, triage, Goodhart's law, protocol deviation, chirality, Pareto front, squash merge, dangling commit, forward kinematics, contact constraint, false negative, affordance
+word, referent, idempotent, provenance, invariant, presupposition, stipulate, contiguous, fast-forward, confabulation, threat model, reaction torque, confound, regression, acceptance criterion, race condition, negative control, preregistration, stacked PR, attestation, opt-in, monotonic, triage, Goodhart's law, protocol deviation, chirality, Pareto front, squash merge, dangling commit, forward kinematics, contact constraint, false negative, affordance, counterfactual, bake
 
 ## Opening prompt for next session (edit the brackets)
-> Read `Hand_off.md` in a fresh worktree off `origin/main` and run its one-shot check. RT on Blade Explorer: [add a cue | default knee bend under a push | both | leave it]. Then [here are my play notes: … | build the per-event dance style | spin positions during spins]. Stipulate: live work. When we wrap up: /hanoffed.
+> Read `Hand_off.md` in a fresh worktree off `origin/main` and run its one-shot check. [My play notes: … | no notes yet.] Then [fix the kiss-and-cry on `kiss-and-cry-wip` | put idle clips before a program | …]. Stipulate: live work. When we wrap up: /hanoffed.
