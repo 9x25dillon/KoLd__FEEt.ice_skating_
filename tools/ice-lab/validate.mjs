@@ -321,6 +321,7 @@ export function validateCorpus(casesDir = DEFAULT_CASES, clipsDir = null) {
     catch (err) { results.push({ id: file, verdict: "fail", reason: `unreadable: ${err.message}` }); continue; }
     const base = {
       id: c.id ?? file, kind: c.kind, role: c.role, source: c.source?.type,
+      citation: c.source?.citation ?? null,
       primary_checked: c.source?.primary_checked ?? null, observable: c.observable?.name,
     };
     const bad = invalid(c, file);
@@ -344,23 +345,41 @@ function summarize(results) {
   const count = (v) => results.filter((r) => r.verdict === v).length;
   const sourcedFails = results.filter((r) => r.verdict === "fail").length;
   const coverage = {};
+  const sourceSets = {};
   for (const kind of KINDS) coverage[kind] = 0;
+  for (const kind of KINDS) sourceSets[kind] = new Set();
   for (const r of results) {
     const external = r.source === "footage" || r.source === "protocol" || (r.source === "literature" && r.primary_checked === true);
-    if (r.verdict === "pass" && r.role === "validation" && external) coverage[r.kind]++;
+    if (r.verdict === "pass" && r.role === "validation" && external) {
+      coverage[r.kind]++;
+      // A repeated citation is one source, however many cases it supports.
+      // Missing citations cannot satisfy the independence requirement.
+      const rawCitation = typeof r.citation === "string" ? r.citation.trim().replace(/\s+/g, " ") : "";
+      const doi = rawCitation.match(/10\.\d{4,9}\/\S+/i)?.[0].replace(/[).,;]+$/, "").toLowerCase();
+      const sourceKey = doi ? `doi:${doi}` : rawCitation.toLowerCase();
+      if (sourceKey) sourceSets[r.kind].add(sourceKey);
+    }
   }
   // §6.3 item 2 asks for three passing external cases per class from at least
-  // two independent sources; sources are not yet distinguished here, so the
-  // count is necessary, not sufficient, and the report says so.
+  // two independent sources. Citation identity is DOI-based when possible;
+  // otherwise the normalized citation is the conservative fallback.
   const required = ["carve", "tracing", "glide", "jump", "inertia", "propulsion", "transition"];
-  const covered = required.every((k) => coverage[k] >= 3);
+  const sourceCounts = Object.fromEntries([...KINDS].map((k) => [k, sourceSets[k].size]));
+  const countMet = required.every((k) => coverage[k] >= 3);
+  const sourceIndependenceMet = required.every((k) => sourceCounts[k] >= 2);
   return {
     preset: BOOT_PRESET, reference: REFERENCE_PRESET, solver: REPLAY_SOLVER,
     summary: {
       cases: results.length, pass: count("pass"), fail: count("fail"),
       unsourced: count("unsourced"), unmodelled: count("unmodelled"),
     },
-    coverage, gate: { no_failing_sourced: sourcedFails === 0, coverage_count_met: covered, met: false },
+    coverage, source_counts: sourceCounts,
+    gate: {
+      no_failing_sourced: sourcedFails === 0,
+      coverage_count_met: countMet,
+      independent_sources_met: sourceIndependenceMet,
+      met: false,
+    },
     results,
   };
 }
@@ -429,21 +448,22 @@ export function markdown(report) {
 
   const sourcedFail = s.fail > 0;
   const covered = report.gate.coverage_count_met;
+  const independent = report.gate.independent_sources_met;
   out.push("## Gate", "");
   out.push(`**Gate not met.** ${s.pass} pass, ${s.fail} fail, ${s.unsourced} unsourced, ${s.unmodelled} unmodelled, of ${s.cases} cases.`, "");
   out.push("| §6.3 | Condition | State |", "| --- | --- | --- |");
   out.push(`| 1 | No failing sourced case | ${sourcedFail ? "**not met** — " + s.fail + " failing" : "met"} |`);
-  out.push(`| 2 | Three passing external cases per class, from two independent sources | ${covered ? "count met; source independence not yet evaluated" : "**not met** — see coverage below"} |`);
+  out.push(`| 2 | Three passing external cases per class, from two independent sources | ${covered && independent ? "met" : `**not met** — counts ${covered ? "met" : "incomplete"}; independent sources ${independent ? "met" : "incomplete"}`} |`);
   out.push("| 3 | No calibration case counted | met by construction: the count excludes them |");
   out.push("| 4 | Reproduced by CI, byte-identical | checked by `.github/workflows/ice-lab-checks.yml`, not by this file |", "");
 
   out.push("## Coverage by observable class", "");
-  out.push("External passing counts literature cases only once `primary_checked` is true (§2.2). Three per class are needed.", "");
-  out.push("| Class | Cases | Pass | Fail | Unsourced | Unmodelled | External passing |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: |");
+  out.push("External passing counts literature cases only once `primary_checked` is true (§2.2). Three per class and two distinct citations are needed.", "");
+  out.push("| Class | Cases | Pass | Fail | Unsourced | Unmodelled | External passing | Sources |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const kind of Object.keys(CLASS)) {
     const rows = r.filter((x) => x.kind === kind);
     const n = (v) => rows.filter((x) => x.verdict === v).length;
-    out.push(`| ${CLASS[kind]} | ${rows.length} | ${n("pass")} | ${n("fail")} | ${n("unsourced")} | ${n("unmodelled")} | ${report.coverage[kind]} / 3 |`);
+    out.push(`| ${CLASS[kind]} | ${rows.length} | ${n("pass")} | ${n("fail")} | ${n("unsourced")} | ${n("unmodelled")} | ${report.coverage[kind]} / 3 | ${report.source_counts[kind]} / 2 |`);
   }
   out.push("");
 
