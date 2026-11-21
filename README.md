@@ -14,7 +14,12 @@ you take is written permanently into the ice beneath you. There is no jump butto
 
 ## Play EDGEWORK: Grand Prix
 
-The native 3D game is now the default entry point:
+Three clients share the same deterministic 120 Hz TypeScript solver (`tools/ice-lab/sim/`):
+a **Godot 4** native 3D game (default), an **Unreal Engine 5.8** native 3D client, and a
+**browser** edition with the Ice Lab physics instrument (also live at
+**<https://9x25dillon.github.io/KoLd__FEEt.ice_skating_/>**).
+
+### Godot 4 native client (default)
 
 ```sh
 npm start
@@ -25,12 +30,15 @@ npm start
 *Real renders from the current build. [Watch the same passage in motion](docs/presentation/edgework-now.mp4),
 or [compared with where this rebuild started](docs/presentation/start-vs-now.mp4), an earlier render of it.*
 
-![Close up: the eyes, the costume, and Function arms beside Expression arms](docs/presentation/edgework-closeup.png)
+![Broadcast element telemetry card, live controller readout and blade traces](docs/presentation/telemetry/godot-jump-card.png)
 
-*Close up: the eyes, the costume, then the same moment with Function arms (left) and Expression arms
-(right). In motion: [blink and gaze](docs/presentation/blink-and-gaze.mp4),
-[the costume before and after](docs/presentation/costume-before-after.mp4) and
-[Function beside Expression](docs/presentation/arm-tiers.mp4).*
+*Live element telemetry card read straight from solver state (edges, speeds, height, air time, rotation
+rate and tuck ratio), with controller overlay and persistent blade tracings. See also
+[Nationals Coliseum](docs/presentation/venues/championship-high.png),
+[eyes, costume and Function vs Expression arms](docs/presentation/edgework-closeup.png), and motion clips
+([blink and gaze](docs/presentation/blink-and-gaze.mp4),
+[costume before and after](docs/presentation/costume-before-after.mp4),
+[Function beside Expression](docs/presentation/arm-tiers.mp4)).*
 
 Requires Godot 4 (tested with 4.7.2), Node 24.19+ or 26, FFmpeg, and a GPU that runs
 Godot's Forward+ renderer (Vulkan or D3D12). No npm packages need installing. The launcher
@@ -44,45 +52,70 @@ Linux build, run:
 The executable needs Node on PATH and its adjacent `bridge/`, `runtime/` and
 `ice-run.pck`. Rebuild it with `npm run build:native`.
 
-**What you see is driven by the simulation.** The hips, lean and boot roll come straight
-from the solver's state, so a deep edge really rolls the boot over, and drawing the arms in
-during a spin is the same event that speeds it up (about 9 to 33 rad/s in the test passage).
-Arms, the free leg and shapes like camel and sit are still authored. There is no motion capture.
+**What you see is driven by the simulation.** The hips, lean, boot roll, weight transfer and
+free-foot preparation come straight from the solver and support signal — a deep edge rolls the
+boot over, blades hand load smoothly across a transfer, and drawing the arms in during a spin
+is the same event that speeds it up (about 9 to 33 rad/s in the test passage). Presentation
+never writes physics or score, and there is no motion capture.
 
-- **Athlete:** built on MakeHuman's CC0 anatomy and skin, with a dress, boots and blades made
-  for it, and a pleated skirt on sprung panels that swings, flares and rides over the legs. Her
-  eyes reach a new target before her head does, and she blinks. The timing is authored.
-- **Rink:** ice with real reflectance, pools of light from the roof, painted markings, tracings
-  that stay readable from the high camera, and live reflections of the skater and boards.
-- **Crowd:** seated people who watch the skater and react to clean landings.
-- **Cameras:** Tracking, Broadcast, Rink and Blade. Tracking changes its framing by move: wide for
-  a jump, low for footwork, steady for a spin.
-- **Career:** choose what your arms do most: **Function**, **Shared** or **Expression**. Expression
-  earns Presentation marks and gives up balance; 45-second drills shrink that trade-off. You can see
-  the choice: Function arms stay low, close and quick, while Expression arms are lifted and open, with
-  a slow follow-through and soft wrists. Other modes get full balance and the expressive look. The
-  numbers are authored and not yet tuned from play.
+- **Athlete, builds & skating styles:** built on MakeHuman's CC0 anatomy and skin, with body
+  builds and clockwise/counter-clockwise chirality (`game/creator.ts`), five skating styles
+  (**Power**, **Finesse**, **Technician**, **Endurance**, **Custom**), pleated skirts on sprung
+  panels, authored blink/gaze, and free-foot preparation (`game/footprep.ts`) posed in both
+  native clients.
+- **Six venues & ceremonies:** *Practice rink at dawn*, *Riverside club rink*, *Northlight Arena*,
+  *Nationals Coliseum*, *Lakeside rink at night*, and *Exhibition gala* — each a distinct room
+  around the exact same physical ice sheet, with real reflectance, readable blade tracings,
+  reactive spectators, rival warm-ups, podium ceremonies and Kiss & Cry scenes.
+- **Wardrobe, Atelier & Skates:** **38 costumes** across themed collections plus the Atelier
+  customizer, and **12 skate presets** (boots, blades, laces, heels — cosmetics tested not to
+  touch physics `Params`).
+- **Two-season Career & story:** **10 events** across Season 1 (First Ice through Championship)
+  and Season 2 (Sectionals through Nationals and the Exhibition Gala), narrated by coach
+  **Mara Ellison** alongside **six rivals** (Ansa Merrow, Lio Tarrant, Katya Vell, Noor Ashdown,
+  Remi Castellan, and defending champion Teodora Wynn), with arm focus (**Function**, **Shared**,
+  **Expression**), training drills, rust, falls, injuries and blade wear.
+- **Motion library & choreography:** **18 dance styles** (`game/motion/dance.ts`) and an authored
+  clip library (falls, recoveries, expressions, spins, transitions, leg lines, step-sequence
+  arm clips, ceremonies and pre-music intros) paired with the Composer and music timeline.
+- **Cameras & broadcast telemetry:** Tracking (move-aware framing), Broadcast, Rink and Blade
+  cameras — plus Unreal's **Director camera** mode — and live **element telemetry cards**
+  ([`docs/element-telemetry.md`](docs/element-telemetry.md)) for every jump, spin, turn, twizzle,
+  spiral and Ina Bauer.
 
 The 120 Hz solver, Composer, technical scoring, training, music and replay systems remain the
-foundation. See the [native game guide](games/ice-run-godot/README.md) and
+foundation. See the [Godot native guide](games/ice-run-godot/README.md) and
 [art direction / delivery notes](docs/grand-prix-build.md).
 
-### Xbox Elite Series 2
+### Unreal Engine 5.8 client
+
+```sh
+npm run start:unreal
+```
+
+Runs the Unreal Engine 5.8 presentation against the same local Node bridge (`games/ice-run-godot/bridge/host.mjs`),
+carrying the full Season, story, briefing, Composer, wardrobe/Atelier, lessons, steadying hand,
+element telemetry cards, free-foot prep, warm-ups, podium and Director camera mode. Requires
+Unreal Engine 5.8 (`UE_ROOT` or `~/UnrealEngine/Linux_Unreal_Engine_5.8.4`) and Node 24+. See
+[`games/ice-run-unreal/README.md`](games/ice-run-unreal/README.md).
+
+### Xbox Elite Series 2 & controls
 
 - **A:** select; **B:** back; **D-pad:** menu navigation; **Menu:** pause/resume.
-- **View:** cycle Tracking, Broadcast, Rink and Blade cameras. **F11:** fullscreen.
-- **Blade Explorer** starts with left-stick lean, A strokes, RT knee loading,
-  LT braking, B turns, X twizzles, Y spins, LB/RB foot selection and right-stick arms.
-- **Simulation**, **Blade Explorer**, **Experimental**, and **Full Repertoire**
-  remain selectable in Settings. Their physical controls differ; read the chosen
-  setup's description. Experimental saves correctly between sessions.
+- **View:** cycle cameras (Tracking, Broadcast, Rink, Blade; Director in Unreal; locked while airborne). **F11:** fullscreen.
+- **Five control setups** in Settings: **Simulation** (one stick per blade, one trigger per knee),
+  **Blade Explorer** (left-stick lean, A strokes, RT knee load, LT brake, B turns, X twizzles,
+  Y spins, LB/RB foot selection, right-stick arms), **Experimental**, **Dig Gate**, and
+  **Full Repertoire**. Their physical controls differ; read the chosen setup's description.
+- **Steadying hand & lessons:** an optional stick-side lean limiter (`Off` / `Light` / `Firm`,
+  never modifying physics), guided lessons (*Trust the ice*), and per-setup pad courses.
 - **Elite paddles:** keep the controller's own profile, or select a native
   Footwork / Moves preset when your driver exposes independent paddle buttons.
 - Disconnecting the controller pauses the game. Landing vibration is optional.
 
 ### Browser game and physics lab
 
-The browser edition remains available:
+The browser edition and physics instrument remain available:
 
 ```sh
 npm run start:browser
@@ -135,50 +168,78 @@ the Unreal build, the typecheck and anything on a physical pad are not in this b
 
 ### Where the project is
 
-**Pre-production. One person, no funding.** The work is
-[`tools/ice-lab/`](tools/ice-lab/README.md) — a browser instrument running the blade–ice model —
-alongside the playable browser and Godot games. The instrument remains the reference for physics validation.
+**Pre-production. One person, no funding.** The core is
+[`tools/ice-lab/`](tools/ice-lab/README.md) — a deterministic blade–ice solver and browser
+instrument — driving three playable clients (browser, Godot 4, and Unreal Engine 5.8). The
+instrument remains the reference for physics validation.
 
-**The gate is fidelity.** Alongside game development, the model still has to pass a separate test: is it *right*? does the solver reproduce measurable properties of real
-skating — lean against speed and radius, the radius an edge leaves on the ice, the speed a held
-edge loses, air time and rotation — within stated tolerances, well enough that a skater, a coach
-or a technical specialist recognises it. That question can be answered by one person, offline,
-for nothing, so it comes first. Its observables, tolerances, pass condition and what a failure
-obligates are specified in [`docs/fidelity-gate.md`](docs/fidelity-gate.md).
+**The gate is fidelity.** Alongside game development, the model still has to pass a separate test:
+is it *right*? Does the solver reproduce measurable properties of real skating — lean against speed
+and radius, the radius an edge leaves on the ice, the speed a held edge loses, air time and
+rotation — within stated tolerances, well enough that a skater, a coach or a technical specialist
+recognises it? That question can be answered by one person, offline, for nothing, so it comes
+first. Its observables, tolerances, pass condition and what a failure obligates are specified in
+[`docs/fidelity-gate.md`](docs/fidelity-gate.md).
 
-**Nothing in the model is validated against real skating yet.** Every number in Ice Lab is
-measured and tested against this project's own documents and data. That is internal consistency,
-not fidelity, and the difference is the whole of the next phase.
+**External validation has started, and the gate is not yet met.** Five published literature cases
+currently pass (`O5` jump rotation `4/3` from Bruening 2018 and Koga 2025, and `O4` glide decay
+`1/3` from Federolf 2008), two long-track `O1` curve cases (Kimura 2024) are recorded as
+unmodelled pending speed-skate geometry, and 25 cases remain unsourced stubs. Report-only
+two-sided and `takeoff_vz` diagnostics in [`docs/fidelity-report.md`](docs/fidelity-report.md)
+also flag jump over-flight against Koga 2025. Passing the unit suites proves internal consistency,
+not full real-world fidelity; closing the remaining observable classes (`O1`–`O4`, `O6`, `O7`) is
+the primary gate.
 
 ### What exists
 
-- **The instrument.** A deterministic 120 Hz blade–ice solver in TypeScript with zero
-  dependencies: carve, balance, stroke and skid, three control schemes on keyboard and gamepad,
-  telemetry, session metrics, and a skater profile layer. Jumps — with a single-jump score read
-  from `data/` — and the moves (crossovers, three-turns, mohawks, brackets, loops, rockers, counters
-  and choctaws, twizzles, spins, the Ina Bauer, jumps from their entries) are in, each behind its own
-  switch: **off in the lab's presets, on in the games**. So are spin and step levels, combinations,
-  program components, stamina, and an ice sheet that wears under the blades and reads back into
-  friction and bite. A jump
-  wound up with a flick against the rotation has its arms partly flown from its own geometry, more on
-  the assisted presets, moving only the moment of inertia.
+- **The instrument & solver (`tools/ice-lab/sim/`).** A deterministic 120 Hz blade–ice solver in
+  TypeScript with zero dependencies: carve, balance, stroke and skid, five control setups plus
+  original schemes on keyboard and gamepad, telemetry, session metrics, and a skater profile layer.
+  Jumps — with single-jump and combination scoring read from `data/` — and the moves (crossovers,
+  three-turns, mohawks, brackets, loops, rockers, counters and choctaws, twizzles, spins, spirals,
+  the Ina Bauer, jumps from their entries) are in, each behind its own switch: **off in the lab's
+  presets, on in the games**. So are spin and step levels, program components (PCS), stamina, and
+  an ice sheet that wears under the blades and reads back into friction and bite.
+- **Weight transfer, crossed placement & sway.** Continuous critically-damped weight hand-over
+  between blades (`weightTransferMode`, on in Simulation, Experimental and Dig Gate) and a shared
+  support signal ([`docs/support-signal.md`](docs/support-signal.md)); gated crossed blade
+  placement during under-pushes (`crossPlaceMode`, on in Simulation, Experimental and Dig Gate);
+  and minimum-jerk centre-of-mass sway over planted blades (`comSwayMode`, built and kept off
+  everywhere pending pad feel and JPSE re-search; see
+  [`docs/reports/comsway-2026-11-20.md`](docs/reports/comsway-2026-11-20.md)).
+- **Game systems (`tools/ice-lab/game/`).** Two-season career (10 events, Season 1 through
+  Nationals & Gala), coach Mara Ellison and six rivals, five skating styles + CW/CCW rotation,
+  athlete creator and body builds, Atelier + 38 costumes, 6 venues, 12 skate presets, 18 dance
+  styles and an authored motion library, Composer music timeline, free-foot preparation, broadcast
+  element telemetry cards ([`docs/element-telemetry.md`](docs/element-telemetry.md)), podium and
+  Kiss & Cry ceremonies, falls/injuries/wear, steadying hand, guided lessons, per-setup pad
+  courses, JPSE jump-entrance search (`tools/ice-lab/jpse/`), and an early pairs prototype
+  (`game/pairs.ts`).
+- **Two native 3D clients over one bridge.**
+  - **Godot 4** ([`games/ice-run-godot/`](games/ice-run-godot/README.md)): Forward+ renderer,
+    Northlight Arena and five other venues, MakeHuman-based competition cast, live ice reflections,
+    podium/Kiss & Cry ceremonies, telemetry HUD and Linux export.
+  - **Unreal Engine 5.8** ([`games/ice-run-unreal/`](games/ice-run-unreal/README.md)): bridge-first
+    presentation carrying the Season, story, Composer, wardrobe, lessons, telemetry, warm-ups,
+    podium, free-foot prep and Director camera mode. Its contract tests run in CI without Unreal;
+    its two live checks need `UE_ROOT` and a built module, and skip otherwise.
+  - Both native clients instrument and log any sim ticks discarded by the tick-debt clamp.
 - **Replay.** Capture a run, verify it headlessly in another JavaScript engine, and get the first
-  tick where two runs diverge. The replay contract is `ice-lab-f64/39`, and is deliberately unfinished while the landing work goes on.
-- **Simulation, gameplay, Godot bridge and Unreal contract tests**; the generated block above carries the current counts.
+  tick where two runs diverge. The replay contract is `ice-lab-f64/39`, deliberately unfinished
+  while landing and transfer work continues.
+- **Simulation, gameplay, Godot bridge and Unreal contract tests**; the generated block above
+  carries the current counts.
 - **A public build** at **<https://9x25dillon.github.io/KoLd__FEEt.ice_skating_/>**, deployed by
   [`pages.yml`](.github/workflows/pages.yml) on every push to `main` that touches the instrument.
   The tests gate the deploy.
-- **CI.** [`ice-lab-checks.yml`](.github/workflows/ice-lab-checks.yml) runs the tests, the build
-  and the replay fixture on Node 24 and 26. [`native-replay.yml`](.github/workflows/native-replay.yml)
-  builds the native foundation under GCC and Clang.
+- **CI.** [`ice-lab-checks.yml`](.github/workflows/ice-lab-checks.yml) runs the Ice Lab, Godot
+  bridge and Unreal contract suites, builds the browser bundle, verifies the replay fixture, and
+  enforces byte-identical committed copies of `docs/fidelity-report.md` and the README status block
+  on Node 24 and 26. [`native-replay.yml`](.github/workflows/native-replay.yml) builds the native
+  foundation under GCC and Clang.
 - **A native foundation**, [`tools/ice-lab/native/`](tools/ice-lab/native/README.md): C++17 wire
   types, math and serialization, checked byte for byte against a pinned `/5` oracle. It is
   **not** a solver: there is no native simulation, and the working solver has moved on to `/39`.
-- **An Unreal Engine 5.8 client**, [`games/ice-run-unreal/`](games/ice-run-unreal/README.md), added
-  2026-11-05: a second presentation of the same engine, through the same local Node bridge the Godot
-  game uses. It draws what the TypeScript solver computes and writes no physics. Its contract tests
-  run in CI without Unreal; its two live checks need an installed engine (`UE_ROOT`) and a built
-  module, and skip otherwise.
 - **Rink shape.** The ice can be a public rink's slight crown or an old barn's slight bowl, instead of a
   flat sheet (**O** in the lab). The shapes are L3 and flat in every preset.
 - **A session collector**, `app/collect.mjs`, with a [runbook](tools/ice-lab/deploy/README.md) for
@@ -186,22 +247,25 @@ not fidelity, and the difference is the whole of the next phase.
 
 ### What does not exist yet
 
-- **External evidence.** The validator (`node tools/ice-lab/validate.mjs`, run in CI on every push), a
-  case corpus (`data/validation/`) and the generated [fidelity report](docs/fidelity-report.md) exist.
-  A few cases carry a published measurement and pass; most that need published measurement or
-  footage are still stubs, so the gate is not met. The block above has the count per class.
+- **Full fidelity-gate coverage.** The validator (`node tools/ice-lab/validate.mjs`, run in CI on
+  every push), case corpus (`data/validation/`) and generated
+  [fidelity report](docs/fidelity-report.md) are live, with 5 external literature cases passing
+  (`O5` 4/3, `O4` 1/3). Most cases requiring published measurement or footage (25 stubs across
+  `O1`–`O7`) remain unsourced, and `takeoff_vz` / two-sided diagnostics show jump over-flight
+  against Koga 2025 — so the gate is not met.
 - **A robust double loop.** A scripted double loop lands clean and is pinned in the suite, but only
   in a narrow window: the hand-off records 21 clean doubles among 720 searched scripts on
-  2026-11-14, and calls the pinned jump scripts knife-edge results. An earlier version of this page
-  said eight tests failed and CI was red. That is no longer so: see the block above for the current
-  counts, which include any test recorded as failing.
+  2026-11-14, and calls the pinned jump scripts knife-edge results. Turning on `comSwayMode`
+  requires a JPSE re-search of those entrances.
 - **Parts of the model.** The stroke is the bible's semi-analytic push by default, not a leg model; a
-  leg-driven push exists behind a switch. Many of the numbers are authored, and labelled so.
-- **Motion capture.** None. Every pose comes from the sim or from hand-authored targets.
-- **Controller acceptance.** The recent native work has been tested by scripts and renders, not yet
-  by sustained play on a physical pad, and there is no sustained frame-rate benchmark.
-- **The runtime.** `KoLdSimCore` is unbuilt, and `src/reference/` is non-compiling specification
-  code by design.
+  leg-driven push exists behind a switch. Many gameplay and physics constants remain authored (L3)
+  and are labelled so in [`docs/open-constants.md`](docs/open-constants.md).
+- **Motion capture.** None. Every pose comes from the sim or from hand-authored clips and targets.
+- **Controller acceptance & performance benchmark.** Recent native work (weight transfer, crossed
+  placement, sway, venues, skates, free-foot prep) has been verified by scripts and renders, not
+  yet by sustained play on a physical pad, and there is no sustained frame-rate benchmark.
+- **Native solver port.** `KoLdSimCore` is unbuilt, and `src/reference/` is non-compiling
+  specification code by design.
 
 ### Run it
 
@@ -271,13 +335,20 @@ The phase plans are the funded studio scenario described [above](#the-studio-pla
 ## What is in here
 
 ```
-tools/ice-lab/             The current work — see its README
-  sim/                     The solver: pure, deterministic, written to be transcribed to C++
+games/
+  ice-run-godot/           Godot 4 native 3D game, Node bridge (bridge/host.mjs), Blender assets
+  ice-run-unreal/          Unreal Engine 5.8 C++ client over the same local Node bridge
+tools/ice-lab/             The solver, game systems, validator and browser rig — see its README
+  sim/                     The 120 Hz solver: pure, deterministic, written to be transcribed to C++
+  game/                    Career, story, rivals, styles, venues, skates, Atelier, Composer, motion/
+  jpse/                    Jump-entrance search and style/transfer probing
   app/                     The browser rig, build, local server and session collector
-  replay/                  Headless replay verification
+  replay/                  Headless replay verification (ice-lab-f64/39)
   test/                    Simulation, gameplay and fidelity regression tests
   native/                  C++17 wire, math and serialization foundation — not a solver
   deploy/                  systemd unit, Caddyfile and runbook for the collector
+  validate.mjs             Fidelity validator -> docs/fidelity-report.md
+  status.mjs               CI-checked generator for the Verification state block above
 docs/
   design-bible.md          The full specification — 10 sections, ~16k words
   pre-production-plan.md   16-week feel prototype, playtest protocol, kill gate
@@ -291,6 +362,10 @@ docs/
   fidelity-report.md       Generated by the validator: the gate's current state
   open-constants.md        Every tuned constant, its level, and what would measure it
   ice-literature.md        What the rink-ice literature measures, and what it means here
+  support-signal.md        Weight transfer (loadBias) and the shared support signal
+  element-telemetry.md     Broadcast element telemetry cards read from solver state
+  presentation/            Real renders and motion captures across Godot and Unreal
+  reports/                 Branch measurement reports (comSwayMode, overflight, footprep, etc.)
   web/                     The five rendered documents (open in any browser)
 data/
   scale-of-values.csv      Jump base values and GOE steps
@@ -304,6 +379,7 @@ data/
   motion-primitives.json   The move vocabulary the transition solver searches over
   entry-templates.json     Per-element required approaches (the solver's goal regions)
   assist-tiers.json        Assist tier parameters and the D4 tracing router
+  validation/              Fidelity gate case corpus (sourced literature + stubs)
 src/reference/
   SkateSolver.cpp          The carve solver — the heart of the game
   JumpResolver.cpp         Load → air → land, with technical-panel rotation accounting
