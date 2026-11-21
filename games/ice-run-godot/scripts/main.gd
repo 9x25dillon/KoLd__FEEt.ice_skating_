@@ -38,6 +38,9 @@ var music_waiting := false
 var blade_audio: AudioStreamPlayer
 var generator: AudioStreamGeneratorPlayback
 var audio_phase := 0.0
+var chatter_phase := 0.0
+var edge_tone_phase := 0.0
+var haptic_cooldown := 0.0
 var rng := RandomNumberGenerator.new()
 var ui: CanvasLayer
 var root: Control
@@ -478,6 +481,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("The skaters   /   Where they come from",func():show_page("cast")))
 		menu.add_child(button("Pairs   /   Skate with a partner",func():start_game("pairs")))
 		menu.add_child(button("Pairs challenge   /   90 seconds",func():start_game("pairs",0,true)))
+		menu.add_child(button("Figure-8 Feel Test   /   30-second carving & tracing",func():start_game("carvefeel")))
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("Controls, music & assists",func():show_page("settings")))
@@ -1726,6 +1730,21 @@ func on_engine(op: String, data: Dictionary) -> void:
 		var pads := Input.get_connected_joypads()
 		if rumble_enabled and not pads.is_empty():
 			Input.start_joy_vibration(pads[0],.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
+			haptic_cooldown = .18
+	var sensory = frame.get("sensory")
+	if rumble_enabled and sensory != null and not overlay.visible:
+		haptic_cooldown = maxf(0.0,haptic_cooldown-1.0/60.0)
+		var pads := Input.get_connected_joypads()
+		if not pads.is_empty():
+			var pop := float(sensory.get("takeoffPop",0.0))
+			var strong := float(sensory.get("rumbleStrong",0.0))
+			var weak := float(sensory.get("rumbleWeak",0.0))
+			if pop > .5:
+				Input.start_joy_vibration(pads[0],weak,strong,.10)
+				haptic_cooldown = .10
+			elif haptic_cooldown <= 0.0 and (strong > .04 or weak > .04):
+				Input.start_joy_vibration(pads[0],weak,strong,.06)
+				haptic_cooldown = .045
 	update_hud()
 	pad_overlay.update_pad(null if overlay.visible else frame.get("pilotPad"))
 	if frame.finished and last_result_tick != int(frame.state.tick):
@@ -1876,6 +1895,15 @@ func update_hud() -> void:
 		coach_progress.text = "%s   ·   phrase %d / %d\n%s" % [str(pr.status),mini(int(pr.phrase)+1,int(pr.phrases)),int(pr.phrases),str(pr.message)]
 		hud_time.text = "%.0f s" % float(pr.seconds) if bool(pr.challenge) else "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
 		hud_technical.text = "Pairs %d   ·   unison %.0f%%" % [int(pr.score),float(pr.sync)*100.0]
+	elif frame.mode == "carvefeel" and frame.get("carveFeel") != null:
+		var cf: Dictionary = frame.carveFeel
+		var sens: Dictionary = frame.get("sensory",{})
+		coach_title.text = str(cf.title)
+		coach_tip.text = str(cf.hint)
+		var bite_pct := int(round(float(sens.get("gripHeadroom",1.0))*100.0))
+		var edge_lbl := str(sens.get("edgeState","flat")).to_upper()
+		coach_progress.text = "RMS %.0f cm · On edge %d%% · Grip %d%%\n%s · Bite %d%% · %d%% done" % [float(cf.rms)*100.0,int(round(float(cf.edgeShare)*100.0)),int(round(float(cf.cleanGripShare)*100.0)),edge_lbl,bite_pct,int(round(float(cf.progress)*100.0))]
+		hud_time.text = "%.1f s" % float(cf.seconds)
 	elif frame.mode == "timed":
 		coach_title.text = "Follow the lights"
 		coach_tip.text = "Carve toward the next marker. Push through the curve and keep your line."
@@ -2498,17 +2526,26 @@ func fill_audio() -> void:
 	if generator == null:
 		return
 	var s: Dictionary = frame.state
+	var sens: Dictionary = frame.get("sensory",{})
 	var speed := Vector2(s.vel.x,s.vel.y).length()
 	var level := clampf(speed/12.0,0,.55) if playing and int(s.jump.phase)!=2 and not bool(s.fallen) else 0.0
+	var edge_depth := float(sens.get("edgeDepth",0.0))
+	var chatter := float(sens.get("chatter",0.0))
+	var edge_inc := TAU*(440.0+420.0*edge_depth)/22050.0
+	var chatter_inc := TAU*(24.0+16.0*chatter)/22050.0
 	for i in mini(generator.get_frames_available(),4096):
 		audio_phase += .045+speed*.0008
+		edge_tone_phase = fmod(edge_tone_phase+edge_inc,TAU)
+		chatter_phase = fmod(chatter_phase+chatter_inc,TAU)
 		var noise := rng.randf_range(-1,1)
 		blade_filter = lerpf(blade_filter,noise,.25)
 		crowd_filter = lerpf(crowd_filter,noise,.014)
 		crowd_swell = maxf(0,crowd_swell-1.0/22050.0/4.0)
 		landing_envelope = maxf(0,landing_envelope-1.0/22050.0)
 		var scrape := clampf(float(s.blade[0].latSlipAccel)+float(s.blade[1].latSlipAccel),0,4)*.08
-		var blade := (noise-blade_filter)*level*(.35+scrape)
+		var edge_sing := sin(edge_tone_phase)*level*smoothstep(.25,.9,edge_depth)*(1.0-chatter*.75)*.22
+		var chatter_pulse := (noise-blade_filter)*chatter*(.5+.5*sin(chatter_phase))*level*.72
+		var blade := (noise-blade_filter)*level*(.35+scrape)+edge_sing+chatter_pulse
 		var crowd := crowd_filter*(.16+crowd_swell*2.3) if playing else 0.0
 		var thud := sin(audio_phase*.7)*landing_envelope*1.5 if playing else 0.0
 		generator.push_frame(Vector2(blade+crowd+thud,blade*.92+crowd+thud))

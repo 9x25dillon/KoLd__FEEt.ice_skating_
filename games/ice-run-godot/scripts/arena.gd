@@ -447,6 +447,43 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	for child in markers.get_children():
 		child.queue_free()
 	targets.clear()
+	if mode == "carvefeel":
+		var fig: Dictionary = catalog.get("figureEight",{})
+		var r := float(fig.get("radius",6.0))
+		var centres: Array = fig.get("centres",[{"x":0.0,"y":6.0},{"x":0.0,"y":18.0}])
+		for c in centres:
+			var ring := MeshInstance3D.new()
+			var torus := TorusMesh.new()
+			torus.inner_radius = maxf(.2,r-.08)
+			torus.outer_radius = r+.08
+			torus.rings = 72
+			torus.ring_segments = 8
+			ring.mesh = torus
+			ring.position = SimSpace.point(float(c.x),float(c.y),.025)
+			ring.material_override = mat(Color("7db4cf"),.1,.4,.35)
+			markers.add_child(ring)
+			targets.append(ring)
+		var cross := MeshInstance3D.new()
+		var ct := TorusMesh.new()
+		ct.inner_radius = .45
+		ct.outer_radius = .58
+		ct.rings = 32
+		ct.ring_segments = 8
+		cross.mesh = ct
+		cross.position = SimSpace.point(0.0,r*2.0,.03)
+		cross.material_override = mat(Color("e8b752"),.1,.4,1.2)
+		markers.add_child(cross)
+		targets.append(cross)
+		var guide := MeshInstance3D.new()
+		var gs := SphereMesh.new()
+		gs.radius = .28
+		gs.height = .14
+		guide.mesh = gs
+		guide.position = SimSpace.point(0.0,0.0,.08)
+		guide.material_override = mat(Color("5ee0c4"),.1,.3,2.2)
+		markers.add_child(guide)
+		targets.append(guide)
+		return
 	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else []
 	for p in points:
 		var node := MeshInstance3D.new()
@@ -505,6 +542,16 @@ func set_lesson_targets(list: Array, next: int) -> void:
 		lesson_nodes[i].material_override = mat(color,.1,.4,2.5 if i == next else .3)
 
 func update_course(frame: Dictionary) -> void:
+	if frame.mode == "carvefeel":
+		var cf = frame.get("carveFeel")
+		if cf != null and targets.size() >= 4:
+			var active_lobe := int(cf.lobe)
+			targets[0].material_override = mat(Color("e8b752") if active_lobe == 0 else Color("6b92ad"),.1,.4,1.4 if active_lobe == 0 else .25)
+			targets[1].material_override = mat(Color("e8b752") if active_lobe == 1 else Color("6b92ad"),.1,.4,1.4 if active_lobe == 1 else .25)
+			var g: Dictionary = cf.guide
+			targets[3].position = SimSpace.point(float(g.x),float(g.y),.08)
+			targets[3].visible = not bool(cf.done)
+		return
 	var index := int(frame.rookie.index) if frame.mode == "rookie" else int(frame.run.collected)%12
 	for i in targets.size():
 		targets[i].visible = i >= index if frame.mode == "rookie" else i == index

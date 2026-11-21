@@ -752,9 +752,16 @@ func _process(dt: float) -> void:
 	var com := Vector3(0,float(state.comZ),0)
 	var body_axis := (com-base/support).normalized() if grounded else Vector3.UP
 	var knee := float(state.knee)
-	var settled_hip := com-body_axis*com_above_hip+Vector3(0,0,knee*.035)
-	var settled_spine := settled_hip+(body_axis+Vector3(0,0,-knee*.4)).normalized()*hips_length
-	var settled_neck := settled_spine+(body_axis+Vector3(0,0,-knee*.14)).normalized()*spine_length
+	# Visual weight transfer (presentation only): shift hips toward the loaded foot across flat -> inside -> outside
+	# and subtly counter-balance the upper trunk so the player reads balance before losing an edge.
+	var weight_shift := 0.0
+	if grounded and not support_signal.is_empty():
+		weight_shift = clampf(float(support_signal.share[1])-float(support_signal.share[0]),-1.0,1.0)
+	var hip_shift := Vector3(weight_shift*.052,0,0) if grounded else Vector3.ZERO
+	var upper_counter := Vector3(-weight_shift*.024,0,0) if grounded else Vector3.ZERO
+	var settled_hip := com-body_axis*com_above_hip+Vector3(0,0,knee*.035)+hip_shift
+	var settled_spine := settled_hip+(body_axis+Vector3(0,0,-knee*.4)).normalized()*hips_length+upper_counter*.5
+	var settled_neck := settled_spine+(body_axis+Vector3(0,0,-knee*.14)).normalized()*spine_length+upper_counter*.5
 	var settled_head := settled_neck+Vector3(0,.12,0)
 	var hip := settled_hip
 	var spine := settled_spine

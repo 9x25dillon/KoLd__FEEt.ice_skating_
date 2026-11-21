@@ -17,6 +17,8 @@ import type { Playground } from "./playground.ts";
 import { ROOKIE_GATES } from "./rookie.ts";
 import type { TutorialTarget } from "./tutorial.ts";
 import type { RookieCourse } from "./rookie.ts";
+import { CARVE_CENTRES, CARVE_RADIUS } from "./carvefeel.ts";
+import type { CarveFeelSnapshot, SensorySnapshot } from "./carvefeel.ts";
 import { Camera, VIEW } from "../app/camera.ts";
 import type { Ghost } from "./ghost.ts";
 
@@ -47,7 +49,8 @@ export class SkateScene {
   }
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, s: SkaterState, p: Params,
     trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null,
-    ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null) {
+    ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null,
+    carveFeel: CarveFeelSnapshot | null = null, sensory: SensorySnapshot | null = null) {
     const scale = this.overview ? Math.max(5, Math.min(w / 67, h / 45)) : Math.min(94, Math.max(48, h / 9)) * this.zoom;
     const cam = this.overview ? this.map : this.camera;
     if(this.overview) { cam.cx=0; cam.cy=18; }
@@ -109,6 +112,43 @@ export class SkateScene {
       ctx.beginPath();ctx.arc(0,18,18,-Math.PI/2,Math.PI/6);ctx.strokeStyle="#9f7acc20";ctx.lineWidth=7.2;ctx.stroke();
       ctx.setLineDash([.4,.6]);ctx.strokeStyle="#85659a88";ctx.lineWidth=.045;ctx.stroke();ctx.setLineDash([]);
       if(!rookie.done){const g=rookie.target;ctx.beginPath();ctx.arc(g.x,g.y,3.3,0,Math.PI*2);ctx.fillStyle="#62bf8b28";ctx.fill();ctx.strokeStyle="#4a987b";ctx.lineWidth=.06;ctx.stroke();}
+    }
+    if (carveFeel) {
+      CARVE_CENTRES.forEach((c, i) => {
+        const active = carveFeel.lobe === i && !carveFeel.done;
+        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS, 0, Math.PI * 2);
+        ctx.strokeStyle = active ? "#e8b75288" : "#4b799950";
+        ctx.lineWidth = active ? 0.14 : 0.08;
+        ctx.stroke();
+        ctx.setLineDash([0.35, 0.35]);
+        ctx.strokeStyle = active ? "#fff6d6cc" : "#d8eff866";
+        ctx.lineWidth = 0.03;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+      // Centre crossing point (0, 12) where LFO meets RFO.
+      ctx.beginPath(); ctx.arc(0, CARVE_RADIUS * 2, 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = "#e8b75240"; ctx.fill();
+      ctx.strokeStyle = "#d99d3b"; ctx.lineWidth = 0.06; ctx.stroke();
+      if (!carveFeel.done) {
+        ctx.beginPath(); ctx.arc(carveFeel.guide.x, carveFeel.guide.y, 0.42, 0, Math.PI * 2);
+        ctx.fillStyle = "#5ee0c488"; ctx.fill();
+        ctx.strokeStyle = "#ffffffdd"; ctx.lineWidth = 0.06; ctx.stroke();
+      }
+    }
+    // Subtle on-ice weight-transfer & grip-headroom arc around the skater so balance reads visually before a fall.
+    if (sensory && sensory.edgeState !== "air" && sensory.edgeState !== "fallen") {
+      const r = 0.95;
+      ctx.beginPath(); ctx.arc(s.pos.x, s.pos.y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = sensory.chatter > 0.25 ? "#e86452aa" : "#56b5d855";
+      ctx.lineWidth = sensory.chatter > 0.25 ? 0.07 : 0.035;
+      ctx.stroke();
+      const perp = perpLeft(s.heading);
+      const wx = s.pos.x - perp.x * sensory.weightShift * 0.55;
+      const wy = s.pos.y - perp.y * sensory.weightShift * 0.55;
+      ctx.beginPath(); ctx.arc(wx, wy, 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = sensory.edgeState === "outside" ? "#f5cb75dd" : sensory.edgeState === "inside" ? "#7ce5c8dd" : "#d9e8f599";
+      ctx.fill();
     }
     if(playground) for(const goal of TARGETS){
       ctx.beginPath();ctx.arc(goal.x,goal.y,2.4,0,Math.PI*2);ctx.fillStyle="#f4c45c25";ctx.fill();ctx.strokeStyle="#b78735";ctx.lineWidth=.1;ctx.stroke();

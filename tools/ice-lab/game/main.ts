@@ -29,6 +29,8 @@ import { Practice, LESSONS } from "./practice.ts";
 import { BeginnerCoach, BEGINNER_PARAMS } from "./beginner.ts";
 import { Playground } from "./playground.ts";
 import { RookieCourse } from "./rookie.ts";
+import { FigureEightChallenge, sensoryFeedback } from "./carvefeel.ts";
+import type { SensorySnapshot } from "./carvefeel.ts";
 import { Tutorial, STAGES, STEPS, tutorialGhost } from "./tutorial.ts";
 import { SteadyHand, steadyDefault, steadyStrength, isSteadyLevel } from "./steady.ts";
 import type { SteadyLevel } from "./steady.ts";
@@ -45,6 +47,10 @@ const bodyNote = () => newInjuries.length ? ` ${newInjuries.join(" and ")}: too 
 let career = new CareerState();
 try { career = CareerState.restore(localStorage.getItem("edgework-career-v1")); } catch { /* Storage is optional. */ }
 let courseMode = false, rookie: RookieCourse | null = null;
+let carveFeelMode = false, carveFeel: FigureEightChallenge | null = null;
+let prevJumpPhase: number = JUMP_PHASE.None;
+let lastSensory: SensorySnapshot | null = null;
+let lastHapticMs = 0;
 /** The Tutorial (game/tutorial.ts): balance, edges, travel, scrape & dig, air. */
 let rustGate = new RustGate({ toe: 0, edge: 0 });
 let tutorialMode = false, tutorial: Tutorial | null = null, lessonCourse: PadCourse | null = null;
@@ -199,13 +205,16 @@ function start() {
   fallWatch = careerMode || armDrill ? new FallWatch() : null; newInjuries = [];
   applyTrack(params);
   document.body.dataset.career = String(careerMode);
-  el("coach-label").textContent = careerMode ? "CAREER / CHOREOGRAPHY" : armDrill ? "CAREER / ARM DRILL" : "ON THE ICE / PRACTICE";
+  el("coach-label").textContent = careerMode ? "CAREER / CHOREOGRAPHY" : armDrill ? "CAREER / ARM DRILL" : carveFeelMode ? "THE PATCH / 30s FEEL TEST" : "ON THE ICE / PRACTICE";
   coach = new BeginnerCoach(); playground = new Playground(); pendingTrick = false; rookie = courseMode ? new RookieCourse() : null;
   tutorial = tutorialMode ? new Tutorial(setup, 0, lessonCourse ? courseSteps(lessonCourse, setup) : STEPS) : null;
   document.body.dataset.tutorial = String(tutorial !== null);
   recorder = new ReplayRecorder(params, 4.5); playback = null; replayJson = "";
   technical = 0; scoredTick = -1; replayNotice = "Recording your skating · first five minutes";
   skater = createState(params, 4.5); steering = newSchemeState(); run = new IceRun();
+  carveFeel = carveFeelMode ? new FigureEightChallenge(skater) : null;
+  prevJumpPhase = skater.jump.phase;
+  lastSensory = sensoryFeedback(skater, params, prevJumpPhase);
   ice = new IceGrid(params.rinkHalfLength, params.rinkHalfWidth);
   // Choreography's own PCS scoring (sim/pcs.ts) reads `ice.coverage()` at the
   // end of the routine — it must hold the SAME grid instance play actually
@@ -258,11 +267,23 @@ function finish() {
   el("overlay").hidden = false; el("pause").hidden = true;
   el("start").focus();
 }
+function finishCarveFeel() {
+  if (!carveFeel) return;
+  mode = "done";
+  musicEl.pause();
+  const res = carveFeel.snapshot(skater);
+  el("title").textContent = res.completed ? "Clean double line." : "30 seconds up.";
+  el("description").textContent = `Tracing RMS ${(res.rms * 100).toFixed(0)} cm · Edge purity ${Math.round(res.edgeShare * 100)}% · Clean grip ${Math.round(res.cleanGripShare * 100)}% · Score ${res.score}/100 · Patch recommendation: ${res.recommendation}.`;
+  el("help").hidden = true; el("start").textContent = "Carve again →";
+  el("overlay").hidden = false; el("pause").hidden = true;
+  el("start").focus();
+}
 el("start").addEventListener("click", () => mode === "paused" && !playback?.done ? resume() : start());
 el("pause").addEventListener("click", pause);
-el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; cruise = setup === null; start(); });
-el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; cruise=setup === null; start(); });
-el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; cruise = false; start(); });
+el("carve-feel").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; carveFeelMode = true; cruise = false; start(); });
+el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; carveFeelMode = false; cruise = setup === null; start(); });
+el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; carveFeelMode = false; cruise=setup === null; start(); });
+el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; carveFeelMode = false; cruise = false; start(); });
 function startCourse(course: PadCourse | null) { lessonCourse = course; startTutorial(); }
 /** The courses this setup has: its own, and the paddles' where it reads them. */
 function renderCourses() {
@@ -273,7 +294,7 @@ function renderCourses() {
 }
 el("course").addEventListener("click", () => startCourse(COURSES.find(c => c.id !== "paddles" && setup !== null && c.setups.includes(setup)) ?? null));
 el("course-paddles").addEventListener("click", () => startCourse(COURSES.find(c => c.id === "paddles") ?? null));
-function startTutorial() { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = true; cruise = false; start(); }
+function startTutorial() { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = true; carveFeelMode = false; cruise = false; start(); }
 el("tutorial").addEventListener("click", () => startCourse(null));
 el("tutorial-skip").addEventListener("click", e => {
   (e.currentTarget as HTMLButtonElement).blur(); // Space is the push: it must not press this again.
@@ -413,7 +434,8 @@ function draw(_now: number) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   scene.stepMotion = stepClipFrame(skater, !playback && choreography && !choreography.done ? choreography.current : null);
-  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null);
+  const feelSnap = carveFeel && !playback ? carveFeel.snapshot(skater) : null;
+  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !carveFeelMode ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, feelSnap, lastSensory);
   const note = el("ghost-note");
   note.hidden = !ghost || !!playback;
   if (ghost && !playback) {
@@ -438,11 +460,11 @@ function draw(_now: number) {
   el("hype-label").textContent = `Hype ${Math.round(skater.hype * 100)}%${skater.hypeStreak > 1 ? ` · ${skater.hypeStreak} in a row` : ""}`;
   el("edge-fill").style.width = `${skater.flow * 100}%`;
   el("edge-label").textContent = `EDGE ${Math.round(skater.flow * 100)} · clean, unskidded edges build it`;
-  el("time").textContent = freeSkate ? `${Math.floor(elapsedSkate / 60)}:${String(Math.floor(elapsedSkate % 60)).padStart(2, "0")}` : run.seconds.toFixed(1);
-  el("time-label").textContent = playback ? "Replay" : freeSkate ? "Free skate" : "Time";
-  el("score").textContent = (freeSkate ? practice.count * 250 + playground.score + (rookie?.score ?? 0) : run.score).toLocaleString();
-  el("combo").textContent = freeSkate ? `${practice.count}/7` : `×${run.multiplier}`;
-  el("combo-label").textContent = freeSkate ? "Moves learned" : "Chain";
+  el("time").textContent = feelSnap ? feelSnap.seconds.toFixed(1) : freeSkate ? `${Math.floor(elapsedSkate / 60)}:${String(Math.floor(elapsedSkate % 60)).padStart(2, "0")}` : run.seconds.toFixed(1);
+  el("time-label").textContent = playback ? "Replay" : feelSnap ? "Figure-8" : freeSkate ? "Free skate" : "Time";
+  el("score").textContent = (feelSnap ? feelSnap.score : freeSkate ? practice.count * 250 + playground.score + (rookie?.score ?? 0) : run.score).toLocaleString();
+  el("combo").textContent = feelSnap ? `${Math.round(feelSnap.edgeShare * 100)}%` : freeSkate ? `${practice.count}/7` : `×${run.multiplier}`;
+  el("combo-label").textContent = feelSnap ? "On edge" : freeSkate ? "Moves learned" : "Chain";
   el("cruise").textContent = `Cruise ${cruise ? "on" : "off"}`;
   el("cruise").setAttribute("aria-pressed", String(cruise));
   el("camera").textContent = scene.overview ? "Close view" : "Rink view";
@@ -455,9 +477,9 @@ function draw(_now: number) {
   (el("trick") as HTMLButtonElement).disabled=!beginner || !!playback || mode!=="playing" || speed<2.5 || skater.fallen || skater.jump.phase!==JUMP_PHASE.None;
   el("trick").textContent=beginner ? speed<2.5 ? "Build speed to spin jump" : "J · Launch a spin jump" : "Simulation · manual jumps";
   const next = practice.next;
-  el("lesson-title").textContent = rookie && !playback ? rookie.title : beginner && freeSkate ? "Stay up. Get fast. Send it." : freeSkate ? next < 0 ? "You have the moves." : LESSONS[next][0] : "Chase the gold lights";
-  el("lesson-tip").textContent = rookie && !playback ? rookie.hint : beginner && freeSkate && scheme !== FULL_SCHEME ? "A / D or left stick to carve; Space / A to push. J / D-pad up launches a coached spin jump; Y holds a spin. Collect snowflakes and bump pucks into gold circles." : freeSkate ? next < 0 ? "Try linking back crossovers, a jump and a spin. Make it your own." : LESSONS[next][1] : "Start turning before each light. Keep pickups within 8 seconds to build your chain.";
-  el("lesson-progress").textContent = rookie && !playback ? `${rookie.index}/8 gates · ${rookie.cleared} clean` : freeSkate ? practice.done.map(v => v ? "●" : "○").join("  ") : "90 SECOND TIME ATTACK";
+  el("lesson-title").textContent = feelSnap ? feelSnap.title : rookie && !playback ? rookie.title : beginner && freeSkate ? "Stay up. Get fast. Send it." : freeSkate ? next < 0 ? "You have the moves." : LESSONS[next][0] : "Chase the gold lights";
+  el("lesson-tip").textContent = feelSnap ? feelSnap.hint : rookie && !playback ? rookie.hint : beginner && freeSkate && scheme !== FULL_SCHEME ? "A / D or left stick to carve; Space / A to push. J / D-pad up launches a coached spin jump; Y holds a spin. Collect snowflakes and bump pucks into gold circles." : freeSkate ? next < 0 ? "Try linking back crossovers, a jump and a spin. Make it your own." : LESSONS[next][1] : "Start turning before each light. Keep pickups within 8 seconds to build your chain.";
+  el("lesson-progress").textContent = feelSnap ? `RMS ${(feelSnap.rms * 100).toFixed(0)} cm · Grip ${Math.round(feelSnap.cleanGripShare * 100)}% · ${Math.round(feelSnap.progress * 100)}%` : rookie && !playback ? `${rookie.index}/8 gates · ${rookie.cleared} clean` : freeSkate ? practice.done.map(v => v ? "●" : "○").join("  ") : "90 SECOND TIME ATTACK";
   el("charge").style.width = `${skater.knee * 100}%`;
   el("charge-label").textContent = skater.jump.phase === JUMP_PHASE.Load ? skater.jump.t < 0.18 ? "Loading…" : skater.jump.t < 0.6 ? "Release to jump" : "Load held too long" : "Knee pressure";
   const backward = skater.vel.x * skater.heading.x + skater.vel.y * skater.heading.y < -0.1;
@@ -477,6 +499,12 @@ function draw(_now: number) {
     : move;
   const dig = digStatus((steering as GameControlState).full);
   el("stance").textContent = `${SETUPS.find(s => s.id === setup)?.name ?? CONTROL_NAMES[scheme]} · ${codeToString(skater.blade[0].code)} / ${codeToString(skater.blade[1].code)} · ${Math.hypot(skater.vel.x, skater.vel.y).toFixed(1)} m/s${dig ? " · " + dig : ""}`;
+  if (lastSensory) {
+    const pos = Math.round((lastSensory.weightShift + 1) * 4);
+    const track = Array.from({ length: 9 }, (_, i) => i === pos ? "●" : "·").join("");
+    const warn = lastSensory.chatter > 0.25 ? " · CHATTER!" : "";
+    el("weight-feel").textContent = `L ${track} R · ${lastSensory.edgeState.toUpperCase()} · Bite ${Math.round(lastSensory.gripHeadroom * 100)}%${warn}`;
+  }
   el("landing").textContent = skater.landed.tick < 0 ? "" : `Last jump: ${JUMP_CODE[skater.landed.kind] ?? "hop"} · ${skater.landed.turned.toFixed(2)} rev · ${skater.landed.fall ? "fall" : skater.landed.stepOut ? "step-out" : "landed"}`;
   el("spin-level").textContent = lastSpinLabel;
   el("hint").textContent = skater.fallen ? "Down on the ice — tap Space / A to get up" : footChangeFlash > 0 ? "Foot change!" : comboFlash > 0 ? `Combination ${comboLabel}!` : rookie && rookie.toast>0 ? rookie.message : flash > 0 ? "Light caught. Keep the chain alive!" : freeSkate && playground.toast > 0 ? playground.message : freeSkate && beginner ? coach.message : freeSkate ? practice.toast > 0 ? `✓ ${practice.last} · +250 practice points` : "Hold Space / A to push · V changes the view" : "Follow the gold light · tap Space / A to keep your speed";
@@ -589,8 +617,27 @@ function frame(now: number) {
       }
       wasSpinning = spinning;
       if (sound) audio.onTick(input, events, skater);
+      lastSensory = sensoryFeedback(skater, params, prevJumpPhase);
+      prevJumpPhase = skater.jump.phase;
+      // Continuous Web Gamepad dual-rumble for knee load (strong), blade bite / pre-skid chatter (weak), and takeoff pop.
+      if (lastSensory.takeoffPop > 0 || (now - lastHapticMs > 36 && (lastSensory.rumbleStrong > 0.04 || lastSensory.rumbleWeak > 0.04))) {
+        const gp = navigator.getGamepads?.().find(g => g?.connected) as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, o: Record<string, number>) => Promise<unknown> } }) | undefined;
+        if (gp?.vibrationActuator?.playEffect) {
+          lastHapticMs = now;
+          void gp.vibrationActuator.playEffect("dual-rumble", {
+            startDelay: 0,
+            duration: lastSensory.takeoffPop > 0 ? 90 : 48,
+            strongMagnitude: lastSensory.rumbleStrong,
+            weakMagnitude: lastSensory.rumbleWeak,
+          }).catch(() => { /* Haptics optional on browser drivers. */ });
+        }
+      }
       practice.sample(skater, cantilever, SIM_DT);
-      if(freeSkate && !courseMode && !careerMode && !tutorial && !armDrill) {
+      if (carveFeel && !playback) {
+        carveFeel.sample(skater, SIM_DT);
+        if (carveFeel.done) finishCarveFeel();
+      }
+      if(freeSkate && !courseMode && !careerMode && !tutorial && !armDrill && !carveFeelMode) {
         playground.sample(skater,SIM_DT);
         for (const reward of playground.rewards) scene.effects.reward(reward);
       }
