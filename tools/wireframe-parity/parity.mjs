@@ -64,6 +64,16 @@ function crouch(f, drop) {
   return g;
 }
 
+/** Explicit sub-STAND pelvis ratio so legs must settle onto the ice when settleOnIce is enabled. */
+const lowPelvis = (f, ratio) => ({ ...clone(f), ext: { pelvisHeightRatio: ratio } });
+/** Left toe driven below the ice plane so footL crosses its 0.02 m clearance floor. */
+function footThroughIce(f) {
+  const g = noRatio(f), a = g.joints.ankleL;
+  g.joints.toeL = [a[0], a[1] - 0.22, a[2] - 0.10];
+  g.confidence.toeL = 0.95;
+  return g;
+}
+
 export const CASES = [
   { id: "still-full", frames: [BASE, BASE, BASE], mask: "full" },
   { id: "still-arms-head", frames: [BASE, BASE, BASE], mask: "arms-head" },
@@ -78,6 +88,10 @@ export const CASES = [
   { id: "lifted-origin-0.5m", frames: [lifted(BASE, 0.5), lifted(BASE, 0.5)], mask: "full" },
   { id: "crouch-0.15m", frames: [noRatio(BASE), crouch(BASE, 0.15), crouch(BASE, 0.15)], mask: "full" },
   { id: "heading-jump-100", frames: [BASE, rotate(BASE, 100), rotate(BASE, 100)], mask: "full" },
+  { id: "settle-crouch", frames: [noRatio(BASE), crouch(BASE, 0.25), crouch(BASE, 0.25)], mask: "full", settleOnIce: true },
+  { id: "settle-lean-forward", frames: [rotate(crouch(BASE, 0.35), 110, "x", [0, 0.55, 0], UPPER), rotate(crouch(BASE, 0.35), 135, "x", [0, 0.55, 0], UPPER)], mask: "full", settleOnIce: true },
+  { id: "settle-low-pelvis", frames: [lowPelvis(BASE, 0.45), lowPelvis(BASE, 0.45)], mask: "full", settleOnIce: true },
+  { id: "settle-foot-through", frames: [footThroughIce(BASE), footThroughIce(BASE)], mask: "full", settleOnIce: true },
 ];
 
 const maxAbs = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
@@ -112,7 +126,8 @@ function compare(a, b, n) {
 
 /** Runs every case through all three readers; null when python3 is not on PATH. */
 export function runParity() {
-const inputs = CASES.map(c => ({ id: c.id, seq: sequence(c.id, c.frames, c.mirrored ?? false), opts: { mask: c.mask, mirrored: c.mirrored ?? false, strictConfidence: false } }));
+const inputs = CASES.map(c => ({ id: c.id, seq: sequence(c.id, c.frames, c.mirrored ?? false),
+  opts: { mask: c.mask, mirrored: c.mirrored ?? false, strictConfidence: false, ...(c.settleOnIce ? { settleOnIce: true } : {}) } }));
 const ts = Object.fromEntries(inputs.map(c => {
   try { return [c.id, { frames: translateWireframeFrames(c.seq, c.opts) }]; } catch (e) { return [c.id, { error: String(e.message ?? e) }]; }
 }));
@@ -125,7 +140,7 @@ const rows = inputs.map(c => {
   const n = c.seq.frames.length;
   const T = byFrame("TS", ts[c.id], n), V = byFrame("VP", pyOut[c.id]["video-pose"], n), E = byFrame("EW", pyOut[c.id]["edgework-video"], n);
   const rej = r => r.error ? `error` : r.frames.map(f => f.rejected ? "x" : ".").join("");
-  return { id: c.id, mask: c.opts.mask, frames: n, accepted: { TS: rej(T), VP: rej(V), EW: rej(E) },
+  return { id: c.id, mask: c.opts.mask, settleOnIce: c.opts.settleOnIce === true, frames: n, accepted: { TS: rej(T), VP: rej(V), EW: rej(E) },
     errors: { TS: T.error, VP: V.error, EW: E.error }, tsVsVp: compare(T, V, n), tsVsEw: compare(T, E, n), vpVsEw: compare(V, E, n) };
 });
 return rows;

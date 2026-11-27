@@ -168,8 +168,45 @@ class SixCorrections(unittest.TestCase):
         self.assertEqual((_HERE / "fixtures" / "wireframe-parity-v1.json").read_bytes(), canonical.read_bytes())
 
     def test_settle_on_ice_is_ts_only(self):
-        with self.assertRaises(NotImplementedError):
-            reader.wireframe_frame_to_pose(base_frame(), "world-yup", {"settleOnIce": True})
+        # Re-pinned 2026-11-27: onIce settling was ported from game/motion/types.ts to on_ice.py so the
+        # canonical Python reader supports settleOnIce=True byte-for-behavior with TypeScript instead of
+        # raising NotImplementedError.
+        f = base_frame()
+        settled = reader.wireframe_frame_to_pose(f, "world-yup", {"settleOnIce": True})
+        self.assertIn("pelvis", settled)
+        # Base frame stands upright above all segment clearance floors, so pelvis is unchanged.
+        unsettled = reader.wireframe_frame_to_pose(f, "world-yup", {"settleOnIce": False})
+        self.assertEqual(settled["pelvis"], unsettled["pelvis"])
+
+    def test_settle_on_ice_clamps_low_pelvis_and_foot_through_ice_from_geometry(self):
+        # Hand-derived expected directions (no circular call to on_ice):
+        # 1) Foot through ice at standing ankle (ankleL.y = 0.105 m on DEFAULT_RIG, foot length = 0.24 m, floor = 0.02 m):
+        #    Directing footL along (0, -0.6, -0.8) would place toeL at 0.105 - 0.144 = -0.039 m < 0.02 m.
+        #    Clamped y = (0.02 - 0.105) / 0.24 = -0.085 / 0.24; keeping -z bearing gives (0, y, -sqrt(1 - y^2)).
+        f_foot = base_frame()
+        f_foot.pop("ext", None)
+        al = f_foot["joints"]["ankleL"]
+        f_foot["joints"]["toeL"] = [al[0], al[1] - 0.6 * 0.24, al[2] - 0.8 * 0.24]
+        pose_foot = reader.wireframe_frame_to_pose(f_foot, "world-yup", {"settleOnIce": True})
+        expected_foot_y = (0.02 - 0.105) / 0.24
+        expected_foot_z = -math.sqrt(1.0 - expected_foot_y * expected_foot_y)
+        self.assertAlmostEqual(pose_foot["seg"]["footL"][0], 0.0, places=12)
+        self.assertAlmostEqual(pose_foot["seg"]["footL"][1], expected_foot_y, places=12)
+        self.assertAlmostEqual(pose_foot["seg"]["footL"][2], expected_foot_z, places=12)
+
+        # 2) Pelvis below STAND (pelvisHeightRatio = 0.5 -> pelvis = 0.5 * 0.786 + 0.105 = 0.498 m):
+        #    Vertical thigh (0.4105 m) reaches knee = 0.0875 m >= 0.05 m (unclamped).
+        #    Vertical shin (0.3755 m) would reach -0.288 m < 0.06 m, so y_shin = (0.06 - 0.0875) / 0.3755
+        #    and straight-down fallback bearing points forward (-z).
+        f_low = base_frame()
+        f_low["ext"] = {"pelvisHeightRatio": 0.5}
+        pose_low = reader.wireframe_frame_to_pose(f_low, "world-yup", {"settleOnIce": True})
+        expected_shin_y = (0.06 - (0.498 - 0.4105)) / 0.3755
+        expected_shin_z = -math.sqrt(1.0 - expected_shin_y * expected_shin_y)
+        for side in ("L", "R"):
+            self.assertAlmostEqual(pose_low["seg"][f"shin{side}"][0], 0.0, places=12)
+            self.assertAlmostEqual(pose_low["seg"][f"shin{side}"][1], expected_shin_y, places=12)
+            self.assertAlmostEqual(pose_low["seg"][f"shin{side}"][2], expected_shin_z, places=12)
 
 
 class Infrastructure(unittest.TestCase):
