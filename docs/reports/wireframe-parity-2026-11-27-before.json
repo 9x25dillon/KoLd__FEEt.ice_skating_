@@ -1,0 +1,457 @@
+[
+ {
+  "id": "still-full",
+  "mask": "full",
+  "frames": 3,
+  "accepted": {
+   "TS": "...",
+   "VP": "...",
+   "EW": "..."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  }
+ },
+ {
+  "id": "still-arms-head",
+  "mask": "arms-head",
+  "frames": 3,
+  "accepted": {
+   "TS": "...",
+   "VP": "...",
+   "EW": "..."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  }
+ },
+ {
+  "id": "yaw-sweep",
+  "mask": "full",
+  "frames": 10,
+  "accepted": {
+   "TS": "..........",
+   "VP": "..........",
+   "EW": ".........."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.682983350268177e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  }
+ },
+ {
+  "id": "arm-swing",
+  "mask": "arms-head",
+  "frames": 8,
+  "accepted": {
+   "TS": "........",
+   "VP": "........",
+   "EW": "........"
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.995930762974332e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.995930762974332e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  }
+ },
+ {
+  "id": "lr-flip",
+  "mask": "full",
+  "frames": 3,
+  "accepted": {
+   "TS": "...",
+   "VP": "...",
+   "EW": "..."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  }
+ },
+ {
+  "id": "mirrored",
+  "mask": "full",
+  "frames": 3,
+  "accepted": {
+   "TS": "...",
+   "VP": "...",
+   "EW": "..."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.682983350268177e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  }
+ },
+ {
+  "id": "degenerate-hold",
+  "mask": "full",
+  "frames": 6,
+  "accepted": {
+   "TS": "....x.",
+   "VP": "....x.",
+   "EW": "....x."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.811760696554757e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.013640000000000096,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.811760696554757e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.013640000000000096,
+   "twist": 0
+  }
+ },
+ {
+  "id": "low-confidence-wrist",
+  "mask": "arms-head",
+  "frames": 2,
+  "accepted": {
+   "TS": "..",
+   "VP": "..",
+   "EW": ".."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  }
+ },
+ {
+  "id": "lean-forward-15",
+  "mask": "full",
+  "frames": 2,
+  "accepted": {
+   "TS": "..",
+   "VP": "..",
+   "EW": ".."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.7328140224955906e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.7328140227731463e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  }
+ },
+ {
+  "id": "no-explicit-ratio",
+  "mask": "full",
+  "frames": 2,
+  "accepted": {
+   "TS": "..",
+   "VP": "..",
+   "EW": ".."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.07667999999999997,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.07667999999999997,
+   "twist": 0
+  }
+ },
+ {
+  "id": "lifted-origin-0.5m",
+  "mask": "full",
+  "frames": 2,
+  "accepted": {
+   "TS": "..",
+   "VP": "..",
+   "EW": ".."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.5559499999999999,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.5559499999999999,
+   "twist": 0
+  }
+ },
+ {
+  "id": "crouch-0.15m",
+  "mask": "full",
+  "frames": 3,
+  "accepted": {
+   "TS": "...",
+   "VP": "...",
+   "EW": "..."
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0766804878048779,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0766804878048779,
+   "twist": 0
+  }
+ },
+ {
+  "id": "heading-jump-100",
+  "mask": "full",
+  "frames": 3,
+  "accepted": {
+   "TS": ".xx",
+   "VP": ".xx",
+   "EW": ".xx"
+  },
+  "errors": {},
+  "tsVsVp": {
+   "maxSeg": 2.220446049250313e-16,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0,
+   "twist": 0
+  },
+  "tsVsEw": {
+   "maxSeg": 4.6829833499906215e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  },
+  "vpVsEw": {
+   "maxSeg": 4.6829833497130657e-7,
+   "onlyFirst": [],
+   "onlySecond": [],
+   "rejectDiff": [],
+   "pelvis": 0.0019200000000001438,
+   "twist": 0
+  }
+ }
+]

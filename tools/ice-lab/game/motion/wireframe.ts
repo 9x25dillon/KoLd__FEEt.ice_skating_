@@ -31,7 +31,7 @@ export interface WireframeSourceMeta {
   readonly ext?: WireframeMetaExt;
 }
 export interface WireframeFrameExt {
-  /** Source pelvis height divided by source mean hip-to-ankle leg length. */
+  /** Source pelvis height ABOVE THE LOWER ANKLE divided by source mean hip-to-ankle leg length (1 = straight legs). */
   readonly pelvisHeightRatio?: number;
   readonly [key: string]: unknown;
 }
@@ -194,7 +194,10 @@ function poseFrom(frame: WireframeFrame, space: CoordSpace, basis: Basis, opts: 
     const chest = get("chest");
     if (pelvis) {
       const ratio = legRatio(frame, get, pelvis);
-      if (ratio !== null) out.pelvis = ratio * ((opts.rig ?? DEFAULT_RIG).thigh + (opts.rig ?? DEFAULT_RIG).shin);
+      // Pose.pelvis is height over the ICE (types.ts; the rig stands at thigh + shin + ankleHeight).
+      // The ratio is pelvis-over-ankle per leg length, so the rig's own ankle height goes back on top:
+      // without it a straight-legged source stood 105 mm low (tools/wireframe-parity, 2026-11-27).
+      if (ratio !== null) { const rig = opts.rig ?? DEFAULT_RIG; out.pelvis = ratio * (rig.thigh + rig.shin) + rig.ankleHeight; }
       if (hl && hr && len(sub(hr, hl)) >= 1e-4) out.pelvisRight = norm(local(sub(hr, hl), basis));
       if (chest && len(sub(chest, pelvis)) >= 1e-4) out.pelvisUp = norm(local(sub(chest, pelvis), basis));
     }
@@ -291,13 +294,14 @@ export function readWireframe(value: unknown, strictConfidence = true): Wirefram
   if (seq.tags !== undefined && (!Array.isArray(seq.tags) || !seq.tags.every(x => typeof x === "string"))) fail("tags must be strings");
   const mirrored = (meta.ext as Record<string, unknown> | undefined)?.mirrored;
   if (mirrored !== undefined && mirrored !== true && mirrored !== false && mirrored !== "unknown") fail("meta.ext.mirrored must be true, false, or unknown");
-  if (!Array.isArray(seq.frames) || seq.frames.length === 0) fail("frames must be non-empty");
+  // `return fail(...)`: a `never` arrow narrows only through a return, and tsc 7 flagged the frames below.
+  if (!Array.isArray(seq.frames) || seq.frames.length === 0) return fail("frames must be non-empty");
   let previous = -Infinity;
   for (let i = 0; i < seq.frames.length; i++) {
     const raw = seq.frames[i];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail(`frame ${i} must be an object`);
     const frame = raw as Record<string, unknown>;
-    if (typeof frame.t !== "number" || !Number.isFinite(frame.t) || frame.t <= previous) fail(`frame ${i} timestamp must be finite and strictly increasing`);
+    if (typeof frame.t !== "number" || !Number.isFinite(frame.t) || frame.t <= previous) return fail(`frame ${i} timestamp must be finite and strictly increasing`);
     previous = frame.t;
     for (const rootName of ["rootWorld"] as const) {
       const root = frame[rootName];

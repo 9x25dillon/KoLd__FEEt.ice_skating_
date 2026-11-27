@@ -103,7 +103,8 @@ class ParityCases(unittest.TestCase):
         f["ext"] = {"pelvisHeightRatio": 1.1}
         rig = {**reader.DEFAULT_RIG, "thigh": 0.5, "shin": 0.4}
         pose = reader.wireframe_frame_to_pose(f, "world-yup", {"rig": rig, "settleOnIce": False})
-        self.assertLess(abs(pose["pelvis"] - 0.99), 1e-12)
+        # 1.1 x (0.5 + 0.4) above the ankle + the rig's ankle height (Pose.pelvis is over the ice; 2026-11-27).
+        self.assertLess(abs(pose["pelvis"] - (0.99 + reader.DEFAULT_RIG["ankleHeight"])), 1e-12)
 
 
 class SixCorrections(unittest.TestCase):
@@ -156,8 +157,15 @@ class SixCorrections(unittest.TestCase):
         f = base_frame()
         f.pop("ext", None)
         pose = reader.wireframe_frame_to_pose(f, "world-yup", {"settleOnIce": False})
-        # (pelvis.y 0.9 - min ankle 0.08) / leg length 0.82 = 1.0; bake * default (0.4105+0.3755)
-        self.assertLess(abs(pose["pelvis"] - 1.0 * (0.4105 + 0.3755)), 1e-9)
+        # (pelvis.y 0.9 - min ankle 0.08) / leg length 0.82 = 1.0; x default leg (0.4105 + 0.3755)
+        # + ankle height 0.105 = the rig's standing pelvis 0.891 (re-pinned 2026-11-27).
+        self.assertLess(abs(pose["pelvis"] - (1.0 * (0.4105 + 0.3755) + 0.105)), 1e-9)
+
+    def test_fixture_is_the_canonical_copy(self):
+        # The Python lane's copy must be the TS lane's canonical fixture, byte for byte: on 2026-11-27 its
+        # baseFrame had a symmetric right arm, which made the mirrored case unable to see a mirror bug.
+        canonical = _HERE.parent / "ice-lab" / "test" / "fixtures" / "wireframe-parity-v1.json"
+        self.assertEqual((_HERE / "fixtures" / "wireframe-parity-v1.json").read_bytes(), canonical.read_bytes())
 
     def test_settle_on_ice_is_ts_only(self):
         with self.assertRaises(NotImplementedError):
