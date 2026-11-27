@@ -28,7 +28,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover — stdlib-only runners without numpy
+    np = None  # type: ignore[assignment]
 
 from .schema import WIREFRAME_SCHEMA, map_joints_frame
 
@@ -363,7 +366,20 @@ def generate_synthetic_sequence(
     dur = durations[scenario]
     n_frames = int(round(dur * fps)) + 1
 
-    def build_body_local(lean_rad: float, arm_open: float, knee_bend: float, twist_rad: float) -> dict[str, np.ndarray]:
+    def _vadd(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
+        return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+    def _vsub(a: tuple[float, float, float], b: tuple[float, float, float]) -> tuple[float, float, float]:
+        return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+    def _vmul(a: tuple[float, float, float], s: float) -> tuple[float, float, float]:
+        return (a[0] * s, a[1] * s, a[2] * s)
+
+    def _vnorm(a: tuple[float, float, float]) -> tuple[float, float, float]:
+        n = max(math.hypot(a[0], a[1], a[2]), 1e-6)
+        return (a[0] / n, a[1] / n, a[2] / n)
+
+    def build_body_local(lean_rad: float, arm_open: float, knee_bend: float, twist_rad: float) -> dict[str, tuple[float, float, float]]:
         """Local skater frame: +x right, +y up, +z back (faces -z), tilted around -z by lean_rad."""
         ankle_y = 0.105
         leg_h = (0.4105 + 0.3755) * (1.0 - 0.18 * knee_bend)
@@ -371,43 +387,39 @@ def generate_synthetic_sequence(
         # Lean tilts the body inward toward -x by lean_rad.
         cl, sl = math.cos(lean_rad), math.sin(lean_rad)
 
-        def tilt(v: np.ndarray) -> np.ndarray:
+        def tilt(v: tuple[float, float, float]) -> tuple[float, float, float]:
             # Rotate about z-axis so upright (0,1,0) leans toward -x by lean_rad
-            return np.array([v[0] * cl - v[1] * sl, v[0] * sl + v[1] * cl, v[2]], dtype=np.float64)
+            return (v[0] * cl - v[1] * sl, v[0] * sl + v[1] * cl, v[2])
 
-        pelvis = tilt(np.array([0.0, pel_h, 0.0]))
-        hipL = pelvis + tilt(np.array([-0.105, 0.0, 0.0]))
-        hipR = pelvis + tilt(np.array([0.105, 0.0, 0.0]))
-        kneeL = hipL + tilt(np.array([0.0, -0.4105 * (1.0 - 0.20 * knee_bend), -0.10 * knee_bend]))
-        kneeR = hipR + tilt(np.array([0.0, -0.4105 * (1.0 - 0.20 * knee_bend), -0.10 * knee_bend]))
-        ankleL = np.array([-0.105, ankle_y, 0.0])
-        ankleR = np.array([0.105, ankle_y, 0.0])
-        toeL = ankleL + np.array([0.0, -0.05, -0.22])
-        toeR = ankleR + np.array([0.0, -0.05, -0.22])
+        pelvis = tilt((0.0, pel_h, 0.0))
+        hipL = _vadd(pelvis, tilt((-0.105, 0.0, 0.0)))
+        hipR = _vadd(pelvis, tilt((0.105, 0.0, 0.0)))
+        kneeL = _vadd(hipL, tilt((0.0, -0.4105 * (1.0 - 0.20 * knee_bend), -0.10 * knee_bend)))
+        kneeR = _vadd(hipR, tilt((0.0, -0.4105 * (1.0 - 0.20 * knee_bend), -0.10 * knee_bend)))
+        ankleL = (-0.105, ankle_y, 0.0)
+        ankleR = (0.105, ankle_y, 0.0)
+        toeL = _vadd(ankleL, (0.0, -0.05, -0.22))
+        toeR = _vadd(ankleR, (0.0, -0.05, -0.22))
 
-        chest = pelvis + tilt(np.array([0.0, 0.44, 0.0]))
-        neck = chest + tilt(np.array([0.0, 0.08, 0.0]))
-        crown = neck + tilt(np.array([0.0, 0.22, 0.0]))
+        chest = _vadd(pelvis, tilt((0.0, 0.44, 0.0)))
+        neck = _vadd(chest, tilt((0.0, 0.08, 0.0)))
+        crown = _vadd(neck, tilt((0.0, 0.22, 0.0)))
 
         # Shoulder line twisted by twist_rad around trunk axis
         ct, st = math.cos(twist_rad), math.sin(twist_rad)
-        sh_axis = tilt(np.array([ct, 0.0, st]))
-        shoulderL = chest - 0.185 * sh_axis - tilt(np.array([0.0, 0.04, 0.0]))
-        shoulderR = chest + 0.185 * sh_axis - tilt(np.array([0.0, 0.04, 0.0]))
+        sh_axis = tilt((ct, 0.0, st))
+        shoulderL = _vsub(_vsub(chest, _vmul(sh_axis, 0.185)), tilt((0.0, 0.04, 0.0)))
+        shoulderR = _vsub(_vadd(chest, _vmul(sh_axis, 0.185)), tilt((0.0, 0.04, 0.0)))
 
         # Arm spread controlled by arm_open in [0..1] with rigid anatomical bone lengths (0.29 m / 0.2074 m)
-        u_dir_l = np.array([-(0.25 + 0.75 * arm_open), -0.80 * (1.0 - arm_open), -0.45 * (1.0 - arm_open)])
-        u_dir_l = u_dir_l / max(float(np.linalg.norm(u_dir_l)), 1e-6)
-        u_dir_r = np.array([+(0.25 + 0.75 * arm_open), -0.80 * (1.0 - arm_open), -0.45 * (1.0 - arm_open)])
-        u_dir_r = u_dir_r / max(float(np.linalg.norm(u_dir_r)), 1e-6)
-        f_dir_l = np.array([+(0.65 - 1.65 * arm_open), 0.35 * (1.0 - arm_open), -0.65 * (1.0 - arm_open)])
-        f_dir_l = f_dir_l / max(float(np.linalg.norm(f_dir_l)), 1e-6)
-        f_dir_r = np.array([-(0.65 - 1.65 * arm_open), 0.35 * (1.0 - arm_open), -0.65 * (1.0 - arm_open)])
-        f_dir_r = f_dir_r / max(float(np.linalg.norm(f_dir_r)), 1e-6)
-        elbowL = shoulderL + tilt(u_dir_l * 0.29)
-        elbowR = shoulderR + tilt(u_dir_r * 0.29)
-        wristL = elbowL + tilt(f_dir_l * 0.2074)
-        wristR = elbowR + tilt(f_dir_r * 0.2074)
+        u_dir_l = _vnorm((-(0.25 + 0.75 * arm_open), -0.80 * (1.0 - arm_open), -0.45 * (1.0 - arm_open)))
+        u_dir_r = _vnorm((+(0.25 + 0.75 * arm_open), -0.80 * (1.0 - arm_open), -0.45 * (1.0 - arm_open)))
+        f_dir_l = _vnorm((+(0.65 - 1.65 * arm_open), 0.35 * (1.0 - arm_open), -0.65 * (1.0 - arm_open)))
+        f_dir_r = _vnorm((-(0.65 - 1.65 * arm_open), 0.35 * (1.0 - arm_open), -0.65 * (1.0 - arm_open)))
+        elbowL = _vadd(shoulderL, tilt(_vmul(u_dir_l, 0.29)))
+        elbowR = _vadd(shoulderR, tilt(_vmul(u_dir_r, 0.29)))
+        wristL = _vadd(elbowL, tilt(_vmul(f_dir_l, 0.2074)))
+        wristR = _vadd(elbowR, tilt(_vmul(f_dir_r, 0.2074)))
 
         return {
             "pelvis": pelvis, "hipL": hipL, "hipR": hipR,
@@ -529,6 +541,27 @@ def generate_synthetic_sequence(
             "provenance": "synthetic-roundtrip",
             "styleTag": "lyrical",
             "note": f"Deterministic {scenario} wireframe test sequence with known ground-truth kinematics.",
+            "ext": {
+                "profile": "edgework-export/1",
+                "time": {
+                    "t": "synthetic pts, seconds",
+                    "streamTimeBase": f"1/{int(round(fps))}" if float(fps).is_integer() else "1/60000",
+                    "vfr": False,
+                    "playback": "live",
+                },
+                "frames": {
+                    "world": "W",
+                    "from": "synthetic-local",
+                    "matrix": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "det": 1,
+                    "verified": "standing-frame test",
+                },
+                "scale": {"status": "model", "source": "DEFAULT_RIG synthetic proportions"},
+                "scoreKind": "synthetic deterministic score",
+                "mirrored": False,
+                "worldGrounding": {"method": "synthetic analytical trajectory", "validated": False},
+                "sidecar": f"synthetic-{scenario}.evidence.json",
+            },
         },
         "frames": frames,
     }
