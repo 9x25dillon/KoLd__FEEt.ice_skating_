@@ -435,12 +435,15 @@ export function parseReplay(json: string): Replay {
     const frame = object(root.frames[i], path, ["input", "scheme", "digest"], ["params"]);
     const input = object(frame.input, `${path}.input`,
       ["lean", "knee", "weight", "pitch", "leanSplit", "push", "brake", "carriage", "windup", "toe", "turn", "bracket", "twizzle", "spin", "inaBauer"],
-      ["pitchSplit", "kneeSplit", "toeOut", "toeOutSplit", "pushFoot", "pushPower", "pushKnee", "freeLeg"]);
+      ["pitchSplit", "kneeSplit", "toeOut", "toeOutSplit", "pushFoot", "pushPower", "pushKnee", "freeLeg", "freeLegRaise", "sprint"]);
     if (Object.hasOwn(input, "pushFoot") && input.pushFoot !== 0 && input.pushFoot !== 1)
       throw new Error(`${path}.input.pushFoot: expected 0 or 1`);
     if (Object.hasOwn(input, "pushPower")) number(input.pushPower, `${path}.input.pushPower`, 0, 1);
     if (Object.hasOwn(input, "pushKnee")) number(input.pushKnee, `${path}.input.pushKnee`, 0, 1);
     if (Object.hasOwn(input, "freeLeg")) number(input.freeLeg, `${path}.input.freeLeg`, 0, 1);
+    if (Object.hasOwn(input, "freeLegRaise")) number(input.freeLegRaise, `${path}.input.freeLegRaise`, 0, 1);
+    if (Object.hasOwn(input, "sprint") && typeof input.sprint !== "boolean")
+      throw new Error(`${path}.input.sprint: expected a boolean`);
     for (const key of ["pitchSplit", "kneeSplit", "toeOut", "toeOutSplit"])
       if (Object.hasOwn(input, key)) number(input[key], `${path}.input.${key}`, -1, 1);
     for (const key of ["lean", "pitch", "leanSplit", "windup"]) number(input[key], `${path}.input.${key}`, -1, 1);

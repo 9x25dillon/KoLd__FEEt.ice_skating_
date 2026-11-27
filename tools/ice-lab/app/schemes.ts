@@ -160,6 +160,7 @@ export function schemeA(c: Controls): SkatingInput {
     leanSplit: 0,
     knee: c.knee, weight: c.weight, push: c.push, brake: c.brake,
     carriage: carriage(c), windup: windup(c), toe: c.toe, turn: c.turn, bracket: c.bracket, twizzle: c.twizzle, spin: c.spin, inaBauer: c.inaBauer,
+    ...(c.sprint !== undefined ? { sprint: c.sprint } : {}),
   };
 }
 
@@ -250,6 +251,7 @@ export function schemeB(
     leanSplit: 0,
     knee: c.knee, weight, push: c.push, brake: c.brake,
     carriage: carriage(c), windup: windup(c), toe: c.toe, turn: c.turn, bracket: c.bracket, twizzle: c.twizzle, spin: c.spin, inaBauer: c.inaBauer,
+    ...(c.sprint !== undefined ? { sprint: c.sprint } : {}),
   };
 }
 
@@ -301,6 +303,7 @@ export function schemeC(c: Controls, st: SchemeState = newSchemeState()): Skatin
     carriage: arms ? carriage(c) : clamp(c.carriage, 0, 1),
     windup: arms ? windup(c) : clamp(c.windup, -1, 1),
     toe: c.toe, turn: c.turn, bracket: c.bracket, twizzle: c.twizzle, spin: c.spin, inaBauer: c.inaBauer,
+    ...(c.sprint !== undefined ? { sprint: c.sprint } : {}),
   };
 }
 

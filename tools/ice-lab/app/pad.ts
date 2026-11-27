@@ -83,6 +83,8 @@ export interface Controls {
   hardware?: ControllerHardware;
   /** Game-authored Cruise pulse, separate from physical button presses. */
   autoPush?: boolean;
+  /** Optional sprint request (Task 7); omitted when inactive so existing control snapshots stay unchanged. */
+  sprint?: boolean;
   /** Left stick, radial deadzone and curve applied, direction preserved. */
   lx: number;
   ly: number;

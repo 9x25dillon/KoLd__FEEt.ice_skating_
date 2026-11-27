@@ -25,6 +25,13 @@ export interface Params {
    * Deliberately absent from DEFAULT_PARAMS: /39 requires its exact key set.
    * Pass explicitly to resolveRinkCollision; no shipped caller opts in. */
   boardsSnapInbound?: number;
+  /** Gameplay tuning overrides (Tasks 7–8); deliberately optional and omitted from
+   * DEFAULT_PARAMS so /39's exact key set and existing replay fixtures stay intact. */
+  stopEps?: number;
+  sprintUprightMaxLean?: number;
+  sprintImpulseMult?: number;
+  sprintBufferMs?: number;
+  recoveryDuration?: number;
   // ── blade geometry ────────────────────────────────────────────────────────
   /** Longitudinal rocker radius, m. Bible: 1.8-2.4, tighter toward the front. */
   rocker: number;
@@ -1323,6 +1330,18 @@ export const DEFAULT_PARAMS: Params = {
 export const SIM_HZ = 120;
 export const SIM_DT = 1 / SIM_HZ;
 
+// ── gameplay sprint tuning (Task 7) ─────────────────────────────────────────
+/** m/s: standstill threshold below which sprint arming (Task 7) and reverse push-off (Task 8) are permitted. AUTHORED: matches dirSpeedEps (0.15 m/s) where residual glide is indistinguishable from rest. */
+export const STOP_EPS = 0.15;
+/** rad (~14.3 deg): maximum |lean| counted as upright when arming a standstill sprint push. AUTHORED: tolerates small postural sway while rejecting stumbles and deep edges. */
+export const SPRINT_UPRIGHT_MAX_LEAN = 0.25;
+/** Dimensionless (> 1): impulse multiplier applied to a single sprint push-off from standstill or post-fall recovery. AUTHORED: 1.65x gives a crisp explosive opening stride without acting as a continuous speed multiplier. */
+export const SPRINT_IMPULSE_MULT = 1.65;
+/** ms: input buffer window for an edge-triggered sprint press during post-fall `recovering`. AUTHORED: 125 ms (15 ticks at 120 Hz, centered in the 100–150 ms pre-input buffer window). */
+export const SPRINT_BUFFER_MS = 125;
+/** s: duration of the post-fall `recovering` stand-up phase after GetUp before locomotion resumes. AUTHORED: 0.25 s (30 ticks at 120 Hz) keeps retries responsive while exceeding SPRINT_BUFFER_MS so early vs late buffered presses separate cleanly. */
+export const RECOVERY_DURATION_S = 0.25;
+
 /**
  * The same validation UEdgeworkTuningAsset::Bake() will have to do in C++.
  * Returns human-readable reasons, empty when the parameter set is usable.
@@ -1330,6 +1349,11 @@ export const SIM_DT = 1 / SIM_HZ;
 export function validate(p: Params): string[] {
   const errs: string[] = [];
   if (p.boardsSnapInbound !== undefined && p.boardsSnapInbound !== 0 && p.boardsSnapInbound !== 1) errs.push("boardsSnapInbound must be 0 or 1");
+  if (p.stopEps !== undefined && (!(p.stopEps > 0) || !Number.isFinite(p.stopEps))) errs.push("stopEps must be a positive finite speed");
+  if (p.sprintUprightMaxLean !== undefined && (!(p.sprintUprightMaxLean > 0) || p.sprintUprightMaxLean > p.fallLean)) errs.push("sprintUprightMaxLean must be in (0, fallLean]");
+  if (p.sprintImpulseMult !== undefined && (!(p.sprintImpulseMult > 1) || !Number.isFinite(p.sprintImpulseMult))) errs.push("sprintImpulseMult must exceed 1");
+  if (p.sprintBufferMs !== undefined && (!(p.sprintBufferMs > 0) || !Number.isFinite(p.sprintBufferMs))) errs.push("sprintBufferMs must be positive");
+  if (p.recoveryDuration !== undefined && (!(p.recoveryDuration >= 0) || !Number.isFinite(p.recoveryDuration))) errs.push("recoveryDuration must be non-negative");
   if (p.flatHysteresis >= p.flatThreshold)
     errs.push("flatHysteresis must be below flatThreshold, or the classifier has no dead band");
   if (p.balanceKp <= p.gravity)

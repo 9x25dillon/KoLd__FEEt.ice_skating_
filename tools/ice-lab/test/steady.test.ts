@@ -145,13 +145,14 @@ test("the defaults are the owner's pick: off where the setup promises minimal as
 const FALLS: Record<string, { jerky: number[]; calm: number[] }> = {
   // Re-measured 2026-11-14 with the legs moving the load over time (weightTransferMode),
   // on in Simulation and Experimental: [19, 5, 3] / [10, 4, 1] and [29, 21, 14] / [24, 24, 16] before.
-  simulation: { jerky: [20, 4, 4], calm: [10, 3, 2] },
-  // Re-measured 2026-11-14 with Explorer's default push knee (game/setups.ts EXPLORER_PUSH_KNEE),
-  // the owner's pick: [7, 4, 2] and [6, 2, 0] before. Harder pushes, more falls past the lean
-  // limit; 0.5 measured no better ([11, 9, 6], [6, 4, 3]).
-  explorer: { jerky: [10, 8, 5], calm: [11, 6, 6] },
-  repertoire: { jerky: [16, 5, 3], calm: [14, 4, 3] },
-  experimental: { jerky: [25, 20, 14], calm: [23, 16, 17] },
+  // Re-pinned 2026-11-27 for deliberate Task 7 post-fall `recovering` stand-up phase
+  // (RECOVERY_DURATION_S = 0.25 s upright on-ice settle after GetUp before locomotion resumes;
+  // pre-Task-7 counts were simulation [20,4,4]/[10,3,2], explorer [10,8,5]/[11,6,6],
+  // repertoire [16,5,3]/[14,4,3], experimental [25,20,14]/[23,16,17]).
+  simulation: { jerky: [20, 3, 2], calm: [10, 3, 2] },
+  explorer: { jerky: [12, 9, 5], calm: [11, 6, 6] },
+  repertoire: { jerky: [16, 5, 3], calm: [13, 4, 3] },
+  experimental: { jerky: [26, 19, 11], calm: [20, 20, 14] },
 };
 for (const setup of Object.keys(FALLS) as Setup[]) test(`${setup}: a novice falls less with the hand`, () => {
   for (const style of ["jerky", "calm"] as const) {

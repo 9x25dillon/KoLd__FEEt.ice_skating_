@@ -582,6 +582,20 @@ export interface SkaterState {
   strokeScale?: number;
   /** The current stroke's pushKnee, when its push gave one (absent otherwise). */
   strokeKnee?: number;
+  /** True while standing up during the post-fall `recovering` phase (`recoveringTime > 0`). Absent otherwise. */
+  recovering?: boolean;
+  /** Seconds remaining in the post-fall `recovering` stand-up phase. Absent when not recovering. */
+  recoveringTime?: number;
+  /** Previous tick's `input.sprint` state so sprint presses are strictly edge-triggered. Absent until sprint is used. */
+  sprintHeld?: boolean;
+  /** True when an edge-triggered sprint press at standstill (`speed < STOP_EPS`, upright) has armed the next push. */
+  sprintArmed?: boolean;
+  /** Seconds remaining in the `SPRINT_BUFFER_MS` window for a sprint press buffered during `recovering`. */
+  sprintBufferTime?: number;
+  /** True for the single transition frame after `recovering` completes with a buffered sprint still inside `SPRINT_BUFFER_MS`. */
+  sprintFromRecovery?: boolean;
+  /** Impulse multiplier (`SPRINT_IMPULSE_MULT`) active for the single sprint push-off under way; absent on normal strokes. */
+  sprintBoost?: number;
   /** The jump in progress, if any. sim/jump.ts owns every field. */
   jump: JumpState;
   /** The last jump that came down, as the technical panel would read it. */
@@ -908,6 +922,13 @@ export interface SkatingInput {
   spin: boolean;
   /** The Ina Bauer, held: the trailing foot turned out backward beside the lead (movesMode on). */
   inaBauer: boolean;
+  /**
+   * Edge-triggered sprint request (Task 7): from standstill (`speed < STOP_EPS` and upright),
+   * arms the next single push-off with `SPRINT_IMPULSE_MULT`; during post-fall `recovering`,
+   * buffers for `SPRINT_BUFFER_MS` to launch straight into a sprint push when recovery completes.
+   * Optional; absent reads as `false` so existing replays and input literals stay unchanged.
+   */
+  sprint?: boolean;
 }
 
 export const NEUTRAL_INPUT: SkatingInput = {

@@ -55,7 +55,7 @@ import type {
   SkaterState, BladeState, SkatingInput, EdgeEvent, Foot, Fall,
 } from "./types.ts";
 import type { Params } from "./params.ts";
-import { SIM_DT } from "./params.ts";
+import { SIM_DT, STOP_EPS, SPRINT_UPRIGHT_MAX_LEAN, SPRINT_IMPULSE_MULT, SPRINT_BUFFER_MS, RECOVERY_DURATION_S } from "./params.ts";
 import { effectiveRocker, carveRadius, biteCapacity, muLong, equilibriumLean, rinkSlopeAccel } from "./blade.ts";
 import type { IceGrid } from "./ice.ts";
 import type { Vec2 } from "./math.ts";
@@ -872,6 +872,11 @@ export function step(
   // allocation here is a reset, and a reset is allowed to allocate.
   const freshPush = input.push && !s.pushHeld;
   s.pushHeld = input.push;
+  // Sprint is strictly edge-triggered (false -> true press event, never held state).
+  // Kept absent on SkaterState until sprint is actually supplied so pre-existing replays stay byte-identical.
+  const sprintDown = input.sprint === true;
+  const freshSprint = sprintDown && !s.sprintHeld;
+  if (input.sprint !== undefined || s.sprintHeld !== undefined) s.sprintHeld = sprintDown;
   // A move also starts on a fresh press, and for the same reason.
   const heldNow = (input.turn === true ? HELD.Turn : 0) | (input.twizzle === true ? HELD.Twizzle : 0)
     | (input.spin === true ? HELD.Spin : 0) | (input.inaBauer === true ? HELD.InaBauer : 0)
@@ -881,18 +886,46 @@ export function step(
   if (s.fallen && freshPush) {
     // The last landing is kept: it is the record of why they are down. So is
     // the frame count, since the heading is kept and a scheme reads it.
-    const { pos, heading, tick, landed, moveDone, flips, movesHeld, musicCredit, wind, legs, hype, hypeStreak } = s;
+    const { pos, heading, tick, landed, moveDone, flips, movesHeld, musicCredit, wind, legs, hype, hypeStreak, sprintHeld } = s;
+    const recDur = p.recoveryDuration ?? RECOVERY_DURATION_S;
     Object.assign(s, createState(p), { pos, heading, tick, landed, moveDone, flips, movesHeld, musicCredit,
-      wind, legs, hype, hypeStreak, pushHeld: true });
+      wind, legs, hype, hypeStreak, pushHeld: true,
+      ...(sprintHeld !== undefined ? { sprintHeld } : {}),
+      ...(recDur > 0 ? { recovering: true, recoveringTime: recDur } : {}) });
+    delete s.sprintArmed;
+    delete s.sprintBufferTime;
+    delete s.sprintFromRecovery;
+    delete s.sprintBoost;
+    if (recDur <= 0) { delete s.recovering; delete s.recoveringTime; }
     for (const b of s.blade) {
       b.tangent = v2(heading.x, heading.y);
       b.contact = v2(pos.x, pos.y);
+    }
+    if (freshSprint && recDur > 0) {
+      s.sprintBufferTime = (p.sprintBufferMs ?? SPRINT_BUFFER_MS) / 1000;
     }
     events.push({
       tick, type: EVENT.Recovered, foot: s.supportFoot,
       prevCode: EDGE_CODE_NONE, newCode: EDGE_CODE_NONE, prevDwell: 0, value: 0,
     });
     return;
+  }
+
+  // ── 0a. post-fall recovery & sprint pre-input buffer ──────────────────────
+  // Design Bible §3.4: RECOVERY (priority 0) pre-empts elements and locomotion
+  // while the skater stands back up on both blades (`recovering`). An edge-triggered
+  // sprint press during `recovering` is buffered for `SPRINT_BUFFER_MS`; older
+  // presses expire, while a live press at completion launches straight into a
+  // sprint push on the first frame after recovery.
+  const inRecovery = s.recovering === true;
+  if (inRecovery) {
+    if (s.sprintBufferTime !== undefined) {
+      s.sprintBufferTime = Math.max(0, s.sprintBufferTime - dt);
+      if (s.sprintBufferTime <= 1e-9) delete s.sprintBufferTime;
+    }
+    if (freshSprint) {
+      s.sprintBufferTime = (p.sprintBufferMs ?? SPRINT_BUFFER_MS) / 1000;
+    }
   }
 
   // ── 0b. in the air ────────────────────────────────────────────────────────
@@ -915,7 +948,18 @@ export function step(
   }
 
   const alive = !s.fallen;
-  const leanCmd = clamp(axis(input.lean, 0), -1, 1) * pFatigue.maxLean;
+  const stopEps = p.stopEps ?? STOP_EPS;
+  const uprightMax = p.sprintUprightMaxLean ?? SPRINT_UPRIGHT_MAX_LEAN;
+  const speedAtTickStart = len(s.vel);
+  const standstillUpright = alive && !inRecovery && speedAtTickStart < stopEps
+    && Math.abs(s.lean) <= uprightMax && s.move === MOVE.None && s.jump.phase === JUMP_PHASE.None;
+  if (s.sprintArmed && !standstillUpright) delete s.sprintArmed;
+  if (freshSprint && standstillUpright && s.strokeTime <= 0) {
+    s.sprintArmed = true;
+  }
+  const recoverySprintPush = alive && !inRecovery && s.sprintFromRecovery === true;
+  if (s.sprintFromRecovery !== undefined) delete s.sprintFromRecovery;
+  const leanCmd = inRecovery ? 0 : clamp(axis(input.lean, 0), -1, 1) * pFatigue.maxLean;
   // Rate-limited: a leg takes time to bend, and a step command would unload
   // the blades entirely for a tick and read as a jump.
   //
@@ -931,8 +975,10 @@ export function step(
   // Each leg has its own command (kneeSplit); the body's knee, the one that
   // sets the load, bite and jump, is the standing leg's. The pushing leg's
   // bend sets the push (pushKnee). Floored per leg, so either leg can push.
-  const weightR = clamp(axis(input.weight, 0.5), 0, 1);
-  const legTargets = legKnees(input, alive && (input.push || s.strokeTime > 0) ? 0.35 : 0);
+  const weightR = inRecovery ? 0.5 : clamp(axis(input.weight, 0.5), 0, 1);
+  const legTargets = inRecovery
+    ? [0.35, 0.35] as [number, number]
+    : legKnees(input, alive && (input.push || recoverySprintPush || s.strokeTime > 0) ? 0.35 : 0);
   const kneeTarget = clamp(supportKnee(legTargets, weightR), 0, 1);
   s.knee = moveToward(s.knee, kneeTarget, p.kneeRate * dt);
   const knee = s.knee;
@@ -970,11 +1016,11 @@ export function step(
     }
     if (!input.inaBauer || s.fallen || len(s.vel) < 0.5 * p.spiralMinSpeed) spiralEnd(s, events);
   }
-  if (freshMoves & HELD.Turn) turnStart(s, p, false);
-  else if (freshMoves & HELD.Bracket) turnStart(s, p, true);
-  else if (freshMoves & HELD.Twizzle) twizzleStart(s, p);
-  else if (freshMoves & HELD.Spin) spinStart(s, pFatigue, axis(input.carriage, 0), knee, axis(input.pitch, 0));
-  else if (freshMoves & HELD.InaBauer) {
+  if (!inRecovery && (freshMoves & HELD.Turn)) turnStart(s, p, false);
+  else if (!inRecovery && (freshMoves & HELD.Bracket)) turnStart(s, p, true);
+  else if (!inRecovery && (freshMoves & HELD.Twizzle)) twizzleStart(s, p);
+  else if (!inRecovery && (freshMoves & HELD.Spin)) spinStart(s, pFatigue, axis(input.carriage, 0), knee, axis(input.pitch, 0));
+  else if (!inRecovery && (freshMoves & HELD.InaBauer)) {
     // The same button reaches either, by how the skater is already standing:
     // weight shared near evenly is the two-footed Ina Bauer (data/motion-
     // primitives.json's own pre.forward: true); weight clearly on one foot
@@ -1064,8 +1110,14 @@ export function step(
   if (ina) s.supportFoot = s.inaBauer.lead;
 
   // ── 1b. begin a stroke, before any blade tilt is assigned ─────────────────
-  if (alive && input.push && s.strokeTime <= 0 && !turning && !ina) {
+  if (alive && !inRecovery && (input.push || recoverySprintPush) && s.strokeTime <= 0 && !turning && !ina) {
     s.strokeTime = p.strokeDuration;
+    if (recoverySprintPush || (s.sprintArmed && standstillUpright)) {
+      s.sprintBoost = p.sprintImpulseMult ?? SPRINT_IMPULSE_MULT;
+      delete s.sprintArmed;
+    } else if (s.sprintBoost !== undefined) {
+      delete s.sprintBoost;
+    }
     // Two-beat alternation, unless the push names its leg.
     s.strokeFoot = (input.pushFoot === 0 || input.pushFoot === 1 ? input.pushFoot : 1 - s.strokeFoot) as Foot;
     s.strokeScale = input.pushPower === undefined ? undefined : clamp(axis(input.pushPower, 1), 0, 1);
@@ -1595,9 +1647,11 @@ export function step(
       // push drives backward: a C-cut rather than a stroke, and with the moves
       // on a slightly weaker one (backPushScale).
       const back = dot(s.vel, s.heading) < -p.dirSpeedEps ? -1 : 1;
+      const sprintMult = s.sprintBoost ?? 1;
       const wanted = p.strokePower * pushKnee() * p.mass * s.strokeMusicScale * (s.strokeScale ?? 1)
-        * (back < 0 && p.movesMode >= 1 ? p.backPushScale : 1);
-      const force = Math.min(wanted, push.biteCapacity);
+        * (back < 0 && p.movesMode >= 1 ? p.backPushScale : 1) * sprintMult;
+      const cap = sprintMult > 1 ? push.biteCapacity * sprintMult : push.biteCapacity;
+      const force = Math.min(wanted, cap);
       if (s.crossover && crossLat > 0) {
         // Forward only: the inward half was centripetal, shared with the
         // carving blades in section 3, and a centripetal force does no work.
@@ -1607,6 +1661,7 @@ export function step(
         s.vel = add(s.vel, mul(dirv, (force / p.mass) * dt));
       }
     }
+    if (s.strokeTime <= 1e-9 && s.sprintBoost !== undefined) delete s.sprintBoost;
   }
 
   // ── 6. integrate ──────────────────────────────────────────────────────────
@@ -1798,6 +1853,8 @@ export function step(
       s.fallReason = reason;
       s.fallen = true;
       s.strokeTime = 0;
+      delete s.sprintArmed;
+      delete s.sprintBoost;
       events.push({
         tick: s.tick, type: EVENT.Fall, foot: s.supportFoot,
         prevCode: s.blade[s.supportFoot].code, newCode: reason,
@@ -1809,9 +1866,22 @@ export function step(
   // ── 10. is the knee loading a jump, or releasing one? ─────────────────────
   if (!turning) carryDecay(s, p, dt);
   const wasGrounded = s.jump.phase !== JUMP_PHASE.Air;
-  jumpGround(s, legInput(input), pFatigue, dt, events);
+  if (!inRecovery) jumpGround(s, legInput(input), pFatigue, dt, events);
   if (staminaOn && wasGrounded && s.jump.phase === JUMP_PHASE.Air)
     s.legs = clamp(s.legs - p.staminaLegsPerJump, 0, 1);
+  if (inRecovery) {
+    const nextRec = (s.recoveringTime ?? 0) - dt;
+    if (nextRec > 1e-9) {
+      s.recoveringTime = nextRec;
+    } else {
+      delete s.recovering;
+      delete s.recoveringTime;
+      if (s.sprintBufferTime !== undefined && s.sprintBufferTime > 1e-9) {
+        delete s.sprintBufferTime;
+        s.sprintFromRecovery = true;
+      }
+    }
+  }
 
   // ── 11 & 13. musical credit and hype ───────────────────────────────────────
   // Both react to events THIS tick pushed, wherever in the function that
