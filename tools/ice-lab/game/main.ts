@@ -37,6 +37,7 @@ import { COURSES, courseSteps, howContext as padContext, elementHow } from "./pa
 import type { PadCourse } from "./padcourse.ts";
 import type { HowContext } from "./tutorial.ts";
 import { resolveRinkCollision } from "./rink.ts";
+import type { RinkCollisionMode } from "./rink.ts";
 import { IceGrid } from "../sim/ice.ts";
 let careerMode = false, careerEvent = 0, choreography: Choreography | null = null;
 let armDrill: ArmDrill | null = null, drillNext = false;
@@ -70,6 +71,12 @@ const menuInput = new MenuInput();
 let profileIndex = 0;
 let beginner = true;
 let params = { ...BEGINNER_PARAMS };
+const activeCollisionMode = (): RinkCollisionMode =>
+  tutorialMode ? "tutorial"
+    : courseMode ? "beginner"
+    : careerMode || !freeSkate ? "competitive"
+    : beginner ? "beginner"
+    : "simulation";
 
 // ── the rhythm layer's music (game/audio/README.md): presentation only. The
 // selected track's bpm/offset/beatsPerBar/barsPerPhrase feed Params before a
@@ -538,7 +545,7 @@ function frame(now: number) {
     while (accumulator >= SIM_DT && mode === "playing") {
       if(playback) {
         playback.advance(); skater = playback.state; params = playback.params;
-        resolveRinkCollision(skater, playback.events);
+        resolveRinkCollision(skater, playback.events, { mode: activeCollisionMode() });
         elapsedSkate += SIM_DT; scene.update(skater, SIM_DT);
         traceBlades();
         if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
@@ -621,7 +628,7 @@ function frame(now: number) {
       scene.update(skater, SIM_DT);
       if (!unrecorded) recorder.capture(input, params, skater, events, (["A","B","C","D"] as const)[scheme]);
       const wasUp = !skater.fallen;
-      resolveRinkCollision(skater, events);
+      resolveRinkCollision(skater, events, { mode: activeCollisionMode() });
       if (sound && wasUp && skater.fallReason === FALL.Collision) audio.crash();
       if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
         scoredTick = skater.landed.tick; technical += scoreJump(tables, skater.landed)?.score ?? 0;

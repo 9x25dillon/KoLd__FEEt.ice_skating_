@@ -345,6 +345,14 @@ export class IceEngine {
   this.hand.strength=steadyStrength(this.steadyLevel());
   this.syncGhost(false);
  }
+ /** Wall collision mode: assist in beginner free-skate, rookie course, and lessons; hard collision in arcade/career/simulation. */
+ collisionMode(){
+  if(this.mode==='lesson')return 'tutorial';
+  if(this.mode==='rookie'||(this.mode==='free'&&this.beginner))return 'beginner';
+  if(this.mode==='arcade')return 'arcade';
+  if(this.mode==='career'||this.mode==='timed'||this.mode==='showcase')return 'competitive';
+  return 'simulation';
+ }
  /** The steadying hand in force: the player's choice, else the setup's default. */
  steadyLevel(){return this.steadyChoice??steadyDefault(this.setup);}
  advance(controls={},ticks=2,low=false) {
@@ -362,7 +370,7 @@ export class IceEngine {
    if(this.intro){this.intro.tick(SIM_DT,(c.hardware?.buttons?.[0]??0)>.5||c.push);if(this.intro.done)this.intro=null;continue;}
    if(this.player) {
     this.player.advance();this.state=this.player.state;this.params=this.player.params;this.events=this.player.events;
-    resolveRinkCollision(this.state,this.events);
+    resolveRinkCollision(this.state,this.events,{mode:this.replayCollisionMode??this.collisionMode()});
     if(this.pairs&&this.player.input){
      const recorded=this.pairPlayback[this.player.index-1];
      this.pairs.tick(this.state,this.player.input,recorded.actions);
@@ -402,7 +410,8 @@ export class IceEngine {
   if(!this.unrecorded)this.recorder.capture(input,this.params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
-  resolveRinkCollision(this.state,events);this.events.push(...events);
+  this.lastCollisionMode=this.collisionMode();
+  resolveRinkCollision(this.state,events,{mode:this.lastCollisionMode});this.events.push(...events);
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
@@ -485,7 +494,8 @@ export class IceEngine {
   const clip=parseReplay(paired?JSON.stringify(root.solo):json);
   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
-  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;
+  const prevCollision=this.lastCollisionMode??this.collisionMode();
+  this.start({mode:'free'});this.replayCollisionMode=paired?'simulation':prevCollision;this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;
   if(paired){this.mode='pairs';this.pairs=new PairsSession(this.state,this.params,root.challenge);this.pairPlayback=root.partners;}
   return this.snapshot();
  }
