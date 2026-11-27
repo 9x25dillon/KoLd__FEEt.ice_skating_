@@ -596,6 +596,10 @@ export interface SkaterState {
   sprintFromRecovery?: boolean;
   /** Impulse multiplier (`SPRINT_IMPULSE_MULT`) active for the single sprint push-off under way; absent on normal strokes. */
   sprintBoost?: number;
+  /** True while executing a standstill backward push-off (`reversePush`, Task 8); absent otherwise. */
+  reversePush?: boolean;
+  /** Seconds remaining in the active standstill `reversePush` C-cut; absent when not reverse-pushing. */
+  reversePushTime?: number;
   /** The jump in progress, if any. sim/jump.ts owns every field. */
   jump: JumpState;
   /** The last jump that came down, as the technical panel would read it. */
@@ -929,6 +933,14 @@ export interface SkatingInput {
    * Optional; absent reads as `false` so existing replays and input literals stay unchanged.
    */
   sprint?: boolean;
+  /**
+   * Held backward-from-stop input (Task 8): when `speed < STOP_EPS`, enters `reversePush`
+   * and applies `REVERSE_PUSH_IMPULSE` opposite `heading` so the skater transitions into
+   * normal backward skating (`dot(vel, heading) < -dirSpeedEps`, `DIR.Backward`); while
+   * already moving forward at speed, does nothing (no instantaneous reversal).
+   * Optional; absent reads as `false`.
+   */
+  reverse?: boolean;
 }
 
 export const NEUTRAL_INPUT: SkatingInput = {

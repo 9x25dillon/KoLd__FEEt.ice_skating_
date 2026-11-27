@@ -55,7 +55,10 @@ import type {
   SkaterState, BladeState, SkatingInput, EdgeEvent, Foot, Fall,
 } from "./types.ts";
 import type { Params } from "./params.ts";
-import { SIM_DT, STOP_EPS, SPRINT_UPRIGHT_MAX_LEAN, SPRINT_IMPULSE_MULT, SPRINT_BUFFER_MS, RECOVERY_DURATION_S } from "./params.ts";
+import {
+  SIM_DT, STOP_EPS, SPRINT_UPRIGHT_MAX_LEAN, SPRINT_IMPULSE_MULT, SPRINT_BUFFER_MS, RECOVERY_DURATION_S,
+  REVERSE_PUSH_IMPULSE, REVERSE_PUSH_DURATION_S,
+} from "./params.ts";
 import { effectiveRocker, carveRadius, biteCapacity, muLong, equilibriumLean, rinkSlopeAccel } from "./blade.ts";
 import type { IceGrid } from "./ice.ts";
 import type { Vec2 } from "./math.ts";
@@ -896,6 +899,8 @@ export function step(
     delete s.sprintBufferTime;
     delete s.sprintFromRecovery;
     delete s.sprintBoost;
+    delete s.reversePush;
+    delete s.reversePushTime;
     if (recDur <= 0) { delete s.recovering; delete s.recoveringTime; }
     for (const b of s.blade) {
       b.tangent = v2(heading.x, heading.y);
@@ -976,9 +981,11 @@ export function step(
   // sets the load, bite and jump, is the standing leg's. The pushing leg's
   // bend sets the push (pushKnee). Floored per leg, so either leg can push.
   const weightR = inRecovery ? 0.5 : clamp(axis(input.weight, 0.5), 0, 1);
+  const wantReverseFromStop = alive && !inRecovery && input.reverse === true && speedAtTickStart < stopEps
+    && s.strokeTime <= 0 && !s.reversePush && s.move === MOVE.None && s.jump.phase === JUMP_PHASE.None;
   const legTargets = inRecovery
     ? [0.35, 0.35] as [number, number]
-    : legKnees(input, alive && (input.push || recoverySprintPush || s.strokeTime > 0) ? 0.35 : 0);
+    : legKnees(input, alive && (input.push || recoverySprintPush || wantReverseFromStop || s.strokeTime > 0 || s.reversePush === true) ? 0.35 : 0);
   const kneeTarget = clamp(supportKnee(legTargets, weightR), 0, 1);
   s.knee = moveToward(s.knee, kneeTarget, p.kneeRate * dt);
   const knee = s.knee;
@@ -1109,8 +1116,11 @@ export function step(
   // The heading is the lead blade's, which points forward; the trail's points back.
   if (ina) s.supportFoot = s.inaBauer.lead;
 
-  // ── 1b. begin a stroke, before any blade tilt is assigned ─────────────────
-  if (alive && !inRecovery && (input.push || recoverySprintPush) && s.strokeTime <= 0 && !turning && !ina) {
+  // ── 1b. begin a stroke (or standstill reversePush), before blade tilt ──────
+  if (alive && !inRecovery && wantReverseFromStop && !turning && !ina) {
+    s.reversePush = true;
+    s.reversePushTime = p.reversePushDuration ?? REVERSE_PUSH_DURATION_S;
+  } else if (alive && !inRecovery && (input.push || recoverySprintPush) && s.strokeTime <= 0 && !s.reversePush && !turning && !ina) {
     s.strokeTime = p.strokeDuration;
     if (recoverySprintPush || (s.sprintArmed && standstillUpright)) {
       s.sprintBoost = p.sprintImpulseMult ?? SPRINT_IMPULSE_MULT;
@@ -1664,6 +1674,30 @@ export function step(
     if (s.strokeTime <= 1e-9 && s.sprintBoost !== undefined) delete s.sprintBoost;
   }
 
+  // ── 5c. reversePush from standstill (Task 8) ──────────────────────────────
+  // Symmetric two-blade backward C-cut initiated only from standstill (`speed < STOP_EPS`).
+  // Accelerates opposite `s.heading` so `dot(s.vel, s.heading) < -dirSpeedEps` on completion,
+  // matching EDGEWORK's reverse-skating convention (`DIR.Backward`, `skater.gd` backing,
+  // `controls.ts` backward lean/steer, and `moves.ts` `entryDir = -1` turn transitions).
+  if (s.reversePush) {
+    const revDur = p.reversePushDuration ?? REVERSE_PUSH_DURATION_S;
+    const revImp = p.reversePushImpulse ?? REVERSE_PUSH_IMPULSE;
+    const rem = s.reversePushTime ?? 0;
+    const stepDt = Math.min(dt, Math.max(0, rem));
+    if (stepDt > 0 && s.supportMode > 0) {
+      const dvRev = (revImp / p.mass) * (stepDt / revDur);
+      s.vel = add(s.vel, mul(s.heading, -dvRev));
+      for (const b of s.blade) if (b.inContact) b.longSpeed = dot(s.vel, b.tangent);
+    }
+    const nextRem = rem - dt;
+    if (nextRem > 1e-9) {
+      s.reversePushTime = nextRem;
+    } else {
+      delete s.reversePush;
+      delete s.reversePushTime;
+    }
+  }
+
   // ── 6. integrate ──────────────────────────────────────────────────────────
   s.pos = add(s.pos, mul(s.vel, dt));
 
@@ -1855,6 +1889,8 @@ export function step(
       s.strokeTime = 0;
       delete s.sprintArmed;
       delete s.sprintBoost;
+      delete s.reversePush;
+      delete s.reversePushTime;
       events.push({
         tick: s.tick, type: EVENT.Fall, foot: s.supportFoot,
         prevCode: s.blade[s.supportFoot].code, newCode: reason,

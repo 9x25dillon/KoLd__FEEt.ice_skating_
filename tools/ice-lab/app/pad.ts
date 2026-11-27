@@ -85,6 +85,8 @@ export interface Controls {
   autoPush?: boolean;
   /** Optional sprint request (Task 7); omitted when inactive so existing control snapshots stay unchanged. */
   sprint?: boolean;
+  /** Optional backward-from-stop request (Task 8); omitted when inactive so existing control snapshots stay unchanged. */
+  reverse?: boolean;
   /** Left stick, radial deadzone and curve applied, direction preserved. */
   lx: number;
   ly: number;

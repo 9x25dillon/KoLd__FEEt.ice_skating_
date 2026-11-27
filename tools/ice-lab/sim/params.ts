@@ -32,6 +32,8 @@ export interface Params {
   sprintImpulseMult?: number;
   sprintBufferMs?: number;
   recoveryDuration?: number;
+  reversePushImpulse?: number;
+  reversePushDuration?: number;
   // ── blade geometry ────────────────────────────────────────────────────────
   /** Longitudinal rocker radius, m. Bible: 1.8-2.4, tighter toward the front. */
   rocker: number;
@@ -1342,6 +1344,12 @@ export const SPRINT_BUFFER_MS = 125;
 /** s: duration of the post-fall `recovering` stand-up phase after GetUp before locomotion resumes. AUTHORED: 0.25 s (30 ticks at 120 Hz) keeps retries responsive while exceeding SPRINT_BUFFER_MS so early vs late buffered presses separate cleanly. */
 export const RECOVERY_DURATION_S = 0.25;
 
+// ── gameplay backwards-from-stop tuning (Task 8) ────────────────────────────
+/** N·s (kg·m/s): backward push-off impulse applied opposite `s.heading` across a standstill `reversePush` (`9.1 / 55 ≈ 0.1655 m/s` raw, `~0.1525 m/s` net after glide loss on the 55 kg reference skater). AUTHORED: strictly smaller than even a minimum-knee neutral forward stroke (`~0.159 m/s` longitudinal, `~0.258 m/s` total) while clearing `dirSpeedEps` (0.15 m/s) so blades enter `DIR.Backward` (`LB-`/`RB-`) on completion. */
+export const REVERSE_PUSH_IMPULSE = 9.1;
+/** s: duration of the standstill `reversePush` C-cut before transitioning to normal reverse skating. AUTHORED: 0.25 s (30 ticks at 120 Hz), slightly shorter than a 0.30 s forward stroke. */
+export const REVERSE_PUSH_DURATION_S = 0.25;
+
 /**
  * The same validation UEdgeworkTuningAsset::Bake() will have to do in C++.
  * Returns human-readable reasons, empty when the parameter set is usable.
@@ -1354,6 +1362,8 @@ export function validate(p: Params): string[] {
   if (p.sprintImpulseMult !== undefined && (!(p.sprintImpulseMult > 1) || !Number.isFinite(p.sprintImpulseMult))) errs.push("sprintImpulseMult must exceed 1");
   if (p.sprintBufferMs !== undefined && (!(p.sprintBufferMs > 0) || !Number.isFinite(p.sprintBufferMs))) errs.push("sprintBufferMs must be positive");
   if (p.recoveryDuration !== undefined && (!(p.recoveryDuration >= 0) || !Number.isFinite(p.recoveryDuration))) errs.push("recoveryDuration must be non-negative");
+  if (p.reversePushImpulse !== undefined && (!(p.reversePushImpulse > 0) || !Number.isFinite(p.reversePushImpulse))) errs.push("reversePushImpulse must be positive");
+  if (p.reversePushDuration !== undefined && (!(p.reversePushDuration >= 2 * SIM_DT) || !Number.isFinite(p.reversePushDuration))) errs.push("reversePushDuration must be at least two sim ticks");
   if (p.flatHysteresis >= p.flatThreshold)
     errs.push("flatHysteresis must be below flatThreshold, or the classifier has no dead band");
   if (p.balanceKp <= p.gravity)
