@@ -31,6 +31,8 @@ from .intake import _deterministic_json_bytes, sha256_bytes, sha256_file, verify
 from .schemas import validate_evidence_sidecar
 
 ALL_OBSERVABLES = ("O1", "O2", "O3", "O4", "O5", "O6", "O7")
+# Gate §5.1 model band for O3 twizzle_rate_rps (±15% of expected, L2).
+O3_TWIZZLE_RATE_REL_BAND = 0.15
 O5_AIR_TIME_BAND_S = 0.05
 O5_REV_BAND = 0.125
 # ±22.5° (±1/16 rev) orientation reading resolution on takeoff/landing frames (authored).
@@ -51,13 +53,31 @@ def _events_of(rows: list[dict[str, Any]], event: str, phase: str | None = None)
     return out
 
 
-def _timing_blocked_reason(manifest: dict[str, Any]) -> str | None:
+def _is_whole_rev_marker(row: dict[str, Any]) -> bool:
+    """True when a `rev_pass` row marks a whole-revolution boundary (empty or integer value)."""
+    val = (row.get("value") or "").strip()
+    if not val:
+        return True
+    try:
+        num = float(val)
+    except ValueError:
+        return False
+    return math.isfinite(num) and num.is_integer()
+
+
+def _timing_blocked_reason(
+    manifest: dict[str, Any],
+    frames_doc: dict[str, Any] | None = None,
+) -> str | None:
     playback = manifest.get("playback", "unknown")
     if playback != "live":
         return (
             f"playback is '{playback}' with unknown real-time scale factor; "
             "timing metrics are unavailable"
         )
+    vfr = bool((frames_doc or {}).get("vfr")) or bool((manifest.get("video") or {}).get("vfr"))
+    if vfr:
+        return "video stream is variable frame rate (vfr=true); uniform frame-step timing is unavailable"
     return None
 
 
@@ -239,11 +259,15 @@ def _compute_o5_revolutions(
 def _agreed_rev_passes(
     annotations: dict[str, list[dict[str, Any]]],
     phase: str,
+    *,
+    whole_only: bool = False,
 ) -> tuple[dict[str, list[dict[str, Any]]] | None, str | None]:
     """Return per-annotator rev_pass lists for `phase` if >=2 annotators agree within ±1 frame."""
     by_ann: dict[str, list[dict[str, Any]]] = {}
     for ann, rows in annotations.items():
         passes = _events_of(rows, "rev_pass", phase=phase)
+        if whole_only:
+            passes = [p for p in passes if _is_whole_rev_marker(p)]
         if len(passes) >= 2:
             by_ann[ann] = passes
     if len(by_ann) < 2:
@@ -260,6 +284,85 @@ def _agreed_rev_passes(
             return None, f"annotators disagree by >1 frame on rev_pass #{k + 1} in phase '{phase}'"
 
     return by_ann, None
+
+
+def _compute_o3_twizzle_rate(
+    manifest: dict[str, Any],
+    frames_doc: dict[str, Any],
+    annotations: dict[str, list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Compute O3 `twizzle_rate_rps` from whole-revolution frame counts (video alone, Blueprint §7 O3)."""
+    blocked = _timing_blocked_reason(manifest, frames_doc)
+    if blocked:
+        return {
+            "name": "twizzle_rate_rps",
+            "observable": "O3",
+            "status": "unavailable",
+            "reason": blocked,
+        }
+
+    agreed, err = _agreed_rev_passes(annotations, "twizzle", whole_only=True)
+    if agreed is None:
+        return {
+            "name": "twizzle_rate_rps",
+            "observable": "O3",
+            "status": "unavailable",
+            "reason": err or "no agreed whole-revolution twizzle passes",
+        }
+
+    step_s = _frame_step_sec(frames_doc)
+    rate, um, raw = _phase_rate_rps(agreed, step_s)
+    for ann, rows in annotations.items():
+        if ann in raw:
+            all_twizzle = _events_of(rows, "rev_pass", phase="twizzle")
+            excluded = [r["frame_index"] for r in all_twizzle if not _is_whole_rev_marker(r)]
+            if excluded:
+                raw[ann]["excludedPartialFrames"] = excluded
+
+    frames_used = {ann: [p["frame_index"] for p in passes] for ann, passes in agreed.items()}
+    pts_start = min(passes[0]["pts"] for passes in agreed.values())
+    pts_end = max(passes[-1]["pts"] for passes in agreed.values())
+    t_start = round(min(passes[0]["t_sec"] for passes in agreed.values()), 6)
+    t_end = round(max(passes[-1]["t_sec"] for passes in agreed.values()), 6)
+    n_whole = len(next(iter(agreed.values()))) - 1
+    rel_um = (um / rate) if rate > 0 else math.inf
+    promotable = rel_um <= O3_TWIZZLE_RATE_REL_BAND
+    validity = f"phase=twizzle; wholeRevolutions={n_whole}"
+    if not promotable:
+        validity += f"; relative uncertainty ({rel_um:.4f}) exceeds O3 ±{O3_TWIZZLE_RATE_REL_BAND:.2f} band"
+
+    return {
+        "name": "twizzle_rate_rps",
+        "observable": "O3",
+        "status": "observed",
+        "value": rate,
+        "unit": "rev/s",
+        "definition": "revolutions per second over whole revolutions of a travelling twizzle, arms in (fidelity-gate §4.3 O3)",
+        "interval": {
+            "ptsStart": pts_start,
+            "ptsEnd": pts_end,
+            "tStart_s": t_start,
+            "tEnd_s": t_end,
+        },
+        "framesUsed": frames_used,
+        "method": {
+            "id": "twizzle-rev-periods/1",
+            "version": "1.0",
+            "rule": "whole revolutions from >=2 annotators agreeing within <=1 frame on rev_pass(phase=twizzle); partial revolutions excluded",
+            "annotators": sorted(agreed.keys()),
+            "framesUsed": frames_used,
+        },
+        "raw": raw,
+        "filtered": None,
+        "uncertainty": {
+            "kind": "resolution+annotator",
+            "halfWidth_rps": um,
+            "derivation": "RSS(±1 frame per revolution boundary over whole-revolution span, half annotator spread)",
+        },
+        "assumptions": ["shot is real time, not slow motion", "constant frame rate across twizzle window"],
+        "validity": validity,
+        "promotable": promotable,
+    }
 
 
 def _phase_rate_rps(
@@ -843,6 +946,9 @@ def run_metrics(
             metrics_list.extend(_compute_o6_metrics(manifest, frames_doc, annotations))
         elif obs == "O2":
             metrics_list.append(_compute_o2_trace_radius(calib, annotations))
+        elif obs == "O3":
+            metrics_list.append(_compute_o3_twizzle_rate(manifest, frames_doc, annotations))
+            metrics_list.extend(_unavailable_plane_metrics("O3"))
         elif obs == "O4":
             metrics_list.extend(_compute_o4_glide_decay(manifest, calib, annotations))
         elif obs == "O7":
