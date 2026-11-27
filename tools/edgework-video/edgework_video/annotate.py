@@ -30,6 +30,7 @@ VALID_EVENTS = frozenset({
     "landing_heading_deg",
     "rev_pass",
     "blade_contact",
+    "cusp",
     "reject_start",
     "reject_end",
 })
@@ -106,21 +107,22 @@ def parse_events_csv(csv_path: Path, frames_doc: dict[str, Any]) -> list[dict[st
                     f"Line {line_no}: '{event}' requires a numeric 'value' in degrees.",
                     EXIT_INVALID_INPUT,
                 ) from exc
-        elif event == "blade_contact":
-            parts = [p.strip() for p in value.split(",")]
-            if len(parts) != 2:
-                raise EdgeworkVideoError(
-                    f"Line {line_no}: 'blade_contact' requires value='u,v' image pixel coordinates.",
-                    EXIT_INVALID_INPUT,
-                )
-            try:
-                float(parts[0])
-                float(parts[1])
-            except ValueError as exc:
-                raise EdgeworkVideoError(
-                    f"Line {line_no}: 'blade_contact' coordinates '{value}' must be numeric 'u,v'.",
-                    EXIT_INVALID_INPUT,
-                ) from exc
+        elif event in {"blade_contact", "cusp"}:
+            if event == "blade_contact" or value:
+                parts = [p.strip() for p in value.split(",")]
+                if len(parts) != 2:
+                    raise EdgeworkVideoError(
+                        f"Line {line_no}: '{event}' requires value='u,v' image pixel coordinates.",
+                        EXIT_INVALID_INPUT,
+                    )
+                try:
+                    float(parts[0])
+                    float(parts[1])
+                except ValueError as exc:
+                    raise EdgeworkVideoError(
+                        f"Line {line_no}: '{event}' coordinates '{value}' must be numeric 'u,v'.",
+                        EXIT_INVALID_INPUT,
+                    ) from exc
 
         fr = frames[frame_idx]
         rows.append({
