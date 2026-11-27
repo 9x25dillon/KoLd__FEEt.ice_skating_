@@ -9,7 +9,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover — stdlib-only runners without numpy
+    np = None  # type: ignore[assignment]
 
 from .constants import WIREFRAME_BONES, WIREFRAME_JOINTS, WIREFRAME_SCHEMA
 
@@ -87,6 +90,8 @@ def map_joints_frame(
     conf: np.ndarray | None = None,
 ) -> tuple[dict[str, list[float]], dict[str, float]]:
     """Maps one frame of (N, 3) 3D joints into EDGEWORK's 18-joint dictionary + confidence map."""
+    if np is None:
+        raise ImportError("numpy is required for 3D joint array mapping")
     joints: dict[str, list[float]] = {}
     scores: dict[str, float] = {}
 
@@ -143,6 +148,8 @@ def map_joints_frame(
 
 def to_yup(vec: list[float] | np.ndarray, coord_space: str) -> np.ndarray:
     """Converts world-zup to EDGEWORK/Godot right-handed Y-up; matches wireframe.ts toYUp()."""
+    if np is None:
+        raise ImportError("numpy is required for to_yup array conversion")
     x, y, z = float(vec[0]), float(vec[1]), float(vec[2])
     if coord_space == "world-zup":
         return np.array([x, z, -y], dtype=np.float64)

@@ -7,6 +7,9 @@ on:
   pull_request:
     paths:
       - "tools/ice-lab/**"
+      - "tools/video-pose/**"
+      - "tools/edgework-video/**"
+      - "tools/wireframe-parity/**"
       - "games/ice-run-godot/**"
       - "games/ice-run-unreal/**"
       - "data/validation/**"
@@ -16,6 +19,9 @@ on:
   push:
     paths:
       - "tools/ice-lab/**"
+      - "tools/video-pose/**"
+      - "tools/edgework-video/**"
+      - "tools/wireframe-parity/**"
       - "games/ice-run-godot/**"
       - "games/ice-run-unreal/**"
       - "data/validation/**"
@@ -59,6 +65,13 @@ jobs:
       - name: Verify the Unreal client's bridge contract
         working-directory: .
         run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/unreal.tap" games/ice-run-unreal/tests/*.test.mjs
+      # No numpy on the runner: the stdlib wireframe reader twin runs; numpy-backed extraction checks skip with a reason.
+      - name: Verify the video-pose Python lane
+        working-directory: .
+        run: python3 -m unittest discover -s tools/video-pose -p "test_*.py"
+      - name: Verify the edgework-video Python lane
+        working-directory: .
+        run: python3 -m unittest discover -s tools/edgework-video/tests
       # The fidelity gate (docs/fidelity-gate.md): exit 1 on any failing sourced
       # case. The human report goes to the log; the JSON is kept as an artifact;
       # the Markdown report is regenerated over the committed one.
