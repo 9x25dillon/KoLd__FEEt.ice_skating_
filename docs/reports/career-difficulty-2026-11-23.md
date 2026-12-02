@@ -69,7 +69,7 @@ into edge control. Ten points of spring only rescues the jump at 0.88 legs; at 0
 - The pilot doesn't turn forward after a jump (see above); runs where the second jump's entry was backward
   (`fwdcos -1`) fall for that reason too.
 
-## Decisions for the owner (none taken)
+## Decisions for the owner (taken the same day: 1, 3 and 4)
 
 Each of these is either a loosening, a physics change, or authored content, so the hand-off rules leave them to you:
 1. **The jump bar under fatigue:** e.g. `jumpBar` relaxing with spent legs (a loosening of the 2026-11-02 rule).
@@ -81,3 +81,94 @@ Each of these is either a loosening, a physics change, or authored content, so t
    Presentation only, but it doesn't remove the wall.
 
 Re-run: `node games/ice-run-godot/tools/prepare.mjs --engine-only && nice node games/ice-run-godot/tools/career_difficulty.mjs --json=out.json` (about 10 minutes).
+
+## Measured on main, after the owner's decisions (2026-12-02)
+
+The owner answered "1,3,4". Decisions 1 (`jumpTurnFor`: the bar is `max(0.35, 0.5 × legs at take-off)`) and 4
+(spring ties edge control in `OVERALL_WEIGHTS`, floors re-derived) landed in #134. Decision 3 lands with this section:
+**Nationals drops its third jump and the edge before it**, so it is the Northern Cup's program with a closing crossover.
+A player can still plan the third (`PLAN_EXTRA`).
+
+Same tool, same grid, same fresh skater (so decision 4 does not enter these numbers), on three engines: `70cba84`
+(main after #134, before #137), `f33593d` (today's main, with #137's standing start and boards unstick), and `f33593d`
+with decision 3. The runs are deterministic: `70cba84` reproduces what the 23 November session measured after
+decision 1 and never committed (finished runs, where the rest stop, the Northern Cup's 42 crossover falls).
+
+| # | Event | Before the decisions (above) | After decision 1 (`70cba84`) | Today's main (`f33593d`) | With decision 3 |
+|---|---|---|---|---|---|
+| 0–3 | First ice to Regional spotlight | all finish | all finish | all finish | unchanged |
+| 4 | Championship program | 7/21 | 21/21 (6 gold) | 20/21 (0 gold) | unchanged |
+| 5 | Sectional qualifier | 21/21 | 21/21 | 21/21 | unchanged |
+| 6 | Autumn Trophy | 0/21 | 18/21 (5 gold) | 18/21 (5 gold) | unchanged |
+| 7 | Northern Cup | 0/21 | 17/21 (3 gold) | 19/21 (1 gold) | unchanged |
+| 8 | Nationals | 0/21 | 12/21 | 7/21: 12 runs stop on the **third** jump | **19/21** (16 silver, 3 bronze) |
+| 9 | Exhibition gala | 6/7 | 6/7 | 7/7 | unchanged |
+
+"Unchanged": decision 3 touches only Nationals' routine. With it, every unfinished run on the ladder stops on a
+**second** jump: Championship 1, Autumn Trophy 3, Northern Cup 2, Nationals 2. Nationals skates as the Northern Cup
+does: the same two runs stuck on the second jump, the same 56 jump falls and 2 spin falls, and 2 more on its closing
+crossover (below).
+
+### What #137 changed in the ladder
+
+#137 turned on the standing start (`startPushMode`) and getting unstuck from the boards (`boardsUnstickMode`) in every
+setup; its report did not re-measure the career. Between `70cba84` and `f33593d` the ladder moved both ways, and
+switching each mode off in today's `game/setups.ts` (scratch copies, not committed) shows which did what:
+
+| Engine | Championship: finished, gold, jump falls | Northern Cup: finished, gold, jump falls, crossover falls |
+|---|---|---|
+| `70cba84`, before #137 | 21/21, 6, 14 | 17/21, 3, 14, 42 |
+| today, standing start off | 21/21, 6, 14 | 20/21, 3, 14, 21 |
+| today, boards unstick off | 20/21, 0, 28 | 16/21, 1, 110, 0 |
+| today, both on | 20/21, 0, 29 | 19/21, 1, 56, 0 |
+
+- **The standing start moved the jumps.** With it off, the Championship is exactly as before #137. In one traced run
+  (Championship, orbit 12 m, entry 3.6 m/s) the pilot is back to its entry speed sooner after the spin, takes the
+  second jump at 31.5 s instead of 35.1 s from much the same take-off (3.47 against 3.49 m/s, lean 0.212 against 0.207,
+  legs 0.889 against 0.878), and turns 0.439 where it turned 0.505: short of the bar at those legs (0.444) by 0.006 of
+  a turn, about 2°. It retries 4 s later still travelling backward and falls on landing (the pilot's known retry, 2026-11-18). The
+  turn differing from a near-identical take-off is the chaos `rival_baseline.mjs` warns of ("a tenth of a second
+  changes a landing"); this pilot cannot show whether a person's second jump turns less after a standing start.
+- **Both modes ended the crossover-after-spin stall** that the 23 November measurement left for a separate look (3 runs
+  and 42 falls in the Northern Cup). Getting unstuck from the boards lets those three runs finish; the standing start
+  removes the falls themselves.
+
+### The crossover falls left
+
+Two in 21 Nationals runs, both on the closing crossover after the second spin, and both runs finish. Traced (orbit
+14 m, entry 3.6 m/s, fall at 49.2 s): just after a push, as the speed reaches 3 m/s, the pilot steps its stick from the
+orbit's 0.41 to the crossover's 0.60 in one tick. Both blades skid for about half a second, their edge force pointing
+away from the lean (−19 to −37 N, no curve), while the lean grows from 0.13 to 0.39 rad. When the edges bite again they
+trace a 2.3 m curve, which holds 0.37 rad, but the lean is already past it and runs on to 1.14 rad (`fallLean` 1.13).
+The carve comes back, too late. It starts with the pilot's step input, not the boards; whether easing the stick over
+avoids it is not measured.
+
+### The rival baseline
+
+`game/rivals.ts` BASELINE is the median clean total of the same pilot: season one on the grid above, season two on the
+wide grid (`--wide`, 45 runs). Measured on today's main (Nationals with decision 3); nothing is re-pinned here.
+
+| # | Event | BASELINE | Clean runs | Median now |
+|---|---|---|---|---|
+| 0 | First ice | 16.5 | 7/7 | 16.4 |
+| 1 | Club debut | 16.7 | 7/7 | **10.6** |
+| 2 | Jump showcase | 17.5 | 18/21 | 17.9 |
+| 3 | Regional spotlight | 16.0 | 21/21 | 15.2 |
+| 4 | Championship program | 30.9 | 0/21 | none clean (34.0 on `70cba84`, 6/21) |
+| 5 | Sectional qualifier | 15.5 | 45/45 | 15.2 |
+| 6 | Autumn Trophy | 12.8 | 8/45 | **15.8** |
+| 7 | Northern Cup | 32.0 | 8/45 | 30.9 |
+| 8 | Nationals | 32.0, borrowed | 7/45 | 30.2 |
+| 9 | Exhibition gala | 16.4 | 30/45 | 16.7 |
+
+- Nationals has clean runs for the first time, and its 30.2 is within 0.7 of the Northern Cup's own 30.9. Both sit
+  under 32.0 by about the gap the owner kept on 2026-11-18 (31.0 against 32.0), so the borrowing still holds.
+- The Autumn Trophy's 12.8 came from 3 clean runs on 2026-11-11; with 8 it measures 15.8.
+- Club debut's runs are all clean, but their PCS falls with the orbit's size, 15.9 at 9 m to 10.3 at 12 m (no TES, no
+  deductions). It was the same on `70cba84`, so it predates #137. Not looked into here.
+
+Re-run, about 6 minutes with one process per event:
+
+    node games/ice-run-godot/tools/prepare.mjs --engine-only
+    nice node games/ice-run-godot/tools/career_difficulty.mjs --from=8 --to=8 --json=ev8.json    # each event, 0 to 9
+    nice node games/ice-run-godot/tools/nationals_diag.mjs nationals                           # the wide grid, per run
