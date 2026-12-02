@@ -80,11 +80,19 @@ test("arms-head is the only cosmetic mask and cannot drive trunk, twist, pelvis 
   assert.throws(() => wireframeFrameToPose(frame(), "world-yup", { mask: "upper-body" as never }), /Unsupported wireframe mask/);
 });
 
+test("a straight-legged source stands at the rig's own standing pelvis (types.ts STAND), from any world origin", () => {
+  const f = frame(); delete (f as { ext?: unknown }).ext;
+  const up = { ...f, joints: Object.fromEntries(Object.entries(f.joints).map(([k, v]) => [k, [v![0], v![1] + 0.5, v![2]]])) } as WireframeFrame;
+  const stand = DEFAULT_RIG.thigh + DEFAULT_RIG.shin + DEFAULT_RIG.ankleHeight;
+  for (const g of [f, up]) assert.ok(Math.abs(wireframeFrameToPose(g, "world-yup", { settleOnIce: false }).pelvis! - stand) < 1e-12);
+});
+
 test("pelvis ratio retargets to the destination leg length and builds Clip/Track", () => {
   const f = { ...frame(), ext: { pelvisHeightRatio: 1.1 } };
   const rig = { ...DEFAULT_RIG, thigh: 0.5, shin: 0.4 };
   const pose = wireframeFrameToPose(f, "world-yup", { rig, settleOnIce: false });
-  assert.ok(Math.abs(pose.pelvis! - 0.99) < 1e-12);
+  // 1.1 x (0.5 + 0.4) above the ankle, plus the rig's ankle height: Pose.pelvis is over the ice (re-pinned 2026-11-27).
+  assert.ok(Math.abs(pose.pelvis! - (0.99 + rig.ankleHeight)) < 1e-12);
   const seq = sequence([f, { ...f, t: 0.2 }]);
   const c = wireframeToClip(seq, { rig });
   const tr = wireframeToTrack(seq, { rig }, 30);
