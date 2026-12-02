@@ -32,7 +32,9 @@ test("every rival has a backstory, and their overall tells the same story as the
   assert.equal(rivalProfile("Nobody"), null);
 });
 
-test("Lio Tarrant's backstory names no pronoun while Lio's part is the owner's call", () => {
+// Written while Lio's part was the owner's open call; since 2026-12-02 she skates in the women's field
+// (test/story.test.ts), and the backstory still reads the same without a pronoun.
+test("Lio Tarrant's backstory names no pronoun", () => {
   assert.doesNotMatch(RIVAL_BACKSTORIES["Lio Tarrant"].story + RIVAL_BACKSTORIES["Lio Tarrant"].shaped, /\b(he|him|his|she|her|hers)\b/i);
 });
 
