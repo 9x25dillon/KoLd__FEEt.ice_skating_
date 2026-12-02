@@ -17,6 +17,7 @@ test("every rival has a look: a full costume, and a built model with a skater's 
   }
   assert.equal(Object.keys(RIVAL_LOOKS).length, RIVALS.length);
   assert.equal(rivalLook("Nobody"), null);
-  // Who is built (2026-11-11): all but Lio Tarrant, whose part is an open question.
-  assert.deepEqual(RIVALS.filter(r => rivalLook(r.name)!.model === null).map(r => r.name), ["Lio Tarrant"]);
+  // Who is built: all but Lio Tarrant on 2026-11-11, while her part was an open question; all six
+  // since 2026-12-02, when the owner left it to Claude and her model was built.
+  assert.deepEqual(RIVALS.filter(r => rivalLook(r.name)!.model === null).map(r => r.name), []);
 });

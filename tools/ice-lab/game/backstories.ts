@@ -65,8 +65,9 @@ const st = (strength: number, spring: number, edgeControl: number, balance: numb
   ({ strength, spring, edgeControl, balance, stamina });
 
 /**
- * The field. Lio Tarrant's words name nobody's pronoun: whether Lio skates in
- * this women's field or a men's one is still the owner's call (Hand_off.md).
+ * The field, women's singles. Lio Tarrant's part was the owner's open call until 2026-12-02, when
+ * it was left to Claude: she skates in this field (game/cast.ts builds her model). Her backstory
+ * still names no pronoun; the season's chapters (game/story.ts) say "she".
  */
 export const RIVAL_BACKSTORIES: Record<(typeof RIVALS)[number]["name"], Backstory> = {
   "Ansa Merrow": {
@@ -120,7 +121,7 @@ export function overallForLevel(level: number): number { return 50 + 20 * (level
 export function rivalProfile(name: string): SkaterProfile | null {
   const b = (RIVAL_BACKSTORIES as Record<string, Backstory>)[name];
   if (!b) return null;
-  // Lio has no model yet (game/cast.ts): the reference height until one is built.
+  // A rival without a built model (none since 2026-12-02, game/cast.ts) takes the reference height.
   const heightM = (RIVAL_LOOKS as Record<string, { height: number | null }>)[name]?.height ?? 1.62;
   return makeProfile(name, { heightM, massKg: massFor(heightM, b.build), bladeWear: 0.1, stats: { ...b.stats } });
 }

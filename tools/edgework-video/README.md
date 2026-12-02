@@ -6,6 +6,10 @@ Offline video-to-motion and evidence intake pipeline for **EDGEWORK**, built fro
 - **Two lanes on one source timeline:**
   - **Evidence lane (`edgework-evidence/1`):** 2D keypoints, two-annotator events, frame counts, and surveyed ice-plane homography. Never inherits 3D pose-model contact assumptions.
   - **Animation lane (`edgework-wireframe/1`):** 3D pose recovery feeding cosmetic `arms` layer cues and full-body showcase Tracks. Never produces fidelity evidence.
+    The frame-by-frame translation is **not** done here: `edgework_video/wireframe.py` calls the canonical Python reader,
+    [`tools/video-pose/reader.py`](../video-pose/reader.py) (owner, 2026-11-27), and adds only the edgework-export/1 writer
+    profile (validation, rounding, Clip + Track + QA). [`tools/wireframe-parity`](../wireframe-parity/parity.mjs) keeps it,
+    the reader and the TypeScript reader in agreement.
 - **Licensing posture:** `research-only` for 3D pose backends (GVHMR / WHAM / SMPL / YOLOv8) until legal review. The `intake`, `annotate`, `metrics`, and `verify` stages use **Python's standard library + `ffprobe`** only (no GPU, no external packages, no network).
 - **Repo boundary:** Source video **never** enters the repository. `--takes-root` must live outside any git worktree.
 

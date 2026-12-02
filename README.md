@@ -67,13 +67,13 @@ is no motion capture.
 | **Creation** | Compose a program on the game's music in the Composer, then watch the computer skate it. |
 | **Watch a demonstration** | The computer pilot skates with an on-screen controller showing its inputs. |
 | **Learn your controls** | Guided lessons (below). |
-| **Pairs** and **Pairs challenge** | A partner on the ice, presented and lifted through the same bridge; a 90-second challenge. |
+| **Pairs** and **Pairs challenge** | A partner on the ice, a pairs man in shirt and trousers ([the pair](docs/presentation/cast/pairs-lineup.png)), presented and lifted through the same bridge; a 90-second challenge. |
 | **Rookie course** and **Ice Run** | Eight gates to learn a line; a 90-second course of lights. |
 
 ### The career
 
 - **Six rivals**: Ansa Merrow, Lio Tarrant, Katya Vell, Noor Ashdown, Remi Castellan and Teodora Wynn,
-  each with a backstory and a style; five skate on their own model (Lio Tarrant's isn't built yet). Their scores come from the same solver, measured with a scripted
+  each with a backstory and a style, and each skates on her own model ([the field](docs/presentation/cast/cast-lineup.png)). Their scores come from the same solver, measured with a scripted
   pilot. Before a program the warm-up group shares the ice; after it come the kiss-and-cry and a podium
   that plays (gold waves, silver holds the flowers).
 - **Create a skater** from seven origins (rink rat, gymnast, ballet, hockey, speed skater, roller rink, late
@@ -154,8 +154,8 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1207 tests: 1206 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 87 tests: 87 pass, 0 fail |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1208 tests: 1207 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 85 tests: 85 pass, 0 fail |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 11 tests: 9 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 38 cases: 11 pass, 0 fail, 25 unsourced, 2 unmodelled |
@@ -204,7 +204,8 @@ so the gate is **not met**.
 | 23 Nov | `edgework-video intake`: the first step of the video blueprint, owner-approved, research-only licensing | merged (#135) |
 | 23 Nov | Stage A of the video blueprint: an `edgework-wireframe/1` reader in Python (with TypeScript parity to 1e-9) and the TypeScript Pose/Clip/Track translator | merged (#133, #136) |
 | 27 Nov | A quick standing start (`startPushMode`), never stuck on the boards (`boardsUnstickMode`), backward from a stop; the stroke model measured against a youth sprint start ([report](docs/stroke-start-2026-11-27.md)) | merged (#137) |
-| 2 Dec | Season two finished: Nationals asks two jumps (the owner's decision 3), and the career ladder re-measured after the balance decisions and the standing start ([report](docs/reports/career-difficulty-2026-11-23.md#measured-on-main-after-the-owners-decisions-2026-12-02)) | PR #138 |
+| 27 Nov | The three wireframe readers (TypeScript, `video-pose`, `edgework-video`) agree on one pelvis rule, height over the ice; a cross-language parity test holds them together; `video-pose` is the canonical Python reader ([report](docs/reports/wireframe-parity-2026-11-27.md)) | PR #139 |
+| 2 Dec | Season two finished: Nationals asks two jumps (the owner's decision 3), and the career ladder re-measured after the balance decisions and the standing start ([report](docs/reports/career-difficulty-2026-11-23.md#measured-on-main-after-the-owners-decisions-2026-12-02)) | merged (#138) |
 
 **The career balance pass (23 Nov).** A scripted pilot skated every event 21 times. Every event with a
 second jump stalled on it: jump rotation follows leg stamina, and the legs barely recover inside a program

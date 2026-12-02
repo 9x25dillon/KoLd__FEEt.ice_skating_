@@ -242,7 +242,10 @@ func _ready() -> void:
 	kiss_cry = KissCry.new()
 	add_child(kiss_cry)
 	partner = Skater.new()
-	partner.model_path = CHARACTERS[2].path
+	# A pairs man in shirt and trousers (tools/build_athlete.py --partner, 2026-12-02); the Black
+	# Berserker stood in until then, and still does if the partner's model is missing.
+	var partner_model := "res://assets/generated/skater-partner.glb"
+	partner.model_path = partner_model if ResourceLoader.exists(partner_model) else CHARACTERS[2].path
 	partner.visible = false
 	add_child(partner)
 	ghost_skater = Skater.new()

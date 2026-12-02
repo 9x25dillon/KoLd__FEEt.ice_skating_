@@ -1,6 +1,6 @@
 {
   "schema": "edgework-wireframe-parity/1",
-  "note": "Shared declarative cases for the TypeScript and Python edgework-wireframe/1 translators. Canonical copy lives at tools/ice-lab/test/fixtures/wireframe-parity-v1.json (codex-ff46); this is the Python lane's identical copy for independent parity.",
+  "note": "Shared declarative cases for the TypeScript and Python edgework-wireframe/1 translators.",
   "baseFrame": {
     "t": 0,
     "joints": {
@@ -17,9 +17,9 @@
       "shoulderL": [-0.2, 1.3, 0],
       "shoulderR": [0.2, 1.3, 0],
       "elbowL": [-0.48, 1.25, -0.05],
-      "elbowR": [0.48, 1.25, -0.05],
+      "elbowR": [0.48, 1.35, -0.1],
       "wristL": [-0.68, 1.15, -0.1],
-      "wristR": [0.68, 1.15, -0.1]
+      "wristR": [0.68, 1.45, -0.2]
     },
     "confidence": {
       "pelvis": 0.9, "hipL": 0.9, "hipR": 0.9, "kneeL": 0.9, "kneeR": 0.9,
@@ -64,7 +64,7 @@
     {
       "id": "pelvis-ratio",
       "operation": { "targetRig": { "thigh": 0.5, "shin": 0.4 } },
-      "expected": { "pelvis": 0.99 }
+      "expected": { "pelvis": 1.095, "note": "1.1 x (0.5 + 0.4) above the ankle + DEFAULT_RIG.ankleHeight 0.105: Pose.pelvis is over the ice (2026-11-27)" }
     }
   ]
 }

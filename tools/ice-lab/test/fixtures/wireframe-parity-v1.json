@@ -64,7 +64,7 @@
     {
       "id": "pelvis-ratio",
       "operation": { "targetRig": { "thigh": 0.5, "shin": 0.4 } },
-      "expected": { "pelvis": 0.99 }
+      "expected": { "pelvis": 1.095, "note": "1.1 x (0.5 + 0.4) above the ankle + DEFAULT_RIG.ankleHeight 0.105: Pose.pelvis is over the ice (2026-11-27)" }
     }
   ]
 }
