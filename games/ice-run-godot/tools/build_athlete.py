@@ -39,6 +39,12 @@ RIVALS={
  # The national champion: the tallest and the most muscle, cropped hair.
  'teodora':{'targets':[('african-female-young',.6),('caucasian-female-young',.4),('universal-female-young-maxmuscle-averageweight',.55),('universal-female-young-averagemuscle-minweight',.3)],'height':1.68,
   'skin':'young_darkskinned_female_diffuse.png','hair':'short04','hair_png':'short04_Brown.png','seed':20261115},
+ # The acrobats' youngest (built 2026-12-02; the owner left Lio's part to Claude: she skates in this
+ # women's field): compact and the most spring in the field, lean muscle, a ponytail tied back for the air.
+ # The black paint: tinted by her costume's espresso (game/cast.ts) it reads dark brown; the Brown paint's
+ # orange tips read auburn, Remi's colour, on the studio renders.
+ 'lio':{'targets':[('caucasian-female-young',.6),('asian-female-young',.4),('universal-female-young-maxmuscle-minweight',.5),('universal-female-young-averagemuscle-averageweight',.25),('female-young-averagemuscle-averageweight-idealproportions',.35)],'height':1.55,
+  'skin':'young_lightskinned_female_diffuse2.png','hair':'ponytail01','hair_png':'ponytail01_black.png','seed':20261202},
 }
 # Create-a-skater's builds (game/backstories.ts BUILDS; owner, 2026-11-14: "build more character
 # models"): the athlete's skin, hair and height, only the body's shape changed. Athletic is the

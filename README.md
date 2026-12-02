@@ -73,7 +73,7 @@ is no motion capture.
 ### The career
 
 - **Six rivals**: Ansa Merrow, Lio Tarrant, Katya Vell, Noor Ashdown, Remi Castellan and Teodora Wynn,
-  each with a backstory and a style; five skate on their own model (Lio Tarrant's isn't built yet). Their scores come from the same solver, measured with a scripted
+  each with a backstory and a style, and each skates on her own model ([the field](docs/presentation/cast/cast-lineup.png)). Their scores come from the same solver, measured with a scripted
   pilot. Before a program the warm-up group shares the ice; after it come the kiss-and-cry and a podium
   that plays (gold waves, silver holds the flowers).
 - **Create a skater** from seven origins (rink rat, gymnast, ballet, hockey, speed skater, roller rink, late

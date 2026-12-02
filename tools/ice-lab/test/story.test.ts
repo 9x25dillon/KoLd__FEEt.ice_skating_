@@ -75,3 +75,11 @@ test("the coach reads and never writes", () => {
   coachAdvice(v);
   assert.equal(JSON.stringify(v), before);
 });
+
+test("Lio Tarrant skates in this women's field: no chapter calls her he (decided 2026-12-02)", () => {
+  // The owner left Lio's part to Claude; she skates here, in her own model (game/cast.ts).
+  const lio = CHAPTERS.flatMap(c => Object.values(c)).filter((t): t is string => typeof t === "string" && t.includes("Lio"));
+  assert.ok(lio.length >= 3, "Lio is in the season's chapters");
+  for (const t of lio) assert.doesNotMatch(t, /\b(he|him|his|himself)\b/i, t);
+  assert.ok(lio.some(t => /\b(she|her)\b/.test(t)), "and they say she");
+});
