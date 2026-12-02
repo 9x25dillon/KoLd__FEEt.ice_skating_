@@ -26,6 +26,12 @@ import { CAREER_EVENTS, seasonOf } from "./career.ts";
 // the weight transfer on, Nationals still has no clean run, but turning the transfer off gives
 // 0/45 too: the cause is a fresh skater's legs (jump 2 takes off on ~0.81, turns 0.42-0.52), not
 // the transfer. Northern Cup re-measured with it on: 31.0 (7/45), with it off 32.04 (7/45).
+//
+// 2026-12-02 (docs/reports/career-difficulty-2026-11-23.md, "Measured on main"), with the fatigue-eased jump bar and
+// Nationals at two jumps (the owner's decisions 1 and 3): Nationals has clean runs now, 30.2 (7/45), within 0.7 of the
+// Northern Cup's own 30.9 (8/45) on the same engine; both sit under the borrowed 32.0 by about the 11-18 gap the owner
+// kept. Nothing here is re-pinned (the owner's call), nor the two larger drifts that report measures: Autumn Trophy
+// 12.8 (3 clean runs, 2026-11-11) now 15.8, and Club debut 16.7 now 10.6.
 export const BASELINE = [16.5, 16.7, 17.5, 16.0, 30.9, 15.5, 12.8, 32.0, 32.0, 16.4] as const;
 /** `season`: the first season a rival skates in. Their growth runs on through every event. */
 export const RIVALS = [
