@@ -92,6 +92,16 @@ var blade_filter := 0.0
 var crowd_filter := 0.0
 var crowd_swell := 0.0
 var landing_envelope := 0.0
+var landing_bite := 0.0
+var fall_envelope := 0.0
+var takeoff_envelope := 0.0
+var carve_phase := 0.0
+var spin_phase := 0.0
+var last_jump_phase := 0
+var last_routine_index := -1
+var last_combo_heard := ""
+var last_foot_change_heard := false
+var was_fallen_audio := false
 var catalog: Dictionary = {}
 var frame: Dictionary = {}
 var playing := false
@@ -2074,6 +2084,16 @@ func on_engine(op: String, data: Dictionary) -> void:
 		apply_ghost(true)
 		last_result_tick = -1
 		last_landing_tick = -1
+		var start_jump = frame.state.get("jump")
+		last_jump_phase = int(start_jump.get("phase",0)) if start_jump is Dictionary else 0
+		var start_routine = frame.get("routine")
+		last_routine_index = int(start_routine.get("index",0)) if start_routine is Dictionary else -1
+		last_combo_heard = ""
+		last_foot_change_heard = false
+		was_fallen_audio = bool(frame.state.get("fallen",false))
+		takeoff_envelope = 0.0
+		landing_bite = 0.0
+		fall_envelope = 0.0
 		music.stream = load("res://assets/generated/audio/"+str(catalog.tracks[int(frame.track)].file))
 		music_waiting = frame.get("intro") != null
 		if DisplayServer.get_name() != "headless" and not music_waiting:
@@ -2114,17 +2134,49 @@ func on_engine(op: String, data: Dictionary) -> void:
 	ribbon.update_state(frame)
 	var active_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
 	broadcast.update_state(frame,active_setup if not active_setup.is_empty() else "custom",["TRACKING","BROADCAST","RINK","BLADE"][camera_mode])
+	var jump_now = frame.state.get("jump")
+	var jump_phase_now := int(jump_now.get("phase",0)) if jump_now is Dictionary else 0
+	if jump_phase_now == 2 and last_jump_phase != 2:
+		takeoff_envelope = .42
+	last_jump_phase = jump_phase_now
 	var landed: Dictionary = frame.state.landed
+	var landed_this_frame := false
 	if int(landed.tick)>last_landing_tick and int(landed.tick)>=0:
 		last_landing_tick = int(landed.tick)
+		landed_this_frame = true
 		var clean := not bool(landed.fall) and not bool(landed.stepOut)
-		landing_envelope = .32
-		crowd_swell = 1.0 if clean else .35
+		landing_envelope = .28 if clean else .22
+		landing_bite = .55 if clean else .25
+		fall_envelope = 0.0 if clean else (.65 if bool(landed.fall) else .22)
+		crowd_swell = maxf(crowd_swell,1.0 if clean else .35)
 		arena.react(1.0 if clean else .12)
 		broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
 		var joy := primary_joypad()
 		if rumble_enabled and joy >= 0:
 			Input.start_joy_vibration(joy,.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
+	var fallen_now := bool(frame.state.get("fallen",false))
+	if fallen_now and not was_fallen_audio and not landed_this_frame:
+		fall_envelope = .55
+	was_fallen_audio = fallen_now
+	var routine_now = frame.get("routine")
+	if routine_now is Dictionary:
+		var r_idx := int(routine_now.get("index",0))
+		if last_routine_index >= 0 and r_idx > last_routine_index:
+			crowd_swell = maxf(crowd_swell,.45)
+			arena.react(.35)
+		last_routine_index = r_idx
+	else:
+		last_routine_index = -1
+	var combo_now := str(frame.get("combo",""))
+	if not combo_now.is_empty() and combo_now != last_combo_heard:
+		crowd_swell = maxf(crowd_swell,.72)
+		arena.react(.60)
+	last_combo_heard = combo_now
+	var foot_change_now := bool(frame.get("footChange",false))
+	if foot_change_now and not last_foot_change_heard:
+		crowd_swell = maxf(crowd_swell,.42)
+		arena.react(.35)
+	last_foot_change_heard = foot_change_now
 	update_hud()
 	pad_overlay.update_pad(null if overlay.visible else frame.get("pilotPad"))
 	if frame.finished and last_result_tick != int(frame.state.tick):
@@ -2288,6 +2340,9 @@ func update_hud() -> void:
 			var element: Dictionary = catalog.elements[r.sequence[int(r.index)]]
 			coach_title.text = element.title
 			coach_tip.text = str(r.get("how",element.hint))
+			var cue = frame.get("legsCue")
+			if cue is Dictionary and bool(cue.get("jumpRisk",false)) and not str(cue.get("tip","")).is_empty():
+				coach_tip.text += "\n"+str(cue.tip)
 			coach_progress.text = "%02d / %02d    ·    %s" % [int(r.index)+1,r.sequence.size(),r.title]
 			if float(element.duration)>0:
 				coach_progress.text += "\nHold %.1f / %.1f s" % [float(r.held),float(element.duration)]
@@ -2975,20 +3030,41 @@ func fill_audio() -> void:
 	if generator == null:
 		return
 	var s: Dictionary = frame.state
-	var speed := Vector2(s.vel.x,s.vel.y).length()
-	var level := clampf(speed/12.0,0,.55) if playing and int(s.jump.phase)!=2 and not bool(s.fallen) else 0.0
+	var speed := Vector2(float(s.vel.x),float(s.vel.y)).length()
+	var on_ice := playing and int(s.jump.phase)!=2 and not bool(s.fallen)
+	var level := clampf(speed/12.0,0.0,.55) if on_ice else 0.0
+	var scrape := clampf(float(s.blade[0].latSlipAccel)+float(s.blade[1].latSlipAccel),0.0,4.0)*.08
+	var lean_abs := absf(float(s.get("lean",0.0)))
+	# Clean deep-edge carving sings smoothly; lateral skidding fades the resonance into grit.
+	var carve_drive := clampf((lean_abs-.25)*1.4,0.0,1.0)*clampf(speed/7.5,0.0,1.0)*clampf(1.0-scrape*2.5,0.0,1.0) if on_ice else 0.0
+	var carve_step := (420.0+speed*42.0+lean_abs*180.0)*TAU/22050.0
+	var yaw_abs := absf(float(s.get("yawRate",0.0)))
+	var spin_drive := clampf((yaw_abs-5.5)/14.0,0.0,.42) if playing and not bool(s.fallen) else 0.0
+	var spin_step := maxf(2.0,yaw_abs/TAU)*TAU/22050.0
 	for i in mini(generator.get_frames_available(),4096):
 		audio_phase += .045+speed*.0008
+		carve_phase = fmod(carve_phase+carve_step,TAU)
+		spin_phase = fmod(spin_phase+spin_step,TAU)
 		var noise := rng.randf_range(-1,1)
 		blade_filter = lerpf(blade_filter,noise,.25)
 		crowd_filter = lerpf(crowd_filter,noise,.014)
-		crowd_swell = maxf(0,crowd_swell-1.0/22050.0/4.0)
-		landing_envelope = maxf(0,landing_envelope-1.0/22050.0)
-		var scrape := clampf(float(s.blade[0].latSlipAccel)+float(s.blade[1].latSlipAccel),0,4)*.08
-		var blade := (noise-blade_filter)*level*(.35+scrape)
+		crowd_swell = maxf(0.0,crowd_swell-1.0/22050.0/4.0)
+		landing_envelope = maxf(0.0,landing_envelope-1.0/22050.0)
+		landing_bite = maxf(0.0,landing_bite-1.0/(22050.0*.085))
+		fall_envelope = maxf(0.0,fall_envelope-1.0/(22050.0*.28))
+		takeoff_envelope = maxf(0.0,takeoff_envelope-1.0/(22050.0*.055))
+		var hi_noise := noise-blade_filter
+		var blade := hi_noise*level*(.35+scrape)
+		var carve := sin(carve_phase)*carve_drive*.048
+		var spin_whir := hi_noise*spin_drive*(.5+.5*sin(spin_phase))*.28
+		var takeoff := hi_noise*takeoff_envelope*.65 if playing else 0.0
+		var bite := hi_noise*landing_bite*.85 if playing else 0.0
 		var crowd := crowd_filter*(.16+crowd_swell*2.3) if playing else 0.0
 		var thud := sin(audio_phase*.7)*landing_envelope*1.5 if playing else 0.0
-		generator.push_frame(Vector2(blade+crowd+thud,blade*.92+crowd+thud))
+		var fall_hit := sin(audio_phase*.34)*fall_envelope*1.65 if playing else 0.0
+		var left_out := clampf(blade+carve+spin_whir+takeoff+bite+crowd+thud+fall_hit,-.95,.95)
+		var right_out := clampf(blade*.92+carve*.96+spin_whir+takeoff+bite*.94+crowd+thud+fall_hit,-.95,.95)
+		generator.push_frame(Vector2(left_out,right_out))
 
 func _exit_tree() -> void:
 	stop_all_vibration()

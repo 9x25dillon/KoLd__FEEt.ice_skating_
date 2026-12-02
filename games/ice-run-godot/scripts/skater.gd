@@ -40,6 +40,9 @@ var skates_look: Dictionary = {}
 # game/atelier.ts FABRICS, in its order; fabric.gdshader's `fabric` indexes it.
 const FABRICS := ["satin","velvet","lycra","mesh","sequin"]
 var sprays: Array[CPUParticles3D] = []
+var landing_burst: CPUParticles3D
+var last_landed_tick := -1
+var was_fallen_burst := false
 # Each model's own proportions, read from its skeleton (measure_rig); the
 # defaults are tools/build_skater.py's. The solver's comHeight is .95.
 const COM_HEIGHT := .95
@@ -261,6 +264,41 @@ func _ready() -> void:
 		spray.mesh = snow
 		add_child(spray)
 		sprays.append(spray)
+	landing_burst = CPUParticles3D.new()
+	landing_burst.amount = 42
+	landing_burst.lifetime = .55
+	landing_burst.one_shot = true
+	landing_burst.explosiveness = .92
+	landing_burst.emitting = false
+	landing_burst.local_coords = false
+	landing_burst.direction = Vector3(0,.45,0)
+	landing_burst.spread = 82.0
+	landing_burst.gravity = Vector3(0,-5.5,0)
+	landing_burst.initial_velocity_min = .65
+	landing_burst.initial_velocity_max = 2.4
+	landing_burst.scale_amount_min = .010
+	landing_burst.scale_amount_max = .026
+	var burst_snow := SphereMesh.new()
+	burst_snow.radius = 1
+	burst_snow.height = 2
+	burst_snow.radial_segments = 4
+	burst_snow.rings = 2
+	var burst_mat := StandardMaterial3D.new()
+	burst_mat.albedo_color = Color("e8f3f7")
+	burst_mat.roughness = .65
+	burst_snow.material = burst_mat
+	landing_burst.mesh = burst_snow
+	add_child(landing_burst)
+
+func trigger_ice_burst(at: Vector3, impact: float, heavy: bool) -> void:
+	if landing_burst == null or not effects_active or ghost_mode:
+		return
+	landing_burst.position = Vector3(at.x, .025, at.z)
+	landing_burst.initial_velocity_min = .55 * impact
+	landing_burst.initial_velocity_max = (2.2 if heavy else 1.75) * impact
+	landing_burst.amount_ratio = 1.0 if heavy else clampf(.62 + .22 * impact, .55, 1.0)
+	landing_burst.restart()
+	landing_burst.emitting = true
 
 # Any rigged glTF answers to this the same way, provided it poses the eleven
 # bones aim_bone() below drives by exact name (Hips, Spine, Head, Thigh/Shin/
@@ -621,6 +659,11 @@ func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 		rotation.y = SimSpace.yaw(state.heading.x,state.heading.y)
 		initialized = true
 		skirt_dirty = true
+		var landed_snap = state.get("landed")
+		last_landed_tick = int(landed_snap.get("tick",-1)) if landed_snap is Dictionary else -1
+		was_fallen_burst = bool(state.get("fallen",false))
+		if landing_burst != null:
+			landing_burst.emitting = false
 
 func aim_bone(name: String, head: Vector3, tail: Vector3) -> void:
 	if not bone_ids.has(name):
@@ -1012,9 +1055,16 @@ func _process(dt: float) -> void:
 			loose_up = Vector3.UP
 		aim_foot("Foot"+suffix,ankle,loose_toe,loose_up)
 		sprays[i].position = ankle-Vector3(0,.08,0)
-		sprays[i].emitting = effects_active and on_ice and float(blade.latSlipAccel)>.3 and absf(float(blade.longSpeed))>1
-		# Harder the blade is loaded, harder it throws the snow.
-		sprays[i].initial_velocity_max = 1.0+1.6*clampf(float(blade.normalLoad)/BODY_WEIGHT,0,1.5)
+		var slip_spray := float(blade.latSlipAccel)>.3 and absf(float(blade.longSpeed))>1.0
+		var carve_spray := not bool(state.fallen) and absf(float(state.get("lean",0.0)))>.42 and absf(float(blade.longSpeed))>3.2 and float(blade.normalLoad)>BODY_WEIGHT*.45
+		sprays[i].emitting = effects_active and on_ice and (slip_spray or carve_spray)
+		# Harder the blade is loaded, harder it throws the snow; deep clean carves shave a tighter mist.
+		if slip_spray:
+			sprays[i].spread = 32.0
+			sprays[i].initial_velocity_max = 1.0+1.6*clampf(float(blade.normalLoad)/BODY_WEIGHT,0,1.5)
+		elif carve_spray:
+			sprays[i].spread = 18.0
+			sprays[i].initial_velocity_max = .75+.7*clampf(absf(float(blade.longSpeed))/8.0,0,1.2)
 		var shoulder := neck+shoulder_tilt*Vector3(side*shoulder_rest.x,-shoulder_rest.y,0).rotated(Vector3.UP,upper_turn)
 		var spread := .43 if not air else clampf(float(state.jump.inertia)/6,.12,.44)
 		if spinning:
@@ -1102,6 +1152,23 @@ func _process(dt: float) -> void:
 		hand_aim[i] = hand_aim[i].lerp((along+bend).normalized(),1.0-exp(-WRIST_RATE*dt)).normalized()
 		aim_bone("Hand"+suffix,hand_at,hand_at+hand_aim[i]*.1)
 	last_contacts = contacts
+	# Radial snow burst on jump touchdown or fall impact (cosmetic parity with browser game/effects.ts).
+	var landed_now = state.get("landed")
+	var burst_fired_this_tick := false
+	if landed_now is Dictionary:
+		var ltick := int(landed_now.get("tick",-1))
+		if ltick >= 0 and ltick > last_landed_tick:
+			last_landed_tick = ltick
+			burst_fired_this_tick = true
+			var landed_fall := bool(landed_now.get("fall",false))
+			var support_idx := clampi(int(state.get("supportFoot",0)),0,1)
+			var burst_at := Vector3(hip.x,.025,hip.z) if landed_fall else contacts[support_idx]
+			var impact := .7+minf(1.3,sqrt(maxf(0.0,float(landed_now.get("height",0.0)))))
+			trigger_ice_burst(burst_at,impact,landed_fall)
+	var is_fallen_now := bool(state.get("fallen",false))
+	if is_fallen_now and not was_fallen_burst and not burst_fired_this_tick:
+		trigger_ice_burst(Vector3(hip.x,.025,hip.z),1.05,true)
+	was_fallen_burst = is_fallen_now
 	# A full-body clip moves the pelvis: the skirt hangs from where the clip puts it.
 	var moved: Array = apply_motion(dt)
 	if not moved.is_empty():
