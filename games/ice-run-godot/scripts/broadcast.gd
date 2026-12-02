@@ -2,6 +2,12 @@ extends Control
 const SimSpace = preload("res://scripts/sim_space.gd")
 # sim/params.ts twistMax: how far the shoulders can wind against the hips, radians.
 const TWIST_MAX := .8
+# sim/jump.ts load window (seconds): mirrors tools/ice-lab/game/main.ts charge-label.
+const JUMP_LOAD_MIN := .18
+const JUMP_LOAD_MAX := .60
+# docs/reports/career-difficulty-2026-11-23.md / game/fatigue.ts leg-fatigue bands.
+const LEGS_TIRED := .85
+const LEGS_SPENT := .72
 # The presentation reads the solver; none of these meters alters skating.
 var data: Dictionary = {}
 var setup_name := "BLADE EXPLORER"
@@ -9,6 +15,8 @@ var camera_name := "TRACKING"
 var announcement := ""
 var announcement_detail := ""
 var announce_time := 0.0
+var pulse_time := 0.0
+var legs_jump_risk := false
 var rink_path := PackedVector2Array()
 var last_tick := -1
 # The element card (game/elementstats.ts): a broadcast graphic that slides in after a jump, spin or step.
@@ -20,9 +28,13 @@ var card_key := ""
 var card_time := 99.0
 const INK := Color(.035,.065,.10,.9)
 const GHOST_INK := Color(.035,.085,.135,.88)
+const TRACK_BG := Color("30424f")
 const WHITE := Color("e5edf0")
 const MUTED := Color("9fb6c3")
 const GOLD := Color("d9bc84")
+const AMBER := Color("e0a34d")
+const CORAL := Color("e0635a")
+const FLOW_CYAN := Color("7cc5d8")
 const GHOST_CYAN := Color("8fd0ff")
 var font: Font
 
@@ -44,6 +56,8 @@ func update_state(frame: Dictionary, setup: String, camera: String) -> void:
 		rink_path.append(plan(frame.state.pos))
 		if rink_path.size()>900: rink_path.remove_at(0)
 	last_tick = tick
+	var cue = frame.get("legsCue")
+	legs_jump_risk = cue is Dictionary and bool(cue.get("jumpRisk",false))
 	var c = frame.get("elementCard")
 	if c == null:
 		card_key = ""
@@ -60,11 +74,17 @@ func announce(title: String, detail: String) -> void:
 	announce_time = 3.5
 
 func _process(dt: float) -> void:
+	var dirty := false
 	if not card.is_empty() and card_time<CARD_HOLD+CARD_SLIDE*2:
 		card_time += dt
-		queue_redraw()
+		dirty = true
 	if announce_time>0:
 		announce_time = maxf(0,announce_time-dt)
+		dirty = true
+	if legs_jump_risk:
+		pulse_time += dt
+		dirty = true
+	if dirty:
 		queue_redraw()
 
 func text(at: Vector2, value: String, height: int = 14, color: Color = WHITE) -> void:
@@ -77,47 +97,143 @@ func plate(rect: Rect2, accent: bool = false) -> void:
 func _draw() -> void:
 	if data.is_empty() or font == null: return
 	var s: Dictionary = data.state
-	var bottom := size.y-32
-	var speed := Vector2(s.vel.x,s.vel.y).length()*3.6
-	plate(Rect2(32,bottom-142,342,142),true)
-	text(Vector2(48,bottom-121),"WIND",9,MUTED)
-	draw_rect(Rect2(83,bottom-129,105,3),Color("30424f"))
-	draw_rect(Rect2(83,bottom-129,105*clampf(float(s.get("wind",1)),0,1),3),WHITE)
-	text(Vector2(210,bottom-121),"LEGS",9,MUTED)
-	draw_rect(Rect2(245,bottom-129,110,3),Color("30424f"))
-	draw_rect(Rect2(245,bottom-129,110*clampf(float(s.get("legs",1)),0,1),3),GOLD)
-	text(Vector2(48,bottom-87),"EDGEWORK  /  "+str(data.mode).to_upper(),11,GOLD)
-	text(Vector2(48,bottom-55),str(data.move).to_upper(),20)
-	text(Vector2(48,bottom-28),"TES  %.2f" % float(data.get("technical",0)),16)
-	text(Vector2(224,bottom-28),"%04.1f  KM/H" % speed,16,MUTED)
-	text(Vector2(48,bottom-10),setup_name+"   /   "+camera_name,9,MUTED)
-	# The two bars are actual left/right support loads; the needle is actual knee load.
+	var bottom := size.y-32.0
+	var speed := Vector2(float(s.vel.x),float(s.vel.y)).length()*3.6
+	var legs := clampf(float(s.get("legs",1.0)),0.0,1.0)
+	var wind := clampf(float(s.get("wind",1.0)),0.0,1.0)
+	var flow := clampf(float(s.get("flow",0.0)),0.0,1.0)
+	var music_credit := maxf(0.0,float(s.get("musicCredit",0.0)))
+	var legs_color := CORAL if legs < LEGS_SPENT else AMBER if legs < LEGS_TIRED else GOLD
+	var legs_alpha := (0.68+0.32*sin(pulse_time*6.0)) if legs_jump_risk else 1.0
+	# Left broadcast plate: stamina, edge flow, musical timing, live event badges, move, score & speed.
+	var left_w := 360.0
+	var left_h := 168.0
+	plate(Rect2(32.0,bottom-left_h,left_w,left_h),true)
+	text(Vector2(48.0,bottom-147.0),"WIND",9,MUTED)
+	draw_rect(Rect2(84.0,bottom-154.0,96.0,3.0),TRACK_BG)
+	draw_rect(Rect2(84.0,bottom-154.0,96.0*wind,3.0),WHITE)
+	text(Vector2(196.0,bottom-147.0),"LEGS",9,Color(legs_color,legs_alpha) if legs < LEGS_TIRED else MUTED)
+	draw_rect(Rect2(232.0,bottom-154.0,104.0,3.0),TRACK_BG)
+	draw_rect(Rect2(232.0,bottom-154.0,104.0*legs,3.0),Color(legs_color,legs_alpha))
+	draw_string(font,Vector2(338.0,bottom-147.0),"%d%%" % roundi(legs*100.0),HORIZONTAL_ALIGNMENT_RIGHT,40.0,9,Color(legs_color,legs_alpha) if legs < LEGS_TIRED else MUTED)
+	# Skating Skills edge flow + Presentation musical credit (mirrors browser HUD telemetry).
+	text(Vector2(48.0,bottom-126.0),"EDGE",9,MUTED)
+	draw_rect(Rect2(84.0,bottom-133.0,136.0,3.0),TRACK_BG)
+	draw_rect(Rect2(84.0,bottom-133.0,136.0*flow,3.0),FLOW_CYAN)
+	text(Vector2(226.0,bottom-126.0),"%d" % roundi(flow*100.0),9,FLOW_CYAN if flow > 0.05 else MUTED)
+	draw_string(font,Vector2(256.0,bottom-126.0),"♪ %.0f" % music_credit,HORIZONTAL_ALIGNMENT_RIGHT,122.0,10,GOLD if music_credit >= 0.5 else MUTED)
+	text(Vector2(48.0,bottom-96.0),"EDGEWORK  /  "+str(data.mode).to_upper(),11,GOLD)
+	# Surface live spin foot-change and jump-combination flashes that used to target hidden labels.
+	var combo_label := str(data.get("combo",""))
+	var badge_text := ""
+	var badge_color := GOLD
+	if not combo_label.is_empty():
+		badge_text = "COMBO "+combo_label.to_upper()
+		badge_color = GOLD
+	elif bool(data.get("footChange",false)):
+		badge_text = "FOOT CHANGE"
+		badge_color = GHOST_CYAN
+	if not badge_text.is_empty():
+		var bw := font.get_string_size(badge_text,HORIZONTAL_ALIGNMENT_LEFT,-1,9).x+12.0
+		var bx := 32.0+left_w-16.0-bw
+		draw_rect(Rect2(bx,bottom-108.0,bw,15.0),Color(badge_color.r,badge_color.g,badge_color.b,0.18))
+		text(Vector2(bx+6.0,bottom-97.0),badge_text,9,badge_color)
+	var move_str := str(data.move).to_upper()
+	var move_size := 16 if move_str.length()>22 else 20
+	text(Vector2(48.0,bottom-62.0),move_str,move_size)
+	# Score line: Pairs unison score, or Jump TES (+ finalized PCS when present).
+	var mode_str := str(data.get("mode",""))
+	var pairs_data = data.get("pairs")
+	var routine_data = data.get("routine")
+	if mode_str == "pairs" and pairs_data is Dictionary:
+		text(Vector2(48.0,bottom-31.0),"PAIRS %d · %d%%" % [int(pairs_data.get("score",0)),roundi(float(pairs_data.get("sync",0.0))*100.0)],15)
+	else:
+		var pcs_data = routine_data.get("pcsScore") if routine_data is Dictionary else null
+		if pcs_data is Dictionary:
+			text(Vector2(48.0,bottom-31.0),"TES %.2f · PCS %.2f" % [float(data.get("technical",0.0)),float(pcs_data.get("total",0.0))],14)
+		else:
+			text(Vector2(48.0,bottom-31.0),"TES  %.2f" % float(data.get("technical",0.0)),16)
+	draw_string(font,Vector2(240.0,bottom-31.0),"%04.1f  KM/H" % speed,HORIZONTAL_ALIGNMENT_RIGHT,138.0,15,MUTED)
+	text(Vector2(48.0,bottom-10.0),setup_name+"   /   "+camera_name,9,MUTED)
+	# Center telemetry plate: balance/edge envelope, shoulder coil, blade support weights, and jump-load knee bar.
+	var bal = data.get("balance")
+	var has_balance := bal is Dictionary and float(bal.get("fallLean",0.0)) > 0.05
 	var coiled: bool = s.has("twist")
-	plate(Rect2(size.x*.5-143,bottom-(92 if coiled else 70),286,92 if coiled else 70))
+	var center_w := 308.0
+	var center_x := size.x*0.5-center_w*0.5
+	var center_h := 70.0+(22.0 if coiled else 0.0)+(24.0 if has_balance else 0.0)
+	plate(Rect2(center_x,bottom-center_h,center_w,center_h))
+	var bar_cx := size.x*0.5+22.0
+	var bar_hw := 104.0
+	if has_balance:
+		var lean_val := float(bal.get("lean",0.0))
+		var edge_lim := maxf(0.0,float(bal.get("edge",0.0)))
+		var fall_lim := maxf(0.25,float(bal.get("fallLean",1.1)))
+		var hand_lim = bal.get("limit")
+		var steady_data = data.get("steady")
+		var steady_held := steady_data is Dictionary and bool(steady_data.get("held",false))
+		var by := bottom-center_h+16.0
+		var abs_lean := absf(lean_val)
+		var lean_color := CORAL if abs_lean >= fall_lim*0.88 else AMBER if abs_lean > edge_lim else GOLD
+		var bal_label := "HAND" if steady_held else "LEAN"
+		var bal_label_color := GHOST_CYAN if steady_held else (lean_color if abs_lean > edge_lim else MUTED)
+		text(Vector2(center_x+17.0,by+3.0),bal_label,9,bal_label_color)
+		draw_rect(Rect2(bar_cx-bar_hw,by-4.0,bar_hw*2.0,4.0),TRACK_BG)
+		var edge_px := clampf(edge_lim/fall_lim,0.0,1.0)*bar_hw
+		if edge_px > 1.0:
+			draw_rect(Rect2(bar_cx-edge_px,by-4.0,edge_px*2.0,4.0),Color(0.50,0.72,0.80,0.28))
+			draw_rect(Rect2(bar_cx-edge_px-0.5,by-6.0,1.0,8.0),Color(GOLD.r,GOLD.g,GOLD.b,0.65))
+			draw_rect(Rect2(bar_cx+edge_px-0.5,by-6.0,1.0,8.0),Color(GOLD.r,GOLD.g,GOLD.b,0.65))
+		if hand_lim != null:
+			var lim_px := clampf(float(hand_lim)/fall_lim,0.0,1.0)*bar_hw
+			var lim_col := GHOST_CYAN if steady_held else Color(GHOST_CYAN.r,GHOST_CYAN.g,GHOST_CYAN.b,0.55)
+			draw_rect(Rect2(bar_cx-lim_px-0.5,by-7.0,1.5,10.0),lim_col)
+			draw_rect(Rect2(bar_cx+lim_px-1.0,by-7.0,1.5,10.0),lim_col)
+		draw_rect(Rect2(bar_cx-0.5,by-6.0,1.0,8.0),MUTED)
+		var lean_px := clampf(lean_val/fall_lim,-1.0,1.0)*bar_hw
+		draw_rect(Rect2(minf(bar_cx,bar_cx+lean_px),by-4.0,absf(lean_px),4.0),lean_color)
+		draw_rect(Rect2(bar_cx+lean_px-1.5,by-6.5,3.0,9.0),lean_color)
 	# The shoulders against the hips, the sim's own twist: left or right of centre by
 	# which way they are wound. It only stores rotation while the feet hold the ice,
 	# so it dims the moment the feet are pivoting and the wind is going nowhere.
 	if coiled:
 		var feet_holding: bool = absf(float(s.get("yawDev",0)))<1.5
 		var wound := clampf(float(s.twist)/TWIST_MAX,-1,1)
-		var coil_x := size.x*.5+17
-		text(Vector2(size.x*.5-126,bottom-69),"COIL",9,GOLD if feet_holding else MUTED)
-		draw_rect(Rect2(coil_x-103,bottom-77,206,3),Color("30424f"))
-		draw_rect(Rect2(minf(coil_x,coil_x+103*wound),bottom-77,103*absf(wound),3),GOLD if feet_holding else MUTED)
-		draw_rect(Rect2(coil_x-.5,bottom-79,1,7),MUTED)
+		text(Vector2(center_x+17.0,bottom-69.0),"COIL",9,GOLD if feet_holding else MUTED)
+		draw_rect(Rect2(bar_cx-bar_hw,bottom-77.0,bar_hw*2.0,3.0),TRACK_BG)
+		draw_rect(Rect2(minf(bar_cx,bar_cx+bar_hw*wound),bottom-77.0,bar_hw*absf(wound),3.0),GOLD if feet_holding else MUTED)
+		draw_rect(Rect2(bar_cx-0.5,bottom-79.0,1.0,7.0),MUTED)
 	for i in 2:
-		var x := size.x*.5-126+i*142
+		var x := center_x+17.0+i*146.0
 		var weight := clampf(float(s.blade[i].weight),0,1)
-		text(Vector2(x,bottom-47),("L  " if i==0 else "R  ")+str(data.edge[i]),11,MUTED)
-		draw_rect(Rect2(x,bottom-35,120,3),Color("30424f"))
-		draw_rect(Rect2(x,bottom-35,120*weight,3),GOLD)
-	text(Vector2(size.x*.5-126,bottom-13),"KNEE",9,MUTED)
-	draw_rect(Rect2(size.x*.5-86,bottom-21,206,3),Color("30424f"))
-	draw_rect(Rect2(size.x*.5-86,bottom-21,206*clampf(float(s.knee),0,1),3),WHITE)
+		text(Vector2(x,bottom-47.0),("L  " if i==0 else "R  ")+str(data.edge[i]),11,MUTED)
+		draw_rect(Rect2(x,bottom-35.0,128.0,3.0),TRACK_BG)
+		draw_rect(Rect2(x,bottom-35.0,128.0*weight,3.0),GOLD)
+	var knee_label := "KNEE"
+	var knee_label_color := MUTED
+	var knee_bar_color := WHITE
+	var jump_data = s.get("jump")
+	if jump_data is Dictionary and int(jump_data.get("phase",0)) == 1:
+		var load_t := float(jump_data.get("t",0.0))
+		if load_t < JUMP_LOAD_MIN:
+			knee_label = "LOAD"
+			knee_label_color = WHITE
+			knee_bar_color = WHITE
+		elif load_t <= JUMP_LOAD_MAX:
+			knee_label = "JUMP"
+			knee_label_color = GOLD
+			knee_bar_color = GOLD
+		else:
+			knee_label = "HELD"
+			knee_label_color = CORAL
+			knee_bar_color = CORAL
+	text(Vector2(center_x+17.0,bottom-13.0),knee_label,9,knee_label_color)
+	draw_rect(Rect2(bar_cx-bar_hw,bottom-21.0,bar_hw*2.0,3.0),TRACK_BG)
+	draw_rect(Rect2(bar_cx-bar_hw,bottom-21.0,bar_hw*2.0*clampf(float(s.knee),0,1),3.0),knee_bar_color)
 	# Rink navigator preserves the unusual rounded-square physical boundary.
-	var map_pos := Vector2(size.x-118,bottom-81)
-	plate(Rect2(size.x-210,bottom-182,178,182))
-	text(Vector2(size.x-194,bottom-159),"YOUR LINE",10,GOLD)
+	var map_pos := Vector2(size.x-118.0,bottom-81.0)
+	plate(Rect2(size.x-210.0,bottom-182.0,178.0,182.0))
+	text(Vector2(size.x-194.0,bottom-159.0),"YOUR LINE",10,GOLD)
 	var outline := PackedVector2Array()
 	for corner in 4:
 		var center := Vector2(19 if corner in [0,3] else -19,19 if corner<2 else -19)
@@ -140,9 +256,9 @@ func _draw() -> void:
 			draw_line(gp,gp+Vector2(float(gs.heading.x),-float(gs.heading.y))*8.0,Color("dff4ff",0.88*ga),1.3,true)
 	var current := map_pos+plan(s.pos)*2.12
 	draw_circle(current,3,GOLD)
-	draw_line(current,current+Vector2(s.heading.x,-float(s.heading.y))*9,WHITE,1.5,true)
+	draw_line(current,current+Vector2(float(s.heading.x),-float(s.heading.y))*9,WHITE,1.5,true)
 	if int(data.get("spinLevel",-1))>=0:
-		text(Vector2(48,bottom-157),"LAST SPIN  /  LEVEL "+("B" if int(data.spinLevel)==0 else str(data.spinLevel)),12,GOLD)
+		text(Vector2(48.0,bottom-180.0),"LAST SPIN  /  LEVEL "+("B" if int(data.spinLevel)==0 else str(data.spinLevel)),12,GOLD)
 	if data.get("intro") != null:
 		var who = data.get("who")
 		var skater_name := str(who.name) if who is Dictionary and str(who.get("name","")) != "" else "Your career skater"

@@ -7,6 +7,7 @@ import { STYLES, styleParams } from "./styles.ts";
 import { leanings, styleShares } from "./journal.ts";
 import { seasonTable, standings } from "./rivals.ts";
 import { BODY_REGIONS, FallWatch } from "./wear.ts";
+import { legsCue } from "./fatigue.ts";
 import { overall, xpToRaise } from "../sim/profile.ts";
 import { createState, step } from "../sim/solver.ts";
 import { SIM_DT } from "../sim/params.ts";
@@ -441,7 +442,10 @@ function draw(_now: number) {
   el("replay-status").textContent = recorder.full && !playback ? "Five-minute recording full · export and reset for a new clip" : replayNotice;
   if(tables) el("technical").textContent = `Jump technical total · ${technical.toFixed(2)} (separate from practice points)`;
   el("music-credit").textContent = `Musical credit · ${skater.musicCredit.toFixed(0)}`;
-  el("stamina-label").textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${Math.round(skater.legs * 100)}%`;
+  const fatigue = legsCue(skater.legs, choreography && !choreography.done ? choreography.current : null);
+  const staminaEl = el("stamina-label");
+  staminaEl.textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${fatigue.pct}%`;
+  staminaEl.dataset.legs = fatigue.level;
   el("hype-label").textContent = `Hype ${Math.round(skater.hype * 100)}%${skater.hypeStreak > 1 ? ` · ${skater.hypeStreak} in a row` : ""}`;
   el("edge-fill").style.width = `${skater.flow * 100}%`;
   el("edge-label").textContent = `EDGE ${Math.round(skater.flow * 100)} · clean, unskidded edges build it`;
@@ -871,7 +875,9 @@ function drawCareer() {
   el("lesson-title").textContent = element?.title ?? "Program complete";
   // On a pad, the words for this setup's pad; the keyboard keeps the keyboard's.
   const padWords = setup && navigator.getGamepads?.().some(Boolean) && c.current ? elementHow(c.current, padContext(setup, controllerProfile)) : null;
-  el("lesson-tip").textContent = padWords ?? element?.hint ?? "Your choreography is complete. See your result and next event.";
+  const baseTip = padWords ?? element?.hint ?? "Your choreography is complete. See your result and next event.";
+  const fatigueTip = legsCue(skater.legs, c.done ? null : c.current).tip;
+  el("lesson-tip").textContent = fatigueTip ? `${baseTip} ${fatigueTip}` : baseTip;
   el("lesson-progress").textContent = `${c.index}/${c.event.routine.length} elements`;
   const status = `${c.event.title} · ${c.falls} falls · ${c.complete ? MEDALS[c.medal] : "Finish to unlock the next event"}`;
   if (el("routine-status").textContent !== status) el("routine-status").textContent = status;

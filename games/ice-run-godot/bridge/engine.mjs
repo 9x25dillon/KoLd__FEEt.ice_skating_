@@ -6,6 +6,7 @@ import {MOVE,TURN_KIND,NEUTRAL_INPUT,codeToString} from '../runtime/sim/types.js
 import {JUMP_PHASE,JUMP_CODE} from '../runtime/sim/jump.js';
 import {supportSignal} from '../runtime/sim/support.js';
 import {footPrep} from '../runtime/game/footprep.js';
+import {legsCue} from '../runtime/game/fatigue.js';
 import {ElementRecorder} from '../runtime/game/elementstats.js';
 import {ReplayRecorder,ReplayPlayer,parseReplay,replayDigest,MAX_REPLAY_BYTES} from '../runtime/sim/replay.js';
 import {SessionMeter} from '../runtime/sim/session.js';
@@ -571,6 +572,7 @@ export class IceEngine {
    steady:{level:this.steadyLevel(),choice:this.steadyChoice,name:steadyName(this.steadyLevel()),held:this.hand.held},
    // For a meter: the lean now, the lean this speed's edge can hold, the hand's limit when it is on, and where she falls.
    balance:{lean:s.lean,edge:safeLean(s,this.params)/SAFE_SHARE*this.params.maxLean,limit:this.hand.strength>0?this.hand.limit(s,this.params)*this.params.maxLean:null,fallLean:this.params.fallLean},
+   legsCue:legsCue(s.legs,r&&!r.done?r.current:null),
    armStyle:this.armStyle,drill:this.drill?{title:this.drill.title,hint:this.drill.hint,seconds:this.drill.seconds,score:this.drill.score,focus:this.drill.focus}:null,
    rookie:{index:this.rookie.index,cleared:this.rookie.cleared,title:this.rookie.title,hint:this.rookie.hint,target:this.rookie.target},
    run:{seconds:this.run.seconds,score:this.run.score,collected:this.run.collected,target:this.run.target},
