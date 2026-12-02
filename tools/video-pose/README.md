@@ -6,6 +6,12 @@ An offline Python toolkit that converts 3D figure-skating pose extractions into:
 2. **`<id>.validation-metrics.json` (`edgework-validation-sidecar/1`)** — candidate measurements mapped directly to the observable stubs in [`data/validation/cases/`](../../data/validation/cases/) (O1 `carve_lean_deg`, O2 `trace_radius_m`, O4 `glide_decel_ms2`, O5 `air_time_s` / `takeoff_vz`, O6 `pull_in_ratio` / spin rates).
 3. **`<id>.wireframe.mp4`** — a math-driven wireframe preview drawn directly from the extracted coordinates (optionally side-by-side with the source video) so you can visually verify tracking quality before trusting any number.
 
+**The canonical Python reader** (owner, 2026-11-27): [`reader.py`](reader.py) is the line-for-line twin of
+`wireframe.ts`'s `translateWireframeFrames`, and the only Python implementation of the reader corrections;
+`tools/edgework-video` wraps it for its export profile. Change both twins together; the cross-language test
+`tools/ice-lab/test/wireframe-crosslang.test.ts` (harness [`tools/wireframe-parity`](../wireframe-parity/parity.mjs))
+fails on any drift between the three. Note: masks are `arms-head` and `full`; `upper-body` is refused.
+
 **Completely decoupled from the solver:** Nothing here imports or modifies `tools/ice-lab/sim/` or `/39` replays.
 
 ---
