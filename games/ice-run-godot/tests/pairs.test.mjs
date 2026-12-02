@@ -1,6 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
 import {IceEngine} from '../bridge/engine.mjs';
+
+test('the pairs partner wears his own model, a pairs man, not the Berserker stand-in (2026-12-02)',()=>{
+ // tools/build_athlete.py --partner; main.gd falls back to the Berserker only if the model is missing.
+ const main=readFileSync(new URL('../scripts/main.gd',import.meta.url),'utf8');
+ assert.match(main,/res:\/\/assets\/generated\/skater-partner\.glb/);
+ for(const f of ['skater-partner.glb','skater-partner.glb.import'])assert.ok(existsSync(new URL(`../assets/generated/${f}`,import.meta.url)),f);
+});
 
 const skate=(engine,ticks,controls={})=>{for(let i=0;i<ticks;i+=2)engine.advance({lx:0,ly:.4,push:i%180===0,...controls},2);return engine.snapshot();};
 

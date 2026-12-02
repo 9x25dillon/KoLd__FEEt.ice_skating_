@@ -429,12 +429,16 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	{
 		if (bPairs && !Partner->HasModel())
 		{
-			// main.gd CHARACTERS[2]: the Black Berserker skates with you.
+			// main.gd: the pairs man (tools/build_athlete.py --partner) skates with you; the Black
+			// Berserker stood in until 2026-12-02, and still does where his model isn't imported.
 			FString Manifest, Path;
 			TSharedPtr<FJsonObject> Skaters;
 			if (FFileHelper::LoadFileToString(Manifest, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Generated/skaters.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Manifest), Skaters) && Skaters.IsValid())
 			{
-				Skaters->TryGetStringField(TEXT("Berserker"), Path);
+				if (!Skaters->TryGetStringField(TEXT("skater-partner"), Path) || Path.IsEmpty())
+				{
+					Skaters->TryGetStringField(TEXT("Berserker"), Path);
+				}
 			}
 			if (!Path.IsEmpty())
 			{
