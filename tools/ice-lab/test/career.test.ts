@@ -619,6 +619,21 @@ test("the jump bar eases with the legs a jump took off with, never below a floor
   assert.equal(jumpTurnFor(NaN), JUMP_TURN, "no stamina reading: the full bar");
 });
 
+test("season two asks two jumps at most, and Nationals closes on a crossover and the pose (owner, decision 3, 2026-11-23)", () => {
+  // docs/reports/career-difficulty-2026-11-23.md: with the fatigue-eased bar, Nationals' third jump was the
+  // one required element that still stopped pilot runs, so it went, with the edge before it.
+  const jumps = (e: CareerEvent) => e.routine.filter(x => x === "jump").length;
+  assert.deepEqual(CAREER_EVENTS.slice(5).map(e => [e.id, jumps(e)]),
+    [["sectionals", 1], ["autumn-trophy", 2], ["northern-cup", 2], ["nationals", 2], ["gala", 0]]);
+  const nationals = CAREER_EVENTS.find(e => e.id === "nationals")!;
+  assert.deepEqual(nationals.routine.slice(-2), ["crossover", "pose"]);
+  // Each of season two's jumps still follows an edge: the pilot that measures BASELINE falls on a half
+  // turn straight out of a crossover (2026-11-11), so season two asks for none.
+  for (const e of CAREER_EVENTS.slice(5)) e.routine.forEach((x, k) => { if (x === "jump") assert.equal(e.routine[k - 1], "edge", `${e.id}, element ${k}`); });
+  // A player can still plan the third.
+  assert.ok(validPlan(nationals, [...nationals.routine, "edge", "jump"]));
+});
+
 test("a routine judges the legs from before take-off, not after the landing's cost", () => {
   const skate = (turned: number) => {
     const c = program("glide", "jump"), s = state();

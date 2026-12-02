@@ -88,7 +88,12 @@ export const CAREER_EVENTS: readonly CareerEvent[] = [
   { id: "sectionals", title: "Sectional qualifier", venue: "Sectionals · the road to Nationals", seconds: 160, routine: ["glide", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", season: 2 },
   { id: "autumn-trophy", title: "Autumn Trophy", venue: "Senior B · your first international", seconds: 160, routine: ["glide", "edge", "jump", "spin", "crossover", "edge", "jump", "pose"], discipline: "women", segment: "short", season: 2 },
   { id: "northern-cup", title: "Northern Cup", venue: "Senior B · the four-minute free", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "free", season: 2 },
-  { id: "nationals", title: "Nationals", venue: "Nationals Coliseum · six thousand seats", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "pose"], discipline: "women", segment: "free", season: 2 },
+  // Nationals had three jumps until the owner's decision 3 of 2026-11-23 (docs/reports/career-difficulty-2026-11-23.md):
+  // with the fatigue-eased bar (jumpTurnFor) every other event finishes, but the third jump, taken off on legs spent by
+  // two jumps and two spins, stopped 12 of the pilot's 21 runs (measured 2026-12-02; 7 finished). Two jumps now, as in
+  // the Northern Cup, and 19 of 21 finish, as there. The last phrase keeps its closing crossover. A player can still
+  // plan a third (PLAN_EXTRA).
+  { id: "nationals", title: "Nationals", venue: "Nationals Coliseum · six thousand seats", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 2 },
   { id: "gala", title: "Exhibition gala", venue: "Nationals Coliseum · the medallists' gala", seconds: 180, routine: ["glide", "edge", "spin", "pose"], discipline: "women", segment: "short", season: 2, exhibition: true },
 ];
 /** Each season's events, as CAREER_EVENTS indices, first to last. */
