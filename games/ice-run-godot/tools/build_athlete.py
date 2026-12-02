@@ -57,11 +57,24 @@ BUILD_LOOKS={
  'strong':{'targets':[('caucasian-female-young',1),('universal-female-young-maxmuscle-averageweight',.6),('universal-female-young-averagemuscle-averageweight',.3),('female-young-averagemuscle-averageweight-idealproportions',.5)],
   'skin':'young_lightskinned_female_diffuse.png','hair':'ponytail01','hair_png':'ponytail01_diffuse.png','seed':20261117},
 }
+# The pairs partner (2026-12-02; the owner: "graphic animations renders models and other cosmetic
+# next"): a man, where everyone above is a woman, so main.gd's partner no longer skates in the Black
+# Berserker stand-in (docs/session-review-2026-09-28-pairs.md: "Partner model (Berserker glb) ...
+# unverified"). CC0 male targets, skin and hair beside the rest (assets/source/makehuman/README.md).
+# AUTHORED: a pairs man's build, taller and stronger than the women, close-cropped hair. His clothes
+# are cut from the body like the dress (MENSWEAR below): a shirt with a high collar and full sleeves,
+# trousers to the boots, a belt, black boots; no skirt and no skirt bones (skater.gd swings only the
+# Skirt bones a model has).
+PARTNER_LOOK={'targets':[('caucasian-male-young',1),('universal-male-young-maxmuscle-averageweight',.45),('universal-male-young-maxmuscle-minweight',.25),('male-young-averagemuscle-averageweight-idealproportions',.5)],'height':1.80,
+ 'skin':'young_lightskinned_male_diffuse.png','hair':'short02','hair_png':'short02_diffuse.png','seed':20261203,'sex':'male'}
 ARGS=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 RIVAL=next((a.split('=',1)[1] for a in ARGS if a.startswith('--rival=')),None)
 BUILD=next((a.split('=',1)[1] for a in ARGS if a.startswith('--build=')),None)
-LOOK=RIVALS[RIVAL] if RIVAL else BUILD_LOOKS[BUILD] if BUILD else None
-NAME=f'skater-rival-{RIVAL}' if RIVAL else f'skater-build-{BUILD}' if BUILD else 'skater-athlete'
+PARTNER='--partner' in ARGS
+LOOK=PARTNER_LOOK if PARTNER else RIVALS[RIVAL] if RIVAL else BUILD_LOOKS[BUILD] if BUILD else None
+NAME='skater-partner' if PARTNER else f'skater-rival-{RIVAL}' if RIVAL else f'skater-build-{BUILD}' if BUILD else 'skater-athlete'
+MENSWEAR=bool(LOOK and LOOK.get('sex')=='male')
+SEX='male' if MENSWEAR else 'female'
 random.seed(LOOK['seed'] if LOOK else 20261101)
 
 # ---- MakeHuman data ----
@@ -96,12 +109,12 @@ def stature(verts):
  ys=[verts[i].y for i in ids];return (max(ys)-min(ys))*.1
 if LOOK and 'height' in LOOK:
  have=stature(base)
- tall=read_target('female-young-averagemuscle-averageweight-maxheight');short=read_target('female-young-averagemuscle-averageweight-minheight')
+ tall=read_target(f'{SEX}-young-averagemuscle-averageweight-maxheight');short=read_target(f'{SEX}-young-averagemuscle-averageweight-minheight')
  grown=list(base)
  for i,d in (tall if LOOK['height']>have else short).items():grown[i]=grown[i]+d
  w=min(1,(LOOK['height']-have)/(stature(grown)-have))
  for i,d in (tall if LOOK['height']>have else short).items():base[i]=base[i]+d*w
- print('RIVAL %s: %.3f m before the height target, weight %.3f %s, %.3f m after'%(RIVAL,have,w,'tall' if LOOK['height']>have else 'short',stature(base)))
+ print('RIVAL %s: %.3f m before the height target, weight %.3f %s, %.3f m after'%(RIVAL or NAME,have,w,'tall' if LOOK['height']>have else 'short',stature(base)))
 SOLE=.055 # steel and stanchions under the boot
 sole_mh=min(base[i].y for f in base_groups['body'] for i,_ in base_faces[f])
 def to_body(v):return Vector((v.x*.1,-v.z*.1,(v.y-sole_mh)*.1+SOLE))
@@ -161,14 +174,16 @@ def material(name,color,metal=0,rough=.5,image=None,alpha=False):
  return m
 SKIN=LOOK['skin'] if LOOK else 'young_lightskinned_female_diffuse.png'
 skin=material('Warm porcelain',(1,1,1),0,.46,SKIN)
-tights=material('Skin-tone tights',(1,1,1),0,.56,SKIN)
-bodice=material('Midnight plum satin',(.025,.09,.14),.12,.3)
+# Menswear's legs are trousers in their own cloth: not a costume slot (skater.gd), so the partner,
+# whom nothing dresses, keeps it. His shirt is the bodice's satin in midnight.
+tights=material('Trouser wool',(.016,.017,.022),0,.62) if MENSWEAR else material('Skin-tone tights',(1,1,1),0,.56,SKIN)
+bodice=material('Midnight plum satin',(.02,.032,.065),.05,.55) if MENSWEAR else material('Midnight plum satin',(.025,.09,.14),.12,.3)
 skirt_mat=material('Flowing skirt satin',(.025,.09,.14),.12,.3)
 sleeve=material('Illusion sleeve',(.31,.23,.23),0,.53)
 hair=material('Espresso hair',(1,1,1),0,.42,LOOK['hair_png'] if LOOK else 'ponytail01_diffuse.png',True)
 crystal=material('Champagne crystals',(.85,.72,.48),.75,.18)
-leather=material('Ivory leather boots',(.90,.88,.82),0,.27)
-lace_mat=material('Boot laces',(.72,.72,.70),0,.7)
+leather=material('Black leather boots',(.022,.022,.025),0,.3) if MENSWEAR else material('Ivory leather boots',(.90,.88,.82),0,.27)
+lace_mat=material('Boot laces',(.03,.03,.03) if MENSWEAR else (.72,.72,.70),0,.7)
 sole_mat=material('Stacked leather heel',(.21,.16,.12),0,.6)
 steel=material('Polished steel',(.62,.68,.72),.95,.14)
 eye=material('Eyes',(1,1,1),0,.1,'brown.png')
@@ -270,27 +285,42 @@ collar_z=neck.z-.035
 # The armhole, cut on a clean line above the armpit; below it the arm's own weights decide.
 armpit_z=shoulder_l.z-.075
 armhole_x=shoulder_l.x-.03
+# Menswear: the shirt ends at the belt, where the skirt would begin (skirt_top below).
+SHIRT_HEM=hip_l.z+.085
+def near_wrist(co):return min((co-wrist_l).length,(co-mirror(wrist_l)).length)<.16
 # A sweetheart front and a low scooped back: skaters' necklines.
 def neckline(x,y):
+ # A pairs man's shirt instead: a high collar, a shallow V in front, close round the back of the neck.
+ if MENSWEAR:return collar_z-(.05-.035*min(1,abs(x)/.07) if y<0 else .015)
  # Never far above the armpit where it meets the armhole, or the corner stands up as a peak.
  if y<0:line=collar_z-.075-.05*(1-min(1,abs(x)/.11)**2)
  else:line=collar_z-.16+.09*min(1,abs(x)/.16)
  near_arm=max(0,min(1,(abs(x)-(armhole_x-.05))/.05))
  return line+(min(line,armpit_z+.006)-line)*near_arm
 # Where the leotard meets the leg, seen when a spin lifts the skirt.
-def leg_line(x):return hip_l.z-.06-.03*min(1,abs(x)/.13)
+def leg_line(x):return SHIRT_HEM if MENSWEAR else hip_l.z-.06-.03*min(1,abs(x)/.13)
 def is_bodice(f):
  c=centre(f)
- if c.z>armpit_z and abs(c.x)>armhole_x:return False
+ # A shirt has no armhole: it covers the shoulder down to where the arm's own weights take over.
+ if not MENSWEAR and c.z>armpit_z and abs(c.x)>armhole_x:return False
  if face_mean(f,'ArmL','ArmR','ForearmL','ForearmR','HandL','HandR')>.5 or face_mean(f,'Head')>.25:return False
  if c.z<leg_line(c.x):return False
  return c.z<neckline(c.x,c.y)
 def clean_neckline(v):
  # The mesh's own rows cut a sawtooth; the boundary is laid onto the line itself.
+ if MENSWEAR:
+  # The collar and the hem; the sleeves are the same cloth, and their cuffs stay where they are.
+  if near_wrist(v.co):return
+  if abs(v.co.x)<.16 and v.co.z>waist.z+.1:v.co.z=neckline(v.co.x,v.co.y)
+  elif v.co.z<SHIRT_HEM+.04:v.co.z=SHIRT_HEM
+  return
  if v.co.z>armpit_z-.01 and abs(v.co.x)>armhole_x-.022:v.co.x=math.copysign(armhole_x,v.co.x)
  elif abs(v.co.x)<armhole_x and v.co.z>waist.z+.05:v.co.z=neckline(v.co.x,v.co.y)
  elif v.co.z<hip_l.z:v.co.z=leg_line(v.co.x)
 def tuck_neckline(v):
+ if MENSWEAR:
+  if abs(v.co.x)>=.16 or v.co.z<waist.z+.1 or near_wrist(v.co) or v.co.z<=neckline(v.co.x,v.co.y)-.001:return False
+  v.co.z=neckline(v.co.x,v.co.y)-.001;return True
  if v.co.z<armpit_z-.01 and v.co.z<waist.z+.05:return False
  moved=False
  if v.co.z>armpit_z-.01 and abs(v.co.x)>armhole_x:
@@ -309,13 +339,22 @@ def is_sleeve(f):
  # Starts just down the arm, on a line round it, not on the shoulder or the chest.
  c=centre(f)
  side,end=(shoulder_l,elbow_l) if c.x>0 else (mirror(shoulder_l),mirror(elbow_l))
+ # A shirt's sleeve is set in at the shoulder, and reaches a little under the shirt so no seam shows.
+ if MENSWEAR:return face_mean(f,'ArmL','ArmR','ForearmL','ForearmR')>.35 and face_mean(f,'HandL','HandR')<.4
  if (c-side).dot((end-side).normalized())<.03:return False
  return face_mean(f,'ArmL','ArmR','ForearmL','ForearmR')>.5 and face_mean(f,'HandL','HandR')<.4
 boot_top=ankle_z+.125
 def is_boot(f):return centre(f).z<boot_top
-dress=carve(body,'Bodice',is_bodice,.0035,bodice,edge=clean_neckline,tuck=tuck_neckline)
-sheer=carve(body,'Sleeves',is_sleeve,.0022,sleeve,edge=clean_sleeve)
+# Menswear: the shirt and its sleeves are one cloth, so no seam runs round the shoulder. (Smoothing it
+# as the boots are pulls the collar off its line: dark tabs at the neck on the studio render.)
+dress=carve(body,'Bodice',(lambda f:is_bodice(f) or is_sleeve(f)) if MENSWEAR else is_bodice,.0035,bodice,edge=clean_neckline,tuck=tuck_neckline)
+sheer=None if MENSWEAR else carve(body,'Sleeves',is_sleeve,.0022,sleeve,edge=clean_sleeve)
 boots=carve(body,'Boots',is_boot,.0075,leather,smooth=14)
+# Menswear's trousers: the legs' and seat's own faces, smoothed like the boots so they hang as cloth, not paint.
+def is_trouser(f):
+ c=centre(f)
+ return boot_top-.03<c.z<SHIRT_HEM+.01 and face_mean(f,'ArmL','ArmR','ForearmL','ForearmR','HandL','HandR')<.5
+trousers=carve(body,'Trousers',is_trouser,.005,tights,smooth=8) if MENSWEAR else None
 # ---- skin under the costume is gone; legs wear tights ----
 bm=bmesh.new();bm.from_mesh(body.data);bm.faces.ensure_lookup_table()
 body.data.materials.append(tights)
@@ -326,6 +365,14 @@ for f in bm.faces:
   # Inset from the garment's edge, so no bare seam shows when it moves.
   doomed.append(f)
  elif c.z<boot_top-.02:doomed.append(f)
+ # Menswear's sleeves are opaque: the arm under them goes too, short of the wrist's edge.
+ elif MENSWEAR and is_sleeve(f) and face_mean(f,'HandL','HandR')<.15:doomed.append(f)
+ # And below the shirt's hem the trousers cover everything but the arms, the seat as well as the legs:
+ # the skin under them goes, inset from the belt and the boots, and the inset wears the trousers' cloth.
+ elif MENSWEAR:
+  if c.z<SHIRT_HEM+.01 and face_mean(f,'ArmL','ArmR','ForearmL','ForearmR','HandL','HandR')<.5:
+   if boot_top+.02<c.z<SHIRT_HEM-.02:doomed.append(f)
+   else:f.material_index=1
  elif c.z<hip_l.z+.02 and face_mean(f,'ThighL','ThighR','ShinL','ShinR')>.5:f.material_index=1
 bmesh.ops.delete(bm,geom=doomed,context='FACES')
 bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS')
@@ -346,7 +393,8 @@ def seat_follows_pelvis(obj):
     moved+=g.weight*share
     obj.vertex_groups[g.group].add([v.index],g.weight*(1-share),'REPLACE')
   if moved>0:hips.add([v.index],moved,'ADD')
-for o in (body,dress):seat_follows_pelvis(o)
+for o in (body,dress,trousers):
+ if o:seat_follows_pelvis(o)
 def piping(obj,name,mat,wanted,thick=.0024):
  """A sewn edge: a fine cord along a garment's open boundary, which also covers the mesh's own stepped rows."""
  groups={g.index:g.name for g in obj.vertex_groups}
@@ -373,7 +421,8 @@ def piping(obj,name,mat,wanted,thick=.0024):
  return own_mesh(name,v,f,mat,w) if v else None
 def stream(obj):
  for poly in obj.data.polygons:poly.use_smooth=True
-for o in (dress,sheer,body):stream(o)
+for o in (dress,sheer,body,trousers):
+ if o:stream(o)
 def own_mesh(name,verts,faces,mat,weights):
  mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],faces);mesh.update()
  for poly in mesh.polygons:poly.use_smooth=True
@@ -386,7 +435,9 @@ def own_mesh(name,verts,faces,mat,weights):
  return obj
 
 # The sleeve has no cord: on a sheer sleeve it reads as a wire hoop round the shoulder.
-seams=[o for o in (piping(dress,'Neckline cord',bodice,lambda c:c.z>waist.z+.03),) if o]
+# Menswear piping only round the collar: where his shirt meets the sleeve a cord would be that hoop too.
+corded=(lambda c:abs(c.x)<.11 and c.z>waist.z+.1) if MENSWEAR else (lambda c:c.z>waist.z+.03)
+seams=[o for o in (piping(dress,'Neckline cord',bodice,corded),) if o]
 # The sheer fabric comes in gradually down the arm: at a constant density its top edge
 # shows as a hard band on the shoulder. shaders/sheer.gdshader reads this second UV.
 def fade_sleeve_in(obj):
@@ -400,7 +451,7 @@ def fade_sleeve_in(obj):
    side,end=(shoulder_l,elbow_l) if p.x>0 else (mirror(shoulder_l),mirror(elbow_l))
    t=(p-side).dot((end-side).normalized())
    fade.data[li].uv=(max(0,min(1,(t-.03)/.10)),0)
-fade_sleeve_in(sheer)
+if not MENSWEAR:fade_sleeve_in(sheer)
 # ---- skirt: it starts at the waist of this body and clears this body's hips ----
 body_tree=[v.co.copy() for v in deform]
 SEGS,ROWS=144,12
@@ -429,7 +480,8 @@ drape=[(random.uniform(.003,.008),random.randint(3,9),random.uniform(0,6.28)) fo
 row_clear=[]
 for j in range(ROWS+1):
  z=skirt_top+(hem_z-skirt_top)*j/ROWS
- row=around_body([z-.012,z,z+.012]) if z>=leg_line(0)-.03 else row_clear[-1]
+ # Menswear's shirt stops at the belt, so below it there is nothing to look in at; no skirt is built from these.
+ row=around_body([z-.012,z,z+.012]) if z>=leg_line(0)-.03 and not MENSWEAR else row_clear[-1] if row_clear else waist_r
  row_clear.append([max(a,b) for a,b in zip(row,row_clear[-1])] if row_clear else row)
 # Blurred between rows too: a sharp change in clearance creases the cloth across the hem.
 for _ in range(3):
@@ -476,18 +528,22 @@ for layer,(drop,flare) in enumerate(((0,0),(-.022,.025))):
   for s in range(SEGS):
    n=(s+1)%SEGS;row=first+j*SEGS;up=first+(j+1)*SEGS
    skirt_f.append((row+s,row+n,up+n,up+s))
-bpy.ops.object.select_all(action='DESELECT')
-rig.select_set(True);bpy.context.view_layer.objects.active=rig
-bpy.ops.object.mode_set(mode='EDIT')
-for i in range(PANELS):
- s=round(i*SEGS/PANELS)%SEGS
- bone('Skirt%02d'%i,skirt_v[s],skirt_v[s+ROWS*SEGS],'Hips')
-bpy.ops.object.mode_set(mode='OBJECT')
-skirt=own_mesh('Skirt',skirt_v,skirt_f,skirt_mat,skirt_w)
+# Menswear has no skirt and no Skirt bones; the waist's outline above still places his belt.
+if MENSWEAR:skirt=None
+else:
+ bpy.ops.object.select_all(action='DESELECT')
+ rig.select_set(True);bpy.context.view_layer.objects.active=rig
+ bpy.ops.object.mode_set(mode='EDIT')
+ for i in range(PANELS):
+  s=round(i*SEGS/PANELS)%SEGS
+  bone('Skirt%02d'%i,skirt_v[s],skirt_v[s+ROWS*SEGS],'Hips')
+ bpy.ops.object.mode_set(mode='OBJECT')
+ skirt=own_mesh('Skirt',skirt_v,skirt_f,skirt_mat,skirt_w)
 
 # ---- crystals along the neckline, thinning down the bodice ----
 gems=[]
-front=[v.co.copy() for v in dress.data.vertices if v.co.y<0]
+# Menswear's shirt runs to the wrists, so its top edge is the collar only near the middle.
+front=[v.co.copy() for v in dress.data.vertices if v.co.y<0 and (not MENSWEAR or (abs(v.co.x)<.09 and v.co.z>waist.z+.15))]
 if front:
  front_top={}
  for p in front:
@@ -495,7 +551,8 @@ if front:
   if key not in front_top or p.z>front_top[key].z:front_top[key]=p
  lines=list(front_top.values())
  for p in lines:gems.append(p+Vector((0,-.002,-.004)))
- for p in random.sample(front,min(180,len(front))):
+ # Menswear keeps the collar's line and no scatter down the chest.
+ for p in [] if MENSWEAR else random.sample(front,min(180,len(front))):
   if random.random()<(p.z-waist.z)/.32:gems.append(p+Vector((0,-.003,0)))
 dress_tree=KDTree(len(dress.data.vertices))
 for i,v in enumerate(dress.data.vertices):dress_tree.insert(v.co,i)
@@ -522,7 +579,8 @@ for s in range(SEGS):
 for s in range(SEGS):
  n=(s+1)%SEGS
  for k in range(2):band_f.append((s*3+k,n*3+k,n*3+k+1,s*3+k+1))
-trim_objs.append(own_mesh('Waist band',band_v,band_f,crystal,band_w))
+# On menswear the band is his belt, in the boots' leather.
+trim_objs.append(own_mesh('Waist band',band_v,band_f,leather if MENSWEAR else crystal,band_w))
 
 # ---- steel, sole and laces, built along each foot's own axis ----
 parts=[]
@@ -685,7 +743,7 @@ def project_iris(obj):
 proxies=[project_iris(fit_proxy('high-poly',eye,'Head',outer_shell)),fit_proxy('eyebrow001',brow,'Head'),fit_proxy('eyelashes02',lash,'Head'),fit_proxy(LOOK['hair'] if LOOK else 'ponytail01',hair,'Head')]
 
 # ---- one skinned mesh ----
-everything=[body,dress,sheer,skirt]+seams+trim_objs+parts+proxies
+everything=[o for o in (body,dress,sheer,skirt,trousers) if o]+seams+trim_objs+parts+proxies
 bpy.ops.object.select_all(action='DESELECT')
 for o in everything:
  o.select_set(True)

@@ -9,3 +9,9 @@ same two CC0 sources: the African and Asian young-female macro targets and the h
 targets from makehumancommunity/makehuman (each file's CC0 header kept), and from the
 MH2 CC0 system pack the young African, Asian and second Caucasian female skins, the
 braid01, short04 and afro01 hair, and the platinum, black and gold ponytail01 colours.
+
+Added 2026-12-02 for the pairs partner (`tools/build_athlete.py --partner`), from the same two
+CC0 sources: the Caucasian young-male macro target, the young-male max-muscle average- and
+min-weight targets, the young-male ideal-proportions target and the young-male height targets
+from makehumancommunity/makehuman (each file's CC0 header kept), and from the MH2 CC0 system
+pack (`hm08-mh_system_CC0.zip`, release CC0) the young Caucasian male skin and the short02 hair.

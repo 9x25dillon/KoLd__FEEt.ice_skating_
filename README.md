@@ -67,7 +67,7 @@ is no motion capture.
 | **Creation** | Compose a program on the game's music in the Composer, then watch the computer skate it. |
 | **Watch a demonstration** | The computer pilot skates with an on-screen controller showing its inputs. |
 | **Learn your controls** | Guided lessons (below). |
-| **Pairs** and **Pairs challenge** | A partner on the ice, presented and lifted through the same bridge; a 90-second challenge. |
+| **Pairs** and **Pairs challenge** | A partner on the ice, a pairs man in shirt and trousers ([the pair](docs/presentation/cast/pairs-lineup.png)), presented and lifted through the same bridge; a 90-second challenge. |
 | **Rookie course** and **Ice Run** | Eight gates to learn a line; a 90-second course of lights. |
 
 ### The career
