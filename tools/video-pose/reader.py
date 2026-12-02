@@ -44,7 +44,7 @@ except ImportError:  # script import (python3 reader.py)
 
 RIGHT = (1.0, 0.0, 0.0)
 UP = (0.0, 1.0, 0.0)
-DEFAULT_RIG = {"thigh": 0.4105, "shin": 0.3755}
+DEFAULT_RIG = {"thigh": 0.4105, "shin": 0.3755, "ankleHeight": 0.105}
 _ENDPOINTS = {seg: (a, b) for seg, a, b in SEGMENT_ENDPOINTS}
 _FULL = list(SEGMENTS)
 _ARMS_HEAD = ["head", "upperArmL", "forearmL", "upperArmR", "forearmR"]
@@ -198,7 +198,10 @@ def _pose_from(frame, space, basis, opts):
         if pelvis is not None:
             ratio = _leg_ratio(frame, get, pelvis)
             if ratio is not None:
-                out["pelvis"] = ratio * (rig.get("thigh", DEFAULT_RIG["thigh"]) + rig.get("shin", DEFAULT_RIG["shin"]))
+                # Pose.pelvis is height over the ice: the ratio is pelvis-over-ankle per leg, so the rig's
+                # ankle height goes back on top (twin of wireframe.ts; tools/wireframe-parity, 2026-11-27).
+                out["pelvis"] = (ratio * (rig.get("thigh", DEFAULT_RIG["thigh"]) + rig.get("shin", DEFAULT_RIG["shin"]))
+                                 + rig.get("ankleHeight", DEFAULT_RIG["ankleHeight"]))
             if hl and hr and _len(_sub(hr, hl)) >= ZERO_LEN_ABS_M:
                 out["pelvisRight"] = _norm(_local(_sub(hr, hl), basis))
             if chest is not None and _len(_sub(chest, pelvis)) >= ZERO_LEN_ABS_M:

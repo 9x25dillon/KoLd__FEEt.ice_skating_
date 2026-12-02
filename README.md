@@ -154,8 +154,8 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1205 tests: 1204 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 86 tests: 86 pass, 0 fail |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1208 tests: 1207 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 85 tests: 85 pass, 0 fail |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 11 tests: 9 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 38 cases: 11 pass, 0 fail, 25 unsourced, 2 unmodelled |
@@ -204,9 +204,8 @@ so the gate is **not met**.
 | 23 Nov | `edgework-video intake`: the first step of the video blueprint, owner-approved, research-only licensing | merged (#135) |
 | 23 Nov | Stage A of the video blueprint: an `edgework-wireframe/1` reader in Python (with TypeScript parity to 1e-9) and the TypeScript Pose/Clip/Track translator | merged (#133, #136) |
 | 27 Nov | A quick standing start (`startPushMode`), never stuck on the boards (`boardsUnstickMode`), backward from a stop; the stroke model measured against a youth sprint start ([report](docs/stroke-start-2026-11-27.md)) | merged (#137) |
+| 27 Nov | The three wireframe readers (TypeScript, `video-pose`, `edgework-video`) agree on one pelvis rule, height over the ice; a cross-language parity test holds them together; `video-pose` is the canonical Python reader ([report](docs/reports/wireframe-parity-2026-11-27.md)) | PR #139 |
 | 2 Dec | Season two finished: Nationals asks two jumps (the owner's decision 3), and the career ladder re-measured after the balance decisions and the standing start ([report](docs/reports/career-difficulty-2026-11-23.md#measured-on-main-after-the-owners-decisions-2026-12-02)) | merged (#138) |
-| 2 Dec | Lio Tarrant's model: the owner left her part to Claude, and she skates in the women's field like the rest of it, built the way the other five were; the field's lineup re-rendered ([lineup](docs/presentation/cast/cast-lineup.png), [portrait](docs/presentation/cast/cast-lio.png)) | PR #140 |
-| 2 Dec | The pairs partner: a man built from MakeHuman's CC0 male data, in a shirt, trousers, belt and black boots cut from his own body, where the Black Berserker stood in (Godot and Unreal) ([the pair](docs/presentation/cast/pairs-lineup.png)) | PR #141 |
 
 **The career balance pass (23 Nov).** A scripted pilot skated every event 21 times. Every event with a
 second jump stalled on it: jump rotation follows leg stamina, and the legs barely recover inside a program

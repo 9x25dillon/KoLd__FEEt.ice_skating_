@@ -199,3 +199,32 @@ class TestShotsPartition(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCanonicalReader(unittest.TestCase):
+    """2026-11-27, the owner: tools/video-pose/reader.py is the canonical Python reader; this
+    package's translator is its edgework-export/1 writer profile, not a second implementation."""
+
+    def test_poses_are_the_canonical_readers_rounded(self) -> None:
+        from edgework_video import wireframe as ew
+        frames = [{"t": round(i / 60, 6), "joints": _standing_joints(yaw_deg=8.0 * i), "confidence": {}} for i in range(4)]
+        for f in frames:
+            f["confidence"] = _conf_all(f["joints"])
+        wf = _make_wireframe(frames)
+        res = ew.translate_wireframe(wf, mask="full")
+        canon = ew.canonical_reader().translate_wireframe_frames(
+            wf, {"mask": "full", "minConfidence": 0.5, "strictConfidence": True, "mirrored": False, "rig": ew.DEFAULT_RIG})
+        self.assertEqual(res["clip"]["ext"]["reader"], "tools/video-pose/reader.py")
+        for key, tr in zip(res["clip"]["keys"], canon):
+            for seg, v in tr["pose"]["seg"].items():
+                self.assertEqual(key["pose"]["seg"][seg], [round(x, 6) for x in v])
+            self.assertEqual(key["pose"]["pelvis"], round(tr["pose"]["pelvis"], 5))
+
+    def test_reader_loads_without_numpy_or_sys_path_changes(self) -> None:
+        import subprocess
+        code = ("import sys; before=list(sys.path); from edgework_video import wireframe as ew; ew.canonical_reader(); "
+                "assert 'numpy' not in sys.modules, 'numpy imported'; assert sys.path == before, 'sys.path changed'; print('ok')")
+        out = subprocess.run([sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parents[1]),
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "ok")
