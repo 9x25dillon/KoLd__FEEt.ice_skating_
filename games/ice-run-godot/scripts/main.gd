@@ -2429,7 +2429,12 @@ func shaped_stick(raw: Vector2) -> Vector2:
 
 func controls(dt: float) -> Dictionary:
 	var joy := primary_joypad()
-	active_joy = joy
+	# Keep the last pad seen. Godot drops a removed pad from get_connected_joypads() before its
+	# deferred joy_connection_changed arrives; a physics tick in between used to set active_joy to -1,
+	# so on_joy_connection_changed skipped the disconnect pause and notice (2 of 5 unplugs in a probe;
+	# tests/pad_acceptance.gd 5.disconnect_pauses, 2026-12-03). The handler itself clears it.
+	if joy >= 0:
+		active_joy = joy
 	if not benchmark_hardware.is_empty() and scheme == 3:
 		return {"hardware":benchmark_hardware}
 	var left := Vector2.ZERO
