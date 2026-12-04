@@ -42,6 +42,31 @@ var crowd_base: Array[Transform3D] = []
 var crowd_fill: Array[float] = []   # each body's draw: shown when it is over 1 - crowd
 var concrete_mat: StandardMaterial3D
 var dressing: Node3D      # per-venue extras: washes, string lights, pines, stars, the Kiss & Cry
+var rink_glass: Node3D    # tempered acrylic boards glass & stanchions (hidden outdoors)
+var glass_material: ShaderMaterial
+var stanchion_mat: StandardMaterial3D
+var glass_corner_idx := 0
+var follow_spot: SpotLight3D
+var follow_beam: MeshInstance3D
+var follow_aim := Vector3.ZERO
+var follow_base_energy := 7.0
+var celebrate_pulse := 0.0
+var ovation_strength := 0.0
+var ovation_phase := 0.0
+var ribbon_led_mat: ShaderMaterial
+var jumbotron_mat: ShaderMaterial
+var beam_mat: ShaderMaterial
+var venue_title := "GRAND PRIX"
+var jumbotron_last := ""
+var jumbotron_clock := 0.0
+const WEAR_RES := 128
+var wear_image: Image
+var wear_texture: ImageTexture
+var wear_dirty := false
+var wear_upload_clock := 0.0
+var blade_loads: Array[float] = [0.65, 0.65]
+var blade_skids: Array[float] = [0.0, 0.0]
+var blade_edges: Array[float] = [0.5, 0.5]
 # Spectators for the seats today's arena leaves empty draw from their own stream,
 # so the Grand Prix house is the same people in the same seats as before venues.
 var spare_rng := RandomNumberGenerator.new()
@@ -141,6 +166,11 @@ func _ready() -> void:
 	add_child(hall)
 	dressing = Node3D.new()
 	add_child(dressing)
+	rink_glass = Node3D.new()
+	add_child(rink_glass)
+	glass_material = ShaderMaterial.new()
+	glass_material.shader = load("res://shaders/glass.gdshader")
+	stanchion_mat = mat(Color("8ea4b5"),.82,.22)
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -148,32 +178,47 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("bacddd")
 	env.ambient_light_energy = .16
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 3.2
-	env.tonemap_exposure = 1.08
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.12
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.22
+	env.adjustment_contrast = 1.09
 	env.glow_enabled = true
-	env.glow_intensity = .35
-	env.glow_bloom = .02
-	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = .55
+	env.glow_bloom = .085
+	env.glow_hdr_threshold = 1.05
+	env.glow_hdr_luminance_cap = 12.0
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
+	env.ssao_radius = .95
+	env.ssao_intensity = 1.9
+	env.ssao_power = 1.6
+	env.ssao_detail = .7
 	env.ssil_enabled = true
-	env.ssil_intensity = .7
+	env.ssil_radius = 6.0
+	env.ssil_intensity = .95
+	env.ssr_enabled = true
+	env.ssr_max_steps = 64
+	env.ssr_fade_in = .15
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = .2
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = .0006
-	env.volumetric_fog_albedo = Color("c8d8e8")
-	env.volumetric_fog_anisotropy = .35
+	env.volumetric_fog_density = .00085
+	env.volumetric_fog_albedo = Color("d0e2f5")
+	env.volumetric_fog_anisotropy = .48
 	env.volumetric_fog_length = 90
+	env.volumetric_fog_detail_spread = 1.6
 	arena_environment = env
 	env.fog_enabled = true
 	env.fog_light_color = Color("34465b")
-	env.fog_density = .0018
+	env.fog_density = .0016
 	world.environment = env
 	add_child(world)
+	ribbon_led_mat = ShaderMaterial.new()
+	ribbon_led_mat.shader = load("res://shaders/ribbon_led.gdshader")
+	jumbotron_mat = ShaderMaterial.new()
+	jumbotron_mat.shader = load("res://shaders/jumbotron.gdshader")
+	beam_mat = ShaderMaterial.new()
+	beam_mat.shader = load("res://shaders/volumetric_beam.gdshader")
 	var ice := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(56,56)
@@ -182,6 +227,11 @@ func _ready() -> void:
 	ice_mat.shader = load("res://shaders/ice.gdshader")
 	ice.material_override = ice_mat
 	ice_material = ice_mat
+	wear_image = Image.create(WEAR_RES,WEAR_RES,false,Image.FORMAT_R8)
+	wear_image.fill(Color(0,0,0,1))
+	wear_texture = ImageTexture.create_from_image(wear_image)
+	ice_material.set_shader_parameter("wear_map",wear_texture)
+	ice_material.set_shader_parameter("wear_strength",1.0)
 	add_child(ice)
 	var dark := mat(Color("131e2b"),.25,.6)
 	var concrete := mat(Color("273644"),0,.88)
@@ -252,9 +302,16 @@ func _ready() -> void:
 		back.rotation.y = angle
 		var fascia := box(Vector3(72,1.4,.3),basis*Vector3(0,8.2,43),rail,hall)
 		fascia.rotation.y = angle
-		var led := box(Vector3(72,.045,.12),basis*Vector3(0,7.45,42.8),strip,hall)
-		led.rotation.y = angle
-		fascia_signs.append(sign_text("E D G E W O R K     /     GRAND PRIX",basis*Vector3(0,8.2,42.78),.018,Color("c9d9e7"),angle+PI,hall))
+		var led_quad := QuadMesh.new()
+		led_quad.size = Vector2(72.0,.62)
+		var led := MeshInstance3D.new()
+		led.mesh = led_quad
+		led.material_override = ribbon_led_mat
+		led.position = basis*Vector3(0,7.22,42.82)
+		led.rotation.y = angle+PI
+		led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hall.add_child(led)
+		fascia_signs.append(sign_text("E D G E W O R K     /     GRAND PRIX",basis*Vector3(0,8.32,42.78),.018,Color("d8ebfa"),angle+PI,hall))
 		# Event banners, rigging and structural columns.
 		for x in [-34,-17,0,17,34]:
 			box(Vector3(.5,19,.5),basis*Vector3(x,9.5,43),rail,hall)
@@ -291,26 +348,57 @@ func _ready() -> void:
 		for x in [-24,-12,0,12,24]:
 			box(Vector3(3,.18,.8),Vector3(x,15.65,z),dark,roof)
 			box(Vector3(2.7,.035,.62),Vector3(x,15.53,z),strip,roof)
-	# A centre-hung, four-sided event board gives the venue a recognizable silhouette.
-	box(Vector3(6.2,3.2,6.2),Vector3(0,11.5,0),dark,roof)
+	# A centre-hung, four-sided live micro-LED Jumbotron gives the venue broadcast presence.
+	box(Vector3(6.4,3.4,6.4),Vector3(0,11.5,0),dark,roof)
 	for side in 4:
 		var angle := side*PI*.5
 		var basis := Basis(Vector3.UP,angle)
-		var screen := box(Vector3(5.7,2.6,.035),Vector3(0,11.5,0)+basis*Vector3(0,0,3.13),rail,roof)
+		var screen_quad := QuadMesh.new()
+		screen_quad.size = Vector2(5.9,2.85)
+		var screen := MeshInstance3D.new()
+		screen.mesh = screen_quad
+		screen.material_override = jumbotron_mat
+		screen.position = Vector3(0,11.5,0)+basis*Vector3(0,0,3.22)
 		screen.rotation.y = angle
-		var sign := sign_text("EDGEWORK\nGRAND PRIX  /  01",Vector3(0,11.5,0)+basis*Vector3(0,0,3.17),.0078,Color("dbecf6"),angle,roof)
+		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		roof.add_child(screen)
+		var sign := sign_text("EDGEWORK\nGRAND PRIX  /  01",Vector3(0,11.5,0)+basis*Vector3(0,0,3.26),.0074,Color("f0f7ff"),angle,roof)
 		board_signs.append(sign)
 		if side==0: scoreboard=sign
 		beam(Vector3(-2+side%2*4,13, -2+side/2*4),Vector3(-2+side%2*4,20,-2+side/2*4),.045,gold,roof)
-	for setup in [[Vector3(-68,-32,0),Color("e5efff"),.5],[Vector3(-30,135,0),Color("ffe2bc"),.48],[Vector3(-48,60,0),Color("aecde9"),.3]]:
+	# Four atmospheric volumetric corner light shafts descending from the arena trusses.
+	var corner_cone := CylinderMesh.new()
+	corner_cone.top_radius = .55
+	corner_cone.bottom_radius = 4.6
+	corner_cone.height = 17.5
+	corner_cone.radial_segments = 24
+	corner_cone.cap_top = false
+	corner_cone.cap_bottom = false
+	for corner_pt: Vector3 in [Vector3(-24,15.5,-22),Vector3(24,15.5,-22),Vector3(-24,15.5,22),Vector3(24,15.5,22)]:
+		var shaft := MeshInstance3D.new()
+		shaft.mesh = corner_cone
+		shaft.material_override = beam_mat
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shaft.layers = 2
+		roof.add_child(shaft)
+		var target_pt := Vector3(corner_pt.x*.32,0.0,corner_pt.z*.32)
+		shaft.position = (corner_pt+target_pt)*.5
+		var dir_down: Vector3 = (target_pt-corner_pt).normalized()
+		var up_axis: Vector3 = -dir_down
+		var right_axis: Vector3 = Vector3.FORWARD.cross(up_axis).normalized()
+		shaft.basis = Basis(right_axis,up_axis,right_axis.cross(up_axis).normalized())
+	var light_setups := [[Vector3(-68,-32,0),Color("e5efff"),.65],[Vector3(-30,135,0),Color("ffe2bc"),.52],[Vector3(-48,60,0),Color("aecde9"),.34]]
+	for setup_idx in light_setups.size():
+		var setup: Array = light_setups[setup_idx]
 		var light := DirectionalLight3D.new()
 		light.rotation_degrees = setup[0]
 		light.light_color = setup[1]
 		light.light_energy = setup[2]
-		light.shadow_enabled = setup[2]>1
-		light.directional_shadow_max_distance = 65
-		light.shadow_bias = .035
-		light.shadow_blur = .6
+		light.shadow_enabled = setup_idx == 0
+		light.directional_shadow_max_distance = 58
+		light.shadow_bias = .025
+		light.shadow_normal_bias = 1.2
+		light.shadow_blur = 1.35
 		light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		add_child(light)
 		key_lights.append([light,setup[2]])
@@ -337,11 +425,44 @@ func _ready() -> void:
 	probe.box_projection = true
 	probe.intensity = .65
 	add_child(probe)
+	follow_spot = SpotLight3D.new()
+	follow_spot.position = Vector3(0,15.2,5.0)
+	follow_spot.spot_range = 38.0
+	follow_spot.spot_angle = 21.0
+	follow_spot.spot_attenuation = .85
+	follow_spot.spot_angle_attenuation = 1.8
+	follow_spot.light_color = Color("f6f9ff")
+	follow_spot.light_energy = follow_base_energy
+	follow_spot.light_volumetric_fog_energy = 1.65
+	follow_spot.light_specular = 1.25
+	follow_spot.shadow_enabled = true
+	follow_spot.shadow_bias = .03
+	follow_spot.shadow_blur = 1.8
+	add_child(follow_spot)
+	follow_spot.look_at(Vector3.ZERO,Vector3.UP)
+	var spot_cone := CylinderMesh.new()
+	spot_cone.top_radius = .35
+	spot_cone.bottom_radius = 3.2
+	spot_cone.height = 16.0
+	spot_cone.radial_segments = 24
+	spot_cone.cap_top = false
+	spot_cone.cap_bottom = false
+	follow_beam = MeshInstance3D.new()
+	follow_beam.mesh = spot_cone
+	follow_beam.material_override = beam_mat
+	follow_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	follow_beam.layers = 2
+	follow_beam.position = Vector3(0,0,-8.0)
+	follow_beam.rotation.x = PI*.5
+	follow_spot.add_child(follow_beam)
+	if crowd_material != null:
+		crowd_material.set_shader_parameter("flash_strength",.78)
 	var trace_node := MultiMeshInstance3D.new()
 	trace_mesh = MultiMesh.new()
 	trace_mesh.transform_format = MultiMesh.TRANSFORM_3D
+	trace_mesh.use_custom_data = true
 	var groove := PlaneMesh.new()
-	groove.size = Vector2(.011,1)
+	groove.size = Vector2(.015,1)
 	trace_mesh.mesh = groove
 	trace_mesh.instance_count = CAPACITY
 	trace_mesh.visible_instance_count = 0
@@ -357,46 +478,152 @@ func _ready() -> void:
 
 func wall_segment(a: Vector2, b: Vector2, board: Material, rail: Material) -> void:
 	var center := (a+b)*.5
-	var node := box(Vector3(.22,1.05,a.distance_to(b)+.04),Vector3(center.x,.525,center.y),board)
-	node.rotation.y = atan2(b.x-a.x,b.y-a.y)
-	var top := box(Vector3(.30,.075,a.distance_to(b)+.07),Vector3(center.x,1.10,center.y),rail)
-	top.rotation.y = node.rotation.y
-	var kick := box(Vector3(.24,.13,a.distance_to(b)+.05),Vector3(center.x,.075,center.y),rail)
+	var seg_len := a.distance_to(b)
+	var yaw := atan2(b.x-a.x,b.y-a.y)
+	var node := box(Vector3(.22,1.05,seg_len+.04),Vector3(center.x,.525,center.y),board)
+	node.rotation.y = yaw
+	var top := box(Vector3(.30,.075,seg_len+.07),Vector3(center.x,1.10,center.y),rail)
+	top.rotation.y = yaw
+	var kick := box(Vector3(.24,.13,seg_len+.05),Vector3(center.x,.075,center.y),rail)
 	# The boards stand on the ice, so the ice shows them too.
 	node.layers = 1|MIRROR_LAYER
 	top.layers = 1|MIRROR_LAYER
 	kick.layers = 1|MIRROR_LAYER
-	kick.rotation.y = node.rotation.y
+	kick.rotation.y = yaw
+	# Tempered competition glass and brushed-steel stanchions rising cleanly off the dasher rail.
+	var pane_mesh := QuadMesh.new()
+	pane_mesh.size = Vector2(seg_len+.02,1.14)
+	var pane := MeshInstance3D.new()
+	pane.mesh = pane_mesh
+	pane.material_override = glass_material
+	pane.position = Vector3(center.x,1.71,center.y)
+	pane.rotation.y = yaw+PI*.5
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pane.layers = 1|MIRROR_LAYER
+	rink_glass.add_child(pane)
+	if seg_len > 4.0:
+		var posts := maxi(2,int(floor(seg_len/3.8)))
+		for p in range(1,posts):
+			var pt := a.lerp(b,float(p)/float(posts))
+			var post := box(Vector3(.032,1.15,.032),Vector3(pt.x,1.71,pt.y),stanchion_mat,rink_glass)
+			post.rotation.y = yaw
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		if glass_corner_idx % 6 == 0:
+			var post := box(Vector3(.032,1.15,.032),Vector3(a.x,1.71,a.y),stanchion_mat,rink_glass)
+			post.rotation.y = yaw
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glass_corner_idx += 1
 
 func clear_traces() -> void:
 	trace_count = 0
 	trace_mesh.visible_instance_count = 0
 	previous = [null,null]
 	trace_heading = [Vector3.ZERO,Vector3.ZERO]
+	if wear_image != null and wear_texture != null:
+		wear_image.fill(Color(0,0,0,1))
+		wear_texture.update(wear_image)
+		wear_dirty = false
+
+func stamp_wear(world_pt: Vector3, amount: float) -> void:
+	if wear_image == null:
+		return
+	var cx := clampi(int(round(((world_pt.x + 28.0) / 56.0) * float(WEAR_RES - 1))), 1, WEAR_RES - 2)
+	var cy := clampi(int(round(((world_pt.z + 28.0) / 56.0) * float(WEAR_RES - 1))), 1, WEAR_RES - 2)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var w := 1.0 if (dx == 0 and dy == 0) else (.52 if (dx == 0 or dy == 0) else .24)
+			var prev := wear_image.get_pixel(cx + dx, cy + dy).r
+			var next_v := clampf(prev + amount * w, 0.0, 1.0)
+			if next_v > prev + .003:
+				wear_image.set_pixel(cx + dx, cy + dy, Color(next_v, 0.0, 0.0, 1.0))
+				wear_dirty = true
+
+func stamp_landing_wear(at: Vector3, heavy: bool) -> void:
+	var strength := .34 if heavy else .18
+	stamp_wear(at, strength)
+	for off in [Vector3(.22,0,.18),Vector3(-.22,0,.18),Vector3(.22,0,-.18),Vector3(-.22,0,-.18)]:
+		stamp_wear(at + off, strength * .55)
 
 # A reaction rises fast and takes a few seconds to die away.
 func react(amount: float) -> void:
 	crowd_mood = maxf(crowd_mood,amount)
 
+func celebrate(amount: float) -> void:
+	celebrate_pulse = maxf(celebrate_pulse,clampf(amount,0.0,1.0))
+	ovation_strength = maxf(ovation_strength,clampf(amount,0.0,1.0))
+	react(amount)
+
 func update_crowd(skater_at: Vector3, dt: float) -> void:
 	crowd_mood = maxf(0,crowd_mood-dt/3.5)
+	celebrate_pulse = maxf(0.0,celebrate_pulse-dt/2.2)
+	ovation_strength = maxf(0.0,ovation_strength-dt/4.2)
+	if ovation_strength > .01:
+		ovation_phase = fmod(ovation_phase + dt * 2.4, TAU)
 	crowd_material.set_shader_parameter("skater",skater_at)
 	crowd_material.set_shader_parameter("cheer",crowd_mood)
+	crowd_material.set_shader_parameter("ovation",ovation_strength)
+	crowd_material.set_shader_parameter("ovation_phase",ovation_phase)
+	if ribbon_led_mat != null:
+		ribbon_led_mat.set_shader_parameter("hype",crowd_mood)
+		ribbon_led_mat.set_shader_parameter("celebrate",celebrate_pulse)
+	if jumbotron_mat != null:
+		jumbotron_mat.set_shader_parameter("hype",crowd_mood)
+		jumbotron_mat.set_shader_parameter("celebrate",celebrate_pulse)
+	if follow_spot != null and follow_spot.visible:
+		follow_aim = follow_aim.lerp(Vector3(skater_at.x,.85,skater_at.z),1.0-exp(-dt*5.5))
+		follow_spot.look_at(follow_aim,Vector3.UP)
+		follow_spot.light_energy = follow_base_energy*(1.0+celebrate_pulse*.42)
+	if wear_dirty and wear_texture != null:
+		wear_upload_clock += dt
+		if wear_upload_clock >= .05:
+			wear_upload_clock = 0.0
+			wear_texture.update(wear_image)
+			wear_dirty = false
+
+func update_jumbotron(frame: Dictionary, dt: float) -> void:
+	if board_signs.is_empty():
+		return
+	jumbotron_clock += dt
+	if jumbotron_clock < .24 and celebrate_pulse < .85:
+		return
+	jumbotron_clock = 0.0
+	var s = frame.get("state")
+	if not (s is Dictionary):
+		return
+	var speed_kmh := Vector2(float(s.vel.x),float(s.vel.y)).length()*3.6
+	var score := float(frame.get("score",0.0))
+	var tech := float(frame.get("technical",0.0))
+	var call_str := ""
+	var card = frame.get("elementCard")
+	if card is Dictionary:
+		call_str = str(card.get("title","")).to_upper()
+	if call_str.is_empty():
+		var move_names := ["GLIDE","EDGE","FOOTWORK","SPIN","SPIRAL","INA BAUER"]
+		var m_idx := clampi(int(s.get("move",0)),0,move_names.size()-1)
+		call_str = move_names[m_idx]
+	var headline := "%s  /  %s\n%.1f KM/H   ·   SCORE %.1f" % [venue_title,call_str,speed_kmh,score if score > 0.0 else tech]
+	if headline == jumbotron_last:
+		return
+	jumbotron_last = headline
+	for sign in board_signs:
+		sign.text = headline
 
 func add_mirror() -> void:
 	mirror_view = SubViewport.new()
-	mirror_view.size = Vector2i(640,360)
+	mirror_view.size = Vector2i(1280,720)
 	mirror_view.transparent_bg = true
-	mirror_view.msaa_3d = Viewport.MSAA_DISABLED
+	mirror_view.msaa_3d = Viewport.MSAA_2X
 	mirror_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_view.world_3d = get_world_3d()
 	add_child(mirror_view)
 	mirror_camera = Camera3D.new()
 	mirror_camera.cull_mask = MIRROR_LAYER
-	# Only the skater is in this view, and it is small and soft: no screen effects.
+	# High-res planar ice mirror for RTX 2080 SUPER Ultra showcase.
 	var plain := arena_environment.duplicate() as Environment
 	plain.ssao_enabled = false
 	plain.ssil_enabled = false
+	plain.ssr_enabled = false
 	plain.volumetric_fog_enabled = false
 	plain.glow_enabled = false
 	mirror_camera.environment = plain
@@ -415,7 +642,7 @@ func update_mirror(camera: Camera3D) -> void:
 	mirror_camera.near = camera.near
 	mirror_camera.far = camera.far
 	var window := camera.get_viewport().get_visible_rect().size
-	mirror_view.size = Vector2i(640,maxi(1,int(640.0*window.y/window.x)))
+	mirror_view.size = Vector2i(1280,maxi(1,int(1280.0*window.y/window.x)))
 
 func add_traces(frames: Array) -> void:
 	for pair in frames:
@@ -434,11 +661,14 @@ func add_traces(frames: Array) -> void:
 					trace_heading[i] = Vector3.ZERO
 					trace_steps += 1
 				elif length > .015 and length < 1.5:
+					var slot := trace_count % CAPACITY
 					var transform := Transform3D(Basis(Vector3.UP,atan2(delta.x,delta.z))*Basis.from_scale(Vector3(1,1,length)),(point+previous[i])*.5)
-					trace_mesh.set_instance_transform(trace_count % CAPACITY,transform)
+					trace_mesh.set_instance_transform(slot,transform)
+					trace_mesh.set_instance_custom_data(slot,Color(blade_loads[i],blade_skids[i],blade_edges[i],1.0))
 					trace_count += 1
 					trace_mesh.visible_instance_count = mini(trace_count,CAPACITY)
 					trace_heading[i] = delta/length
+					stamp_wear(point,.035 + blade_skids[i]*.055)
 			if not cutting:
 				trace_heading[i] = Vector3.ZERO
 			previous[i] = point if cutting else null
@@ -505,6 +735,16 @@ func set_lesson_targets(list: Array, next: int) -> void:
 		lesson_nodes[i].material_override = mat(color,.1,.4,2.5 if i == next else .3)
 
 func update_course(frame: Dictionary) -> void:
+	var s = frame.get("state")
+	if s is Dictionary:
+		var blades = s.get("blade")
+		if blades is Array and blades.size() >= 2:
+			for i in 2:
+				var bl = blades[i]
+				if bl is Dictionary:
+					blade_loads[i] = clampf(float(bl.get("normalLoad",350.0))/540.0,0.0,1.4)
+					blade_skids[i] = clampf((float(bl.get("latSlipAccel",0.0))-.22)/2.4,0.0,1.0)
+					blade_edges[i] = clampf(absf(float(bl.get("tilt",0.0)))/.85,0.0,1.0)
 	var index := int(frame.rookie.index) if frame.mode == "rookie" else int(frame.run.collected)%12
 	for i in targets.size():
 		targets[i].visible = i >= index if frame.mode == "rookie" else i == index
@@ -525,9 +765,12 @@ func set_crowd(fraction: float) -> void:
 func apply_venue(v: Dictionary) -> void:
 	venue_id = str(v.get("id","grand-prix"))
 	var l: Dictionary = v.get("light",{})
+	var lighting := str(v.get("lighting","arena"))
 	var outdoor := bool(v.get("outdoor",false))
 	roof.visible = not outdoor
 	hall.visible = not outdoor
+	if rink_glass != null:
+		rink_glass.visible = not outdoor
 	set_crowd(0.0 if outdoor else float(v.get("crowd",.86)))
 	var banner := str(v.get("banner",""))
 	for b in banner_nodes: b.visible = banner != ""
@@ -536,39 +779,95 @@ func apply_venue(v: Dictionary) -> void:
 		s.visible = banner != ""
 	for s in fascia_signs: s.text = str(v.get("fascia",""))
 	# The centre-hung board: today's own text at the Grand Prix, else the venue's name.
-	for s in board_signs: s.text = "EDGEWORK\nGRAND PRIX  /  01" if venue_id == "grand-prix" else "EDGEWORK\n%s" % str(v.get("name","")).to_upper()
+	venue_title = "GRAND PRIX" if venue_id == "grand-prix" else str(v.get("name","")).to_upper()
+	jumbotron_last = ""
+	for s in board_signs: s.text = "EDGEWORK\nGRAND PRIX  /  01" if venue_id == "grand-prix" else "EDGEWORK\n%s" % venue_title
 	var env := arena_environment
 	env.background_color = Color(str(l.get("sky","101724")))
 	env.ambient_light_color = Color(str(l.get("ambient","bacddd")))
 	env.ambient_light_energy = .16*float(l.get("ambientScale",1))
 	env.fog_light_color = Color(str(l.get("fog","34465b")))
-	env.fog_density = .0018*float(l.get("fogScale",1))
-	env.volumetric_fog_density = .0006*float(l.get("fogScale",1))
-	env.tonemap_exposure = 1.08*float(l.get("exposure",1))
+	env.fog_density = .0016*float(l.get("fogScale",1))
+	env.volumetric_fog_density = .00085*float(l.get("fogScale",1))
+	env.tonemap_exposure = 1.12*float(l.get("exposure",1))
 	for k in key_lights.size():
 		var light: DirectionalLight3D = key_lights[k][0]
 		light.light_energy = float(key_lights[k][1])*float(l.get("keyScale",1))
 		if k == 0: light.light_color = Color(str(l.get("key","e5efff")))
 	# Only a fraction of the roof grid lit, spread evenly: the grid's 25 ranked by a stride of 7.
 	var lit := float(l.get("fixtures",1))
+	var fixture_scale := float(l.get("fixtureScale",1))
+	var fixture_color := Color(str(l.get("fixtureColor","eaf2ff")))
+	var string_lights := float(l.get("stringLights",0))
 	for i in fixtures.size():
 		var f := fixtures[i]
 		f.visible = not outdoor and (float((i*7)%fixtures.size())+.5)/float(fixtures.size()) < lit
-		f.light_color = Color(str(l.get("fixtureColor","eaf2ff")))
-		f.light_energy = 6.5*float(l.get("fixtureScale",1))
+		f.light_color = fixture_color
+		f.light_energy = 6.5*fixture_scale
 	concrete_mat.albedo_color = Color("dfe8f2") if outdoor else Color("273644")
 	for child in dressing.get_children():
 		child.queue_free()
 	var wash: Array = l.get("wash",[])
+	var wash_sum := Vector3.ZERO
 	for k in wash.size():
-		add_wash(Color(str(wash[k])), k, wash.size())
-	if float(l.get("stringLights",0)) > 0:
-		add_string_lights(Color(str(l.get("fixtureColor","ffd9a0"))), float(l.stringLights))
+		var wc := Color(str(wash[k]))
+		wash_sum += Vector3(wc.r,wc.g,wc.b)
+		add_wash(wc, k, wash.size())
+	if string_lights > 0:
+		add_string_lights(fixture_color, string_lights)
 	if outdoor:
 		add_pines()
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
 		add_kiss_and_cry()
+	if glass_material != null:
+		glass_material.set_shader_parameter("sheen",clampf(lit*fixture_scale,.18,1.35))
+	if ice_material != null:
+		ice_material.set_shader_parameter("roof_strength",0.0 if outdoor else clampf(lit*fixture_scale,.15,1.35))
+		ice_material.set_shader_parameter("fixture_tint",fixture_color)
+		ice_material.set_shader_parameter("outdoor_mode",1.0 if outdoor else 0.0)
+		ice_material.set_shader_parameter("string_light_strength",clampf(string_lights,0.0,1.5))
+		ice_material.set_shader_parameter("string_light_tint",fixture_color)
+		var wash_avg := Color(.35,.52,1.0) if wash.is_empty() else Color(wash_sum.x/float(wash.size()),wash_sum.y/float(wash.size()),wash_sum.z/float(wash.size()))
+		ice_material.set_shader_parameter("wash_tint",wash_avg)
+		ice_material.set_shader_parameter("wash_strength",0.0 if wash.is_empty() else (1.0 if lighting == "gala" else .55))
+	if follow_spot != null:
+		if lighting == "gala":
+			follow_spot.visible = true
+			follow_base_energy = 26.0
+			follow_spot.spot_angle = 16.0
+			follow_spot.light_volumetric_fog_energy = 3.2
+			follow_spot.light_color = Color("fff6eb")
+		elif lighting == "broadcast":
+			follow_spot.visible = true
+			follow_base_energy = 9.0
+			follow_spot.spot_angle = 21.0
+			follow_spot.light_volumetric_fog_energy = 1.8
+			follow_spot.light_color = Color("f6f9ff")
+		elif lighting == "arena":
+			follow_spot.visible = true
+			follow_base_energy = 7.0
+			follow_spot.spot_angle = 21.0
+			follow_spot.light_volumetric_fog_energy = 1.65
+			follow_spot.light_color = Color("f4f8ff")
+		elif lighting == "club":
+			follow_spot.visible = true
+			follow_base_energy = 3.2
+			follow_spot.spot_angle = 26.0
+			follow_spot.light_volumetric_fog_energy = .75
+			follow_spot.light_color = Color("fff0d8")
+		else:
+			follow_spot.visible = false
+		follow_spot.light_energy = follow_base_energy
+	if beam_mat != null:
+		beam_mat.set_shader_parameter("intensity",0.0 if outdoor else (.24 if lighting == "gala" else (.15 if lighting in ["arena","broadcast"] else .07)))
+	if ribbon_led_mat != null:
+		ribbon_led_mat.set_shader_parameter("brightness",0.0 if outdoor else (1.2 if lighting in ["broadcast","gala"] else .95))
+	if jumbotron_mat != null:
+		jumbotron_mat.set_shader_parameter("brightness",0.0 if outdoor else (1.15 if lighting in ["broadcast","gala"] else .95))
+	if crowd_material != null:
+		var flash := 0.0 if outdoor else (1.0 if lighting == "broadcast" else (.78 if lighting == "arena" else (.55 if lighting == "gala" else 0.0)))
+		crowd_material.set_shader_parameter("flash_strength",flash)
 
 # A coloured spot on the ice from high in the roof, one of `count` around the sheet.
 func add_wash(color: Color, k: int, count: int) -> void:

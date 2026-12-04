@@ -40,6 +40,9 @@ var skates_look: Dictionary = {}
 # game/atelier.ts FABRICS, in its order; fabric.gdshader's `fabric` indexes it.
 const FABRICS := ["satin","velvet","lycra","mesh","sequin"]
 var sprays: Array[CPUParticles3D] = []
+var sparkle_spray: CPUParticles3D
+var breath_vapor: CPUParticles3D
+var hero_rim: OmniLight3D
 var landing_burst: CPUParticles3D
 var last_landed_tick := -1
 var was_fallen_burst := false
@@ -295,14 +298,75 @@ func _ready() -> void:
 	burst_snow.material = burst_mat
 	landing_burst.mesh = burst_snow
 	add_child(landing_burst)
+	sparkle_spray = CPUParticles3D.new()
+	sparkle_spray.amount = 48
+	sparkle_spray.lifetime = .44
+	sparkle_spray.emitting = false
+	sparkle_spray.local_coords = false
+	sparkle_spray.direction = Vector3(0,.38,1)
+	sparkle_spray.spread = 22.0
+	sparkle_spray.gravity = Vector3(0,-4.4,0)
+	sparkle_spray.initial_velocity_min = 1.2
+	sparkle_spray.initial_velocity_max = 3.4
+	sparkle_spray.scale_amount_min = .005
+	sparkle_spray.scale_amount_max = .016
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 1
+	spark_mesh.height = 2
+	spark_mesh.radial_segments = 4
+	spark_mesh.rings = 2
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.albedo_color = Color("f2fbff")
+	spark_mat.roughness = .18
+	spark_mat.emission_enabled = true
+	spark_mat.emission = Color("d8f0ff")
+	spark_mat.emission_energy_multiplier = 1.45
+	spark_mesh.material = spark_mat
+	sparkle_spray.mesh = spark_mesh
+	add_child(sparkle_spray)
+	# Cold-air breath mist drifting gently from the skater's face when exerted in the chilled arena.
+	breath_vapor = CPUParticles3D.new()
+	breath_vapor.amount = 14
+	breath_vapor.lifetime = 1.15
+	breath_vapor.emitting = false
+	breath_vapor.local_coords = false
+	breath_vapor.direction = Vector3(0,.22,-1)
+	breath_vapor.spread = 28.0
+	breath_vapor.gravity = Vector3(0,.35,0)
+	breath_vapor.initial_velocity_min = .18
+	breath_vapor.initial_velocity_max = .42
+	breath_vapor.scale_amount_min = .028
+	breath_vapor.scale_amount_max = .068
+	var mist_mesh := SphereMesh.new()
+	mist_mesh.radius = 1
+	mist_mesh.height = 2
+	mist_mesh.radial_segments = 6
+	mist_mesh.rings = 3
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.albedo_color = Color(.88,.94,1.0,.14)
+	mist_mesh.material = mist_mat
+	breath_vapor.mesh = mist_mesh
+	add_child(breath_vapor)
+	# Soft warm-champagne hero rim/kick light separating hair, shoulders & pleats from dark stands.
+	hero_rim = OmniLight3D.new()
+	hero_rim.position = Vector3(0,2.05,1.15)
+	hero_rim.omni_range = 4.4
+	hero_rim.omni_attenuation = 1.6
+	hero_rim.light_color = Color("fff0da")
+	hero_rim.light_energy = 1.35
+	hero_rim.light_specular = 1.3
+	hero_rim.shadow_enabled = false
+	add_child(hero_rim)
 
 func trigger_ice_burst(at: Vector3, impact: float, heavy: bool) -> void:
 	if landing_burst == null or not effects_active or ghost_mode:
 		return
 	landing_burst.position = Vector3(at.x, .025, at.z)
 	landing_burst.initial_velocity_min = .55 * impact
-	landing_burst.initial_velocity_max = (2.2 if heavy else 1.75) * impact
-	landing_burst.amount_ratio = 1.0 if heavy else clampf(.62 + .22 * impact, .55, 1.0)
+	landing_burst.initial_velocity_max = (2.4 if heavy else 1.85) * impact
+	landing_burst.amount = 58 if heavy else clampi(int(38.0 * impact), 26, 52)
 	landing_burst.restart()
 	landing_burst.emitting = true
 
@@ -544,6 +608,15 @@ func apply_skates(look: Dictionary) -> void:
 	skates_look = look
 	if model: recolour(model)
 
+func _apply_blade_steel(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
+	var steel := base.duplicate() as BaseMaterial3D
+	steel.metallic = .94
+	steel.roughness = .11
+	steel.clearcoat_enabled = true
+	steel.clearcoat = .9
+	steel.clearcoat_roughness = .04
+	node.set_surface_override_material(surface, steel)
+
 # Returns how many surfaces now wear the costume, for the smoke test.
 func recolour(node: Node) -> int:
 	var count := 0
@@ -558,7 +631,10 @@ func recolour(node: Node) -> int:
 			if part != "" and skates_look.has(part):
 				var want: Dictionary = skates_look[part]
 				if bool(want.native):
-					node.set_surface_override_material(i, null)
+					if part == "blade" and base:
+						_apply_blade_steel(node, i, base)
+					else:
+						node.set_surface_override_material(i, null)
 				else:
 					var shod := base.duplicate() as BaseMaterial3D
 					shod.albedo_color = Color.html(str(want.hex))
@@ -570,6 +646,9 @@ func recolour(node: Node) -> int:
 						shod.clearcoat_roughness = .05
 					node.set_surface_override_material(i, shod)
 				continue
+			if part == "blade" and base:
+				_apply_blade_steel(node, i, base)
+				continue
 			# Painted skin and hair keep their paint; the cards among them cut out by alpha.
 			if base and base.albedo_texture:
 				if base.resource_name == "Eyes":
@@ -578,14 +657,17 @@ func recolour(node: Node) -> int:
 					eye_material.set_shader_parameter("iris",base.albedo_texture)
 					node.set_surface_override_material(i,eye_material)
 					continue
+				if base.resource_name == "Espresso hair":
+					# Kajiya-Kay dual-lobe anisotropic hair shader; costume swatch settles orange tip paint.
+					var hair_mat := ShaderMaterial.new()
+					hair_mat.shader = load("res://shaders/hair.gdshader")
+					hair_mat.set_shader_parameter("hair_tex",base.albedo_texture)
+					hair_mat.set_shader_parameter("tint",Color.html(str(skin.get("hair","4a3528"))).lerp(Color.WHITE,.42))
+					node.set_surface_override_material(i,hair_mat)
+					if slot != "": count += 1
+					continue
 				var painted := base.duplicate() as BaseMaterial3D
-				if base.resource_name == "Espresso hair":
-					# The paint fades to orange at the tips; the costume's colour settles it.
-					painted.albedo_color = Color.html(str(skin.get("hair","4a3528"))).lerp(Color.WHITE,.42)
-				if base.resource_name == "Espresso hair":
-					painted.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-					painted.cull_mode = BaseMaterial3D.CULL_DISABLED
-				elif base.resource_name in ["Brow","Lashes"]:
+				if base.resource_name in ["Brow","Lashes"]:
 					# No depth of their own: it would cut the skin's scattering at the card's edge.
 					painted.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 					painted.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -631,6 +713,12 @@ func recolour(node: Node) -> int:
 				node.set_surface_override_material(i,cloth)
 				cloth_materials.append(cloth)
 			else:
+				if slot == "trim":
+					worn.metallic = .55
+					worn.roughness = .22
+					worn.clearcoat_enabled = true
+					worn.clearcoat = .85
+					worn.clearcoat_roughness = .08
 				node.set_surface_override_material(i, worn)
 			count += 1
 	for child in node.get_children():
@@ -1261,6 +1349,23 @@ func _process(dt: float) -> void:
 		var bend := (Vector3.DOWN*droop-hand_moved*WRIST_DRAG*arm_style).limit_length(.7)
 		hand_aim[i] = hand_aim[i].lerp((along+bend).normalized(),1.0-exp(-WRIST_RATE*dt)).normalized()
 		aim_bone("Hand"+suffix,hand_at,hand_at+hand_aim[i]*.1)
+	if sparkle_spray != null:
+		var best_i := 0 if float(state.blade[0].normalLoad) >= float(state.blade[1].normalLoad) else 1
+		var b_main: Dictionary = state.blade[best_i]
+		var spd := absf(float(b_main.longSpeed))
+		var hard_slip := float(b_main.latSlipAccel) > .45 and spd > 1.4
+		var hard_carve := not bool(state.fallen) and absf(float(state.get("lean",0.0))) > .38 and spd > 4.2 and float(b_main.normalLoad) > BODY_WEIGHT * .55
+		sparkle_spray.position = sprays[best_i].position + Vector3(0,.02,0)
+		sparkle_spray.emitting = effects_active and not air and bool(b_main.inContact) and (hard_slip or hard_carve)
+		sparkle_spray.initial_velocity_max = clampf(1.5 + spd * .38 + float(b_main.latSlipAccel) * .65, 1.6, 4.4)
+		sparkle_spray.spread = 34.0 if hard_slip else 16.0
+	if breath_vapor != null:
+		var wind_now := clampf(float(state.get("wind",1.0)),0.0,1.0)
+		var exhale := sin(Time.get_ticks_msec() * 0.00145) > .35
+		breath_vapor.position = neck + Vector3(0,.14,-.14)
+		breath_vapor.emitting = effects_active and not ghost_mode and not air and not bool(state.fallen) and (wind_now < .92 or exhale)
+	if hero_rim != null:
+		hero_rim.visible = not ghost_mode
 	last_contacts = contacts
 	# Radial snow burst on jump touchdown or fall impact (cosmetic parity with browser game/effects.ts).
 	var landed_now = state.get("landed")
