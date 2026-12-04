@@ -68,7 +68,7 @@ test("the verdict: beat it, lose to it, or it never finished", () => {
   const g = ghostRun(botClip().clip);
   const live = PRESETS.responsive;
   const done = (seconds: number): FigureResult => ({
-    state: "done", seconds, rms: 0.5, edgeShare: 0.9, progress: 2, accuracy: 60, edge: 90, pace: 80, score: 70,
+    state: "done", seconds, rms: 0.5, edgeShare: 0.9, drift: 0.5, progress: 2, accuracy: 60, edge: 90, pace: 80, score: 70,
   });
   const ghostSeconds = g.finishTick * SIM_DT;
   const text = (r: FigureResult, gg: GhostRun = g): string => raceLines(gg, "best", r, 0, live, null).map(([t]) => t).join(" | ");

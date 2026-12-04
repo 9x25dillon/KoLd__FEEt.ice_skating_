@@ -40,6 +40,9 @@ var skates_look: Dictionary = {}
 # game/atelier.ts FABRICS, in its order; fabric.gdshader's `fabric` indexes it.
 const FABRICS := ["satin","velvet","lycra","mesh","sequin"]
 var sprays: Array[CPUParticles3D] = []
+var sparkle_spray: CPUParticles3D
+var breath_vapor: CPUParticles3D
+var hero_rim: OmniLight3D
 var landing_burst: CPUParticles3D
 var last_landed_tick := -1
 var was_fallen_burst := false
@@ -86,44 +89,50 @@ var spin_sign := 1.0
 var spin_exit_left := 0.0
 var spin_exit_power := 0.0
 var arm_open: Array[float] = [1.0,1.0]
+# How a clean jump landing finishes (the check-out / run-out). Presentation only.
+const LANDING_EXIT := 1.45
+# The check-out's own record of the last landing it answered. #142's snow burst keeps last_landed_tick;
+# sharing one variable would let whichever runs first in a frame hide each landing from the other.
+var checkout_landed_tick := -1
+var landing_exit_left := 0.0
+var landing_exit_power := 0.0
+var landing_foot := 1
+var landing_sign := 1.0
 # game/armfocus.ts: 0 arms held to work, 1 arms carrying the line.
 var arm_style := 1.0
 var head_turn := 0.0
 var head_down := 0.0
+var head_tilt := 0.0
 var backing := 0.0
 # Radians: how far the shoulders will hold against the hips, the sim's own twistMax.
 const SHOULDER_HOLD := .8
-const SHOULDERS_LEVEL := .55
+const SHOULDERS_LEVEL := .62
 # Radians out from straight ahead; about 75 degrees, near a skater's real turnout.
 const FREE_TOE_TURNOUT := 1.3
 # Metres the crown tips forward, travelling backward: about 20 degrees down onto the tracing.
 const GAZE_DOWN := .105
-# The elbow's range of about 130 degrees; at rest the forearm sweeps 30% of it, ±20 degrees.
-const FOREARM_SWING := .345
-const FOREARM_SWING_MAX := .6
-const UPPER_SWING_MAX := .38
-const ARM_LAG_STIFFNESS := 40.0
-const ARM_LAG_DAMPING := 9.0
-# What the career's arm focus looks like, Function to Expression. Function is quick and
-# economical, low and close to the body. Expression is slow with a long follow-through,
-# carried higher and open, with soft wrists. Nothing here reaches the sim, and it still
-# stays below the shoulder: no one holds their arms level for a program.
-const ARM_RATE_FUNCTION := 18.0
-const ARM_RATE_EXPRESSION := 8.0
+const ARM_LAG_STIFFNESS := 36.0
+const ARM_LAG_DAMPING := 8.5
+# What the career's arm focus looks like, Function to Expression. Function is crisp and
+# athletic; Expression is buoyant with longer follow-through, open rounded port de bras,
+# and soft wrists. Nothing here reaches the sim, and calm arms stay below shoulder level.
+const ARM_RATE_FUNCTION := 12.5
+const ARM_RATE_EXPRESSION := 7.2
 const SWAY_RATE_FUNCTION := 1.15
-const SWAY_RATE_EXPRESSION := .8
+const SWAY_RATE_EXPRESSION := .85
 const SWAY_FUNCTION := .45
-const LINE_REACH := .14 # m the leading hand goes forward along a turn, and the other back
-const LINE_LIFT := .05 # m it rises as it leads, so the arms make a diagonal
-const WRIST_DRAG := .07 # how far a moving hand trails its forearm
-const WRIST_DROOP_FUNCTION := .1
-const WRIST_DROOP_EXPRESSION := .38
-const WRIST_RATE := 12.0
+const WRIST_DRAG := .085 # how far a moving hand trails its forearm
+const WRIST_DROOP_FUNCTION := .12
+const WRIST_DROOP_EXPRESSION := .34
+const WRIST_RATE := 10.0
 var arm_energy := 0.0
-var sway_clock := 0.0
+var breath_clock := 0.0
+var edge_flow := 0.0
 var arm_lag := 0.0
 var arm_lag_rate := 0.0
 var arm_last_yaw := 0.0
+var arm_vel: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+var free_vel: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var hand_last: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var hand_aim: Array[Vector3] = [Vector3.DOWN,Vector3.DOWN]
 var trunk_offsets: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
@@ -131,8 +140,8 @@ var foot_on_ice: Array[float] = [1.0,1.0]
 var blade_was_on_ice: Array[bool] = [true,true]
 # The skirt: panels hanging from the waist (tools/build_athlete.py), each a tip on
 # a spring toward where it hangs at rest. Presentation only; nothing reads it back.
-const SKIRT_STIFFNESS := 160.0
-const SKIRT_DRAG := .90
+const SKIRT_STIFFNESS := 135.0
+const SKIRT_DRAG := .915
 # Its own fixed step: a spring stepped by the display's frame time hangs differently at every frame rate.
 const SKIRT_STEP := 1.0/120.0
 const THIGH_RADIUS := .085
@@ -154,19 +163,19 @@ var skirt_pivots_last: Array[Vector3] = []
 var skirt_centre_last := Vector3.ZERO
 var skirt_yaw_last := 0.0
 # The share of the true outward pull a spin puts on the cloth at each radius.
-const SKIRT_FLARE := .6
+const SKIRT_FLARE := .68
 # How close to level with the waist a flared hem may ride, in metres below it.
 const SKIRT_TOP := -.07
 # Metres the hem trails per m/s of travel: air on the cloth, capped.
-const SKIRT_TRAIL := .012
-const SKIRT_TRAIL_MAX := .07
+const SKIRT_TRAIL := .017
+const SKIRT_TRAIL_MAX := .095
 # Metres the hem swings per m/s^2 of the edge's pull.
-const SKIRT_SWING := .022
-const SKIRT_SWING_MAX := .09
+const SKIRT_SWING := .030
+const SKIRT_SWING_MAX := .115
 var last_contacts: Array[Vector3] = []
 var contact_slide: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
-var free_feet: Array[Vector3] = [Vector3(-.15,.16,.22),Vector3(.15,.16,.22)]
-var arm_targets: Array[Vector3] = [Vector3(-.25,-.14,-.05),Vector3(-.43,-.19,-.12),Vector3(.25,-.14,-.05),Vector3(.43,-.19,-.12)]
+var free_feet: Array[Vector3] = [Vector3(-.14,.22,.40),Vector3(.14,.22,.40)]
+var arm_targets: Array[Vector3] = [Vector3(-.26,-.11,-.02),Vector3(-.45,-.13,-.13),Vector3(.26,-.11,-.02),Vector3(.45,-.13,-.13)]
 var effects_active := true
 var ghost_mode := false
 var _ghost_material: StandardMaterial3D
@@ -208,7 +217,7 @@ var motion: Dictionary = {}
 var motion_pose: Dictionary = {}
 var motion_layer := ""
 var motion_weight := 0.0
-const MOTION_RATE := 4.0
+const MOTION_RATE := 2.8
 var fall_clock := -1.0
 var fall_side := 1.0
 
@@ -289,14 +298,75 @@ func _ready() -> void:
 	burst_snow.material = burst_mat
 	landing_burst.mesh = burst_snow
 	add_child(landing_burst)
+	sparkle_spray = CPUParticles3D.new()
+	sparkle_spray.amount = 48
+	sparkle_spray.lifetime = .44
+	sparkle_spray.emitting = false
+	sparkle_spray.local_coords = false
+	sparkle_spray.direction = Vector3(0,.38,1)
+	sparkle_spray.spread = 22.0
+	sparkle_spray.gravity = Vector3(0,-4.4,0)
+	sparkle_spray.initial_velocity_min = 1.2
+	sparkle_spray.initial_velocity_max = 3.4
+	sparkle_spray.scale_amount_min = .005
+	sparkle_spray.scale_amount_max = .016
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 1
+	spark_mesh.height = 2
+	spark_mesh.radial_segments = 4
+	spark_mesh.rings = 2
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.albedo_color = Color("f2fbff")
+	spark_mat.roughness = .18
+	spark_mat.emission_enabled = true
+	spark_mat.emission = Color("d8f0ff")
+	spark_mat.emission_energy_multiplier = 1.45
+	spark_mesh.material = spark_mat
+	sparkle_spray.mesh = spark_mesh
+	add_child(sparkle_spray)
+	# Cold-air breath mist drifting gently from the skater's face when exerted in the chilled arena.
+	breath_vapor = CPUParticles3D.new()
+	breath_vapor.amount = 14
+	breath_vapor.lifetime = 1.15
+	breath_vapor.emitting = false
+	breath_vapor.local_coords = false
+	breath_vapor.direction = Vector3(0,.22,-1)
+	breath_vapor.spread = 28.0
+	breath_vapor.gravity = Vector3(0,.35,0)
+	breath_vapor.initial_velocity_min = .18
+	breath_vapor.initial_velocity_max = .42
+	breath_vapor.scale_amount_min = .028
+	breath_vapor.scale_amount_max = .068
+	var mist_mesh := SphereMesh.new()
+	mist_mesh.radius = 1
+	mist_mesh.height = 2
+	mist_mesh.radial_segments = 6
+	mist_mesh.rings = 3
+	var mist_mat := StandardMaterial3D.new()
+	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mist_mat.albedo_color = Color(.88,.94,1.0,.14)
+	mist_mesh.material = mist_mat
+	breath_vapor.mesh = mist_mesh
+	add_child(breath_vapor)
+	# Soft warm-champagne hero rim/kick light separating hair, shoulders & pleats from dark stands.
+	hero_rim = OmniLight3D.new()
+	hero_rim.position = Vector3(0,2.05,1.15)
+	hero_rim.omni_range = 4.4
+	hero_rim.omni_attenuation = 1.6
+	hero_rim.light_color = Color("fff0da")
+	hero_rim.light_energy = 1.35
+	hero_rim.light_specular = 1.3
+	hero_rim.shadow_enabled = false
+	add_child(hero_rim)
 
 func trigger_ice_burst(at: Vector3, impact: float, heavy: bool) -> void:
 	if landing_burst == null or not effects_active or ghost_mode:
 		return
 	landing_burst.position = Vector3(at.x, .025, at.z)
 	landing_burst.initial_velocity_min = .55 * impact
-	landing_burst.initial_velocity_max = (2.2 if heavy else 1.75) * impact
-	landing_burst.amount_ratio = 1.0 if heavy else clampf(.62 + .22 * impact, .55, 1.0)
+	landing_burst.initial_velocity_max = (2.4 if heavy else 1.85) * impact
+	landing_burst.amount = 58 if heavy else clampi(int(38.0 * impact), 26, 52)
 	landing_burst.restart()
 	landing_burst.emitting = true
 
@@ -538,6 +608,15 @@ func apply_skates(look: Dictionary) -> void:
 	skates_look = look
 	if model: recolour(model)
 
+func _apply_blade_steel(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
+	var steel := base.duplicate() as BaseMaterial3D
+	steel.metallic = .94
+	steel.roughness = .11
+	steel.clearcoat_enabled = true
+	steel.clearcoat = .9
+	steel.clearcoat_roughness = .04
+	node.set_surface_override_material(surface, steel)
+
 # Returns how many surfaces now wear the costume, for the smoke test.
 func recolour(node: Node) -> int:
 	var count := 0
@@ -552,7 +631,10 @@ func recolour(node: Node) -> int:
 			if part != "" and skates_look.has(part):
 				var want: Dictionary = skates_look[part]
 				if bool(want.native):
-					node.set_surface_override_material(i, null)
+					if part == "blade" and base:
+						_apply_blade_steel(node, i, base)
+					else:
+						node.set_surface_override_material(i, null)
 				else:
 					var shod := base.duplicate() as BaseMaterial3D
 					shod.albedo_color = Color.html(str(want.hex))
@@ -564,6 +646,9 @@ func recolour(node: Node) -> int:
 						shod.clearcoat_roughness = .05
 					node.set_surface_override_material(i, shod)
 				continue
+			if part == "blade" and base:
+				_apply_blade_steel(node, i, base)
+				continue
 			# Painted skin and hair keep their paint; the cards among them cut out by alpha.
 			if base and base.albedo_texture:
 				if base.resource_name == "Eyes":
@@ -572,14 +657,17 @@ func recolour(node: Node) -> int:
 					eye_material.set_shader_parameter("iris",base.albedo_texture)
 					node.set_surface_override_material(i,eye_material)
 					continue
+				if base.resource_name == "Espresso hair":
+					# Kajiya-Kay dual-lobe anisotropic hair shader; costume swatch settles orange tip paint.
+					var hair_mat := ShaderMaterial.new()
+					hair_mat.shader = load("res://shaders/hair.gdshader")
+					hair_mat.set_shader_parameter("hair_tex",base.albedo_texture)
+					hair_mat.set_shader_parameter("tint",Color.html(str(skin.get("hair","4a3528"))).lerp(Color.WHITE,.42))
+					node.set_surface_override_material(i,hair_mat)
+					if slot != "": count += 1
+					continue
 				var painted := base.duplicate() as BaseMaterial3D
-				if base.resource_name == "Espresso hair":
-					# The paint fades to orange at the tips; the costume's colour settles it.
-					painted.albedo_color = Color.html(str(skin.get("hair","4a3528"))).lerp(Color.WHITE,.42)
-				if base.resource_name == "Espresso hair":
-					painted.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-					painted.cull_mode = BaseMaterial3D.CULL_DISABLED
-				elif base.resource_name in ["Brow","Lashes"]:
+				if base.resource_name in ["Brow","Lashes"]:
 					# No depth of their own: it would cut the skin's scattering at the card's edge.
 					painted.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 					painted.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -625,6 +713,12 @@ func recolour(node: Node) -> int:
 				node.set_surface_override_material(i,cloth)
 				cloth_materials.append(cloth)
 			else:
+				if slot == "trim":
+					worn.metallic = .55
+					worn.roughness = .22
+					worn.clearcoat_enabled = true
+					worn.clearcoat = .85
+					worn.clearcoat_roughness = .08
 				node.set_surface_override_material(i, worn)
 			count += 1
 	for child in node.get_children():
@@ -661,9 +755,15 @@ func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 		skirt_dirty = true
 		var landed_snap = state.get("landed")
 		last_landed_tick = int(landed_snap.get("tick",-1)) if landed_snap is Dictionary else -1
+		checkout_landed_tick = last_landed_tick
 		was_fallen_burst = bool(state.get("fallen",false))
 		if landing_burst != null:
 			landing_burst.emitting = false
+		landing_exit_left = 0.0
+		edge_flow = 0.0
+		head_tilt = 0.0
+		for i in arm_vel.size(): arm_vel[i] = Vector3.ZERO
+		for i in free_vel.size(): free_vel[i] = Vector3.ZERO
 
 func aim_bone(name: String, head: Vector3, tail: Vector3) -> void:
 	if not bone_ids.has(name):
@@ -749,6 +849,43 @@ func follow_spin(dt: float, upright: bool, air: bool) -> void:
 	arm_open[leading] = lerpf(arm_open[leading],opened,1.0-exp(-16.0*dt))
 	var behind := clampf(SPIN_ARM_TURN/maxf(spin_rate,.1),.04,.35)
 	arm_open[1-leading] = lerpf(arm_open[1-leading],arm_open[leading],1.0-exp(-dt/behind))
+
+# Analytical critically-damped 2nd-order spring: smooth C1 flow with zero overshoot.
+func spring_step(pos: Vector3, vel: Vector3, target: Vector3, omega: float, dt: float) -> Array:
+	var w := maxf(omega,0.1)
+	var e := exp(-w*dt)
+	var d := pos-target
+	var temp := (vel+d*w)*dt
+	var next_vel := (vel-temp*w)*e
+	var next_pos := target+(d+temp)*e
+	return [next_pos,next_vel]
+
+func checkout_progress() -> float:
+	return 1.0-landing_exit_left/LANDING_EXIT
+
+func checkout_amount() -> float:
+	if landing_exit_left <= 0.0: return 0.0
+	var at := checkout_progress()
+	return smoothstep(0.0,.14,at)*(1.0-smoothstep(.68,1.0,at))
+
+func follow_landing(dt: float, air: bool, spinning: bool) -> void:
+	var landed_v = state.get("landed")
+	if landed_v is Dictionary and not air:
+		var tick := int(landed_v.get("tick",-1))
+		if tick >= 0 and tick != checkout_landed_tick:
+			checkout_landed_tick = tick
+			if not bool(state.fallen) and not bool(landed_v.get("fall",false)) and not bool(landed_v.get("stepOut",false)):
+				var revs := int(landed_v.get("revolutions",0))
+				var qual := clampf(float(landed_v.get("landingQuality",0.7)),.35,1.0)
+				var two_foot := bool(landed_v.get("twoFoot",false))
+				landing_foot = int(state.supportFoot)
+				var jdir := float(landed_v.get("direction",1.0))
+				landing_sign = 1.0 if jdir >= 0.0 else -1.0
+				landing_exit_power = clampf((.55+.15*float(mini(revs,3)))*qual*(.55 if two_foot else 1.0),.40,1.0)
+				landing_exit_left = LANDING_EXIT
+	if air or spinning or bool(state.fallen) or pose_low:
+		landing_exit_left = 0.0
+	landing_exit_left = maxf(0.0,landing_exit_left-dt)
 
 func start_blink() -> void:
 	if blink_age < 0.0 and since_blink >= BLINK_REST:
@@ -852,25 +989,30 @@ func _process(dt: float) -> void:
 	var grounded := support>0 and not air and not bool(state.fallen)
 	track_fall(dt,to_body)
 	var fall_roll := smoothstep(FALL_ROLL_FROM,FALL_ROLL_TO,fall_clock)
-	# The body hangs along the solver's own pendulum, contact to centre of mass,
-	# which already holds its lean and its fore-aft pitch.
-	var com := Vector3(0,float(state.comZ),0)
-	var body_axis := (com-base/support).normalized() if grounded else Vector3.UP
-	var knee := float(state.knee)
-	var settled_hip := com-body_axis*com_above_hip+Vector3(0,0,knee*.035)
-	var settled_spine := settled_hip+(body_axis+Vector3(0,0,-knee*.4)).normalized()*hips_length
-	var settled_neck := settled_spine+(body_axis+Vector3(0,0,-knee*.14)).normalized()*spine_length
-	var settled_head := settled_neck+Vector3(0,.12,0)
-	var hip := settled_hip
-	var spine := settled_spine
-	var neck := settled_neck
-	var head := settled_head
 	var spinning := int(state.move) == 3
 	var camel := (spinning and int(state.spin.position)==2) or int(state.move)==5
 	var sit := spinning and int(state.spin.position)==1
 	var upright_spin := spinning and int(state.spin.position)==0
 	follow_spin(dt,upright_spin,air)
 	var finish := exit_amount()
+	follow_landing(dt,air,spinning)
+	var checkout := checkout_amount()
+	# The body hangs along the solver's own pendulum, contact to centre of mass,
+	# which already holds its lean and its fore-aft pitch.
+	var com := Vector3(0,float(state.comZ),0)
+	var body_axis := (com-base/support).normalized() if grounded else Vector3.UP
+	var knee := float(state.knee)
+	var settled_hip := com-body_axis*com_above_hip+Vector3(0,0,knee*.035)
+	# Figure-skating carriage: bend from the knees and hip crease while lifting the sternum,
+	# keeping lateral lean (X/Y) identical to the solver's pendulum.
+	var chest_lift := .065+checkout*.055*landing_exit_power+finish*.045*spin_exit_power-knee*.04
+	var settled_spine := settled_hip+(body_axis+Vector3(0,0,-knee*.24)).normalized()*hips_length
+	var settled_neck := settled_spine+(body_axis+Vector3(0,0,chest_lift)).normalized()*spine_length
+	var settled_head := settled_neck+Vector3(0,.12,0)
+	var hip := settled_hip
+	var spine := settled_spine
+	var neck := settled_neck
+	var head := settled_head
 	if camel:
 		spine = hip+Vector3(body_axis.x*.08,.08,-.15)
 		neck = spine+Vector3(body_axis.x*.05,.10,-.31)
@@ -917,32 +1059,35 @@ func _process(dt: float) -> void:
 	# How hard the arms are working, from what the sim is asking of the body: the turn,
 	# the push, the balance, the momentum they are carrying into a jump.
 	var yaw_rate_now := float(state.yawRate)
-	var stroking := sin(clampf(float(state.strokeTime)*3,0,1)*PI)
+	var travel := Vector2(state.vel.x,state.vel.y)
+	var speed_now := travel.length()
+	var stroking := sin(clampf(float(state.strokeTime)*2.8,0,1)*PI)
 	var carrying := float(state.get("armsL",0))
 	var asked := maxf(maxf(absf(yaw_rate_now)/3.5,stroking*.8),maxf(absf(float(state.intAccel))*.25,absf(carrying)*.12))
 	arm_energy = lerpf(arm_energy,clampf(asked+arm_style*.12,0,1),1.0-exp(-4.0*dt))
-	sway_clock += dt*(1.4+Vector2(state.vel.x,state.vel.y).length()*.15)*lerpf(SWAY_RATE_FUNCTION,SWAY_RATE_EXPRESSION,arm_style)
+	breath_clock += dt*(1.35+speed_now*.09)*lerpf(SWAY_RATE_FUNCTION,SWAY_RATE_EXPRESSION,arm_style)
+	var carve_signal := clampf(yaw_rate_now*.55+float(state.lean)*1.4,-1.0,1.0) if grounded and not spinning else 0.0
+	edge_flow = lerpf(edge_flow,carve_signal,1.0-exp(-3.2*dt))
 	# The hands have weight: a body that turns leaves them behind, and they swing back.
 	var yaw_pull := clampf((yaw_rate_now-arm_last_yaw)/maxf(dt,.001),-60,60)
 	arm_last_yaw = yaw_rate_now
 	arm_lag_rate += (-ARM_LAG_STIFFNESS*(arm_lag-clampf(carrying*.04,-.5,.5))-ARM_LAG_DAMPING*arm_lag_rate-yaw_pull*.9)*dt
 	arm_lag = clampf(arm_lag+arm_lag_rate*dt,-.6,.6)
 	var curve := clampf(yaw_rate_now*.14,-.4,.4) if grounded else 0.0
-	# At full effort the swing reaches the trunk, the last joint in the chain.
-	var trunk_swing := sin(sway_clock)*.09*smoothstep(.7,1.0,arm_energy) if grounded else 0.0
+	# Subtle stroke counter-twist and breathing poise in the upper torso, not a runner's sway.
+	var push_twist := (1.0 if int(state.strokeFoot)==0 else -1.0)*stroking*.06
+	var trunk_swing := (push_twist+sin(breath_clock)*.025*arm_style) if grounded and not spinning else 0.0
 	# The shoulders hold square across the line she is travelling on, whichever way the
 	# hips have turned under them, forward or backward. Fades out by 90 degrees off the
 	# line, where "square" could be either way round. The sim's own twist comes on top.
 	var over_the_hips := 0.0
-	var line_of_travel := Vector2(state.vel.x,state.vel.y)
-	if grounded and not spinning and line_of_travel.length()>1.0:
+	if grounded and not spinning and speed_now>1.0:
 		var facing_now := Vector2(state.heading.x,state.heading.y)
-		var off_line := wrapf(atan2(facing_now.cross(line_of_travel),facing_now.dot(line_of_travel)),-PI/2,PI/2)
+		var off_line := wrapf(atan2(facing_now.cross(travel),facing_now.dot(travel)),-PI/2,PI/2)
 		over_the_hips = off_line*smoothstep(0.0,.5,PI/2-absf(off_line))
 	upper_turn = lerpf(upper_turn,float(state.get("twist",0))+curve+trunk_swing+clampf(over_the_hips,-SHOULDER_HOLD,SHOULDER_HOLD),ease_arm)
 	# Forward, the eyes go where the ice is going. Travelling backward they follow the
 	# blade's own line, down and along the tracing she has just cut.
-	var travel := Vector2(state.vel.x,state.vel.y)
 	var facing := Vector2(state.heading.x,state.heading.y)
 	var looking := 0.0
 	var eyes_down := 0.0
@@ -951,17 +1096,25 @@ func _process(dt: float) -> void:
 		var along := Vector2(skating_blade.tangent.x,skating_blade.tangent.y)
 		looking = clampf(atan2(facing.cross(along),facing.dot(along)),-1.25,1.25)-upper_turn
 		eyes_down = 1.0
-	elif travel.length()>.8 and not air:
+	elif speed_now>.8 and not air:
 		looking = clampf(atan2(facing.cross(travel),facing.dot(travel)),-1.25,1.25)-upper_turn
 	head_turn = lerpf(head_turn,looking,1.0-exp(-5.0*dt))
 	head_down = lerpf(head_down,eyes_down,1.0-exp(-4.0*dt))
+	var tilt_target := edge_flow*.024*arm_style*(1.0-head_down) if grounded and not spinning else 0.0
+	head_tilt = lerpf(head_tilt,tilt_target,1.0-exp(-4.0*dt))
+	var chin_lift := (.012*arm_style+.016*checkout*landing_exit_power)*(1.0-head_down) if grounded and not spinning else 0.0
 	update_face(dt,looking,eyes_down,air)
 	aim_bone("Spine",spine,neck)
-	aim_bone("Head",neck,head+Vector3(0,.17,0)+Vector3(0,0,-GAZE_DOWN*head_down).rotated(Vector3.UP,head_turn+upper_turn))
+	aim_bone("Head",neck,head+Vector3(0,.17,0)+Vector3(head_tilt,0,-GAZE_DOWN*head_down+chin_lift).rotated(Vector3.UP,head_turn+upper_turn))
 	var trunk_tilt := Basis(Quaternion(Vector3.UP,body_axis))
 	# The trunk leans with the edge; the shoulders stay nearer level than it does.
 	var shoulder_tilt := Basis(Quaternion(Vector3.UP,body_axis.lerp(Vector3.UP,SHOULDERS_LEVEL).normalized()))
 	backing = lerpf(backing,1.0 if grounded and not spinning and float(skating_blade.longSpeed)<-.8 else 0.0,1.0-exp(-5.0*dt))
+	var speed_flow := smoothstep(1.0,5.2,speed_now)
+	var edge_depth := clampf(absf(float(state.lean))*2.2,0.0,1.0)
+	var glide_line := clampf(speed_flow*.65+edge_depth*.45,0.0,1.0)
+	var extension := clampf(float(state.strokeTime)*2.5,0,1)
+	var ext_reach := maxf(extension,glide_line*.85)
 	var legs: Array[Vector3] = []
 	for i in range(2):
 		var suffix := "L" if i == 0 else "R"
@@ -977,9 +1130,8 @@ func _process(dt: float) -> void:
 			h.y += -.035 if under else .05
 		var free := Vector3(side*.04,.25,.04 if i == 0 else -.03)
 		if not air or coming_down:
-			var extension := clampf(float(state.strokeTime)*2.5,0,1)
-			# Trailing behind the skating foot and clear of it, wherever the lean has that foot.
-			free = Vector3(side*(.12+extension*.19),.20+extension*.06,.36+extension*.15)
+			# Trailing behind the skating foot and clear of it, lengthening smoothly with speed and edge depth.
+			free = Vector3(side*(.11+extension*.16+glide_line*.05),.21+ext_reach*.10,.38+ext_reach*.17)
 			if grounded: free.x += base.x/support
 			if camel: free = Vector3(side*.08,.94,.68)
 			elif sit: free = Vector3(side*.1,.20,-.60)
@@ -1007,12 +1159,20 @@ func _process(dt: float) -> void:
 		# Spinning, the free foot draws in to cross the skating knee as the arms do.
 		if upright_spin:
 			free = free.lerp(Vector3(-side*.02,.36,-.09),1.0-(arm_open[0]+arm_open[1])*.5)
+		# Clean jump landing check-out: sweep the free leg long and proud behind the landing hip.
+		if checkout>0.0 and i!=landing_foot and not on_ice:
+			var check_line := Vector3(side*.14+(base.x/support if grounded else 0.0),.34+.11*landing_exit_power,.62)
+			var check_sweep := -landing_sign*.22*(1.0-smoothstep(0.0,.45,checkout_progress()))
+			free = free.lerp(h+(check_line-h).rotated(Vector3.UP,check_sweep),checkout)
 		# The finish: the free leg sweeps round behind her and extends, trailing the spin.
 		if finish>0.0 and i!=spin_foot:
 			var long_line := Vector3(side*.12+(base.x/support if grounded else 0.0),.32+.16*spin_exit_power,.68)
 			var sweep := -spin_sign*.9*(1.0-smoothstep(0.0,.35,exit_progress()))
 			free = free.lerp(h+(long_line-h).rotated(Vector3.UP,sweep),finish)
-		free_feet[i] = free_feet[i].lerp(free,ease_foot)
+		var foot_omega := 17.0 if (air or bool(state.fallen) or spinning) else 10.5
+		var foot_step: Array = spring_step(free_feet[i],free_vel[i],free,foot_omega,dt)
+		free_feet[i] = foot_step[0]
+		free_vel[i] = foot_step[1]
 		# Coming down, the landing foot reaches for the ice ahead of the touchdown.
 		var reaching := coming_down and i==int(state.supportFoot)
 		var was_on_ice := blade_was_on_ice[i]
@@ -1035,13 +1195,18 @@ func _process(dt: float) -> void:
 		var planted: Vector3 = contacts[i]+contact_slide[i]+blade_up*ankle_height
 		var planting := smoothstep(0.0,1.0,foot_on_ice[i])
 		var ankle: Vector3 = free_feet[i].lerp(planted,planting)
-		# A free foot turns out from the hip.
-		# Backward, the free foot leads her along the line: turned out from the hip and
-		# pointed down it, as far as a stiff boot goes. Forward it just turns out.
-		var pointed := Vector3(side*sin(FREE_TOE_TURNOUT),-.32,cos(FREE_TOE_TURNOUT)*-1.0).normalized()
-		var loose_toe := Vector3(0,0,-1).rotated(Vector3.UP,-side*.6).lerp(pointed,backing).lerp(toe,planting)
+		# A free foot turns out from the hip and points down the line on both forward and backward glides.
+		var turnout_fwd := lerpf(.82,1.15,maxf(checkout,maxf(finish,ext_reach*.7)))
+		var pointed_fwd := Vector3(side*sin(turnout_fwd),-.44,-cos(turnout_fwd)).normalized()
+		var pointed_back := Vector3(side*sin(FREE_TOE_TURNOUT),-.42,-cos(FREE_TOE_TURNOUT)).normalized()
+		var loose_toe := pointed_fwd.lerp(pointed_back,backing).lerp(toe,planting).normalized()
 		var loose_up := Vector3.UP.lerp(blade_up,planting)
-		var pole := Vector3(0,0,-1).lerp(toe,.5*planting)
+		var skating_pole := Vector3(0,0,-1).lerp(toe,.5)
+		var free_pole := Vector3(side*.42,.06,-.90).normalized()
+		if camel: free_pole = Vector3(side*.35,-.35,-.85).normalized()
+		elif sit: free_pole = Vector3(side*.18,.45,-.88).normalized()
+		elif upright_spin: free_pole = Vector3(side*.22,0,-.97).normalized()
+		var pole := free_pole.lerp(skating_pole,planting)
 		if under: pole = Vector3(fall_side,.1,-.6)
 		elif bool(state.fallen): pole = Vector3(-fall_side*.1,1,-.4)
 		var knee_at := plant_leg(suffix,h,ankle,pole)
@@ -1066,26 +1231,40 @@ func _process(dt: float) -> void:
 			sprays[i].spread = 18.0
 			sprays[i].initial_velocity_max = .75+.7*clampf(absf(float(blade.longSpeed))/8.0,0,1.2)
 		var shoulder := neck+shoulder_tilt*Vector3(side*shoulder_rest.x,-shoulder_rest.y,0).rotated(Vector3.UP,upper_turn)
-		var spread := .43 if not air else clampf(float(state.jump.inertia)/6,.12,.44)
+		var spread := .45 if not air else clampf(float(state.jump.inertia)/6,.12,.45)
 		if spinning:
 			spread = .15+clampf(float(state.spin.inertia)/6.0,0.0,1.0)*.34
-		# At rest the arms hang relaxed, a little away from the sides, elbows soft: no one
-		# holds them level for a whole program. The chosen style only opens them slightly.
-		var elbow := Vector3(side*.10,-.26,.01).lerp(Vector3(side*.17,-.20,-.04),arm_style)
-		var hand := Vector3(side*.14,-.46,-.10).lerp(Vector3(side*.34,-.31,-.21),arm_style)
-		# They come out only when they are needed: when balance asks, or the sim's spin
-		# has them open, or a finish shows them off. Those are the moments worth the effort.
+		# Figure-skating port de bras: lifted off the ribs with rounded elbows and open
+		# hands, staying gracefully below shoulder height rather than dropping to the hips.
+		var elbow := Vector3(side*.22,-.17,-.04).lerp(Vector3(side*.26,-.11,-.02),arm_style)
+		var hand := Vector3(side*.37,-.24,-.18).lerp(Vector3(side*.45,-.13,-.13),arm_style)
+		# Asymmetric circle-checking carriage: curving into an edge floats the inside arm
+		# forward along the tracing while the outside arm opens wide and back to check.
 		var lead := clampf(float(state.yawRate)*.6,-1,1)
-		var wide_elbow := Vector3(side*spread*.62,-.06,-.03+side*lead*.05)
-		var wide_hand := Vector3(side*spread*1.12,-.01,-.12+side*lead*.17)
+		var wide_elbow := Vector3(side*spread*.66,-.06,-.02+side*lead*.06)
+		var wide_hand := Vector3(side*spread*1.14,-.02,-.10+side*lead*.18)
 		var catching := clampf(absf(float(state.intAccel))*.05+absf(float(state.get("balanceError",0)))/.25,0,1)
-		var out := 1.0 if upright_spin else maxf(finish,catching*.8)
-		# Expression draws a line along the turn: one arm leads and rises, the other trails.
-		var line := lead*arm_style*(1.0-out)
-		hand += Vector3(0,side*line*LINE_LIFT,side*line*LINE_REACH)
-		elbow += Vector3(0,side*line*LINE_LIFT*.4,side*line*LINE_REACH*.4)
+		var out := 1.0 if upright_spin else maxf(finish,catching*.75)
+		var carve_style := lerpf(.45,1.0,arm_style)*(1.0-out)*(1.0-checkout)
+		var inside_edge := -side*edge_flow
+		if inside_edge >= 0.0:
+			elbow += Vector3(-side*.04,.03,-.09)*inside_edge*carve_style
+			hand += Vector3(-side*.11,.055,-.20)*inside_edge*carve_style
+		else:
+			var outside_edge := -inside_edge
+			elbow += Vector3(side*.03,-.015,.08)*outside_edge*carve_style
+			hand += Vector3(side*.06,-.025,.17)*outside_edge*carve_style
 		elbow = elbow.lerp(wide_elbow,out)
 		hand = hand.lerp(wide_hand,out)
+		# Clean jump landing check-out: skating-side arm checks wide and back, free-side
+		# arm floats forward along the landing curve.
+		if checkout>0.0:
+			var check_side := side*landing_sign
+			var check_elbow := Vector3(side*.29,-.05,.06) if check_side>0.0 else Vector3(side*.22,-.04,-.14)
+			var check_hand := Vector3(side*.51,-.03,.14) if check_side>0.0 else Vector3(side*.33,-.01,-.34)
+			var check_blend := checkout*lerpf(.65,1.0,landing_exit_power)
+			elbow = elbow.lerp(check_elbow,check_blend)
+			hand = hand.lerp(check_hand,check_blend)
 		# An upright spin's arms follow the sim's own inertia: drawn in, they are
 		# what is speeding her up, and they meet at the chest as it does.
 		elbow = Vector3(side*.17,-.15,-.09).lerp(elbow,arm_open[i])
@@ -1120,23 +1299,42 @@ func _process(dt: float) -> void:
 			# The other hand comes to the raised knee.
 			elbow = Vector3(-fall_side*.12,-.16,-.12)
 			hand = Vector3(-fall_side*.02,-.28,-.26)
-		# The swing starts below the elbow and spreads up the arm as more is asked of it.
-		# Each arm runs against the other, and the body's turning drags the hands behind.
+		# Fluid port-de-bras phrasing: slow breathing float with elbow-to-hand ripple,
+		# gentle push-and-bloom on strokes, and turn-inertia follow-through instead of jogger pumping.
 		var free_to_swing := not (spinning or (air and not coming_down) or camel or sit or pose_low or bool(state.fallen))
 		if free_to_swing:
-			var settle := 1.0-finish
-			var sway_size := lerpf(SWAY_FUNCTION,1.0,arm_style)
-			var forearm_angle := side*lerpf(FOREARM_SWING,FOREARM_SWING_MAX,arm_energy)*sin(sway_clock-.5)*settle*sway_size
-			var upper_angle := side*UPPER_SWING_MAX*smoothstep(.35,1.0,arm_energy)*sin(sway_clock)*settle*sway_size
+			var settle := (1.0-finish)*(1.0-checkout*.7)
+			var flow_size := lerpf(SWAY_FUNCTION,1.0,arm_style)*settle
+			var breath_e := sin(breath_clock)
+			var breath_h := sin(breath_clock-.75)
+			var push_side := 1.0 if i == int(state.strokeFoot) else -1.0
+			var stroke_bloom := stroking*settle*lerpf(.5,1.0,arm_style)
+			var arm_lag_amount := arm_lag*lerpf(.45,.95,arm_style)*settle
+			elbow += Vector3(side*(.012*breath_e+.025*stroke_bloom),.018*breath_e+.015*stroke_bloom,push_side*.045*stroke_bloom)*flow_size
+			elbow = elbow.rotated(Vector3.UP,arm_lag_amount*.35)
 			var hanging_forearm := hand-elbow
-			elbow = elbow.rotated(Vector3.RIGHT,upper_angle).rotated(Vector3.UP,arm_lag*.35*arm_energy)
-			hand = elbow+hanging_forearm.rotated(Vector3.RIGHT,forearm_angle).rotated(Vector3.UP,arm_lag)
-		# A save is quick at any tier; only free carriage takes its time.
-		var limb_ease := ease_arm
+			hanging_forearm += Vector3(side*(.018*breath_h+.035*stroke_bloom),.026*breath_h+.025*stroke_bloom,push_side*.075*stroke_bloom)*flow_size
+			hand = elbow+hanging_forearm.rotated(Vector3.UP,arm_lag_amount)
+		# Critically-damped springs with hierarchical wave lag (hands soften slightly behind elbows),
+		# staying crisp on saves, air tucks, falls, and spin finishes so arm-open ordering stays exact.
+		var elbow_omega := 18.0
+		var hand_omega := 18.0
 		if free_to_swing and finish<=0.0:
-			limb_ease = 1.0-exp(-lerpf(ARM_RATE_FUNCTION,ARM_RATE_EXPRESSION,arm_style*(1.0-catching))*dt)
-		arm_targets[i*2] = arm_targets[i*2].lerp(elbow,limb_ease)
-		arm_targets[i*2+1] = arm_targets[i*2+1].lerp(hand,limb_ease)
+			if checkout>0.0:
+				elbow_omega = 12.0
+				hand_omega = 9.5
+			else:
+				elbow_omega = lerpf(ARM_RATE_FUNCTION,ARM_RATE_EXPRESSION,arm_style*(1.0-catching))
+				hand_omega = elbow_omega*lerpf(.88,.76,arm_style*(1.0-catching))
+		elif finish>0.0:
+			elbow_omega = 16.0
+			hand_omega = 16.0
+		var e_step: Array = spring_step(arm_targets[i*2],arm_vel[i*2],elbow,elbow_omega,dt)
+		arm_targets[i*2] = e_step[0]
+		arm_vel[i*2] = e_step[1]
+		var h_step: Array = spring_step(arm_targets[i*2+1],arm_vel[i*2+1],hand,hand_omega,dt)
+		arm_targets[i*2+1] = h_step[0]
+		arm_vel[i*2+1] = h_step[1]
 		# The arms ride the shoulders round and over with the trunk.
 		var carried := shoulder_tilt*Basis(Vector3.UP,upper_turn)
 		var elbow_at := shoulder+(carried*arm_targets[i*2]).normalized()*upper_arm
@@ -1151,6 +1349,23 @@ func _process(dt: float) -> void:
 		var bend := (Vector3.DOWN*droop-hand_moved*WRIST_DRAG*arm_style).limit_length(.7)
 		hand_aim[i] = hand_aim[i].lerp((along+bend).normalized(),1.0-exp(-WRIST_RATE*dt)).normalized()
 		aim_bone("Hand"+suffix,hand_at,hand_at+hand_aim[i]*.1)
+	if sparkle_spray != null:
+		var best_i := 0 if float(state.blade[0].normalLoad) >= float(state.blade[1].normalLoad) else 1
+		var b_main: Dictionary = state.blade[best_i]
+		var spd := absf(float(b_main.longSpeed))
+		var hard_slip := float(b_main.latSlipAccel) > .45 and spd > 1.4
+		var hard_carve := not bool(state.fallen) and absf(float(state.get("lean",0.0))) > .38 and spd > 4.2 and float(b_main.normalLoad) > BODY_WEIGHT * .55
+		sparkle_spray.position = sprays[best_i].position + Vector3(0,.02,0)
+		sparkle_spray.emitting = effects_active and not air and bool(b_main.inContact) and (hard_slip or hard_carve)
+		sparkle_spray.initial_velocity_max = clampf(1.5 + spd * .38 + float(b_main.latSlipAccel) * .65, 1.6, 4.4)
+		sparkle_spray.spread = 34.0 if hard_slip else 16.0
+	if breath_vapor != null:
+		var wind_now := clampf(float(state.get("wind",1.0)),0.0,1.0)
+		var exhale := sin(Time.get_ticks_msec() * 0.00145) > .35
+		breath_vapor.position = neck + Vector3(0,.14,-.14)
+		breath_vapor.emitting = effects_active and not ghost_mode and not air and not bool(state.fallen) and (wind_now < .92 or exhale)
+	if hero_rim != null:
+		hero_rim.visible = not ghost_mode
 	last_contacts = contacts
 	# Radial snow burst on jump touchdown or fall impact (cosmetic parity with browser game/effects.ts).
 	var landed_now = state.get("landed")
