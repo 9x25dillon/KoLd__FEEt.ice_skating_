@@ -1,0 +1,509 @@
+TAP version 13
+# Subtest: the timeline editor drafts, checks and saves a career program on its music
+ok 1 - the timeline editor drafts, checks and saves a career program on its music
+  ---
+  duration_ms: 13.648287
+  type: 'test'
+  ...
+# Subtest: a career program on its music plays that music and runs for the event, cueing each element
+ok 2 - a career program on its music plays that music and runs for the event, cueing each element
+  ---
+  duration_ms: 4.340226
+  type: 'test'
+  ...
+# Subtest: a dressed design previews without being kept; a kept one joins the wardrobe
+ok 3 - a dressed design previews without being kept; a kept one joins the wardrobe
+  ---
+  duration_ms: 6.886726
+  type: 'test'
+  ...
+# Subtest: the real host keeps the wardrobe in its own file, apart from the career
+ok 4 - the real host keeps the wardrobe in its own file, apart from the career
+  ---
+  duration_ms: 344.210203
+  type: 'test'
+  ...
+# Subtest: a rusty career jump says its higher bar, and the routine carries the rust
+ok 5 - a rusty career jump says its higher bar, and the routine carries the rust
+  ---
+  duration_ms: 3.187597
+  type: 'test'
+  ...
+# Subtest: Godot host executes the exact Ice Lab solver across 240 input ticks
+ok 6 - Godot host executes the exact Ice Lab solver across 240 input ticks
+  ---
+  duration_ms: 141.032531
+  type: 'test'
+  ...
+# Subtest: a completed spin reaches snapshot().spinLevel, the free-skate readout game/main.ts already has
+ok 7 - a completed spin reaches snapshot().spinLevel, the free-skate readout game/main.ts already has
+  ---
+  duration_ms: 180.625331
+  type: 'test'
+  ...
+# Subtest: the frame carries game/footprep.ts beside the support signal
+ok 8 - the frame carries game/footprep.ts beside the support signal
+  ---
+  duration_ms: 31.246966
+  type: 'test'
+  ...
+# Subtest: a turn's own kind reaches snapshot().move — the bridge used to say the bare 'Turn' for all six
+ok 9 - a turn's own kind reaches snapshot().move — the bridge used to say the bare 'Turn' for all six
+  ---
+  duration_ms: 3.196378
+  type: 'test'
+  ...
+# Subtest: a physical combination reaches the HUD, then the finished Composer protocol without career rewards
+ok 10 - a physical combination reaches the HUD, then the finished Composer protocol without career rewards
+  ---
+  duration_ms: 281.289708
+  type: 'test'
+  ...
+# Subtest: a foot change mid-spin reaches snapshot().footChange as a brief flash, then decays
+ok 11 - a foot change mid-spin reaches snapshot().footChange as a brief flash, then decays
+  ---
+  duration_ms: 292.706254
+  type: 'test'
+  ...
+# Subtest: bridge runs full physical choreography and persists earned progression
+ok 12 - bridge runs full physical choreography and persists earned progression
+  ---
+  duration_ms: 1985.423388
+  type: 'test'
+  ...
+# Subtest: authored programs validate and preserve order without granting career XP
+ok 13 - authored programs validate and preserve order without granting career XP
+  ---
+  duration_ms: 73.683626
+  type: 'test'
+  ...
+# Subtest: a step sequence is a real, composer-authorable element (sim/stepLevel.ts)
+ok 14 - a step sequence is a real, composer-authorable element (sim/stepLevel.ts)
+  ---
+  duration_ms: 23.997599
+  type: 'test'
+  ...
+# Subtest: replay playback does not grant progression or mutate the live recorder
+ok 15 - replay playback does not grant progression or mutate the live recorder
+  ---
+  duration_ms: 33.655434
+  type: 'test'
+  ...
+# Subtest: protocol input validation rejects corrupt timing and controls
+ok 16 - protocol input validation rejects corrupt timing and controls
+  ---
+  duration_ms: 0.553621
+  type: 'test'
+  ...
+# Subtest: every prepared module is sourced from the entire current Ice Lab tree
+ok 17 - every prepared module is sourced from the entire current Ice Lab tree
+  ---
+  duration_ms: 5.281467
+  type: 'test'
+  ...
+# Subtest: Full repertoire uses shared raw mapping in Godot, including batched taps and D replay
+ok 18 - Full repertoire uses shared raw mapping in Godot, including batched taps and D replay
+  ---
+  duration_ms: 134.50746
+  type: 'test'
+  ...
+# Subtest: controller profiles validate before replacing settings and raw payloads are bounded
+ok 19 - controller profiles validate before replacing settings and raw payloads are bounded
+  ---
+  duration_ms: 1.174898
+  type: 'test'
+  ...
+# Subtest: simulation raw controls match browser mapping in batched Godot ticks
+ok 20 - simulation raw controls match browser mapping in batched Godot ticks
+  ---
+  duration_ms: 111.475567
+  type: 'test'
+  ...
+# Subtest: explorer raw controls match browser mapping in batched Godot ticks
+ok 21 - explorer raw controls match browser mapping in batched Godot ticks
+  ---
+  duration_ms: 98.603855
+  type: 'test'
+  ...
+# Subtest: experimental raw controls match browser mapping in batched Godot ticks
+ok 22 - experimental raw controls match browser mapping in batched Godot ticks
+  ---
+  duration_ms: 104.588197
+  type: 'test'
+  ...
+# Subtest: repertoire raw controls match browser mapping in batched Godot ticks
+ok 23 - repertoire raw controls match browser mapping in batched Godot ticks
+  ---
+  duration_ms: 98.987117
+  type: 'test'
+  ...
+# Subtest: simulation rejects extra gameplay assistance and setup validation is nonmutating
+ok 24 - simulation rejects extra gameplay assistance and setup validation is nonmutating
+  ---
+  duration_ms: 0.591451
+  type: 'test'
+  ...
+# Subtest: experimental keeps trigger-driven strokes when a saved preference requests Cruise
+ok 25 - experimental keeps trigger-driven strokes when a saved preference requests Cruise
+  ---
+  duration_ms: 0.436709
+  type: 'test'
+  ...
+# Subtest: arm focus: career trades balance for line, drills shrink it, every other mode has both
+ok 26 - arm focus: career trades balance for line, drills shrink it, every other mode has both
+  ---
+  duration_ms: 1.402075
+  type: 'test'
+  ...
+# Subtest: an arm drill scores the called line, finishes, and replays with its own params
+ok 27 - an arm drill scores the called line, finishes, and replays with its own params
+  ---
+  duration_ms: 2059.539048
+  type: 'test'
+  ...
+# Subtest: a lesson runs on its own setup, pays each step once, and a skip pays nothing
+ok 28 - a lesson runs on its own setup, pays each step once, and a skip pays nothing
+  ---
+  duration_ms: 258.385885
+  type: 'test'
+  ...
+# Subtest: the trust-the-ice lesson runs on every setup, and no lesson leaves a career mode behind it
+ok 29 - the trust-the-ice lesson runs on every setup, and no lesson leaves a career mode behind it
+  ---
+  duration_ms: 2.849636
+  type: 'test'
+  ...
+# Subtest: career prompts follow the setup, and every stat can be trained
+ok 30 - career prompts follow the setup, and every stat can be trained
+  ---
+  duration_ms: 1.636851
+  type: 'test'
+  ...
+# Subtest: a routine that ran out says which element stopped it
+ok 31 - a routine that ran out says which element stopped it
+  ---
+  duration_ms: 6.456592
+  type: 'test'
+  ...
+# Subtest: a career run skates your plan, carries your rust, and shows the field only when finished
+ok 32 - a career run skates your plan, carries your rust, and shows the field only when finished
+  ---
+  duration_ms: 1.784979
+  type: 'test'
+  ...
+# Subtest: a worn career run replays exactly: wear reaches the clip as ordinary params
+ok 33 - a worn career run replays exactly: wear reaches the clip as ordinary params
+  ---
+  duration_ms: 38.350486
+  type: 'test'
+  ...
+# Subtest: career wear: a fall costs the body as it happens, lowers the next run, and can be rested
+ok 34 - career wear: a fall costs the body as it happens, lowers the next run, and can be rested
+  ---
+  duration_ms: 3.511111
+  type: 'test'
+  ...
+# Subtest: the steadying hand: the setup's default unless chosen, at once mid-run, recorded, and its replay verifies
+ok 35 - the steadying hand: the setup's default unless chosen, at once mid-run, recorded, and its replay verifies
+  ---
+  duration_ms: 75.584985
+  type: 'test'
+  ...
+# Subtest: a lesson's travel steps reach the snapshot with their targets, and the offer comes after falls with the hand off
+ok 36 - a lesson's travel steps reach the snapshot with their targets, and the offer comes after falls with the hand off
+  ---
+  duration_ms: 1.600078
+  type: 'test'
+  ...
+# Subtest: the season has its story: chapters in the catalog, the coach in the snapshot, the ending in the result
+ok 37 - the season has its story: chapters in the catalog, the coach in the snapshot, the ending in the result
+  ---
+  duration_ms: 1275.139539
+  type: 'test'
+  ...
+# Subtest: season two: the gala places nobody, and its result carries season two's last words
+ok 38 - season two: the gala places nobody, and its result carries season two's last words
+  ---
+  duration_ms: 1.116699
+  type: 'test'
+  ...
+# Subtest: the warm-up group: the field skates with you, no program runs, and the program starts fresh after
+ok 39 - the warm-up group: the field skates with you, no program runs, and the program starts fresh after
+  ---
+  duration_ms: 173.92269
+  type: 'test'
+  ...
+# Subtest: the motion library reaches the client: its index in the catalog, a clip by id, a style laid over a track
+ok 40 - the motion library reaches the client: its index in the catalog, a clip by id, a style laid over a track
+  ---
+  duration_ms: 1.781431
+  type: 'test'
+  ...
+# Subtest: a career result carries its podium: the top three as standing sim states on their blocks
+ok 41 - a career result carries its podium: the top three as standing sim states on their blocks
+  ---
+  duration_ms: 2.090272
+  type: 'test'
+  ...
+# Subtest: a career event wears its own dance style over the Settings one, and moves nothing in the sim
+ok 42 - a career event wears its own dance style over the Settings one, and moves nothing in the sim
+  ---
+  duration_ms: 68.890958
+  type: 'test'
+  ...
+# Subtest: career dances: refused when unknown, saved with the career, ranked for each event's music
+ok 43 - career dances: refused when unknown, saved with the career, ranked for each event's music
+  ---
+  duration_ms: 1.396336
+  type: 'test'
+  ...
+# Subtest: the podium names a clip for each place, and the bridge bakes it for the client
+ok 44 - the podium names a clip for each place, and the bridge bakes it for the client
+  ---
+  duration_ms: 1.997664
+  type: 'test'
+  ...
+# Subtest: a career result carries its kiss-and-cry: the wait, a reaction read off the result, and a state to sit from
+ok 45 - a career result carries its kiss-and-cry: the wait, a reaction read off the result, and a state to sit from
+  ---
+  duration_ms: 1.752008
+  type: 'test'
+  ...
+# Subtest: the double loop lesson places the skater at its entry for each try, and the measured pad lands it
+ok 46 - the double loop lesson places the skater at its entry for each try, and the measured pad lands it
+  ---
+  duration_ms: 156.000586
+  type: 'test'
+  ...
+# Subtest: AI Ghost supports experimental, simulation and diggate in Free Skate using shared game/ghost.ts routines
+ok 47 - AI Ghost supports experimental, simulation and diggate in Free Skate using shared game/ghost.ts routines
+  ---
+  duration_ms: 497.216471
+  type: 'test'
+  ...
+# Subtest: AI Ghost handles unsupported Free Skate setups and unsupported modes explicitly with ghost=null
+ok 48 - AI Ghost handles unsupported Free Skate setups and unsupported modes explicitly with ghost=null
+  ---
+  duration_ms: 8.618342
+  type: 'test'
+  ...
+# Subtest: AI Ghost in Lessons uses tutorialGhost per step and clears on steps without demonstrations
+ok 49 - AI Ghost in Lessons uses tutorialGhost per step and clears on steps without demonstrations
+  ---
+  duration_ms: 5.527602
+  type: 'test'
+  ...
+# Subtest: AI Ghost never alters player physical state, scoring, career saves, or replay determinism
+ok 50 - AI Ghost never alters player physical state, scoring, career saves, or replay determinism
+  ---
+  duration_ms: 1247.11224
+  type: 'test'
+  ...
+# Subtest: real host supports complete native AI Ghost flow: enable, skate, restart, setup switch, disable, validation
+ok 51 - real host supports complete native AI Ghost flow: enable, skate, restart, setup switch, disable, validation
+  ---
+  duration_ms: 174.38362
+  type: 'test'
+  ...
+# Subtest: real host saves a career, reloads training and replays without awarding XP
+ok 52 - real host saves a career, reloads training and replays without awarding XP
+  ---
+  duration_ms: 3764.252001
+  type: 'test'
+  ...
+# Subtest: a rejected host command leaves the live skating process usable
+ok 53 - a rejected host command leaves the live skating process usable
+  ---
+  duration_ms: 104.836244
+  type: 'test'
+  ...
+# Subtest: controller profile import is validated by the real host and D replay needs no hardware
+ok 54 - controller profile import is validated by the real host and D replay needs no hardware
+  ---
+  duration_ms: 212.118599
+  type: 'test'
+  ...
+# Subtest: rest goes through the real host: a saved injury costs a week to rest, and survives a reload
+ok 55 - rest goes through the real host: a saved injury costs a week to rest, and survives a reload
+  ---
+  duration_ms: 193.741682
+  type: 'test'
+  ...
+# Subtest: every intro clip is in the library, and the choice is a pure function of the seed
+ok 56 - every intro clip is in the library, and the choice is a pure function of the seed
+  ---
+  duration_ms: 1.915631
+  type: 'test'
+  ...
+# Subtest: off unless asked: a run starts exactly as before
+ok 57 - off unless asked: a run starts exactly as before
+  ---
+  duration_ms: 7.614519
+  type: 'test'
+  ...
+# Subtest: the sim is held at tick 0 through the intro; afterwards the program is the one it would have been
+ok 58 - the sim is held at tick 0 through the intro; afterwards the program is the one it would have been
+  ---
+  duration_ms: 449.50963
+  type: 'test'
+  ...
+# Subtest: while she stands, the frame shows her still in a whole-body idle clip
+ok 59 - while she stands, the frame shows her still in a whole-body idle clip
+  ---
+  duration_ms: 1.056433
+  type: 'test'
+  ...
+# Subtest: a fresh press of A skips it; an A held from the menu does not
+ok 60 - a fresh press of A skips it; an A held from the menu does not
+  ---
+  duration_ms: 2.53806
+  type: 'test'
+  ...
+# Subtest: out of a warm-up the program still opens with its intro
+ok 61 - out of a warm-up the program still opens with its intro
+  ---
+  duration_ms: 85.494656
+  type: 'test'
+  ...
+# Subtest: the catalog carries the modes, career first, and every backstory
+ok 62 - the catalog carries the modes, career first, and every backstory
+  ---
+  duration_ms: 13.640273
+  type: 'test'
+  ...
+# Subtest: create a skater: an origin, a trade, a name, kept, then a career that is theirs
+ok 63 - create a skater: an origin, a trade, a name, kept, then a career that is theirs
+  ---
+  duration_ms: 13.542117
+  type: 'test'
+  ...
+# Subtest: a native career with no style skates exactly as before
+ok 64 - a native career with no style skates exactly as before
+  ---
+  duration_ms: 4.776199
+  type: 'test'
+  ...
+# Subtest: an arcade round: the rival's measured target, no wear, a life for an unfinished program
+ok 65 - an arcade round: the rival's measured target, no wear, a life for an unfinished program
+  ---
+  duration_ms: 1553.153793
+  type: 'test'
+  ...
+# Subtest: an exhibition places nobody; a showcase is the computer skating, and says what it left out
+ok 66 - an exhibition places nobody; a showcase is the computer skating, and says what it left out
+  ---
+  duration_ms: 3260.717887
+  type: 'test'
+  ...
+# Subtest: studio shelves keep programs and dances; a bad one is refused
+ok 67 - studio shelves keep programs and dances; a bad one is refused
+  ---
+  duration_ms: 1.496504
+  type: 'test'
+  ...
+# Subtest: a showcase sends the computer's pad and what it is doing, for the on-screen controller; other runs send none
+ok 68 - a showcase sends the computer's pad and what it is doing, for the on-screen controller; other runs send none
+  ---
+  duration_ms: 250.877345
+  type: 'test'
+  ...
+# Subtest: a created skater wears their build: Light and Strong their own bodies, Athletic the athlete
+ok 69 - a created skater wears their build: Light and Strong their own bodies, Athletic the athlete
+  ---
+  duration_ms: 2.536736
+  type: 'test'
+  ...
+# Subtest: pairs mode adds a partner skater and never changes the lead solver
+ok 70 - pairs mode adds a partner skater and never changes the lead solver
+  ---
+  duration_ms: 484.487389
+  type: 'test'
+  ...
+# Subtest: non-pairs modes carry no partner
+ok 71 - non-pairs modes carry no partner
+  ---
+  duration_ms: 0.937364
+  type: 'test'
+  ...
+# Subtest: pairs challenge finishes after 90 seconds with a result
+ok 72 - pairs challenge finishes after 90 seconds with a result
+  ---
+  duration_ms: 2815.970937
+  type: 'test'
+  ...
+# Subtest: pairs replay round-trips and verifies both partners
+ok 73 - pairs replay round-trips and verifies both partners
+  ---
+  duration_ms: 408.012651
+  type: 'test'
+  ...
+# Subtest: a tampered partner digest is reported as a replay mismatch
+ok 74 - a tampered partner digest is reported as a replay mismatch
+  ---
+  duration_ms: 129.935024
+  type: 'test'
+  ...
+# Subtest: malformed pairs controls and replays are rejected
+ok 75 - malformed pairs controls and replays are rejected
+  ---
+  duration_ms: 8.375951
+  type: 'test'
+  ...
+# Subtest: the catalog carries the skates, and a frame carries the look worn
+ok 76 - the catalog carries the skates, and a frame carries the look worn
+  ---
+  duration_ms: 14.82504
+  type: 'test'
+  ...
+# Subtest: skates never change the skating: the same inputs give the same state in any pair
+ok 77 - skates never change the skating: the same inputs give the same state in any pair
+  ---
+  duration_ms: 884.41389
+  type: 'test'
+  ...
+# Subtest: composer step snapshots are deterministic and leave every sim tick and score byte-identical
+ok 78 - composer step snapshots are deterministic and leave every sim tick and score byte-identical
+  ---
+  duration_ms: 687.548032
+  type: 'test'
+  ...
+# Subtest: bridge removes step clip when finished, airborne or fallen
+ok 79 - bridge removes step clip when finished, airborne or fallen
+  ---
+  duration_ms: 1.400688
+  type: 'test'
+  ...
+# Subtest: the catalogue carries every venue, once, as the data module has it
+ok 80 - the catalogue carries every venue, once, as the data module has it
+  ---
+  duration_ms: 13.780955
+  type: 'test'
+  ...
+# Subtest: a snapshot names its venue: a new engine is free skating, outdoors
+ok 81 - a snapshot names its venue: a new engine is free skating, outdoors
+  ---
+  duration_ms: 1.919693
+  type: 'test'
+  ...
+# Subtest: start() picks the venue for the run: the first career event, and other modes
+ok 82 - start() picks the venue for the run: the first career event, and other modes
+  ---
+  duration_ms: 9.97506
+  type: 'test'
+  ...
+# Subtest: the venue changes nothing on the ice: a career run steps the same in any venue
+ok 83 - the venue changes nothing on the ice: a career run steps the same in any venue
+  ---
+  duration_ms: 103.931739
+  type: 'test'
+  ...
+1..83
+# tests 83
+# suites 0
+# pass 83
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7927.904807
+BRIDGE_EXIT:0

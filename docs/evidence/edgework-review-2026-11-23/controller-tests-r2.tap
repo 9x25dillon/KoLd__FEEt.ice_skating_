@@ -1,0 +1,116 @@
+TAP version 13
+# Subtest: engine holds the sim at tick 0 for the whole 4 s program intro (D2 precondition)
+ok 1 - engine holds the sim at tick 0 for the whole 4 s program intro (D2 precondition)
+  ---
+  duration_ms: 131.905531
+  type: 'test'
+  ...
+# Subtest: warmup advances ticks, so a warmup pause is resumable (unlike an intro pause)
+ok 2 - warmup advances ticks, so a warmup pause is resumable (unlike an intro pause)
+  ---
+  duration_ms: 155.298704
+  type: 'test'
+  ...
+# Subtest: frame.setup carries the configured setup (pending-vs-active display precondition)
+ok 3 - frame.setup carries the configured setup (pending-vs-active display precondition)
+  ---
+  duration_ms: 106.14095
+  type: 'test'
+  ...
+# Subtest: D-parity: configure forces cruise off for diggate as it does for simulation/experimental
+ok 4 - D-parity: configure forces cruise off for diggate as it does for simulation/experimental
+  ---
+  duration_ms: 107.285773
+  type: 'test'
+  ...
+# Subtest: harness: verified controller fixes hold (input ownership, popups, settings, focus, resume)
+ok 5 - harness: verified controller fixes hold (input ownership, popups, settings, focus, resume)
+  ---
+  duration_ms: 889.873984
+  type: 'test'
+  ...
+# Subtest: D2 regression: a live intro/warmup session at tick 0 must be resumable
+ok 6 - D2 regression: a live intro/warmup session at tick 0 must be resumable
+  ---
+  duration_ms: 0.363732
+  type: 'test'
+  ...
+# Subtest: D3 regression: toggling a below-fold setting keeps the menu scroll position
+not ok 7 - D3 regression: toggling a below-fold setting keeps the menu scroll position
+  ---
+  duration_ms: 0.834634
+  type: 'test'
+  location: '/home/kill/work/edgework-review-qwen-r2/games/ice-run-godot/tests/review-controller.test.mjs:157:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    D3: same-page rebuild keeps scroll near the toggled control (prev 82, after 0)
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/kill/work/edgework-review-qwen-r2/games/ice-run-godot/tests/review-controller.test.mjs:160:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: D4 regression: focus selection skips hidden and FOCUS_NONE controls
+not ok 8 - D4 regression: focus selection skips hidden and FOCUS_NONE controls
+  ---
+  duration_ms: 0.412262
+  type: 'test'
+  location: '/home/kill/work/edgework-review-qwen-r2/games/ice-run-godot/tests/review-controller.test.mjs:163:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    preferred_focus_skips_focus_none: D4: FOCUS_NONE preferred focus must fall back
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/kill/work/edgework-review-qwen-r2/games/ice-run-godot/tests/review-controller.test.mjs:167:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: save directory matches the documented Linux path
+ok 9 - save directory matches the documented Linux path
+  ---
+  duration_ms: 0.203889
+  type: 'test'
+  ...
+# Subtest: bridge failures: early exit, stderr surfacing, timeout, child cleanup
+ok 10 - bridge failures: early exit, stderr surfacing, timeout, child cleanup
+  ---
+  duration_ms: 803.082381
+  type: 'test'
+  ...
+# Subtest: missing runtime/tracks.json is diagnosed at startup, not left to a Node import error
+ok 11 - missing runtime/tracks.json is diagnosed at startup, not left to a Node import error
+  ---
+  duration_ms: 241.042033
+  type: 'test'
+  ...
+# Subtest: smoke runs isolate engine saves under test-runs/<pid>
+ok 12 - smoke runs isolate engine saves under test-runs/<pid>
+  ---
+  duration_ms: 423.579752
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 10
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2872.12169

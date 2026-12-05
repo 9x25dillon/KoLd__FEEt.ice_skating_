@@ -1,0 +1,10 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+CHECK warm_key_nonempty PASS ||forward_plus
+CHECK warm_key_gpu_pipe_method PASS ||forward_plus
+CHECK headless_marker_not_written PASS headless skips the marker
+CHECK cover_swallows_input PASS a key press is handled while the cover is up
+CHECK cover_freed PASS the boot cover queue_free's once the game is loaded
+CHECK current_scene_is_main PASS res://scenes/main.tscn
+SUMMARY checks=6 failures=0
+BOOT_HARNESS_EXIT:0

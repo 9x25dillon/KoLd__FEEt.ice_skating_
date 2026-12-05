@@ -1,0 +1,9 @@
+ M tools/edgework-video/README.md
+ M tools/edgework-video/edgework_video/cli.py
+ M tools/edgework-video/edgework_video/metrics.py
+ M tools/edgework-video/edgework_video/schemas.py
+ M tools/edgework-video/schemas/edgework-evidence-v1.schema.json
+?? docs/reports/o1-pose2d-implementation.md
+?? tools/edgework-video/edgework_video/pose2d.py
+?? tools/edgework-video/schemas/edgework-pose2d-v1.schema.json
+?? tools/edgework-video/tests/test_pose2d.py

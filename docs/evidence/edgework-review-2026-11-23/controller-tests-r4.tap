@@ -1,0 +1,83 @@
+TAP version 13
+# Subtest: engine holds the sim at tick 0 for the whole 4 s program intro (D2 precondition)
+ok 1 - engine holds the sim at tick 0 for the whole 4 s program intro (D2 precondition)
+  ---
+  duration_ms: 138.488779
+  type: 'test'
+  ...
+# Subtest: warmup advances ticks, so a warmup pause is resumable (unlike an intro pause)
+ok 2 - warmup advances ticks, so a warmup pause is resumable (unlike an intro pause)
+  ---
+  duration_ms: 151.970985
+  type: 'test'
+  ...
+# Subtest: frame.setup carries the configured setup (pending-vs-active display precondition)
+ok 3 - frame.setup carries the configured setup (pending-vs-active display precondition)
+  ---
+  duration_ms: 104.702343
+  type: 'test'
+  ...
+# Subtest: D-parity: configure forces cruise off for diggate as it does for simulation/experimental
+ok 4 - D-parity: configure forces cruise off for diggate as it does for simulation/experimental
+  ---
+  duration_ms: 103.530308
+  type: 'test'
+  ...
+# Subtest: harness: verified controller fixes hold (input ownership, popups, settings, focus, resume)
+ok 5 - harness: verified controller fixes hold (input ownership, popups, settings, focus, resume)
+  ---
+  duration_ms: 866.085457
+  type: 'test'
+  ...
+# Subtest: D2 regression: a live intro/warmup session at tick 0 must be resumable
+ok 6 - D2 regression: a live intro/warmup session at tick 0 must be resumable
+  ---
+  duration_ms: 0.341439
+  type: 'test'
+  ...
+# Subtest: D3 regression: toggling a below-fold setting keeps the menu scroll position
+ok 7 - D3 regression: toggling a below-fold setting keeps the menu scroll position
+  ---
+  duration_ms: 0.146189
+  type: 'test'
+  ...
+# Subtest: D4 regression: focus selection skips hidden and FOCUS_NONE controls
+ok 8 - D4 regression: focus selection skips hidden and FOCUS_NONE controls
+  ---
+  duration_ms: 0.52107
+  type: 'test'
+  ...
+# Subtest: save directory matches the documented Linux path
+ok 9 - save directory matches the documented Linux path
+  ---
+  duration_ms: 0.187362
+  type: 'test'
+  ...
+# Subtest: bridge failures: early exit, stderr surfacing, timeout, child cleanup
+ok 10 - bridge failures: early exit, stderr surfacing, timeout, child cleanup
+  ---
+  duration_ms: 773.853223
+  type: 'test'
+  ...
+# Subtest: missing runtime/tracks.json is diagnosed at startup, not left to a Node import error
+ok 11 - missing runtime/tracks.json is diagnosed at startup, not left to a Node import error
+  ---
+  duration_ms: 217.506298
+  type: 'test'
+  ...
+# Subtest: smoke runs isolate engine saves under test-runs/<pid>
+ok 12 - smoke runs isolate engine saves under test-runs/<pid>
+  ---
+  duration_ms: 399.901178
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2772.3587
+CONTROLLER_EXIT:0

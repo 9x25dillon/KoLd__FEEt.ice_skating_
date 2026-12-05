@@ -9,6 +9,7 @@
     "start:unreal": "bash games/ice-run-unreal/run.sh",
     "build:native": "node games/ice-run-godot/tools/export.mjs",
     "build": "node tools/ice-lab/app/build.mjs",
-    "test": "npm --prefix tools/ice-lab test"
+    "test": "npm --prefix tools/ice-lab test",
+    "test:review": "node games/ice-run-godot/tools/prepare.mjs --engine-only && (${GODOT_BIN:-godot4} --headless --path games/ice-run-godot --import || true) && node --test --test-concurrency=1 games/ice-run-godot/tests/*.review.mjs"
   }
 }
