@@ -12,7 +12,22 @@
     "clip": { "type": "string", "minLength": 1 },
     "inputs": {
       "type": "object",
-      "required": ["manifestSha256", "sourceSha256", "exportSha256", "annotations"]
+      "required": ["manifestSha256", "sourceSha256", "exportSha256", "annotations"],
+      "dependentRequired": {
+        "pose2dAnnotations": ["pose2dSha256", "framesSha256"],
+        "pose2dSha256": ["pose2dAnnotations", "framesSha256"]
+      },
+      "properties": {
+        "framesSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "pose2dAnnotations": {
+          "type": "array", "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^shots/[A-Za-z0-9._-]+/annotations/[A-Za-z0-9._-]+\\.pose2d\\.json$" }
+        },
+        "pose2dSha256": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
     },
     "time": {
       "type": "object",

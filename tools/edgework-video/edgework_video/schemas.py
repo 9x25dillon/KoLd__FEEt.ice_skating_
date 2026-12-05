@@ -6,6 +6,7 @@ Zero external dependencies: validates the structural invariants of:
   - edgework-frames/1    (probe/frames.json)
   - edgework-wireframe/1 (export profile edgework-export/1)
   - edgework-evidence/1  (evidence sidecar)
+  - edgework-pose2d/1    (human image-plane keypoints)
 """
 
 from __future__ import annotations
@@ -34,7 +35,12 @@ def _is_non_empty_str(value: Any) -> bool:
 
 
 def _is_real_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _is_int(value: Any) -> bool:
@@ -297,6 +303,84 @@ def validate_wireframe_export(data: Any) -> list[str]:
     return errors
 
 
+POSE2D_REQUIRED_POINTS = ("bladeContact", "hipL", "hipR", "shoulderL", "shoulderR")
+
+
+def validate_pose2d_doc(data: Any, frame_count: int | None = None) -> list[str]:
+    """Structural twin of edgework-pose2d-v1.schema.json plus timeline invariants.
+
+    Missing window metadata is valid for import, but cannot produce an O1 value.
+    Frame order, window ordering and source bounds need this contextual validator;
+    JSON Schema alone cannot compare values in different fields.
+    """
+    errors: list[str] = []
+
+    def fields(obj: dict, allowed: set[str], label: str) -> None:
+        if set(obj) - allowed:
+            errors.append(f"{label} has unknown fields: {sorted(set(obj) - allowed)}")
+
+    if not isinstance(data, dict):
+        return ["pose2d document must be a JSON object"]
+    fields(data, {"schema", "shot", "annotator", "view", "frames", "window", "note", "sourceSha256", "framesSha256"}, "pose2d")
+    if data.get("schema") != "edgework-pose2d/1":
+        errors.append("schema must be 'edgework-pose2d/1'")
+    for key in ("shot", "annotator"):
+        value = data.get(key)
+        if not isinstance(value, str) or not TAKE_ID_RE.fullmatch(value) or value in {".", ".."}:
+            errors.append(f"{key} must be a safe non-empty id")
+    if "note" in data and not isinstance(data["note"], str):
+        errors.append("note must be a string")
+    if "sourceSha256" in data or "framesSha256" in data:
+        for key in ("sourceSha256", "framesSha256"):
+            if not isinstance(data.get(key), str) or not SHA256_RE.fullmatch(data[key]):
+                errors.append(f"{key} must be a SHA-256 hash; source/timeline hashes must occur together")
+    view = data.get("view")
+    if not isinstance(view, dict):
+        errors.append("view must be an object")
+    else:
+        fields(view, {"cameraRollDeg", "cameraRollErrorDeg", "offPerpendicularDeg", "steadySettleSec"}, "view")
+        for key, low in (("cameraRollDeg", -180), ("cameraRollErrorDeg", 0), ("offPerpendicularDeg", -180)):
+            value = view.get(key)
+            if not _is_real_number(value) or not low <= value <= 180:
+                errors.append(f"view.{key} must be finite and between {low} and 180 degrees")
+        if not _is_real_number(view.get("steadySettleSec")) or view["steadySettleSec"] not in (2, 5):
+            errors.append("view.steadySettleSec must be 2.0 or 5.0 (fidelity-gate §4.4)")
+    window = data.get("window")
+    if "window" in data:
+        if not isinstance(window, dict):
+            errors.append("window must be an object")
+        else:
+            fields(window, {"startFrame", "endFrame", "lastInputChangeFrame", "noSkid", "noPush", "noFall"}, "window")
+            indices = [window.get(k) for k in ("lastInputChangeFrame", "startFrame", "endFrame")]
+            if not all(_is_int(i) and i >= 0 and (frame_count is None or i < frame_count) for i in indices):
+                errors.append("window frame indices must be non-negative integers within the source timeline")
+            elif not indices[0] <= indices[1] < indices[2]:
+                errors.append("window requires lastInputChangeFrame <= startFrame < endFrame")
+            for key in ("noSkid", "noPush", "noFall"):
+                if not isinstance(window.get(key), bool):
+                    errors.append(f"window.{key} must be an explicit boolean attestation")
+    frames = data.get("frames")
+    if not isinstance(frames, list) or not frames:
+        errors.append("frames must be a non-empty list")
+        return errors
+    prev = -1
+    for i, frame in enumerate(frames):
+        if not isinstance(frame, dict):
+            errors.append(f"frames[{i}] must be an object")
+            continue
+        fields(frame, {"frameIndex", *POSE2D_REQUIRED_POINTS}, f"frames[{i}]")
+        idx = frame.get("frameIndex")
+        if not _is_int(idx) or idx < 0 or idx <= prev or (frame_count is not None and idx >= frame_count):
+            errors.append(f"frames[{i}].frameIndex must be in range and strictly increasing")
+        else:
+            prev = idx
+        for key in POSE2D_REQUIRED_POINTS:
+            point = frame.get(key)
+            if not isinstance(point, list) or len(point) != 2 or not all(_is_real_number(v) for v in point):
+                errors.append(f"frames[{i}].{key} must be a finite [u, v] pixel pair")
+    return errors
+
+
 def validate_evidence_sidecar(data: Any) -> list[str]:
     """Validate `edgework-evidence/1` sidecar document."""
     errors: list[str] = []
@@ -311,6 +395,38 @@ def validate_evidence_sidecar(data: Any) -> list[str]:
         if not isinstance(data.get(key), dict):
             errors.append(f"{key} must be an object")
 
+    # Mirror edgework-evidence-v1.schema.json required subfields (stdlib twin parity).
+    for section, keys in {
+        "inputs": ("manifestSha256", "sourceSha256", "exportSha256", "annotations"),
+        "time": ("base", "fps", "playback", "eventTimeStatus"),
+        "frames": ("image", "plane", "scale"),
+        "checks": ("performed", "planned"),
+    }.items():
+        obj = data.get(section)
+        if isinstance(obj, dict):
+            for key in keys:
+                if key not in obj:
+                    errors.append(f"{section}.{key} is required")
+
+    inputs = data.get("inputs")
+    if isinstance(inputs, dict) and "framesSha256" in inputs:
+        fh = inputs["framesSha256"]
+        if not isinstance(fh, str) or not SHA256_RE.fullmatch(fh):
+            errors.append("inputs.framesSha256 must be a SHA-256 hash")
+    if isinstance(inputs, dict) and any(k in inputs for k in ("pose2dAnnotations", "pose2dSha256")):
+        paths = inputs.get("pose2dAnnotations")
+        hashes = inputs.get("pose2dSha256")
+        if (not isinstance(paths, list)
+                or not all(isinstance(p, str) and re.fullmatch(r"shots/[A-Za-z0-9._-]+/annotations/[A-Za-z0-9._-]+\.pose2d\.json", p) for p in paths)
+                or len(paths) != len(set(paths))):
+            errors.append("inputs.pose2dAnnotations must contain unique relative annotation paths")
+        elif not isinstance(hashes, dict) or set(hashes) != set(paths):
+            errors.append("inputs.pose2dSha256 must hash every pose2dAnnotations path exactly once")
+        elif not all(isinstance(v, str) and SHA256_RE.fullmatch(v) for v in hashes.values()):
+            errors.append("inputs.pose2dSha256 values must be SHA-256 hashes")
+        if "framesSha256" not in inputs:
+            errors.append("pose2d evidence requires inputs.framesSha256")
+
     metrics = data.get("metrics")
     if not isinstance(metrics, list):
         errors.append("metrics must be a list")
@@ -321,7 +437,9 @@ def validate_evidence_sidecar(data: Any) -> list[str]:
                 continue
             if not _is_non_empty_str(m.get("name")):
                 errors.append(f"metrics[{i}].name must be a non-empty string")
-            if m.get("observable") not in VALID_OBSERVABLES:
+            if "observable" not in m:
+                errors.append(f"metrics[{i}].observable is required")
+            elif m["observable"] not in VALID_OBSERVABLES:
                 errors.append(f"metrics[{i}].observable is invalid")
             status = m.get("status")
             if status not in VALID_METRIC_STATUS:

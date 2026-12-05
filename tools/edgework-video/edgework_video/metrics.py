@@ -1,10 +1,12 @@
-"""`edgework-video metrics` — Evidence lane O5 & O6 extraction to `edgework-evidence/1`.
+"""`edgework-video metrics` — Evidence lane extraction to `edgework-evidence/1`.
 
 Computes camera-visible, two-annotator observables directly from container PTS
 timelines (`probe/frames.json`) and human event annotations (`annotations/*.csv`),
 never from 3D pose-model trajectories or invented `frame / fps` timestamps.
 
 Implemented observables (fidelity-gate.md §4.3 & Blueprint §7):
+  - O1: `carve_lean_deg` from human 2D image annotations and camera roll
+  - O2/O3/O4/O7: calibrated-plane metrics; O3 twizzle rate from whole revolutions
   - O5: `air_time_s`, `revolutions_turned`
   - O6: `spin_rate_rps`, `pull_in_ratio`, `spin_decay_per_s`
 
@@ -29,6 +31,7 @@ from .annotate import _validate_safe_id, load_shot_annotations
 from .calibrate import _solve_linear, project_image_to_ice
 from .intake import _deterministic_json_bytes, sha256_bytes, sha256_file, verify_take
 from .schemas import validate_evidence_sidecar
+from .pose2d import compute_o1_lean, load_pose2d_annotations
 
 ALL_OBSERVABLES = ("O1", "O2", "O3", "O4", "O5", "O6", "O7")
 # Gate §5.1 model bands for O3 (fidelity-gate.md §5.1, L2).
@@ -1034,7 +1037,6 @@ def _compute_o3_turn_plane_metrics(
 
 def _unavailable_plane_metrics(obs: str) -> list[dict[str, Any]]:
     mapping = {
-        "O1": [("carve_lean_deg", "no perpendicular 2D blade/body-line keypoints or camera roll calibration")],
         "O2": [("trace_radius_m", "scale unknown; no surveyed ice-plane homography")],
         "O3": [
             ("turn_entry_angle_deg", "scale unknown; no surveyed ice-plane homography"),
@@ -1368,16 +1370,25 @@ def run_metrics(
 
     manifest_path = take_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    frames_doc = json.loads((take_dir / "probe/frames.json").read_text(encoding="utf-8"))
+    frames_bytes = (take_dir / "probe/frames.json").read_bytes()
+    frames_doc = json.loads(frames_bytes)
+    frames_hash = sha256_bytes(frames_bytes)
+    if frames_hash != manifest["probe"]["framesSha256"]:
+        raise EdgeworkVideoError("Source timeline changed after verification.", EXIT_INVALID_INPUT)
     annotations = load_shot_annotations(take_dir, shot_id)
     calib = _load_accepted_calibration(take_dir, shot_id)
+    pose2d, pose2d_hashes, pose2d_shot = ({}, {}, None)
+    if "O1" in observables:
+        pose2d, pose2d_hashes, pose2d_shot = load_pose2d_annotations(take_dir, shot_id, frames_doc, frames_hash)
 
     resolved_clip = clip_id or f"{manifest['takeId']}-{shot_id}"
     _validate_safe_id(resolved_clip, "clip")
 
     metrics_list: list[dict[str, Any]] = []
     for obs in observables:
-        if obs == "O5":
+        if obs == "O1":
+            metrics_list.append(compute_o1_lean(manifest, frames_doc, pose2d, annotations, pose2d_shot))
+        elif obs == "O5":
             metrics_list.append(_compute_o5_air_time(manifest, frames_doc, annotations))
             metrics_list.append(_compute_o5_revolutions(manifest, annotations))
         elif obs == "O6":
@@ -1400,6 +1411,10 @@ def run_metrics(
         checks_performed.append("annotator-agreement")
     if calib is not None:
         checks_performed.append("homography-holdout")
+    if pose2d:
+        checks_performed.extend(["pose2d-schema", "pose2d-source-binding", "pose2d-shot-bounds"])
+    if any(m["observable"] == "O1" and m["status"] == "observed" for m in metrics_list):
+        checks_performed.extend(["pose2d-annotator-spread", "pose2d-steady-window", "pose2d-view-angle"])
 
     frames_block: dict[str, Any] = (
         {
@@ -1445,6 +1460,13 @@ def run_metrics(
         },
         "review": {"status": "unreviewed"},
     }
+
+    if "O1" in observables:
+        sidecar["inputs"].update({
+            "pose2dAnnotations": sorted(pose2d_hashes),
+            "pose2dSha256": pose2d_hashes,
+            "framesSha256": frames_hash,
+        })
 
     errors = validate_evidence_sidecar(sidecar)
     if errors:
