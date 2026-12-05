@@ -140,6 +140,13 @@ export const PCS_XP_PER_POINT = 3;
 export const EVENT_FLOORS = [0, 50.5, 51.35, 51.9, 52.5, 53.05, 53.6, 53.9, 54.45, 55.0] as const;
 /** Training weeks a new career starts with, and what each improved medal tier adds. Authored. */
 export const START_WEEKS = 4, WEEKS_PER_TIER = 2;
+/**
+ * Weeks a finished, medalled run earns a career that is stuck: no week in hand and the next event
+ * stat-locked. Weeks otherwise come only from improving a medal, so a skater with golds on every
+ * open event who had spent their weeks on drills, style or rest could never train again (found
+ * 2026-11-23, test/career-weeks-lock.test.ts). One week, one stat point: the way out is earned run by run. Authored.
+ */
+export const PRACTICE_WEEKS = 1;
 /** Elements a planned program may add past its event's own. Authored. */
 export const PLAN_EXTRA = 2;
 /**
@@ -480,6 +487,8 @@ export class CareerState {
     for (let i = 0; i < EVENT_FLOORS.length; i++) if (o >= EVENT_FLOORS[i]) cap = i;
     return cap;
   }
+  /** No week to train with while the next medalled event is stat-locked: only a repeat run (PRACTICE_WEEKS) moves it. */
+  get outOfWeeks(): boolean { return this.weeks < 1 && this.statCap < this.medalCap; }
   /** The lower of the two: a clean program does not skip the training it needs. */
   get unlocked(): number { return Math.min(this.medalCap, this.statCap); }
 
@@ -488,6 +497,7 @@ export class CareerState {
     const i = CAREER_EVENTS.findIndex(e => e.id === routine.event.id);
     if (i < 0 || i > this.unlocked || !routine.done) return 0;
     const improved = Math.max(0, routine.medal - this.medals[i]);
+    const stuck = improved === 0 && routine.medal > 0 && this.outOfWeeks;
     // Every bonus only pays out alongside a genuine medal improvement — the
     // same anti-farming gate the medal XP itself already has, so a repeat of
     // an already-earned medal cannot be replayed purely for the bonus.
@@ -498,6 +508,7 @@ export class CareerState {
       : 0;
     const earned = improved * 150 + bonus;
     if (improved > 0) this.weeks += improved * WEEKS_PER_TIER;
+    if (stuck) this.weeks += PRACTICE_WEEKS;
     if (this.medals[i] === 0 && routine.medal > 0) this.seasonStep();
     // The first season's journal: every finished run, until the finale's medal forges the custom style.
     if (!this.customLeanings) {
@@ -527,6 +538,8 @@ export class CareerState {
     if (i <= this.unlocked) return "";
     if (i > this.medalCap) return "Earn a medal at the event before it.";
     const need = EVENT_FLOORS[i], have = overall(this.profile);
+    if (this.outOfWeeks)
+      return `Needs overall ${need.toFixed(2)}; you are at ${have.toFixed(2)}. No training weeks left: skate any event you have medalled again for a week of practice.`;
     return `Needs overall ${need.toFixed(2)}; you are at ${have.toFixed(2)}. Train below, or better a medal for more XP.`;
   }
   /** Raises a stat by one, for its XP and a week. Does nothing unless both are in hand. */
