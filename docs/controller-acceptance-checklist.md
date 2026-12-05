@@ -54,10 +54,10 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
    - [ ] Title overlay opens with clear focus highlight on the first action (`Career / The main game →`).
    - [ ] Controller status footer shows the connected controller name and Elite 2 paddle status (`paddles ready` when wired with default profile).
    - [ ] Pressing `B` or `Menu` on the initial launch screen (before starting a skate) does **not** enter an unconfigured, silent free skate.
-   - [ ] No spurious `"Controller profile saved"` toast appears on startup.
+   - [ ] No spurious `"Controller tuning saved."` toast appears on startup.
 
 2. **Controller Navigation → Free Skate**
-   - [ ] Navigate with D-pad to `Exhibition & Free skate →` → `Free skate / Quiet ice` and press `A`.
+   - [ ] Navigate with D-pad to `Exhibition & Free skate   /   Skate for the crowd →` → `Free skate   /   Quiet ice` and press `A`.
    - [ ] Gameplay starts cleanly with HUD and audio active; no menu control retains focus.
    - [ ] Press D-pad directions (e.g., bracket/feet) and press `A` repeatedly to push: verify `A` **never** accidentally triggers `Camera · V` or `Menu · Esc`.
    - [ ] Press `View` while gliding: cycles through Tracking → Broadcast → Rink → Blade.
@@ -85,7 +85,7 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
 
 5. **Disconnect & Safe Reconnect**
    - [ ] While actively skating, unplug USB (or power off wireless controller).
-   - [ ] Verify gameplay immediately pauses, rumble stops, and notice shows `"Controller disconnected — game paused. Reconnect to continue."`
+   - [ ] Verify gameplay immediately pauses, rumble stops, and notice shows `"Controller disconnected — game paused. Reconnect or use keyboard to continue."` (with a second pad still connected: `"Controller disconnected — game paused. Using <name>; press Continue or Menu."`)
    - [ ] Reconnect the controller.
    - [ ] Verify status updates with controller name, reconnect notice appears, menu focus is restored, and pressing `A` on `Continue skating →` (or `Menu`) resumes skating cleanly with no stuck push/trigger inputs.
 
@@ -101,3 +101,55 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
    - [ ] Relaunch the game.
    - [ ] Open `Settings` and `Controller tuning & bindings`: verify the chosen setup (including `Dig Gate`), `assistance`, `vibration`, `paddles`, `music`, `skater`/`costume`, and `controller_profile` deadzone/sensitivity values all persisted.
    - [ ] Open `Career`: verify earned medals, XP, training weeks, and wear persisted from `career-v1.json`.
+
+---
+
+## 4. Automated Pre-flight (Pad Only, No Hands)
+
+`games/ice-run-godot/tools/pad_pilot/pad_pilot.py` drives §3 through a real input device: it creates a
+uinput gamepad (or, with `--real /dev/input/eventN`, writes into the owner's pad node), runs
+`games/ice-run-godot/tests/pad_acceptance.gd` against the real game scene, and executes the pad presses
+the script asks for. The script never calls the game's handlers to make a step happen; it presses, waits
+for the game to react, and checks what the game shows and holds. Every run uses a fresh `XDG_DATA_HOME`,
+and a virtual run hides a real wired Elite 2 from the game (`SDL_GAMECONTROLLER_IGNORE_DEVICES`), so
+neither the player's save nor their pad is touched.
+
+```sh
+node games/ice-run-godot/tools/prepare.mjs                                  # once per checkout
+python3 -I games/ice-run-godot/tools/pad_pilot/pad_pilot.py                 # virtual pad, headless (~2.5 min)
+python3 -I games/ice-run-godot/tools/pad_pilot/pad_pilot.py --window        # visible, saves screenshots
+python3 -I games/ice-run-godot/tools/pad_pilot/pad_pilot.py --real /dev/input/event256   # the owner's pad: hands off it
+node --test games/ice-run-godot/tests/pad-acceptance.test.mjs               # the same, as a test (skips without Godot/evdev/uinput)
+```
+
+Output: `CHECK <step>.<name> PASS|FAIL|SKIP <detail>` per check, a `SUMMARY` per phase (`main`, then
+`relaunch` on the same save), and `<phase>.no_script_errors`: any `SCRIPT ERROR` the game prints fails
+the run. The log and the force-feedback record are in the save folder it names.
+
+**Covered without hands:** launch focus and footer, B/Menu on the title, D-pad + A to Free skate, A never
+moving the camera or opening the menu, View cycling all four cameras, View ignored in the air (the
+demonstration's jump), Menu pause with focus on Continue and vibration stopped, setup change keeping focus
+and scroll, vibration toggle, Elite paddles preset, a picker popup closed by B alone, deadzone slider by
+D-pad, Save controller tuning (toast, setup kept), B back to Settings and Home, preferences on disk,
+Restart with the new setup, RT/LT analog values reaching the engine, the four paddles reaching the
+Footwork slots, unplug → pause + notice + keyboard footer, replug → notice + focus + resume + nothing
+stuck (virtual pad only), rumble on a landing and none with vibration off (force feedback seen on the
+device), the career event through the warm-up to the results sheet, Quit, and the relaunch reading back
+setup, vibration, paddles and tuning.
+
+**Still needs hands** (§3 items a script cannot judge): how the triggers feel through their travel and the
+deadzone, the paddles pressed physically in the default and a stored profile, the rumble felt in the hands,
+the cable pulled while skating, and readability at couch distance.
+
+### Defects found by the pre-flight (2026-12-03)
+
+- **Disconnect sometimes did not pause.** Godot drops a removed pad from `get_connected_joypads()` before
+  its deferred `joy_connection_changed` fires; a physics tick in between ran `controls()`, which set
+  `active_joy` to -1, and the handler then skipped the pause and notice. A probe saw that tick in 2 of 5
+  unplugs. Fixed in `main.gd controls()`: it keeps the last pad seen (the handler clears it).
+- **Every landing raised a script error and the landing snow burst never played** (from #142):
+  `skater.gd trigger_ice_burst()` set `amount_ratio`, which `CPUParticles3D` does not have. It now scales
+  `amount`.
+- Not a game defect: a virtual trigger that jumps from rest straight to mid-travel loses that first value to
+  SDL's resting-value guess (`SDL_SendJoystickAxis`); a real pull passes through low values first, and the
+  script ramps the same way.
