@@ -18,10 +18,12 @@ for (const pair of ["tsVsVp", "tsVsEw", "vpVsEw"] as const) {
       const c = r[pair];
       assert.equal(c.error, undefined, `${r.id}: ${c.error}`);
       assert.deepEqual(c.rejectDiff, [], `${r.id}: rejected frames differ`);
-      assert.deepEqual([c.onlyFirst, c.onlySecond], [[], []], `${r.id}: segment sets differ`);
-      assert.ok(c.maxSeg <= SEG, `${r.id}: segment directions differ by ${c.maxSeg}`);
       assert.ok(c.pelvis <= PELVIS, `${r.id}: pelvis differs by ${c.pelvis} m`);
       assert.ok(c.twist <= 1e-3, `${r.id}: twist differs by ${c.twist} deg`);
+      // edgework-video's export profile deliberately leaves poses unsettled; TS and VP must still match.
+      if (r.settleOnIce && pair !== "tsVsVp") continue;
+      assert.deepEqual([c.onlyFirst, c.onlySecond], [[], []], `${r.id}: segment sets differ`);
+      assert.ok(c.maxSeg <= SEG, `${r.id}: segment directions differ by ${c.maxSeg}`);
     }
   });
 }

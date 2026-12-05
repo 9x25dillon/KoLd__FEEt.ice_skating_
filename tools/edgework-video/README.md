@@ -42,6 +42,139 @@ Required columns: `event`, `frame_index`. Optional: `phase`, `value`, `note`.
 - `rev_pass` (`phase=open`, `phase=tucked`, or `phase=spin`) — O6 `spin_rate_rps`, `pull_in_ratio` (`ω_tucked / ω_open`), `spin_decay_per_s`
 - `reject_start`, `reject_end` (`value` = reason code, `note` = detail) — carried into `rejectedIntervals`
 
+## O1 carve lean from human 2D annotations
+
+`edgework-pose2d/1` is the approved image-plane contract. It uses five pixel
+positions per frame: blade contact, left/right hips, and left/right shoulders.
+The [JSON schema](schemas/edgework-pose2d-v1.schema.json) and the stdlib validator
+in `edgework_video/schemas.py` define its fields. No 3D pose output feeds O1.
+
+From `tools/edgework-video/`, after intake:
+
+```sh
+python3 -m edgework_video shots /tmp/edgework-takes/take-0001 --video /path/to/clip.mp4
+python3 -m edgework_video annotate-pose2d /tmp/edgework-takes/take-0001 \
+  --shot S01 --pose2d /path/to/a1.pose2d.json --annotator A1
+python3 -m edgework_video annotate-pose2d /tmp/edgework-takes/take-0001 \
+  --shot S01 --pose2d /path/to/a2.pose2d.json --annotator A2
+python3 -m edgework_video metrics /tmp/edgework-takes/take-0001 \
+  --shot S01 --observables O1 --clip take-0001-s01-carve
+```
+
+The importer verifies the take, shot identity and bounds, then writes
+`shots/S01/annotations/A1.pose2d.json`. It binds annotations to the source-video
+and frame-timeline hashes. Repeating the same import is harmless; changing an
+existing annotation requires `--replace`. Regenerate evidence after a correction.
+The `verify` command checks the base take; O1 annotation validation happens on
+import and every O1 metrics run.
+
+### Coordinate convention and importable template
+
+This deliberately incomplete, synthetic template is valid for import. It cannot
+produce lean evidence until a steady window and all its frames are annotated:
+
+```json
+{
+  "schema": "edgework-pose2d/1",
+  "shot": "S01",
+  "annotator": "A1",
+  "view": {
+    "cameraRollDeg": 0.0,
+    "cameraRollErrorDeg": 0.5,
+    "offPerpendicularDeg": 0.0,
+    "steadySettleSec": 2.0
+  },
+  "frames": [{
+    "frameIndex": 60,
+    "bladeContact": [500, 600],
+    "hipL": [640, 370],
+    "hipR": [660, 370],
+    "shoulderL": [630, 310],
+    "shoulderR": [670, 310]
+  }]
+}
+```
+
+Coordinates use the displayed image **after container rotation**, with `u` right
+and `v` down. `cameraRollDeg` is the apparent world-up direction measured from
+image up toward image right; it is subtracted from the measured body angle.
+For example, a 42° apparent body angle with a 12° apparent vertical gives 30°
+lean. This is not the container's 90°/180° rotation tag. Lean is signed toward
+image-right, including mirrored footage; no anatomical handedness is inferred.
+Camera roll uncertainty and off-perpendicular angle must come from the observed
+view, not guessed values or detector confidence.
+
+Add a `window` object such as the following for a 30 fps source, and provide
+all five points on **every frame 60 through 90 inclusive** for both annotators:
+
+```json
+{
+  "startFrame": 60,
+  "endFrame": 90,
+  "lastInputChangeFrame": 0,
+  "noSkid": true,
+  "noPush": true,
+  "noFall": true
+}
+```
+
+All indices address the full `probe/frames.json` timeline, not shot-relative
+frame numbers. The actual duration comes from source timestamps, never `i/fps`.
+The no-skid/no-push/no-fall flags attest to the interval from last input change
+through window end. They are human observations, not automated detections.
+Both annotators must select the same measurement window and settling regime.
+The 2 s (`spec`) or 5 s (`responsive`/`assisted`) choice follows the existing
+comparison rules in `docs/fidelity-gate.md` §4.4; it is not a measured human
+settling constant. An annotation without `window` remains importable and produces
+`unavailable`, with an explanation.
+
+### Measurement and limits
+
+The extractor averages the four hip/shoulder points, measures the blade-to-midpoint
+angle from image vertical, subtracts roll, then takes a trapezoidal mean over
+source timestamps and an equal mean across annotators. It does not smooth, fill
+gaps or select a favorable subwindow. It requires at least two annotators,
+a live constant-frame-rate take and shot, at least one second after settling,
+less than 1° peak-to-peak variation per annotator, and a view within 10° of
+perpendicular. Rejection markers and airborne events cannot overlap the settling
+or measurement interval. Invalid documents fail explicitly; missing or unsuitable
+measurement inputs produce `status: unavailable` without a numeric value.
+
+Uncertainty combines the worst per-frame annotator half-range, maximum camera
+roll error, and off-perpendicular sensitivity using root-sum-square. The latter
+uses `|atan(tan(phi)/cos(alpha)) - phi|` in degrees: an **authored orthographic,
+planar sensitivity estimate**, assuming no sagittal lean, not a measured 3D
+correction. Perspective and the body's midpoint proxy can add unquantified bias.
+Treat the result as candidate image-plane evidence, with those assumptions.
+
+The evidence sidecar retains raw angles, timestamps, frame IDs, method version,
+uncertainty components, annotations and their exact hashes. Its review status
+stays `unreviewed`. `promotable` only indicates that the estimated uncertainty
+fits the existing ±3° band; human review is still required. No command writes
+these results into `data/validation/cases`, and synthetic examples never count
+as real skating evidence.
+
+### Offline evidence review report
+
+After extracting evidence, create a standalone report from `tools/edgework-video/`:
+
+```sh
+python3 -m edgework_video.pose2d_review \
+  /tmp/edgework-takes/take-0001/shots/S01/evidence/take-0001-s01-carve.evidence.json \
+  --out /tmp/edgework-o1-review.html
+```
+
+Open the HTML file in a browser. It shows the measured value or unavailable
+reason, uncertainty, method, assumptions, per-annotator frame/angle tables,
+rejection intervals, recorded checks and provenance. It includes the SHA-256
+of the exact evidence JSON used; referenced annotation/video hashes are displayed
+as recorded, not reverified. No scripts or remote resources are loaded.
+
+The report leaves the source evidence and its review status untouched. It does
+not promote a candidate into a simulation case. Generated reports must stay
+outside git worktrees; existing report files need explicit `--replace`.
+Malformed evidence and source/output aliases are refused before writing.
+
 ## Exit codes
 - `0` — OK (all requested outputs written)
 - `2` — Invalid input (missing file, bad JSON/CSV, out-of-range `frame_index`, unsafe id)

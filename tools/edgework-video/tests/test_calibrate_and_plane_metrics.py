@@ -211,6 +211,167 @@ class TestCalibrateAndPlaneMetrics(unittest.TestCase):
             self.assertEqual(o2["status"], "unavailable")
             self.assertIn("90°", o2["reason"])
 
+    def test_o3_cusp_angles_and_speed_loss_clean_and_noisy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            take_dir = _make_take(root, "turn-60", rate="60", duration="2.0")
+            venue = root / "venue.json"
+            picks = root / "picks.json"
+            venue.write_text(
+                json.dumps({"venueId": "r1", "scaleStatus": "surveyed", "scaleSource": "laser tape", "landmarks": SURVEYED_LANDMARKS}),
+                encoding="utf-8",
+            )
+            picks.write_text(
+                json.dumps({"frameIndex": 0, "picks": {k: list(_project_ice_to_image(*v)) for k, v in SURVEYED_LANDMARKS.items()}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(main(["calibrate", str(take_dir), "--shot", "S01", "--venue", str(venue), "--landmarks", str(picks)]), EXIT_OK)
+
+            # Symmetric three-turn meeting at cusp C=(0, 2.0) at frame 60 (t=1.0 s):
+            # R = 3.0 m, cusp angle phi = 45 deg, v_in = 4.00 m/s, v_out = 3.30 m/s.
+            # Hand-computed from generator parameters:
+            #   entry/exit angle at 0.5 m = 45.0 - deg(0.5 / 3.0) = 35.450703 deg
+            #   sensitivity across 0.4..0.6 m = deg(0.1 / 3.0) = 1.909859 deg
+            #   turn_speed_loss_ms = 4.00 - 3.30 = 0.7000 m/s
+            radius = 3.0
+            phi = math.radians(45.0)
+            v_in = 4.00
+            v_out = 3.30
+            expected_angle_deg = 45.0 - math.degrees(0.5 / radius)
+            expected_sens_deg = math.degrees(0.1 / radius)
+            expected_loss_ms = v_in - v_out
+
+            def build_turn_csv(jitter_px: float = 0.0, cusp_frame: int = 60, phase_shift: float = 0.0, turn_kind: str = "three-turn") -> str:
+                out_rows = ["event,frame_index,phase,value,note"]
+                for f_idx in range(12, 60, 2):
+                    t = f_idx / 60.0
+                    u_arc = v_in * (1.0 - t)
+                    x = -radius * (math.sin(phi) - math.sin(phi - u_arc / radius))
+                    z = 2.0 + radius * (math.cos(phi) - math.cos(phi - u_arc / radius))
+                    pu, pv = _project_ice_to_image(x, z)
+                    pu = round(pu + jitter_px * math.sin(1.7 * f_idx + phase_shift), 4)
+                    pv = round(pv + jitter_px * math.cos(2.3 * f_idx + phase_shift), 4)
+                    out_rows.append(f"blade_contact,{f_idx},turn_entry,\"{pu},{pv}\",")
+                cu, cv = _project_ice_to_image(0.0, 2.0)
+                cu = round(cu + jitter_px * 0.5 * math.sin(phase_shift), 4)
+                cv = round(cv + jitter_px * 0.5 * math.cos(phase_shift), 4)
+                out_rows.append(f"cusp,{cusp_frame},{turn_kind},\"{cu},{cv}\",")
+                for f_idx in range(62, 110, 2):
+                    t = f_idx / 60.0
+                    u_arc = v_out * (t - 1.0)
+                    x = radius * (math.sin(phi) - math.sin(phi - u_arc / radius))
+                    z = 2.0 + radius * (math.cos(phi) - math.cos(phi - u_arc / radius))
+                    pu, pv = _project_ice_to_image(x, z)
+                    pu = round(pu + jitter_px * math.sin(1.7 * f_idx + phase_shift), 4)
+                    pv = round(pv + jitter_px * math.cos(2.3 * f_idx + phase_shift), 4)
+                    out_rows.append(f"blade_contact,{f_idx},turn_exit,\"{pu},{pv}\",")
+                return "\n".join(out_rows) + "\n"
+
+            # 1) Clean path
+            clean_csv = build_turn_csv(jitter_px=0.0, cusp_frame=60)
+            for ann in ("A1", "A2"):
+                p = root / f"{ann}_clean.csv"
+                p.write_text(clean_csv, encoding="utf-8")
+                self.assertEqual(main(["annotate", str(take_dir), "--shot", "S01", "--events", str(p), "--annotator", ann]), EXIT_OK)
+            self.assertEqual(main(["metrics", str(take_dir), "--shot", "S01", "--observables", "O3", "--clip", "turn-clean"]), EXIT_OK)
+            ev_clean = json.loads((take_dir / "shots/S01/evidence/turn-clean.evidence.json").read_text(encoding="utf-8"))
+            self.assertEqual(validate_evidence_sidecar(ev_clean), [])
+            by_clean = {m["name"]: m for m in ev_clean["metrics"]}
+
+            for ang_name in ("turn_entry_angle_deg", "turn_exit_angle_deg"):
+                m = by_clean[ang_name]
+                self.assertEqual(m["status"], "reconstructed")
+                self.assertTrue(m["promotable"])
+                self.assertAlmostEqual(m["value"], expected_angle_deg, delta=0.25)
+                self.assertAlmostEqual(m["uncertainty"]["tangentSensitivity_deg"], expected_sens_deg, delta=0.25)
+
+            loss_m = by_clean["turn_speed_loss_ms"]
+            self.assertEqual(loss_m["status"], "reconstructed")
+            self.assertTrue(loss_m["promotable"])
+            self.assertAlmostEqual(loss_m["value"], expected_loss_ms, delta=0.02)
+
+            # 2) Noisy path (±0.5 px ~= ±2 cm ice-plane jitter on the 18 m shallow camera + 1-frame cusp offset)
+            a1_noisy = root / "a1_noisy.csv"
+            a2_noisy = root / "a2_noisy.csv"
+            a1_noisy.write_text(build_turn_csv(jitter_px=0.5, cusp_frame=60, phase_shift=0.0, turn_kind="mohawk"), encoding="utf-8")
+            a2_noisy.write_text(build_turn_csv(jitter_px=0.5, cusp_frame=61, phase_shift=1.3, turn_kind="mohawk"), encoding="utf-8")
+            self.assertEqual(main(["annotate", str(take_dir), "--shot", "S01", "--events", str(a1_noisy), "--annotator", "A1"]), EXIT_OK)
+            self.assertEqual(main(["annotate", str(take_dir), "--shot", "S01", "--events", str(a2_noisy), "--annotator", "A2"]), EXIT_OK)
+            self.assertEqual(main(["metrics", str(take_dir), "--shot", "S01", "--observables", "O3", "--clip", "turn-noisy"]), EXIT_OK)
+            ev_noisy = json.loads((take_dir / "shots/S01/evidence/turn-noisy.evidence.json").read_text(encoding="utf-8"))
+            self.assertEqual(validate_evidence_sidecar(ev_noisy), [])
+            by_noisy = {m["name"]: m for m in ev_noisy["metrics"]}
+
+            self.assertEqual(by_noisy["turn_entry_angle_deg"]["status"], "reconstructed")
+            self.assertAlmostEqual(by_noisy["turn_entry_angle_deg"]["value"], expected_angle_deg, delta=2.5)
+            self.assertEqual(by_noisy["turn_exit_angle_deg"]["status"], "reconstructed")
+            self.assertAlmostEqual(by_noisy["turn_exit_angle_deg"]["value"], expected_angle_deg, delta=2.5)
+            self.assertEqual(by_noisy["turn_speed_loss_ms"]["status"], "reconstructed")
+            self.assertAlmostEqual(by_noisy["turn_speed_loss_ms"]["value"], expected_loss_ms, delta=0.08)
+
+    def test_o3_unavailable_without_calibration_and_unmodelled_turns_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1) Uncalibrated take -> plane O3 metrics are unavailable with reason, never a number.
+            uncal = _make_take(root, "turn-uncal", rate="60", duration="1.5")
+            cu, cv = _project_ice_to_image(0.0, 2.0)
+            simple_csv = (
+                "event,frame_index,phase,value\n"
+                f"blade_contact,20,turn_entry,\"{cu - 40},{cv}\"\n"
+                f"cusp,45,three-turn,\"{cu},{cv}\"\n"
+                f"blade_contact,70,turn_exit,\"{cu + 40},{cv}\"\n"
+            )
+            for ann in ("A1", "A2"):
+                p = root / f"{ann}_uncal.csv"
+                p.write_text(simple_csv, encoding="utf-8")
+                self.assertEqual(main(["annotate", str(uncal), "--shot", "S01", "--events", str(p), "--annotator", ann]), EXIT_OK)
+            self.assertEqual(main(["metrics", str(uncal), "--shot", "S01", "--observables", "O3", "--clip", "uncal"]), EXIT_OK)
+            ev_uncal = json.loads((uncal / "shots/S01/evidence/uncal.evidence.json").read_text(encoding="utf-8"))
+            by_uncal = {m["name"]: m for m in ev_uncal["metrics"]}
+            for name in ("turn_entry_angle_deg", "turn_exit_angle_deg", "turn_speed_loss_ms"):
+                self.assertEqual(by_uncal[name]["status"], "unavailable")
+                self.assertIn("homography", by_uncal[name]["reason"])
+                self.assertNotIn("value", by_uncal[name])
+
+            # 2) Calibrated take with unmodelled turns (rocker, counter, bracket, choctaw) -> must stay unmodelled with no value.
+            cal_take = _make_take(root, "turn-unmod", rate="60", duration="2.0")
+            venue = root / "venue.json"
+            picks = root / "picks.json"
+            venue.write_text(
+                json.dumps({"venueId": "r1", "scaleStatus": "surveyed", "scaleSource": "laser tape", "landmarks": SURVEYED_LANDMARKS}),
+                encoding="utf-8",
+            )
+            picks.write_text(
+                json.dumps({"frameIndex": 0, "picks": {k: list(_project_ice_to_image(*v)) for k, v in SURVEYED_LANDMARKS.items()}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(main(["calibrate", str(cal_take), "--shot", "S01", "--venue", str(venue), "--landmarks", str(picks)]), EXIT_OK)
+
+            for kind in ("rocker", "counter", "bracket", "choctaw"):
+                rows = ["event,frame_index,phase,value"]
+                for f_idx in range(15, 60, 3):
+                    pu, pv = _project_ice_to_image(-2.0 + (f_idx - 15) * 0.04, 2.0)
+                    rows.append(f"blade_contact,{f_idx},turn_entry,\"{pu},{pv}\"")
+                rows.append(f"cusp,60,{kind},\"{cu},{cv}\"")
+                for f_idx in range(63, 108, 3):
+                    pu, pv = _project_ice_to_image((f_idx - 60) * 0.04, 2.0)
+                    rows.append(f"blade_contact,{f_idx},turn_exit,\"{pu},{pv}\"")
+                txt = "\n".join(rows) + "\n"
+                for ann in ("A1", "A2"):
+                    p = root / f"{ann}_{kind}.csv"
+                    p.write_text(txt, encoding="utf-8")
+                    self.assertEqual(main(["annotate", str(cal_take), "--shot", "S01", "--events", str(p), "--annotator", ann]), EXIT_OK)
+                self.assertEqual(main(["metrics", str(cal_take), "--shot", "S01", "--observables", "O3", "--clip", f"unmod-{kind}"]), EXIT_OK)
+                ev_u = json.loads((cal_take / f"shots/S01/evidence/unmod-{kind}.evidence.json").read_text(encoding="utf-8"))
+                self.assertEqual(validate_evidence_sidecar(ev_u), [])
+                by_u = {m["name"]: m for m in ev_u["metrics"]}
+                for name in ("turn_entry_angle_deg", "turn_exit_angle_deg", "turn_speed_loss_ms"):
+                    self.assertEqual(by_u[name]["status"], "unavailable")
+                    self.assertEqual(by_u[name]["modelStatus"], "unmodelled")
+                    self.assertFalse(by_u[name]["promotable"])
+                    self.assertIn("unmodelled", by_u[name]["reason"])
+                    self.assertNotIn("value", by_u[name])
+
 
 if __name__ == "__main__":
     unittest.main()

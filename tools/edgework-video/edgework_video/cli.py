@@ -13,6 +13,7 @@ from .annotate import run_annotate
 from .calibrate import DEFAULT_HOLDOUT, DEFAULT_MAX_RESIDUAL_M, run_calibrate
 from .intake import run_intake, verify_take
 from .metrics import run_metrics
+from .pose2d import run_annotate_pose2d
 from .preview import run_preview
 from .shots import run_shots
 from .wireframe import run_export
@@ -44,6 +45,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_annotate.add_argument("--shot", required=True, help="Shot id (e.g. S01).")
     p_annotate.add_argument("--events", required=True, type=Path, help="Path to annotator events CSV.")
     p_annotate.add_argument("--annotator", required=True, help="Annotator id (e.g. A1, A2).")
+
+    p_pose2d = sub.add_parser("annotate-pose2d", help="Validate and import human 2D keypoints for O1 lean evidence.")
+    p_pose2d.add_argument("take", type=Path, help="Take directory outside any git worktree.")
+    p_pose2d.add_argument("--shot", required=True, help="Accepted shot id from shots/shots.json.")
+    p_pose2d.add_argument("--pose2d", required=True, type=Path, help="edgework-pose2d/1 JSON document.")
+    p_pose2d.add_argument("--annotator", required=True, help="Independent human annotator id matching the document.")
+    p_pose2d.add_argument("--replace", action="store_true", help="Explicitly replace different annotations for this identity.")
 
     p_calib = sub.add_parser("calibrate", help="Fit and hold-out-validate an ice-plane homography.")
     p_calib.add_argument("take", type=Path, help="Path to a take directory containing manifest.json.")
@@ -110,6 +118,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 events_csv=args.events,
                 annotator_id=args.annotator,
             )
+            print(json.dumps({"ok": True, "annotationsFile": str(ann_path)}))
+            return EXIT_OK
+        if args.command == "annotate-pose2d":
+            ann_path = run_annotate_pose2d(args.take, args.shot, args.pose2d, args.annotator, replace=args.replace)
             print(json.dumps({"ok": True, "annotationsFile": str(ann_path)}))
             return EXIT_OK
         if args.command == "calibrate":

@@ -9,7 +9,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    np = None  # type: ignore[assignment]
 
 _HERE = Path(__file__).resolve().parent
 
@@ -28,29 +31,31 @@ def _ensure_pkg() -> None:
     spec.loader.exec_module(mod)
 
 
-_ensure_pkg()
-from edgework_video_pose.backends import (  # type: ignore[import-not-found]
-    extract_from_gvhmr_or_wham,
-    extract_from_npz,
-    generate_synthetic_sequence,
-)
-from edgework_video_pose.camera import (  # type: ignore[import-not-found]
-    RINK_MARKINGS,
-    fit_circle_radius,
-    fit_homography,
-    pixel_to_rink,
-)
-from edgework_video_pose.kinematics import (  # type: ignore[import-not-found]
-    build_validation_metrics,
-    flag_spin_blur_and_anomalies,
-)
-from edgework_video_pose.schema import (  # type: ignore[import-not-found]
-    WIREFRAME_JOINTS,
-    map_joints_frame,
-    validate_sequence,
-)
+if np is not None:
+    _ensure_pkg()
+    from edgework_video_pose.backends import (  # type: ignore[import-not-found]
+        extract_from_gvhmr_or_wham,
+        extract_from_npz,
+        generate_synthetic_sequence,
+    )
+    from edgework_video_pose.camera import (  # type: ignore[import-not-found]
+        RINK_MARKINGS,
+        fit_circle_radius,
+        fit_homography,
+        pixel_to_rink,
+    )
+    from edgework_video_pose.kinematics import (  # type: ignore[import-not-found]
+        build_validation_metrics,
+        flag_spin_blur_and_anomalies,
+    )
+    from edgework_video_pose.schema import (  # type: ignore[import-not-found]
+        WIREFRAME_JOINTS,
+        map_joints_frame,
+        validate_sequence,
+    )
 
 
+@unittest.skipIf(np is None, "numpy not installed; stdlib reader twin tests run in test_reader.py")
 class VideoPoseTests(unittest.TestCase):
     def test_smpl24_and_coco17_mapping_produce_valid_edgework_joints(self) -> None:
         smpl = np.zeros((24, 3), dtype=np.float64)

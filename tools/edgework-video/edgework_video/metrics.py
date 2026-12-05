@@ -1,10 +1,12 @@
-"""`edgework-video metrics` — Evidence lane O5 & O6 extraction to `edgework-evidence/1`.
+"""`edgework-video metrics` — Evidence lane extraction to `edgework-evidence/1`.
 
 Computes camera-visible, two-annotator observables directly from container PTS
 timelines (`probe/frames.json`) and human event annotations (`annotations/*.csv`),
 never from 3D pose-model trajectories or invented `frame / fps` timestamps.
 
 Implemented observables (fidelity-gate.md §4.3 & Blueprint §7):
+  - O1: `carve_lean_deg` from human 2D image annotations and camera roll
+  - O2/O3/O4/O7: calibrated-plane metrics; O3 twizzle rate from whole revolutions
   - O5: `air_time_s`, `revolutions_turned`
   - O6: `spin_rate_rps`, `pull_in_ratio`, `spin_decay_per_s`
 
@@ -29,8 +31,26 @@ from .annotate import _validate_safe_id, load_shot_annotations
 from .calibrate import _solve_linear, project_image_to_ice
 from .intake import _deterministic_json_bytes, sha256_bytes, sha256_file, verify_take
 from .schemas import validate_evidence_sidecar
+from .pose2d import compute_o1_lean, load_pose2d_annotations
 
 ALL_OBSERVABLES = ("O1", "O2", "O3", "O4", "O5", "O6", "O7")
+# Gate §5.1 model bands for O3 (fidelity-gate.md §5.1, L2).
+O3_TWIZZLE_RATE_REL_BAND = 0.15
+O3_TURN_ANGLE_BAND_DEG = 10.0
+O3_TURN_SPEED_LOSS_BAND_MS = 0.15
+# Blueprint §7 O3 nominal and sensitivity evaluation distances (m) and speed offsets (s).
+O3_CUSP_ANGLE_DIST_M = 0.5
+O3_CUSP_SENSITIVITY_DISTS_M = (0.4, 0.6)
+O3_CUSP_SPEED_OFFSET_S = 0.5
+O3_CUSP_SPEED_SENSITIVITY_S = (0.4, 0.6)
+# AUTHORED: ±0.25 m local arc-length half-window around d in {0.4, 0.5, 0.6} m for local quadratic OLS tangent fit.
+O3_TANGENT_HALF_WINDOW_M = 0.25
+# AUTHORED: symmetric ±0.10 s time half-window around t_cusp ± 0.5 s for OLS plane velocity without coastline noise bias.
+O3_SPEED_HALF_WINDOW_S = 0.10
+# AUTHORED: maximum cusp frame-pick spread between annotators (cusp speed is low, making exact frame ambiguous).
+O3_CUSP_MAX_SPREAD_FRAMES = 3
+MODELLED_TURN_KINDS = frozenset({"", "turn", "three-turn", "mohawk"})
+UNMODELLED_TURN_KINDS = frozenset({"rocker", "rocker-turn", "counter", "bracket", "choctaw"})
 O5_AIR_TIME_BAND_S = 0.05
 O5_REV_BAND = 0.125
 # ±22.5° (±1/16 rev) orientation reading resolution on takeoff/landing frames (authored).
@@ -51,13 +71,31 @@ def _events_of(rows: list[dict[str, Any]], event: str, phase: str | None = None)
     return out
 
 
-def _timing_blocked_reason(manifest: dict[str, Any]) -> str | None:
+def _is_whole_rev_marker(row: dict[str, Any]) -> bool:
+    """True when a `rev_pass` row marks a whole-revolution boundary (empty or integer value)."""
+    val = (row.get("value") or "").strip()
+    if not val:
+        return True
+    try:
+        num = float(val)
+    except ValueError:
+        return False
+    return math.isfinite(num) and num.is_integer()
+
+
+def _timing_blocked_reason(
+    manifest: dict[str, Any],
+    frames_doc: dict[str, Any] | None = None,
+) -> str | None:
     playback = manifest.get("playback", "unknown")
     if playback != "live":
         return (
             f"playback is '{playback}' with unknown real-time scale factor; "
             "timing metrics are unavailable"
         )
+    vfr = bool((frames_doc or {}).get("vfr")) or bool((manifest.get("video") or {}).get("vfr"))
+    if vfr:
+        return "video stream is variable frame rate (vfr=true); uniform frame-step timing is unavailable"
     return None
 
 
@@ -239,11 +277,15 @@ def _compute_o5_revolutions(
 def _agreed_rev_passes(
     annotations: dict[str, list[dict[str, Any]]],
     phase: str,
+    *,
+    whole_only: bool = False,
 ) -> tuple[dict[str, list[dict[str, Any]]] | None, str | None]:
     """Return per-annotator rev_pass lists for `phase` if >=2 annotators agree within ±1 frame."""
     by_ann: dict[str, list[dict[str, Any]]] = {}
     for ann, rows in annotations.items():
         passes = _events_of(rows, "rev_pass", phase=phase)
+        if whole_only:
+            passes = [p for p in passes if _is_whole_rev_marker(p)]
         if len(passes) >= 2:
             by_ann[ann] = passes
     if len(by_ann) < 2:
@@ -260,6 +302,85 @@ def _agreed_rev_passes(
             return None, f"annotators disagree by >1 frame on rev_pass #{k + 1} in phase '{phase}'"
 
     return by_ann, None
+
+
+def _compute_o3_twizzle_rate(
+    manifest: dict[str, Any],
+    frames_doc: dict[str, Any],
+    annotations: dict[str, list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Compute O3 `twizzle_rate_rps` from whole-revolution frame counts (video alone, Blueprint §7 O3)."""
+    blocked = _timing_blocked_reason(manifest, frames_doc)
+    if blocked:
+        return {
+            "name": "twizzle_rate_rps",
+            "observable": "O3",
+            "status": "unavailable",
+            "reason": blocked,
+        }
+
+    agreed, err = _agreed_rev_passes(annotations, "twizzle", whole_only=True)
+    if agreed is None:
+        return {
+            "name": "twizzle_rate_rps",
+            "observable": "O3",
+            "status": "unavailable",
+            "reason": err or "no agreed whole-revolution twizzle passes",
+        }
+
+    step_s = _frame_step_sec(frames_doc)
+    rate, um, raw = _phase_rate_rps(agreed, step_s)
+    for ann, rows in annotations.items():
+        if ann in raw:
+            all_twizzle = _events_of(rows, "rev_pass", phase="twizzle")
+            excluded = [r["frame_index"] for r in all_twizzle if not _is_whole_rev_marker(r)]
+            if excluded:
+                raw[ann]["excludedPartialFrames"] = excluded
+
+    frames_used = {ann: [p["frame_index"] for p in passes] for ann, passes in agreed.items()}
+    pts_start = min(passes[0]["pts"] for passes in agreed.values())
+    pts_end = max(passes[-1]["pts"] for passes in agreed.values())
+    t_start = round(min(passes[0]["t_sec"] for passes in agreed.values()), 6)
+    t_end = round(max(passes[-1]["t_sec"] for passes in agreed.values()), 6)
+    n_whole = len(next(iter(agreed.values()))) - 1
+    rel_um = (um / rate) if rate > 0 else math.inf
+    promotable = rel_um <= O3_TWIZZLE_RATE_REL_BAND
+    validity = f"phase=twizzle; wholeRevolutions={n_whole}"
+    if not promotable:
+        validity += f"; relative uncertainty ({rel_um:.4f}) exceeds O3 ±{O3_TWIZZLE_RATE_REL_BAND:.2f} band"
+
+    return {
+        "name": "twizzle_rate_rps",
+        "observable": "O3",
+        "status": "observed",
+        "value": rate,
+        "unit": "rev/s",
+        "definition": "revolutions per second over whole revolutions of a travelling twizzle, arms in (fidelity-gate §4.3 O3)",
+        "interval": {
+            "ptsStart": pts_start,
+            "ptsEnd": pts_end,
+            "tStart_s": t_start,
+            "tEnd_s": t_end,
+        },
+        "framesUsed": frames_used,
+        "method": {
+            "id": "twizzle-rev-periods/1",
+            "version": "1.0",
+            "rule": "whole revolutions from >=2 annotators agreeing within <=1 frame on rev_pass(phase=twizzle); partial revolutions excluded",
+            "annotators": sorted(agreed.keys()),
+            "framesUsed": frames_used,
+        },
+        "raw": raw,
+        "filtered": None,
+        "uncertainty": {
+            "kind": "resolution+annotator",
+            "halfWidth_rps": um,
+            "derivation": "RSS(±1 frame per revolution boundary over whole-revolution span, half annotator spread)",
+        },
+        "assumptions": ["shot is real time, not slow motion", "constant frame rate across twizzle window"],
+        "validity": validity,
+        "promotable": promotable,
+    }
 
 
 def _phase_rate_rps(
@@ -495,11 +616,433 @@ def _extract_rejected_intervals(annotations: dict[str, list[dict[str, Any]]]) ->
     return intervals
 
 
+def _interp_arc_point(
+    arc_s: list[float],
+    pts: list[tuple[float, float, float]],
+    target_s: float,
+) -> tuple[float, float] | None:
+    """Linearly interpolate (x, z) along a cumulative-arc-length parameterized path at `target_s` >= 0."""
+    if not arc_s or target_s < 0.0 or target_s > arc_s[-1] + 1e-9:
+        return None
+    for i in range(len(arc_s) - 1):
+        s0, s1 = arc_s[i], arc_s[i + 1]
+        if s0 <= target_s <= s1 + 1e-9:
+            ds = s1 - s0
+            u = 0.0 if ds < 1e-12 else max(0.0, min(1.0, (target_s - s0) / ds))
+            return (
+                pts[i][1] + u * (pts[i + 1][1] - pts[i][1]),
+                pts[i][2] + u * (pts[i + 1][2] - pts[i][2]),
+            )
+    return (pts[-1][1], pts[-1][2])
+
+
+def _fit_branch_tangent(
+    arc_s: list[float],
+    pts: list[tuple[float, float, float]],
+    dist_m: float,
+    half_win_m: float,
+    forward_sign: float,
+) -> tuple[float, float] | None:
+    """Fit unit forward-in-time tangent (tx, tz) at `dist_m` from the cusp via symmetric-window linear OLS."""
+    if not arc_s or arc_s[-1] < dist_m - 1e-6:
+        return None
+    eff_hw = min(half_win_m, dist_m, arc_s[-1] - dist_m)
+    if eff_hw < 0.02:
+        p_lo = _interp_arc_point(arc_s, pts, max(0.0, dist_m - 0.05))
+        p_hi = _interp_arc_point(arc_s, pts, min(arc_s[-1], dist_m + 0.05))
+        if p_lo is None or p_hi is None:
+            return None
+        dx_ds = (p_hi[0] - p_lo[0]) * forward_sign
+        dz_ds = (p_hi[1] - p_lo[1]) * forward_sign
+    else:
+        # Sample symmetrically across [dist_m - eff_hw, dist_m + eff_hw] so mean(s) == dist_m
+        # (unbiased on circular arcs, with 2-parameter linear OLS stability under pick noise).
+        n_grid = 9
+        ss: list[float] = []
+        xs: list[float] = []
+        zs: list[float] = []
+        for k in range(n_grid):
+            s_q = (dist_m - eff_hw) + (2.0 * eff_hw) * (k / (n_grid - 1))
+            pt = _interp_arc_point(arc_s, pts, s_q)
+            if pt is not None:
+                ss.append(s_q)
+                xs.append(pt[0])
+                zs.append(pt[1])
+        if len(ss) < 2:
+            return None
+        dx_ds = _ols_slope(ss, xs) * forward_sign
+        dz_ds = _ols_slope(ss, zs) * forward_sign
+    n = math.hypot(dx_ds, dz_ds)
+    if n < 1e-9:
+        return None
+    return (dx_ds / n, dz_ds / n)
+
+
+def _ols_window_speed(
+    pts: list[tuple[float, float, float]],
+    target_t: float,
+    half_win_s: float,
+) -> tuple[float, float] | None:
+    """Return (speed_ms, span_dt) from OLS (dx/dt, dz/dt) inside [target_t - half_win_s, target_t + half_win_s]."""
+    if len(pts) < 2:
+        return None
+    t_min, t_max = pts[0][0], pts[-1][0]
+    if target_t < t_min - 1e-6 or target_t > t_max + 1e-6:
+        return None
+    win = [p for p in pts if (target_t - half_win_s - 1e-9) <= p[0] <= (target_t + half_win_s + 1e-9)]
+    if len(win) < 2 or (win[-1][0] - win[0][0]) < 1e-6:
+        # Fall back to the two nearest bracketing samples around target_t.
+        before = [p for p in pts if p[0] <= target_t + 1e-9]
+        after = [p for p in pts if p[0] >= target_t - 1e-9]
+        if not before or not after:
+            return None
+        p0, p1 = before[-1], after[0]
+        if p1[0] - p0[0] < 1e-6:
+            idx = pts.index(p0)
+            if idx > 0:
+                p0 = pts[idx - 1]
+            elif idx + 1 < len(pts):
+                p1 = pts[idx + 1]
+        dt = p1[0] - p0[0]
+        if dt < 1e-6:
+            return None
+        return (math.hypot(p1[1] - p0[1], p1[2] - p0[2]) / dt, dt)
+    ts = [p[0] for p in win]
+    xs = [p[1] for p in win]
+    zs = [p[2] for p in win]
+    vx = _ols_slope(ts, xs)
+    vz = _ols_slope(ts, zs)
+    return (math.hypot(vx, vz), ts[-1] - ts[0])
+
+
+def _compute_o3_turn_plane_metrics(
+    manifest: dict[str, Any],
+    frames_doc: dict[str, Any],
+    calib: dict[str, Any] | None,
+    annotations: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Compute calibrated-plane O3 metrics (`turn_entry_angle_deg`, `turn_exit_angle_deg`, `turn_speed_loss_ms`)."""
+    names = ("turn_entry_angle_deg", "turn_exit_angle_deg", "turn_speed_loss_ms")
+
+    # 1. Unmodelled turns (Blueprint §7 / fidelity-gate §4.3 O3) must stay unmodelled and never emit a value,
+    #    regardless of whether a homography calibration is present.
+    seen_unmodelled: set[str] = set()
+    seen_modelled = False
+    for rows in annotations.values():
+        for r in rows:
+            if r["event"] in {"cusp", "blade_contact"}:
+                ph = (r.get("phase") or "").strip().lower()
+                if ph in UNMODELLED_TURN_KINDS:
+                    seen_unmodelled.add(ph)
+                elif r["event"] == "cusp" and ph in MODELLED_TURN_KINDS:
+                    seen_modelled = True
+    if seen_unmodelled and not seen_modelled:
+        kinds_str = ", ".join(sorted(seen_unmodelled))
+        return [
+            {
+                "name": name,
+                "observable": "O3",
+                "status": "unavailable",
+                "modelStatus": "unmodelled",
+                "promotable": False,
+                "reason": (
+                    f"turn kind '{kinds_str}' is unmodelled in Blueprint §7 / fidelity-gate §4.3 O3 "
+                    "(only three-turn and mohawk are modelled)"
+                ),
+            }
+            for name in names
+        ]
+
+    # 2. Calibrated plane required.
+    if calib is None:
+        return _unavailable_plane_metrics("O3")
+
+    h_mat = calib["homographyImageToIce"]
+    h_rmse = float(calib["holdoutRmseM"])
+
+    # 3. Extract cusp and entry/exit projected blade_contact paths per annotator.
+    entry_proj = _projected_contacts(annotations, "turn_entry", h_mat)
+    exit_proj = _projected_contacts(annotations, "turn_exit", h_mat)
+
+    cusp_by_ann: dict[str, dict[str, Any]] = {}
+    branches_by_ann: dict[str, tuple[list[tuple[float, float, float]], list[tuple[float, float, float]]]] = {}
+    for ann, rows in annotations.items():
+        cusps = [
+            r for r in _events_of(rows, "cusp")
+            if (r.get("phase") or "").strip().lower() in MODELLED_TURN_KINDS
+        ]
+        if len(cusps) != 1:
+            continue
+        c_row = cusps[0]
+        turn_phase = (c_row.get("phase") or "").strip()
+        t_c = float(c_row["t_sec"])
+
+        ent = list(entry_proj.get(ann, []))
+        ext = list(exit_proj.get(ann, []))
+        if not ent or not ext:
+            phase_proj = _projected_contacts({ann: rows}, turn_phase, h_mat).get(ann, [])
+            if not phase_proj and turn_phase != "turn":
+                phase_proj = _projected_contacts({ann: rows}, "turn", h_mat).get(ann, [])
+            if not ent:
+                ent = [p for p in phase_proj if p[0] <= t_c + 1e-9]
+            if not ext:
+                ext = [p for p in phase_proj if p[0] >= t_c - 1e-9]
+
+        if c_row.get("value"):
+            u_s, v_s = c_row["value"].split(",", 1)
+            x_c, z_c = project_image_to_ice(h_mat, float(u_s), float(v_s))
+        else:
+            near = [p for p in (ent + ext) if abs(p[0] - t_c) < 1e-6]
+            if not near:
+                continue
+            x_c, z_c = near[0][1], near[0][2]
+
+        ent = [p for p in ent if p[0] < t_c - 1e-9] + [(t_c, x_c, z_c)]
+        ext = [(t_c, x_c, z_c)] + [p for p in ext if p[0] > t_c + 1e-9]
+        ent.sort(key=lambda p: p[0])
+        ext.sort(key=lambda p: p[0])
+        if len(ent) >= 2 and len(ext) >= 2:
+            cusp_by_ann[ann] = {
+                "frame": c_row["frame_index"],
+                "pts": c_row["pts"],
+                "t_sec": t_c,
+                "phase": turn_phase or "turn",
+                "iceM": [round(x_c, 4), round(z_c, 4)],
+            }
+            branches_by_ann[ann] = (ent, ext)
+
+    if len(cusp_by_ann) < 2:
+        reason = f"requires >=2 annotators with a modelled cusp event and turn_entry/turn_exit blade_contact paths (found {len(cusp_by_ann)})"
+        return [{"name": name, "observable": "O3", "status": "unavailable", "reason": reason} for name in names]
+
+    cusp_frames = [v["frame"] for v in cusp_by_ann.values()]
+    cusp_spread = max(cusp_frames) - min(cusp_frames)
+    if cusp_spread > O3_CUSP_MAX_SPREAD_FRAMES:
+        reason = f"annotators disagree on cusp frame by {cusp_spread} frames (max allowed {O3_CUSP_MAX_SPREAD_FRAMES})"
+        return [{"name": name, "observable": "O3", "status": "unavailable", "reason": reason, "raw": cusp_by_ann} for name in names]
+
+    # 4. Entry and exit angles at 0.5 m either side of the cusp, with sensitivity refits at 0.4 m and 0.6 m.
+    entry_angles: list[float] = []
+    exit_angles: list[float] = []
+    entry_sens_list: list[float] = []
+    exit_sens_list: list[float] = []
+    angle_raw: dict[str, Any] = {}
+    angle_err: str | None = None
+
+    for ann in sorted(branches_by_ann):
+        ent, ext = branches_by_ann[ann]
+        # Entry parameterized backward from cusp (index -1 -> 0); exit forward from cusp (0 -> end).
+        ent_rev = list(reversed(ent))
+        s_back = [0.0]
+        for i in range(len(ent_rev) - 1):
+            s_back.append(s_back[-1] + math.hypot(ent_rev[i + 1][1] - ent_rev[i][1], ent_rev[i + 1][2] - ent_rev[i][2]))
+        s_fwd = [0.0]
+        for i in range(len(ext) - 1):
+            s_fwd.append(s_fwd[-1] + math.hypot(ext[i + 1][1] - ext[i][1], ext[i + 1][2] - ext[i][2]))
+
+        max_d = max(O3_CUSP_ANGLE_DIST_M, *O3_CUSP_SENSITIVITY_DISTS_M)
+        if s_back[-1] < max_d or s_fwd[-1] < max_d:
+            angle_err = (
+                f"turn blade_contact path shorter than {max_d:.2f} m sensitivity window "
+                f"(entry={s_back[-1]:.2f} m, exit={s_fwd[-1]:.2f} m)"
+            )
+            break
+
+        p_in_nom = _interp_arc_point(s_back, ent_rev, O3_CUSP_ANGLE_DIST_M)
+        p_out_nom = _interp_arc_point(s_fwd, ext, O3_CUSP_ANGLE_DIST_M)
+        if p_in_nom is None or p_out_nom is None:
+            angle_err = "could not interpolate ±0.5 m reference points around cusp"
+            break
+        chord_x = p_out_nom[0] - p_in_nom[0]
+        chord_z = p_out_nom[1] - p_in_nom[1]
+        chord_len = math.hypot(chord_x, chord_z)
+        if chord_len < 1e-3:
+            angle_err = "degenerate cusp baseline chord (<1 mm separation at ±0.5 m)"
+            break
+        line_dir = (chord_x / chord_len, chord_z / chord_len)
+
+        per_d_in: dict[str, float] = {}
+        per_d_out: dict[str, float] = {}
+        for d_m in (O3_CUSP_SENSITIVITY_DISTS_M[0], O3_CUSP_ANGLE_DIST_M, O3_CUSP_SENSITIVITY_DISTS_M[1]):
+            t_in = _fit_branch_tangent(s_back, ent_rev, d_m, O3_TANGENT_HALF_WINDOW_M, forward_sign=-1.0)
+            t_out = _fit_branch_tangent(s_fwd, ext, d_m, O3_TANGENT_HALF_WINDOW_M, forward_sign=+1.0)
+            if t_in is None or t_out is None:
+                angle_err = f"insufficient points for tangent fit at {d_m:.1f} m from cusp"
+                break
+            ang_in = math.degrees(math.acos(max(-1.0, min(1.0, t_in[0] * line_dir[0] + t_in[1] * line_dir[1]))))
+            ang_out = math.degrees(math.acos(max(-1.0, min(1.0, t_out[0] * line_dir[0] + t_out[1] * line_dir[1]))))
+            per_d_in[f"{d_m:.1f}m"] = ang_in
+            per_d_out[f"{d_m:.1f}m"] = ang_out
+        if angle_err:
+            break
+
+        nom_in = per_d_in["0.5m"]
+        nom_out = per_d_out["0.5m"]
+        sens_in = max(abs(per_d_in["0.4m"] - nom_in), abs(per_d_in["0.6m"] - nom_in))
+        sens_out = max(abs(per_d_out["0.4m"] - nom_out), abs(per_d_out["0.6m"] - nom_out))
+        entry_angles.append(nom_in)
+        exit_angles.append(nom_out)
+        entry_sens_list.append(sens_in)
+        exit_sens_list.append(sens_out)
+        angle_raw[ann] = {
+            "cusp": cusp_by_ann[ann],
+            "entryArcLengthM": round(s_back[-1], 4),
+            "exitArcLengthM": round(s_fwd[-1], 4),
+            "entryAnglesByWindowDeg": {k: round(v, 4) for k, v in per_d_in.items()},
+            "exitAnglesByWindowDeg": {k: round(v, 4) for k, v in per_d_out.items()},
+            "entrySensitivityDeg": round(sens_in, 4),
+            "exitSensitivityDeg": round(sens_out, 4),
+        }
+
+    out: list[dict[str, Any]] = []
+    if angle_err or len(entry_angles) < 2:
+        reason = angle_err or "insufficient valid annotator tangent fits"
+        out.append({"name": "turn_entry_angle_deg", "observable": "O3", "status": "unavailable", "reason": reason})
+        out.append({"name": "turn_exit_angle_deg", "observable": "O3", "status": "unavailable", "reason": reason})
+    else:
+        h_ang_deg = math.degrees(math.atan2(math.sqrt(2.0) * h_rmse, 2.0 * O3_TANGENT_HALF_WINDOW_M))
+        mean_in = round(statistics.mean(entry_angles), 4)
+        mean_out = round(statistics.mean(exit_angles), 4)
+        ann_in = (max(entry_angles) - min(entry_angles)) / 2.0
+        ann_out = (max(exit_angles) - min(exit_angles)) / 2.0
+        sens_in_max = max(entry_sens_list)
+        sens_out_max = max(exit_sens_list)
+        um_in = round(math.sqrt(sens_in_max ** 2 + h_ang_deg ** 2 + ann_in ** 2), 4)
+        um_out = round(math.sqrt(sens_out_max ** 2 + h_ang_deg ** 2 + ann_out ** 2), 4)
+        turn_phase_label = next(iter(cusp_by_ann.values()))["phase"]
+
+        for m_name, val, um, sens_val, side_label in (
+            ("turn_entry_angle_deg", mean_in, um_in, sens_in_max, "0.5 m before"),
+            ("turn_exit_angle_deg", mean_out, um_out, sens_out_max, "0.5 m after"),
+        ):
+            out.append({
+                "name": m_name,
+                "observable": "O3",
+                "status": "reconstructed",
+                "value": val,
+                "unit": "deg",
+                "definition": f"tracing tangent angle to the line through the cusp {side_label} the cusp (fidelity-gate §4.3 O3)",
+                "method": {
+                    "id": "ice-plane-cusp-tangent-ols/1",
+                    "version": "1.0",
+                    "rule": "local OLS tangent on H-rectified blade_contact path at 0.5 m from annotated cusp, sensitivity refitted at 0.4 m and 0.6 m",
+                    "nominalWindowM": O3_CUSP_ANGLE_DIST_M,
+                    "sensitivityWindowsM": list(O3_CUSP_SENSITIVITY_DISTS_M),
+                    "annotators": sorted(angle_raw.keys()),
+                },
+                "raw": angle_raw,
+                "filtered": None,
+                "uncertainty": {
+                    "kind": "tangent-sensitivity+homography+annotator",
+                    "halfWidth_deg": um,
+                    "tangentSensitivity_deg": round(sens_val, 4),
+                    "derivation": (
+                        f"RSS(windowSensitivity={sens_val:.4f}deg [0.4/0.6m refit], "
+                        f"homographyAngle={h_ang_deg:.4f}deg, annotatorHalf={(ann_in if 'entry' in m_name else ann_out):.4f}deg)"
+                    ),
+                },
+                "assumptions": ["blade contact points lie on the surveyed Y=0 ice plane"],
+                "validity": f"phase={turn_phase_label}; calibrated ice plane",
+                "promotable": um <= O3_TURN_ANGLE_BAND_DEG,
+            })
+
+    # 5. turn_speed_loss_ms at ±0.5 s either side of the cusp.
+    blocked = _timing_blocked_reason(manifest, frames_doc)
+    if blocked:
+        out.append({"name": "turn_speed_loss_ms", "observable": "O3", "status": "unavailable", "reason": blocked})
+        return out
+
+    losses: list[float] = []
+    speed_sens_list: list[float] = []
+    u_pos_list: list[float] = []
+    speed_raw: dict[str, Any] = {}
+    speed_err: str | None = None
+
+    for ann in sorted(branches_by_ann):
+        ent, ext = branches_by_ann[ann]
+        t_c = cusp_by_ann[ann]["t_sec"]
+        v_pre_res = _ols_window_speed(ent, t_c - O3_CUSP_SPEED_OFFSET_S, O3_SPEED_HALF_WINDOW_S)
+        v_post_res = _ols_window_speed(ext, t_c + O3_CUSP_SPEED_OFFSET_S, O3_SPEED_HALF_WINDOW_S)
+        if v_pre_res is None or v_post_res is None:
+            speed_err = "turn blade_contact timeline does not cover ±0.5 s around the cusp"
+            break
+        v_pre, dt_pre = v_pre_res
+        v_post, dt_post = v_post_res
+        loss_nom = v_pre - v_post
+
+        sens_deltas: list[float] = []
+        by_win: dict[str, float] = {"0.5s": round(loss_nom, 4)}
+        for off_s in O3_CUSP_SPEED_SENSITIVITY_S:
+            vp = _ols_window_speed(ent, t_c - off_s, O3_SPEED_HALF_WINDOW_S)
+            va = _ols_window_speed(ext, t_c + off_s, O3_SPEED_HALF_WINDOW_S)
+            if vp is not None and va is not None:
+                l_alt = vp[0] - va[0]
+                by_win[f"{off_s:.1f}s"] = round(l_alt, 4)
+                sens_deltas.append(abs(l_alt - loss_nom))
+        sens_ms = max(sens_deltas) if sens_deltas else 0.0
+
+        losses.append(loss_nom)
+        speed_sens_list.append(sens_ms)
+        u_pos_list.append(math.hypot(math.sqrt(2.0) * h_rmse / max(0.05, dt_pre), math.sqrt(2.0) * h_rmse / max(0.05, dt_post)))
+        speed_raw[ann] = {
+            "cuspFrame": cusp_by_ann[ann]["frame"],
+            "vBefore_ms": round(v_pre, 4),
+            "vAfter_ms": round(v_post, 4),
+            "speedLoss_ms": round(loss_nom, 4),
+            "speedLossByWindow_ms": by_win,
+        }
+
+    if speed_err or len(losses) < 2:
+        out.append({
+            "name": "turn_speed_loss_ms",
+            "observable": "O3",
+            "status": "unavailable",
+            "reason": speed_err or "insufficient valid annotator speed windows at ±0.5 s",
+        })
+    else:
+        mean_loss = round(statistics.mean(losses), 4)
+        ann_loss = (max(losses) - min(losses)) / 2.0
+        sens_loss = max(speed_sens_list)
+        u_pos = max(u_pos_list)
+        um_loss = round(math.sqrt(sens_loss ** 2 + u_pos ** 2 + ann_loss ** 2), 4)
+        turn_phase_label = next(iter(cusp_by_ann.values()))["phase"]
+        out.append({
+            "name": "turn_speed_loss_ms",
+            "observable": "O3",
+            "status": "reconstructed",
+            "value": mean_loss,
+            "unit": "m/s",
+            "definition": "ice-plane speed 0.5 s before cusp minus speed 0.5 s after cusp (fidelity-gate §4.3 O3)",
+            "method": {
+                "id": "ice-plane-cusp-speed-delta/1",
+                "version": "1.0",
+                "rule": "v(t_cusp - 0.5 s) - v(t_cusp + 0.5 s) via local OLS velocity on H-rectified blade_contact paths",
+                "nominalOffsetS": O3_CUSP_SPEED_OFFSET_S,
+                "annotators": sorted(speed_raw.keys()),
+            },
+            "raw": speed_raw,
+            "filtered": None,
+            "uncertainty": {
+                "kind": "window-sensitivity+homography+annotator",
+                "halfWidth_ms": um_loss,
+                "derivation": f"RSS(windowSensitivity={sens_loss:.4f}m/s, homographySpeed={u_pos:.4f}m/s, annotatorHalf={ann_loss:.4f}m/s)",
+            },
+            "assumptions": ["shot is real time, not slow motion", "blade contact points lie on the surveyed Y=0 ice plane"],
+            "validity": f"phase={turn_phase_label}; calibrated ice plane",
+            "promotable": um_loss <= O3_TURN_SPEED_LOSS_BAND_MS,
+        })
+
+    return out
+
+
 def _unavailable_plane_metrics(obs: str) -> list[dict[str, Any]]:
     mapping = {
-        "O1": [("carve_lean_deg", "no perpendicular 2D blade/body-line keypoints or camera roll calibration")],
         "O2": [("trace_radius_m", "scale unknown; no surveyed ice-plane homography")],
-        "O3": [("turn_entry_angle_deg", "scale unknown; no surveyed ice-plane homography")],
+        "O3": [
+            ("turn_entry_angle_deg", "scale unknown; no surveyed ice-plane homography"),
+            ("turn_exit_angle_deg", "scale unknown; no surveyed ice-plane homography"),
+            ("turn_speed_loss_ms", "scale unknown; no surveyed ice-plane homography"),
+        ],
         "O4": [("glide_decel_ms2", "scale unknown; no surveyed distance markers or homography")],
         "O7": [("stroke_gain_ms", "scale unknown; no surveyed ice-plane homography")],
     }
@@ -827,22 +1370,34 @@ def run_metrics(
 
     manifest_path = take_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    frames_doc = json.loads((take_dir / "probe/frames.json").read_text(encoding="utf-8"))
+    frames_bytes = (take_dir / "probe/frames.json").read_bytes()
+    frames_doc = json.loads(frames_bytes)
+    frames_hash = sha256_bytes(frames_bytes)
+    if frames_hash != manifest["probe"]["framesSha256"]:
+        raise EdgeworkVideoError("Source timeline changed after verification.", EXIT_INVALID_INPUT)
     annotations = load_shot_annotations(take_dir, shot_id)
     calib = _load_accepted_calibration(take_dir, shot_id)
+    pose2d, pose2d_hashes, pose2d_shot = ({}, {}, None)
+    if "O1" in observables:
+        pose2d, pose2d_hashes, pose2d_shot = load_pose2d_annotations(take_dir, shot_id, frames_doc, frames_hash)
 
     resolved_clip = clip_id or f"{manifest['takeId']}-{shot_id}"
     _validate_safe_id(resolved_clip, "clip")
 
     metrics_list: list[dict[str, Any]] = []
     for obs in observables:
-        if obs == "O5":
+        if obs == "O1":
+            metrics_list.append(compute_o1_lean(manifest, frames_doc, pose2d, annotations, pose2d_shot))
+        elif obs == "O5":
             metrics_list.append(_compute_o5_air_time(manifest, frames_doc, annotations))
             metrics_list.append(_compute_o5_revolutions(manifest, annotations))
         elif obs == "O6":
             metrics_list.extend(_compute_o6_metrics(manifest, frames_doc, annotations))
         elif obs == "O2":
             metrics_list.append(_compute_o2_trace_radius(calib, annotations))
+        elif obs == "O3":
+            metrics_list.append(_compute_o3_twizzle_rate(manifest, frames_doc, annotations))
+            metrics_list.extend(_compute_o3_turn_plane_metrics(manifest, frames_doc, calib, annotations))
         elif obs == "O4":
             metrics_list.extend(_compute_o4_glide_decay(manifest, calib, annotations))
         elif obs == "O7":
@@ -856,6 +1411,10 @@ def run_metrics(
         checks_performed.append("annotator-agreement")
     if calib is not None:
         checks_performed.append("homography-holdout")
+    if pose2d:
+        checks_performed.extend(["pose2d-schema", "pose2d-source-binding", "pose2d-shot-bounds"])
+    if any(m["observable"] == "O1" and m["status"] == "observed" for m in metrics_list):
+        checks_performed.extend(["pose2d-annotator-spread", "pose2d-steady-window", "pose2d-view-angle"])
 
     frames_block: dict[str, Any] = (
         {
@@ -901,6 +1460,13 @@ def run_metrics(
         },
         "review": {"status": "unreviewed"},
     }
+
+    if "O1" in observables:
+        sidecar["inputs"].update({
+            "pose2dAnnotations": sorted(pose2d_hashes),
+            "pose2dSha256": pose2d_hashes,
+            "framesSha256": frames_hash,
+        })
 
     errors = validate_evidence_sidecar(sidecar)
     if errors:

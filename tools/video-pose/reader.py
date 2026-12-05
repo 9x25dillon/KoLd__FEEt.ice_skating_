@@ -5,9 +5,9 @@ Implements the blueprint's six reader corrections and mirrors the TypeScript
 (`edgework-wireframe-parity/1`) passes in both languages. Presentation only: never touches sim.
 
 Scope: this module produces the language-neutral frame translation (pose directions, pelvis
-ratio, twist, basis source, heading, lrSwap, rejected) used for parity. `onIce` settling and
-Clip/Track assembly are TypeScript-only (motion/types.ts, motion/track.ts); requesting
-settleOnIce here raises NotImplementedError rather than diverging silently.
+ratio, twist, basis source, heading, lrSwap, rejected) used for parity, including optional
+`settleOnIce` geometric clamping (`on_ice.py`, twin of `motion/types.ts` `onIce`). Clip/Track
+assembly lives in TypeScript (`motion/types.ts`, `motion/track.ts`) and `edgework-video`.
 
 Neutral output per frame mirrors TS FrameTranslation:
   {pose:{seg:{name:[x,y,z]}, pelvis?, pelvisRight?, pelvisUp?, twist?},
@@ -15,7 +15,7 @@ Neutral output per frame mirrors TS FrameTranslation:
    heading:float(radians, atan2(right_z,right_x)), rejected?: "basis-degenerate"|"heading-ambiguous"}
 
 CLI: python3 reader.py <wireframe.json> [--mask full|arms-head] [--min-confidence X]
-     [--strict] [--mirrored true|false|unknown]  -> prints the translation list as JSON.
+     [--strict] [--mirrored true|false|unknown] [--settle-on-ice] -> prints translation JSON.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ try:  # package import (edgework_video_pose.reader)
         ORTHO_TOL, DET_TOL, ZERO_LEN_ABS_M, HOLD_MAX_FRAMES, DEFAULT_MIN_CONFIDENCE,
         TWIST_LIMIT_DEG, TWIST_DEADBAND_DEG,
     )
+    from .on_ice import DEFAULT_RIG, STAND, joints, lowest_point, on_ice
 except ImportError:  # script import (python3 reader.py)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from constants import (  # type: ignore
@@ -41,10 +42,10 @@ except ImportError:  # script import (python3 reader.py)
         ORTHO_TOL, DET_TOL, ZERO_LEN_ABS_M, HOLD_MAX_FRAMES, DEFAULT_MIN_CONFIDENCE,
         TWIST_LIMIT_DEG, TWIST_DEADBAND_DEG,
     )
+    from on_ice import DEFAULT_RIG, STAND, joints, lowest_point, on_ice  # type: ignore
 
 RIGHT = (1.0, 0.0, 0.0)
 UP = (0.0, 1.0, 0.0)
-DEFAULT_RIG = {"thigh": 0.4105, "shin": 0.3755, "ankleHeight": 0.105}
 _ENDPOINTS = {seg: (a, b) for seg, a, b in SEGMENT_ENDPOINTS}
 _FULL = list(SEGMENTS)
 _ARMS_HEAD = ["head", "upperArmL", "forearmL", "upperArmR", "forearmR"]
@@ -219,9 +220,7 @@ def _pose_from(frame, space, basis, opts):
                 degrees = math.atan2(signed, max(-1.0, min(1.0, _dot(h, s)))) * 180 / math.pi
                 if abs(degrees) > TWIST_DEADBAND_DEG:
                     out["twist"] = max(-TWIST_LIMIT_DEG, min(TWIST_LIMIT_DEG, degrees))
-    if opts.get("settleOnIce") is True:
-        raise NotImplementedError("onIce settling is TypeScript-only (motion/types.ts)")
-    return out
+    return on_ice(out, opts.get("rig") or DEFAULT_RIG) if opts.get("settleOnIce") is True else out
 
 
 def _angle(a, b):
@@ -386,14 +385,17 @@ def main(argv=None):
     ap.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE)
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--mirrored", default=None, choices=["true", "false", "unknown"])
+    ap.add_argument("--settle-on-ice", action="store_true")
     args = ap.parse_args(argv)
     try:
         seq = parse_wireframe_json(Path(args.file).read_text(encoding="utf-8"), strict=True)
         opts = {"mask": args.mask, "minConfidence": args.min_confidence, "strictConfidence": args.strict}
         if args.mirrored is not None:
             opts["mirrored"] = {"true": True, "false": False, "unknown": "unknown"}[args.mirrored]
+        if args.settle_on_ice:
+            opts["settleOnIce"] = True
         result = translate_wireframe_frames(seq, opts)
-    except (ValueError, NotImplementedError) as e:
+    except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True))
