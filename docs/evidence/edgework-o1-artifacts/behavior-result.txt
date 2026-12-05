@@ -1,0 +1,39 @@
+=== ANGLE MATH ===
+  PASS  angle=30 roll=12  status=observed value=30.0
+  PASS  angle=-30 roll=-17  status=observed value=-30.0
+  PASS  angle=0 roll=179  status=observed value=0.0
+  PASS  angle=45 roll=-135  status=observed value=45.0
+  PASS  angle=-89 roll=0  status=observed value=-89.00000000000001
+  PASS  angle=89 roll=0  status=observed value=89.0
+  PASS  degenerate_zero_length  A1: degenerate blade-to-body line at frame 1
+=== TIME BASE ===
+  PASS  trapezoidal_nonuniform_pts  value=30.26666666666665 expected=30.266666666666666 (naive would be 30.2)
+  PASS  duration_is_pts_span  duration=3
+  PASS  duration_exactly_1s_passes  
+  PASS  duration_just_under_within_1us_tolerance  
+  PASS  duration_under_1s_fails  steady window must span at least 1.0 second of source PTS
+  PASS  settle_exactly_2s_passes  
+  PASS  settle_just_under_2s_fails  measurement begins before the required settling time has elapsed
+=== LIMITS ===
+  PASS  p2p_exactly_1_fails  A1: lean varies by >=1 degree peak to peak in the selected window
+  PASS  p2p_under_1_passes  
+  PASS  offperp_10_passes  
+  PASS  projection_sensitivity_formula  obs=0.3812551424704864 expected=0.3812551424704864
+  PASS  offperp_10.01_fails  A1: view exceeds 10 degrees off perpendicular
+=== UNCERTAINTY / PROMOTABLE ===
+  PASS  rss_hand_computed  obs=0.5385164807134462 expected=0.5385164807134504
+  PASS  value_is_annotator_mean  value=30.0
+  PASS  promotable_at_band_3.0  unc=3.0 prom=True
+  PASS  not_promotable_over_band  unc=3.0000001 prom=False
+=== ANNOTATOR / EVENTS ===
+  PASS  single_annotator_unavailable  requires at least two independent pose2d annotators
+  PASS  differing_windows_unavailable  annotators must select the same measurement window and settling regime
+  PASS  rejection_overlap_blocks  A1: rejected interval overlaps settling or measurement
+  PASS  airborne_in_settling_blocks  A1: airborne event conflicts with held-edge attestation
+  PASS  frame_gap_no_imputation  A1: every source frame in the window needs all five points; gaps are not interpolated
+=== JSON ROBUSTNESS ===
+  PASS  duplicate_key_rejected  Cannot read pose2d input dup.json: duplicate JSON key schema
+  PASS  nan_rejected  Cannot read pose2d input dup.json: non-finite JSON constant NaN
+  PASS  infinity_rejected  Cannot read pose2d input dup.json: non-finite JSON constant Infinity
+
+=== SUMMARY: 31/31 PASS ===

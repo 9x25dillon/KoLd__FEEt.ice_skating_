@@ -1,0 +1,107 @@
+.error: Calibration rejected: max held-out residual 0.9091 m exceeds Gate B limit 0.1000 m.
+.error: Calibration requires at least 6 matched landmarks (4 fit + 2 holdout; found 4).
+.........error: Line 2: frame_index 999 out of range [0, 14].
+......error: Missing authorization.basis: refusing intake without an authorization record.
+..error: Refusing --takes-root inside a git worktree: /tmp/tmp374xt98h/repo/takes
+...........................
+----------------------------------------------------------------------
+Ran 46 tests in 4.423s
+
+OK
+{"ok": true, "takeDir": "/tmp/tmpisq_nn2b/takes/plane-60"}
+{"ok": true, "calibrationFile": "/tmp/tmpisq_nn2b/takes/plane-60/shots/S01/calib/camera.json"}
+{"ok": true, "annotationsFile": "/tmp/tmpisq_nn2b/takes/plane-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpisq_nn2b/takes/plane-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpisq_nn2b/takes/plane-60/shots/S01/evidence/plane1.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpo8s9p_j3/takes/cal-bad"}
+{"ok": true, "takeDir": "/tmp/tmppwyxt70j/takes/cal-few"}
+{"ok": true, "takeDir": "/tmp/tmp8i4i5crx/takes/arc-short"}
+{"ok": true, "calibrationFile": "/tmp/tmp8i4i5crx/takes/arc-short/shots/S01/calib/camera.json"}
+{"ok": true, "annotationsFile": "/tmp/tmp8i4i5crx/takes/arc-short/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp8i4i5crx/takes/arc-short/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp8i4i5crx/takes/arc-short/shots/S01/evidence/short.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmp5c9nsf75/takes/turn-60"}
+{"ok": true, "calibrationFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/calib/camera.json"}
+{"ok": true, "annotationsFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/evidence/turn-clean.evidence.json"}
+{"ok": true, "annotationsFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp5c9nsf75/takes/turn-60/shots/S01/evidence/turn-noisy.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpuqz5v7mg/takes/turn-uncal"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-uncal/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-uncal/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpuqz5v7mg/takes/turn-uncal/shots/S01/evidence/uncal.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpuqz5v7mg/takes/turn-unmod"}
+{"ok": true, "calibrationFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/calib/camera.json"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/evidence/unmod-rocker.evidence.json"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/evidence/unmod-counter.evidence.json"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/evidence/unmod-bracket.evidence.json"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpuqz5v7mg/takes/turn-unmod/shots/S01/evidence/unmod-choctaw.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpxtuwyh02/takes/twiz-dis"}
+{"ok": true, "annotationsFile": "/tmp/tmpxtuwyh02/takes/twiz-dis/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpxtuwyh02/takes/twiz-dis/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpxtuwyh02/takes/twiz-dis/shots/S01/evidence/dis.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpxtuwyh02/takes/twiz-slow"}
+{"ok": true, "annotationsFile": "/tmp/tmpxtuwyh02/takes/twiz-slow/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpxtuwyh02/takes/twiz-slow/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpxtuwyh02/takes/twiz-slow/shots/S01/evidence/slow.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpxtuwyh02/takes/twiz-vfr"}
+{"ok": true, "annotationsFile": "/tmp/tmpxtuwyh02/takes/twiz-vfr/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpxtuwyh02/takes/twiz-vfr/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpxtuwyh02/takes/twiz-vfr/shots/S01/evidence/vfr.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmp3s0qwpaa/takes/twiz-60"}
+{"ok": true, "annotationsFile": "/tmp/tmp3s0qwpaa/takes/twiz-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp3s0qwpaa/takes/twiz-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp3s0qwpaa/takes/twiz-60/shots/S01/evidence/tw60.evidence.json"}
+{"ok": true, "evidenceFile": "/tmp/tmp3s0qwpaa/takes/twiz-60/shots/S01/evidence/tw60.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmp3s0qwpaa/takes/twiz-30"}
+{"ok": true, "annotationsFile": "/tmp/tmp3s0qwpaa/takes/twiz-30/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp3s0qwpaa/takes/twiz-30/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp3s0qwpaa/takes/twiz-30/shots/S01/evidence/tw30.evidence.json"}
+{"ok": true, "annotationsFile": "/tmp/tmp3s0qwpaa/takes/twiz-30/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp3s0qwpaa/takes/twiz-30/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp3s0qwpaa/takes/twiz-30/shots/S01/evidence/tw-part.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpqnts79of/takes/jump-30"}
+{"ok": true, "annotationsFile": "/tmp/tmpqnts79of/takes/jump-30/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpqnts79of/takes/jump-30/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpqnts79of/takes/jump-30/shots/S01/evidence/j30.evidence.json"}
+{"ok": true, "annotationsFile": "/tmp/tmpqnts79of/takes/jump-30/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpqnts79of/takes/jump-30/shots/S01/evidence/j30-dis.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmp_4d7pyd2/takes/jump-60"}
+{"ok": true, "annotationsFile": "/tmp/tmp_4d7pyd2/takes/jump-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmp_4d7pyd2/takes/jump-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmp_4d7pyd2/takes/jump-60/shots/S01/evidence/jump-1.evidence.json"}
+{"ok": true, "evidenceFile": "/tmp/tmp_4d7pyd2/takes/jump-60/shots/S01/evidence/jump-1.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpmx0gues2/takes/spin-60"}
+{"ok": true, "annotationsFile": "/tmp/tmpmx0gues2/takes/spin-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpmx0gues2/takes/spin-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpmx0gues2/takes/spin-60/shots/S01/evidence/spin1.evidence.json"}
+{"ok": true, "takeDir": "/tmp/tmpfv8nr4ou/takes/oob-30"}
+{"ok": true, "takeDir": "/tmp/tmpgilsumym/takes/slow-60"}
+{"ok": true, "annotationsFile": "/tmp/tmpgilsumym/takes/slow-60/shots/S01/annotations/A1.csv"}
+{"ok": true, "annotationsFile": "/tmp/tmpgilsumym/takes/slow-60/shots/S01/annotations/A2.csv"}
+{"ok": true, "evidenceFile": "/tmp/tmpgilsumym/takes/slow-60/shots/S01/evidence/sm.evidence.json"}
+{"ok": true, "clip": "/tmp/tmp0vzg2nod/export-carve-arms-head/synthetic-carve.clip.json", "track": "/tmp/tmp0vzg2nod/export-carve-arms-head/synthetic-carve.track.json", "qa": "/tmp/tmp0vzg2nod/export-carve-arms-head/synthetic-carve.qa.json"}
+{"ok": true, "clip": "/tmp/tmp0vzg2nod/export-spin-full/synthetic-spin.clip.json", "track": "/tmp/tmp0vzg2nod/export-spin-full/synthetic-spin.track.json", "qa": "/tmp/tmp0vzg2nod/export-spin-full/synthetic-spin.qa.json"}
+{"ok": true, "clip": "/tmp/tmp0vzg2nod/export-carve-full/synthetic-carve.clip.json", "track": "/tmp/tmp0vzg2nod/export-carve-full/synthetic-carve.track.json", "qa": "/tmp/tmp0vzg2nod/export-carve-full/synthetic-carve.qa.json"}
+{"ok": true, "takeDir": "/tmp/tmp4gwu6pgx/takes/ntsc-5994"}
+{"ok": true, "takeDir": "/tmp/tmpj2_56fjd/takes-a/cfr-30"}
+{"ok": true, "takeDir": "/tmp/tmpj2_56fjd/takes-b/cfr-30"}
+{"ok": true, "takeId": "cfr-30", "frameCount": 15, "vfr": false, "verified": true}
+{"ok": true, "takeDir": "/tmp/tmpluj4vckg/takes/interlaced-tff"}
+{"ok": true, "takeDir": "/tmp/tmp28ltj_fl/takes/rot-90"}
+{"ok": true, "takeDir": "/tmp/tmp2cs2k5fi/takes/vfr-clip"}
+{"ok": true, "annotationsFile": "/tmp/tmppzqheniz/take/shots/S01/annotations/A1.pose2d.json"}
+{"ok": true, "annotationsFile": "/tmp/tmppzqheniz/take/shots/S01/annotations/A2.pose2d.json"}
+{"ok": true, "clip": "/tmp/tmpjtkmcl0s/out/test-wf-01.clip.json", "track": "/tmp/tmpjtkmcl0s/out/test-wf-01.track.json", "qa": "/tmp/tmpjtkmcl0s/out/test-wf-01.qa.json"}
+{"ok": true, "previewFile": "/tmp/tmpjtkmcl0s/out/wireframe.html", "exportSha256": "324734e69f9f575f617eb8206521578737e7920a67dc11e4016890d8bb5dc9d6", "frameCount": 1}
+EDGEWORK_VIDEO_EXIT=0

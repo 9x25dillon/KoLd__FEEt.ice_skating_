@@ -1,0 +1,24 @@
+STATE_BEFORE_T1: linux
+T1_EXIT:1
+ffmpeg
+ENOENT
+T1_RUNTIME_IDENTICAL
+STATE_AFTER_T1: linux
+T1_ASIDE_CLEAN
+T1_PKG_SHA_EXIT:0
+218
+T2_EXIT:1
+T2_RUNTIME_PRESENT
+T2_ASIDE_CLEAN
+STATE_AFTER_T2: linux
+T2_PKG_SHA_EXIT:0
+218
+T3_EXIT:0
+STATE_AFTER_T3: linux
+T3_ASIDE_CLEAN
+T3_STALE_ABSENT_GOOD
+0
+T3_SUMS_GREP_EXIT:1 (1=absent,good)
+T3_PKG_SHA_EXIT:0
+218
+Linux build ready: /home/kill/work/edgework-review-qwen-r4/games/ice-run-godot/exports/linux/ice-run.x86_64 (e120f21, 218 checksummed files)

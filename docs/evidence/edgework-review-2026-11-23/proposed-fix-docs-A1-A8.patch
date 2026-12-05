@@ -1,0 +1,142 @@
+diff --git a/README.md b/README.md
+index e1f3a99..0000000 100644
+--- a/README.md
++++ b/README.md
+@@ -73,9 +73,9 @@ The 120 Hz solver, Composer, technical scoring, training, music and replay syste
+ - **View:** cycle Tracking, Broadcast, Rink and Blade cameras. **F11:** fullscreen.
+ - **Blade Explorer** starts with left-stick lean, A strokes, RT knee loading,
+   LT braking, B turns, X twizzles, Y spins, LB/RB foot selection and right-stick arms.
+-- **Simulation**, **Blade Explorer**, **Experimental**, and **Full Repertoire**
++- **Simulation**, **Blade Explorer**, **Experimental**, **Dig Gate**, and **Full Repertoire**
+   remain selectable in Settings. Their physical controls differ; read the chosen
+-  setup's description. Experimental saves correctly between sessions.
++  setup's description. Setup choices (including Experimental and Dig Gate) save between sessions.
+ - **Elite paddles:** keep the controller's own profile, or select a native
+   Footwork / Moves preset when your driver exposes independent paddle buttons.
+ - Disconnecting the controller pauses the game. Landing vibration is optional.
+@@ -198,8 +198,9 @@ The 120 Hz solver, Composer, technical scoring, training, music and replay syste
+ - **Parts of the model.** The stroke is the bible's semi-analytic push by default, not a leg model; a
+   leg-driven push exists behind a switch. Many of the numbers are authored, and labelled so.
+ - **Motion capture.** None. Every pose comes from the sim or from hand-authored targets.
+-- **Controller acceptance.** The recent native work has been tested by scripts and renders, not yet
+-  by sustained play on a physical pad, and there is no sustained frame-rate benchmark.
++- **Controller acceptance.** The recent native work has been tested by scripts, renders, and a 5-minute
++  1080p frame-rate benchmark ([performance & visual review](docs/performance-visual-review.md)), not yet
++  by sustained play on a physical pad.
+ - **The runtime.** `KoLdSimCore` is unbuilt, and `src/reference/` is non-compiling specification
+   code by design.
+ 
+diff --git a/docs/controller-acceptance-checklist.md b/docs/controller-acceptance-checklist.md
+index 0b2c737..0000000 100644
+--- a/docs/controller-acceptance-checklist.md
++++ b/docs/controller-acceptance-checklist.md
+@@ -54,10 +54,10 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
+    - [ ] Title overlay opens with clear focus highlight on the first action (`Career / The main game →`).
+    - [ ] Controller status footer shows the connected controller name and Elite 2 paddle status (`paddles ready` when wired with default profile).
+    - [ ] Pressing `B` or `Menu` on the initial launch screen (before starting a skate) does **not** enter an unconfigured, silent free skate.
+-   - [ ] No spurious `"Controller profile saved"` toast appears on startup.
++   - [ ] No spurious `"Controller tuning saved."` toast appears on startup.
+ 
+ 2. **Controller Navigation → Free Skate**
+-   - [ ] Navigate with D-pad to `Exhibition & Free skate →` → `Free skate / Quiet ice` and press `A`.
++   - [ ] Navigate with D-pad to `Exhibition & Free skate / Skate for the crowd →` → `Free skate / Quiet ice` and press `A`.
+    - [ ] Gameplay starts cleanly with HUD and audio active; no menu control retains focus.
+    - [ ] Press D-pad directions (e.g., bracket/feet) and press `A` repeatedly to push: verify `A` **never** accidentally triggers `Camera · V` or `Menu · Esc`.
+    - [ ] Press `View` while gliding: cycles through Tracking → Broadcast → Rink → Blade.
+@@ -67,6 +67,7 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
+    - [ ] Press `Menu` during free skate: gameplay pauses, vibration stops, home menu focuses `Continue skating →`.
+    - [ ] Navigate to `Controls, music & assists` (`Settings`).
+    - [ ] Change setup (e.g., Blade Explorer → Simulation, or Dig Gate): focus stays on the selected setup button and scroll position does **not** jump back to the top.
++   - [ ] Toggle `AI Ghost: Off → On` in Settings (confirm the setup compatibility note updates; on `Experimental`, `Simulation`, or `Dig Gate`, confirm `AI Ghost: On/Off` also appears in the Home Pause menu and shows the cyan 3D ghost, top-center HUD plate, and `YOUR LINE` dot on the ice).
+    - [ ] Toggle `Controller vibration` Off and On, cycle `Elite paddles`, and open an `OptionButton` picker (`Skater` or `Soundtrack`):
+      - [ ] Pressing `B` while the dropdown is open closes **only** the dropdown and keeps you in Settings.
+      - [ ] Selecting an item keeps scroll/focus stable.
+@@ -85,7 +86,7 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
+ 
+ 5. **Disconnect & Safe Reconnect**
+    - [ ] While actively skating, unplug USB (or power off wireless controller).
+-   - [ ] Verify gameplay immediately pauses, rumble stops, and notice shows `"Controller disconnected — game paused. Reconnect to continue."`
++   - [ ] Verify gameplay immediately pauses, rumble stops, and notice shows `"Controller disconnected — game paused. Reconnect or use keyboard to continue."` (or `"Controller disconnected — game paused. Using <name>; press Continue or Menu."` if a secondary gamepad remains connected).
+    - [ ] Reconnect the controller.
+    - [ ] Verify status updates with controller name, reconnect notice appears, menu focus is restored, and pressing `A` on `Continue skating →` (or `Menu`) resumes skating cleanly with no stuck push/trigger inputs.
+ 
+@@ -99,5 +100,5 @@ Run the entire sequence **without touching the mouse or keyboard**. Use an isola
+ 7. **Save and Resume (Persistence Across Relaunch)**
+    - [ ] Navigate to `Quit` and exit cleanly.
+    - [ ] Relaunch the game.
+-   - [ ] Open `Settings` and `Controller tuning & bindings`: verify the chosen setup (including `Dig Gate`), `assistance`, `vibration`, `paddles`, `music`, `skater`/`costume`, and `controller_profile` deadzone/sensitivity values all persisted.
++   - [ ] Open `Settings` and `Controller tuning & bindings`: verify the chosen setup (including `Dig Gate`), `assistance`, `AI Ghost`, `vibration`, `paddles`, `music`, `skater`/`costume`, and `controller_profile` deadzone/sensitivity values all persisted.
+    - [ ] Open `Career`: verify earned medals, XP, training weeks, and wear persisted from `career-v1.json`.
+diff --git a/docs/distribution-linux.md b/docs/distribution-linux.md
+index 5f224be..0000000 100644
+--- a/docs/distribution-linux.md
++++ b/docs/distribution-linux.md
+@@ -159,6 +159,13 @@ env ICE_RUN_NODE=/absolute/path/to/node ./ice-run.x86_64
+ 3. Launch the previous versioned directory's `./ice-run.x86_64` (kept side by side).
+ 4. In source development, roll back a delivery branch with a standard revert commit or by switching back to the last verified `origin/main` tag/commit (never force-push or reset shared history).
+ 
++### Staging export & crash recovery (source builds)
++
++- `tools/export.mjs` wipes `games/ice-run-godot/runtime/` before running `tools/prepare.mjs` (preventing stale modules from shipping) and builds into `exports/linux.staging/`. It replaces `exports/linux/` via `exports/linux.previous/` only after every check and `SHA256SUMS` succeed; on normal export errors, `exports/linux.staging/` is removed and the previous `exports/linux/` stays untouched.
++- **Power-loss / `SIGKILL` mid-swap:** If `export.mjs` is hard-killed between renaming `exports/linux` → `exports/linux.previous` and `exports/linux.staging` → `exports/linux`, restore the previous good package before running another export:
++  `mv games/ice-run-godot/exports/linux.previous games/ice-run-godot/exports/linux` (if `proposed-fix-D8.patch` is applied, `export.mjs` performs this restore automatically on startup).
++- **Failed `prepare.mjs` (e.g. missing `ffmpeg`):** `exports/linux/` stays intact, while source `games/ice-run-godot/runtime/` is absent until `prepare.mjs` succeeds again (if `proposed-fix-D9.patch` is applied, the previous `runtime/` is restored automatically).
++
+ ---
+ 
+ ## 5. Asset Provenance
+@@ -182,7 +189,7 @@ env ICE_RUN_NODE=/absolute/path/to/node ./ice-run.x86_64
+ 3. **Exported package testing in CI:** `.github/workflows/ice-lab-checks.yml` runs Ice Lab, Godot bridge (`prepare.mjs --engine-only`), Unreal bridge contract, fidelity gate, and README status checks on Ubuntu Node 24/26, but has no Godot binary, so `--smoke-test`, `--capture`, and `npm run build:native` currently run locally only.
+ 4. **Trademark & legal review:** Protecting the name "Edgework" and confirming public redistribution rights for the five operator-supplied audio tracks remain open before any public release.
+ 5. **Beat-grid authoring:** `tools/ice-lab/game/audio/tracks.json` still uses unverified `aubiotrack` estimates.
+-6. **Hardware/FPS bar:** Target resolution, GPU baseline, and sustained frame-time percentile targets (Milestone C) have not yet been formally agreed with the owner.
++6. **Hardware/FPS bar:** Milestone C measured sustained 1080p performance on RTX 2080 SUPER (P99 `10.73 ms`, `docs/performance-visual-review.md`); formal owner sign-off on the minimum target GPU/FPS bar for broader release remains open.
+ 
+ ---
+ 
+@@ -221,17 +228,18 @@ Run in strict dependency order from the worktree root:
+ - [x] Fixed concrete native controller-flow defects in `games/ice-run-godot/scripts/main.gd` (focus isolation from top-right HUD buttons, launch-screen unconfigured resume guard, settings/controller persistence including `diggate`, non-destructive controller tuning save, popup-safe `B` back routing, scroll/focus preservation, high-contrast focus visibility, disconnect/reconnect notices & vibration cleanup).
+ - [x] Added immediate startup file/Node diagnostics and early-exit stderr reporting in `games/ice-run-godot/scripts/engine_link.gd`.
+ - [x] Added versioned `package-manifest.json`, `SHA256SUMS`, MakeHuman CC0 provenance copy, and updated `README.txt` to `games/ice-run-godot/tools/export.mjs`.
++- [x] Measured 5-minute 1080p performance & visual polish (Milestone C, `docs/performance-visual-review.md`), ported native AI Ghost with determinism tests (Milestone D, `docs/ghost-parity.md`, `tests/ghost.test.mjs`), and hardened staging export + runtime wipe (D6/D7).
++- [x] Automated suites & peer delta review (`qwen-code-e381` on r4 snapshot `868be372…`): Ice Lab `1147 pass / 0 fail / 1 todo`, Godot bridge `83/83`, Unreal `9 pass / 2 skip`, Replay `240 ticks`, Fidelity `11 pass / 0 fail / 25 unsourced / 2 unmodelled` (gate `not met`), controller harness `12/12`, distribution harness `4/4`, source smoke + `npm run build:native` + `SHA256SUMS` (`218/218 OK`) + exported `--smoke-test` all PASS.
+ - [x] Documented reproducible Xbox Elite Series 2 hardware checklist (`docs/controller-acceptance-checklist.md`) and Linux distribution/rollback guide (`docs/distribution-linux.md`).
+ 
+ ### Known historical / open defects (inherited, not claimed resolved)
+ 
+ - [ ] **Physical double-loop landing remains unresolved** (replay contract `/39` unfinished; `/40` canonicalization separate; do not disguise with parameter tweaks).
+-- [ ] **Fidelity / test baseline:** On `origin/main` (`e120f21`), recorded Nov 20 counts are Ice Lab `1148` (`1147 pass`, `1 todo`: discretisation floor), Godot bridge `78/78`, Unreal `9 + 2 skipped` (superseding the older Sept 27 8-failure baseline from `0392bf0`). Not yet re-executed on this branch.
++- [ ] **Fidelity gate (`not met`):** External passing corpus is 5 sourced cases across O1–O7 (`docs/fidelity-report.md`); discretisation floor test (`discretisation.test.ts:332`) remains an intentional `todo` diagnostic.
+ 
+ ### Pending gates (must pass before release readiness can be claimed)
+ 
+-- [ ] **Automated checks on `feat/edgework-vertical-slice`:** Pending owner authorization (standing build-forward rule: test suites not run in this turn).
+-- [ ] **Source & exported Linux artifact smoke tests:** Pending Godot 4.7.2 execution + Linux export templates verification (`npm run build:native`, `sha256sum -c SHA256SUMS`, exported `--smoke-test`).
+ - [ ] **Physical Xbox Elite Series 2 acceptance:** Pending hands-on run against `docs/controller-acceptance-checklist.md` (USB/Bluetooth, trigger ranges, dead zones, paddles, vibration, disconnect/reconnect).
+-- [ ] **Visual & performance acceptance (Milestone C):** Pending agreed reference screenshot, hardware/resolution/FPS target, gameplay captures, and frame-time percentile measurements.
+-- [ ] **Workstream selection (Milestone D vs F):** Pending owner decision on next native feature increment (note: Dig Gate and Tutorial/Lessons are already in native `origin/main`; AI Ghost remains browser-only) vs independent physics investigation.
++- [ ] **Owner commit/merge authorization:** Explicit owner approval required before committing or opening a PR from `feat/edgework-vertical-slice`.
++- [ ] **Cold-start Vulkan shader pause (~3.3 s first frame on clean cache):** Tracked separately from this vertical-slice deliverable.
++- [ ] **Fidelity Gate & Milestone F (physical double-loop `/39`):** Tracked independently from this vertical-slice deliverable.
+diff --git a/docs/ghost-parity.md b/docs/ghost-parity.md
+index 6fae95d..0000000 100644
+--- a/docs/ghost-parity.md
++++ b/docs/ghost-parity.md
+@@ -33,7 +33,7 @@ Verified directly in `tools/ice-lab/game/ghost.ts`, `tools/ice-lab/game/tutorial
+ ### 2.1 Shared Architecture (Zero Competing Solver)
+ - `games/ice-run-godot/bridge/engine.mjs` directly imports `Ghost`, `TRICKS` from `../runtime/game/ghost.js` and `tutorialGhost` from `../runtime/game/tutorial.js` (generated from `tools/ice-lab/game/` by `tools/prepare.mjs`).
+ - `games/ice-run-godot/bridge/host.mjs` exposes `op: "ghost"` (`{enabled: boolean}`) in addition to `configure({options: {ghost: boolean}})`.
+-- `games/ice-run-godot/scripts/skater.gd` poses the native 3D ghost using the **exact same IK rig** (`Skater.apply_frame()` consuming `frame.ghost.state`, `support`, `footPrep`) with a translucent pale-cyan hologram material override (`TRANSPARENCY_ALPHA_DEPTH_PRE_PASS`, no shadows, no ice-mirror pollution, no snow spray, no contact shadow).
++- `games/ice-run-godot/scripts/skater.gd` poses the native 3D ghost using the **exact same IK rig** (`Skater.apply_frame()` consuming `frame.ghost.state`, `support`, `footPrep`) with a translucent pale-cyan hologram material override (`TRANSPARENCY_ALPHA` with `DEPTH_DRAW_ALWAYS`, no shadows, no ice-mirror pollution, no snow spray, no contact shadow).
+ 
+ ### 2.2 Supported vs. Unsupported Modes & Setups (Explicit Handling)
+ 
+@@ -63,7 +63,7 @@ Verified directly in `tools/ice-lab/game/ghost.ts`, `tools/ice-lab/game/tutorial
+ - **Persistence:** Stored as `"ghost": bool` in `user://preferences.json` alongside existing settings (`setup`, `music`, `rumble`, `cruise`). Defaults to `false` on a fresh native profile so automated tests, career sessions, and first-time default `explorer` launches stay uncluttered until opted in; once toggled, persists across restarts.
+ - **Readable visual feedback:**
+   - Translucent icy-cyan 3D athlete (`skater.gd` `set_ghost_mode(true)`) fading cleanly with `ghost.alpha`.
+-  - World-space billboard `Label3D` (`GHOST · <trick.name>`) floating above the ghost (`y + 2.25 m`), fading with `ghost.alpha`.
++  - World-space billboard `Label3D` (`GHOST · <trick.name>`) floating above the ghost (`y + 2.22 m`), fading with `ghost.alpha`.
+   - Top-center PS3-broadcast HUD plate (`broadcast.gd`) showing trick name, setup tag, live virtual pad inputs (`pressing`), and wrapped plain-word instructions (`how`) — plus an explicit top-center notice when enabled on an unsupported Free Skate setup.
+   - Pale-cyan dot on the `YOUR LINE` rink navigator (`broadcast.gd`) showing the ghost's live position and heading relative to the player's gold dot.
+ 
