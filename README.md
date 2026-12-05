@@ -67,13 +67,13 @@ is no motion capture.
 | **Creation** | Compose a program on the game's music in the Composer, then watch the computer skate it. |
 | **Watch a demonstration** | The computer pilot skates with an on-screen controller showing its inputs. |
 | **Learn your controls** | Guided lessons (below). |
-| **Pairs** and **Pairs challenge** | A partner on the ice, presented and lifted through the same bridge; a 90-second challenge. |
+| **Pairs** and **Pairs challenge** | A partner on the ice, a pairs man in shirt and trousers ([the pair](docs/presentation/cast/pairs-lineup.png)), presented and lifted through the same bridge; a 90-second challenge. |
 | **Rookie course** and **Ice Run** | Eight gates to learn a line; a 90-second course of lights. |
 
 ### The career
 
 - **Six rivals**: Ansa Merrow, Lio Tarrant, Katya Vell, Noor Ashdown, Remi Castellan and Teodora Wynn,
-  each with a backstory and a style; five skate on their own model (Lio Tarrant's isn't built yet). Their scores come from the same solver, measured with a scripted
+  each with a backstory and a style, and each skates on her own model ([the field](docs/presentation/cast/cast-lineup.png)). Their scores come from the same solver, measured with a scripted
   pilot. Before a program the warm-up group shares the ice; after it come the kiss-and-cry and a podium
   that plays (gold waves, silver holds the flowers).
 - **Create a skater** from seven origins (rink rat, gymnast, ballet, hockey, speed skater, roller rink, late
@@ -154,8 +154,8 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1180 tests: 1179 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 85 tests: 85 pass, 0 fail |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1212 tests: 1211 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 88 tests: 88 pass, 0 fail |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 11 tests: 9 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 38 cases: 11 pass, 0 fail, 25 unsourced, 2 unmodelled |
@@ -191,7 +191,7 @@ comes first. Observables, tolerances and the pass condition: [`docs/fidelity-gat
 A few external cases pass (jump rotation from Koga et al. 2025, speed decay); most classes have none yet,
 so the gate is **not met**.
 
-### Recent work (November 2026)
+### Recent work (November–December 2026)
 
 | When | Work | State |
 | --- | --- | --- |
@@ -200,21 +200,24 @@ so the gate is **not met**.
 | 14–16 Nov | Blade Explorer's push knee; library spins and poses; podium; builds; weight transfer and the support signal (on in Simulation, Experimental, Dig Gate); skates catalogue; 34 new outfits; venues; kiss-and-cry; fidelity baseline, numerical floor and this generated block | merged (#95–#113) |
 | 18–20 Nov | Free-foot preparation; beatcross; Nationals pilot; presentation parity; jump over-flight bench; boards gap; `crossPlaceMode` (on in three setups); `comSwayMode` (built, off everywhere); Unreal director camera; double loop lesson | merged (#114–#132) |
 | 20 Nov | Video-to-motion blueprint (planning only) | hand-off #132 |
-| 22–23 Nov | **Vertical slice** (this branch): Godot 4.7 controller and focus fixes, a 5-minute 1080p benchmark (P99 10.7 ms) and a 347 → 34 ms menu-stall fix, the AI ghost in the native game, a hardened Linux package with checksums; then a cold-start boot screen, a career softlock fix, the Program elements course, and a career balance pass (below) | uncommitted; the slice, boot screen and softlock fix reviewed green by an independent agent (r4, r5); the course, balance pass and this README not yet reviewed |
-| 23 Nov | `edgework-video intake`: the first step of the video blueprint, owner-approved, research-only licensing | in progress on `feat/edgework-video` |
-| 23 Nov | Stage A of the video blueprint: an `edgework-wireframe/1` reader in Python (with TypeScript parity to 1e-9) and the TypeScript Pose/Clip/Track translator | Python half in PR #133 (open); TypeScript half on `feat/edgework-wireframe` |
+| 22–23 Nov | **Vertical slice**: Godot 4.7 controller and focus fixes, a 5-minute 1080p benchmark (P99 10.7 ms) and a 347 → 34 ms menu-stall fix, the AI ghost in the native game, a hardened Linux package with checksums; then a cold-start boot screen, a career softlock fix, the Program elements course, and a career balance pass (below) | merged (#134); the slice, boot screen and softlock fix reviewed green by an independent agent (r4, r5) |
+| 23 Nov | `edgework-video intake`: the first step of the video blueprint, owner-approved, research-only licensing | merged (#135) |
+| 23 Nov | Stage A of the video blueprint: an `edgework-wireframe/1` reader in Python (with TypeScript parity to 1e-9) and the TypeScript Pose/Clip/Track translator | merged (#133, #136) |
+| 27 Nov | A quick standing start (`startPushMode`), never stuck on the boards (`boardsUnstickMode`), backward from a stop; the stroke model measured against a youth sprint start ([report](docs/stroke-start-2026-11-27.md)) | merged (#137) |
+| 27 Nov | The three wireframe readers (TypeScript, `video-pose`, `edgework-video`) agree on one pelvis rule, height over the ice; a cross-language parity test holds them together; `video-pose` is the canonical Python reader ([report](docs/reports/wireframe-parity-2026-11-27.md)) | PR #139 |
+| 2 Dec | Season two finished: Nationals asks two jumps (the owner's decision 3), and the career ladder re-measured after the balance decisions and the standing start ([report](docs/reports/career-difficulty-2026-11-23.md#measured-on-main-after-the-owners-decisions-2026-12-02)) | merged (#138) |
 
 **The career balance pass (23 Nov).** A scripted pilot skated every event 21 times. Every event with a
 second jump stalled on it: jump rotation follows leg stamina, and the legs barely recover inside a program
 ([report](docs/reports/career-difficulty-2026-11-23.md)). Owner decisions taken: a jump's required turn now
 eases with the legs it took off with (half a turn fresh, never under 0.35); spring now ties edge control and
 stamina gains in the overall rating, with the unlock floors re-derived so silver medals still open every event;
-season two's routines are being re-measured.
+and Nationals asks two jumps instead of three. Re-measured on 2 December, the pilot finishes every event in most of
+its runs (Nationals 19 of 21, from 7), and the runs that stop, stop on a second jump.
 
 ### Open before the next release
 
-- Hands-on Elite 2 acceptance ([checklist](docs/controller-acceptance-checklist.md)) and the owner's
-  commit authorization for the vertical slice.
+- Hands-on Elite 2 acceptance ([checklist](docs/controller-acceptance-checklist.md)).
 - The first-launch wait itself (about ten seconds, once per GPU and driver).
 - The double loop is a narrow, knife-edge result; the fidelity gate; motion capture (none); the native
   solver port (deferred until the model is validated). `KoLdSimCore` is unbuilt and `src/reference/` is

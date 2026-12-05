@@ -6,8 +6,9 @@
 // dresses them as it does the player. Their costumes are game/appearance.ts Skin fields,
 // so the same recolouring applies; nothing here changes a score or a medal.
 //
-// AUTHORED looks. A model is null where none is built yet: Lio Tarrant is written "him"
-// in season one's chapters while the field is women's singles (decision for the owner).
+// AUTHORED looks. A model is null where none is built yet. All six are built: Lio Tarrant's on
+// 2026-12-02, when the owner left Lio's part to Claude ("lio can be what ever you want it to be"):
+// she skates in this women's field, like everyone else in it.
 
 import { RIVALS } from "./rivals.ts";
 import { SKINS } from "./appearance.ts";
@@ -31,7 +32,7 @@ export const RIVAL_LOOKS: Record<(typeof RIVALS)[number]["name"], RivalLook> = {
   "Ansa Merrow": { model: "skater-rival-ansa", height: 1.5, costume: dress("rival-ansa", "Ansa Merrow", "Electric cyan · white crystals · platinum ponytail", {
     bodice: "#0f8fb0", highlight: "#62d0e8", trim: "#f2fbff", sleeve: "#8fd6e6", sleeveShade: "#4fa8bd",
     skirt: "#1ab0cf", skirtShade: "#0b6f86", tights: "#e4c3ad", tightsShade: "#b8987f", hair: "#efe6d4", skin: "#f0c7ab" }) },
-  "Lio Tarrant": { model: null, height: null, costume: dress("rival-lio", "Lio Tarrant", "Signal red · black · gold", {
+  "Lio Tarrant": { model: "skater-rival-lio", height: 1.55, costume: dress("rival-lio", "Lio Tarrant", "Signal red · black · gold", {
     bodice: "#b3202a", highlight: "#e05a5f", trim: "#e8c46a", sleeve: "#1c1a1e", sleeveShade: "#0e0d10",
     skirt: "#1c1a1e", skirtShade: "#0e0d10", tights: "#1c1a1e", tightsShade: "#0e0d10", hair: "#3a2a1e", skin: "#e9bc9c" }) },
   "Katya Vell": { model: "skater-rival-katya", height: 1.57, costume: dress("rival-katya", "Katya Vell", "Forest velvet · antique gold · black braid", {

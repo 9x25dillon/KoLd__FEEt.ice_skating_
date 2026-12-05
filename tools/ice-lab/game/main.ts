@@ -7,6 +7,7 @@ import { STYLES, styleParams } from "./styles.ts";
 import { leanings, styleShares } from "./journal.ts";
 import { seasonTable, standings } from "./rivals.ts";
 import { BODY_REGIONS, FallWatch } from "./wear.ts";
+import { legsCue } from "./fatigue.ts";
 import { overall, xpToRaise } from "../sim/profile.ts";
 import { createState, step } from "../sim/solver.ts";
 import { SIM_DT } from "../sim/params.ts";
@@ -197,6 +198,8 @@ function start() {
   if (careerMode || armDrill) params = armParams(params, career.armFocus, career.armBest[career.armFocus]);
   // The career skater's style (game/styles.ts): career only, like the arms' trade.
   if (careerMode && career.activeStyle) params = styleParams(params, career.activeStyle, career.styleMastery[career.style] ?? 0);
+  // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial (the owner, 2026-11-27).
+  params = { ...params, boardsAssistMode: beginner || tutorialMode ? 1 : 0 };
   el("result-standings").hidden = true;
   fallWatch = careerMode || armDrill ? new FallWatch() : null; newInjuries = [];
   applyTrack(params);
@@ -439,7 +442,10 @@ function draw(_now: number) {
   el("replay-status").textContent = recorder.full && !playback ? "Five-minute recording full · export and reset for a new clip" : replayNotice;
   if(tables) el("technical").textContent = `Jump technical total · ${technical.toFixed(2)} (separate from practice points)`;
   el("music-credit").textContent = `Musical credit · ${skater.musicCredit.toFixed(0)}`;
-  el("stamina-label").textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${Math.round(skater.legs * 100)}%`;
+  const fatigue = legsCue(skater.legs, choreography && !choreography.done ? choreography.current : null);
+  const staminaEl = el("stamina-label");
+  staminaEl.textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${fatigue.pct}%`;
+  staminaEl.dataset.legs = fatigue.level;
   el("hype-label").textContent = `Hype ${Math.round(skater.hype * 100)}%${skater.hypeStreak > 1 ? ` · ${skater.hypeStreak} in a row` : ""}`;
   el("edge-fill").style.width = `${skater.flow * 100}%`;
   el("edge-label").textContent = `EDGE ${Math.round(skater.flow * 100)} · clean, unskidded edges build it`;
@@ -538,7 +544,7 @@ function frame(now: number) {
     while (accumulator >= SIM_DT && mode === "playing") {
       if(playback) {
         playback.advance(); skater = playback.state; params = playback.params;
-        resolveRinkCollision(skater, playback.events);
+        resolveRinkCollision(skater, playback.events, params);
         elapsedSkate += SIM_DT; scene.update(skater, SIM_DT);
         traceBlades();
         if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
@@ -621,7 +627,7 @@ function frame(now: number) {
       scene.update(skater, SIM_DT);
       if (!unrecorded) recorder.capture(input, params, skater, events, (["A","B","C","D"] as const)[scheme]);
       const wasUp = !skater.fallen;
-      resolveRinkCollision(skater, events);
+      resolveRinkCollision(skater, events, params);
       if (sound && wasUp && skater.fallReason === FALL.Collision) audio.crash();
       if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
         scoredTick = skater.landed.tick; technical += scoreJump(tables, skater.landed)?.score ?? 0;
@@ -869,7 +875,9 @@ function drawCareer() {
   el("lesson-title").textContent = element?.title ?? "Program complete";
   // On a pad, the words for this setup's pad; the keyboard keeps the keyboard's.
   const padWords = setup && navigator.getGamepads?.().some(Boolean) && c.current ? elementHow(c.current, padContext(setup, controllerProfile)) : null;
-  el("lesson-tip").textContent = padWords ?? element?.hint ?? "Your choreography is complete. See your result and next event.";
+  const baseTip = padWords ?? element?.hint ?? "Your choreography is complete. See your result and next event.";
+  const fatigueTip = legsCue(skater.legs, c.done ? null : c.current).tip;
+  el("lesson-tip").textContent = fatigueTip ? `${baseTip} ${fatigueTip}` : baseTip;
   el("lesson-progress").textContent = `${c.index}/${c.event.routine.length} elements`;
   const status = `${c.event.title} · ${c.falls} falls · ${c.complete ? MEDALS[c.medal] : "Finish to unlock the next event"}`;
   if (el("routine-status").textContent !== status) el("routine-status").textContent = status;

@@ -59,8 +59,8 @@ interface Shape { out: number; ahead: number; lift: number }
  */
 export const FOOT_PREP: Record<Exclude<FootPrepPose, "none">, Shape> & { turnBeside: Shape; crossOver: Shape } = {
   beside: { out: 0.08, ahead: -0.10, lift: 0.07 },
-  /** Long glide recovery: free foot extended behind, off the ice, along the tracing. AUTHORED. */
-  extended: { out: 0.06, ahead: -0.44, lift: 0.18 },
+  /** Long glide recovery: classic extended figure-skating free leg trailing smoothly along the tracing. AUTHORED. */
+  extended: { out: 0.07, ahead: -0.54, lift: 0.23 },
   cross: { out: 0.02, ahead: 0.16, lift: 0.12 },
   /**
    * Crossed placement (crossPlaceMode 1): when the sim makes crossed contacts,
@@ -86,7 +86,7 @@ export const EXTEND_SPEED: [number, number] = [1.5, 3.0];
 /** s: carrier blade dwell band over which a flat one-foot glide blends beside -> extended. AUTHORED. */
 export const EXTEND_FLAT_DWELL: [number, number] = [1.15, 1.65];
 /** s: carrier blade dwell band over which a carved edge glide blends beside -> extended. AUTHORED. */
-export const EXTEND_EDGE_DWELL: [number, number] = [0.45, 0.90];
+export const EXTEND_EDGE_DWELL: [number, number] = [0.35, 0.80];
 /** rad: carrier blade tilt band over which edge depth brings in the shorter edge dwell threshold. AUTHORED. */
 export const EXTEND_EDGE_TILT: [number, number] = [0.08, 0.21];
 /** m: max lateral shift of the extended foot to follow a curved tracing (kept below extended.out so it never crosses). AUTHORED. */

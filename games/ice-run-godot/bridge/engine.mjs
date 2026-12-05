@@ -6,6 +6,7 @@ import {MOVE,TURN_KIND,NEUTRAL_INPUT,codeToString} from '../runtime/sim/types.js
 import {JUMP_PHASE,JUMP_CODE} from '../runtime/sim/jump.js';
 import {supportSignal} from '../runtime/sim/support.js';
 import {footPrep} from '../runtime/game/footprep.js';
+import {legsCue} from '../runtime/game/fatigue.js';
 import {ElementRecorder} from '../runtime/game/elementstats.js';
 import {ReplayRecorder,ReplayPlayer,parseReplay,replayDigest,MAX_REPLAY_BYTES} from '../runtime/sim/replay.js';
 import {SessionMeter} from '../runtime/sim/session.js';
@@ -127,6 +128,9 @@ export class IceEngine {
   const laid=mode==='career'?this.career.timelines[index]:null,timeline=laid&&tracks[laid.track]?laid:null;
   this.runTrack=timeline?timeline.track:dance&&mode!=='arcade'?dance.track:this.track;this.draft=null;
   const t=tracks[this.runTrack]; Object.assign(this.params,{musicBpm:t.bpm,musicOffset:t.offset,musicBeatsPerBar:t.beatsPerBar,musicBarsPerPhrase:t.barsPerPhrase});
+  // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial lessons (the owner,
+  // 2026-11-27). In Params so the recorder carries it and playback answers the boards the same way.
+  this.params.boardsAssistMode=(this.beginner&&mode!=='showcase')||mode==='lesson'?1:0;
   this.state=createState(this.params,4.5);
   this.pairs=mode==='pairs'?new PairsSession(this.state,this.params,options.pairsChallenge??false):null;
   this.pairFrames=[];this.pairPlayback=null;this.pairMismatch=false;this.partnerTrace=[];
@@ -362,7 +366,7 @@ export class IceEngine {
    if(this.intro){this.intro.tick(SIM_DT,(c.hardware?.buttons?.[0]??0)>.5||c.push);if(this.intro.done)this.intro=null;continue;}
    if(this.player) {
     this.player.advance();this.state=this.player.state;this.params=this.player.params;this.events=this.player.events;
-    resolveRinkCollision(this.state,this.events);
+    resolveRinkCollision(this.state,this.events,this.params);
     if(this.pairs&&this.player.input){
      const recorded=this.pairPlayback[this.player.index-1];
      this.pairs.tick(this.state,this.player.input,recorded.actions);
@@ -402,7 +406,7 @@ export class IceEngine {
   if(!this.unrecorded)this.recorder.capture(input,this.params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
-  resolveRinkCollision(this.state,events);this.events.push(...events);
+  resolveRinkCollision(this.state,events,this.params);this.events.push(...events);
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
@@ -568,6 +572,7 @@ export class IceEngine {
    steady:{level:this.steadyLevel(),choice:this.steadyChoice,name:steadyName(this.steadyLevel()),held:this.hand.held},
    // For a meter: the lean now, the lean this speed's edge can hold, the hand's limit when it is on, and where she falls.
    balance:{lean:s.lean,edge:safeLean(s,this.params)/SAFE_SHARE*this.params.maxLean,limit:this.hand.strength>0?this.hand.limit(s,this.params)*this.params.maxLean:null,fallLean:this.params.fallLean},
+   legsCue:legsCue(s.legs,r&&!r.done?r.current:null),
    armStyle:this.armStyle,drill:this.drill?{title:this.drill.title,hint:this.drill.hint,seconds:this.drill.seconds,score:this.drill.score,focus:this.drill.focus}:null,
    rookie:{index:this.rookie.index,cleared:this.rookie.cleared,title:this.rookie.title,hint:this.rookie.hint,target:this.rookie.target},
    run:{seconds:this.run.seconds,score:this.run.score,collected:this.run.collected,target:this.run.target},

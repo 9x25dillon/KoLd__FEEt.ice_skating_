@@ -6,6 +6,8 @@ const Podium = preload("res://scripts/podium.gd")
 const KissCry = preload("res://scripts/kiss_cry.gd")
 const SimSpace = preload("res://scripts/sim_space.gd")
 const Shot = preload("res://scripts/shot.gd")
+const DirectorCam = preload("res://scripts/director_cam.gd")
+const InstantReplay = preload("res://scripts/instant_replay.gd")
 const Ribbon = preload("res://scripts/ribbon.gd")
 const Broadcast = preload("res://scripts/broadcast.gd")
 const PadOverlay = preload("res://scripts/pad_overlay.gd")
@@ -90,8 +92,26 @@ var session_active := false
 var benchmark_hardware: Dictionary = {}
 var blade_filter := 0.0
 var crowd_filter := 0.0
+var applause_filter := 0.0
 var crowd_swell := 0.0
 var landing_envelope := 0.0
+var landing_bite := 0.0
+var fall_envelope := 0.0
+var takeoff_envelope := 0.0
+var chime_envelope := 0.0
+var chime_phase := 0.0
+var carve_phase := 0.0
+var ice_sub_phase := 0.0
+var spin_phase := 0.0
+var director := DirectorCam.new()
+var instant_replay := InstantReplay.new()
+var haptic_clock := 0.0
+var rumble_override_timer := 0.0
+var last_jump_phase := 0
+var last_routine_index := -1
+var last_combo_heard := ""
+var last_foot_change_heard := false
+var was_fallen_audio := false
 var catalog: Dictionary = {}
 var frame: Dictionary = {}
 var playing := false
@@ -232,7 +252,10 @@ func _ready() -> void:
 	kiss_cry = KissCry.new()
 	add_child(kiss_cry)
 	partner = Skater.new()
-	partner.model_path = CHARACTERS[2].path
+	# A pairs man in shirt and trousers (tools/build_athlete.py --partner, 2026-12-02); the Black
+	# Berserker stood in until then, and still does if the partner's model is missing.
+	var partner_model := "res://assets/generated/skater-partner.glb"
+	partner.model_path = partner_model if ResourceLoader.exists(partner_model) else CHARACTERS[2].path
 	partner.visible = false
 	add_child(partner)
 	ghost_skater = Skater.new()
@@ -429,13 +452,16 @@ func build_ui() -> void:
 	# Mouse-only HUD shortcuts; FOCUS_NONE prevents D-pad/A gameplay input from hijacking camera or pause.
 	top_buttons = HBoxContainer.new()
 	top_buttons.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	top_buttons.position = Vector2(-360,25)
-	top_buttons.size = Vector2(320,43)
+	top_buttons.position = Vector2(-488,25)
+	top_buttons.size = Vector2(448,43)
 	top_buttons.add_theme_constant_override("separation",8)
+	var replay_button := button("Replay · F9",toggle_instant_replay)
+	replay_button.focus_mode = Control.FOCUS_NONE
 	var cam_button := button("Camera · V",cycle_camera)
 	cam_button.focus_mode = Control.FOCUS_NONE
 	var menu_button := button("Menu · Esc",pause_game)
 	menu_button.focus_mode = Control.FOCUS_NONE
+	top_buttons.add_child(replay_button)
 	top_buttons.add_child(cam_button)
 	top_buttons.add_child(menu_button)
 	root.add_child(top_buttons)
@@ -1216,6 +1242,8 @@ func show_page(page: String) -> void:
 			menu.add_child(label("Time ran out on: "+str(frame.result.stopped.element),17))
 			menu.add_child(paragraph(str(frame.result.stopped.how),14))
 		menu.add_child(paragraph("Your lines remain on the ice. Take another run, or carry what you learned into the next program."))
+		if instant_replay.has_clip():
+			menu.add_child(button("Watch slow-mo highlight replay →",toggle_instant_replay))
 		# game/modes.ts: an arcade round, an exhibition and a showcase go back to their own pages.
 		var arcade = frame.get("arcade")
 		if active_mode == "arcade" and arcade != null:
@@ -1923,6 +1951,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	active_mode = mode
 	event_index = index
 	playing = false
+	instant_replay.clear()
 	podium.clear()
 	kiss_cry.clear()
 	kiss_cry_done = false
@@ -2074,6 +2103,16 @@ func on_engine(op: String, data: Dictionary) -> void:
 		apply_ghost(true)
 		last_result_tick = -1
 		last_landing_tick = -1
+		var start_jump = frame.state.get("jump")
+		last_jump_phase = int(start_jump.get("phase",0)) if start_jump is Dictionary else 0
+		var start_routine = frame.get("routine")
+		last_routine_index = int(start_routine.get("index",0)) if start_routine is Dictionary else -1
+		last_combo_heard = ""
+		last_foot_change_heard = false
+		was_fallen_audio = bool(frame.state.get("fallen",false))
+		takeoff_envelope = 0.0
+		landing_bite = 0.0
+		fall_envelope = 0.0
 		music.stream = load("res://assets/generated/audio/"+str(catalog.tracks[int(frame.track)].file))
 		music_waiting = frame.get("intro") != null
 		if DisplayServer.get_name() != "headless" and not music_waiting:
@@ -2088,6 +2127,8 @@ func on_engine(op: String, data: Dictionary) -> void:
 		broadcast.show()
 		if not music_waiting:
 			broadcast.announce("TAKE THE ICE", "Northlight Arena  /  "+active_mode.capitalize())
+		if not boot_test and not screenshot_test and DisplayServer.get_name() != "headless":
+			director.start_intro(skater.position,follow_direction)
 		notice.text = ""
 	else:
 		# The warm-up ended inside this batch: the program starts fresh, from its own start.
@@ -2114,17 +2155,70 @@ func on_engine(op: String, data: Dictionary) -> void:
 	ribbon.update_state(frame)
 	var active_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
 	broadcast.update_state(frame,active_setup if not active_setup.is_empty() else "custom",["TRACKING","BROADCAST","RINK","BLADE"][camera_mode])
+	var jump_now = frame.state.get("jump")
+	var jump_phase_now := int(jump_now.get("phase",0)) if jump_now is Dictionary else 0
+	if jump_phase_now == 2 and last_jump_phase != 2:
+		takeoff_envelope = .42
+		director.trigger_takeoff()
+		var takeoff_joy := primary_joypad()
+		if rumble_enabled and takeoff_joy >= 0:
+			Input.start_joy_vibration(takeoff_joy,.22,.38,.065)
+			rumble_override_timer = maxf(rumble_override_timer,.09)
+	last_jump_phase = jump_phase_now
 	var landed: Dictionary = frame.state.landed
+	var landed_this_frame := false
 	if int(landed.tick)>last_landing_tick and int(landed.tick)>=0:
 		last_landing_tick = int(landed.tick)
+		landed_this_frame = true
 		var clean := not bool(landed.fall) and not bool(landed.stepOut)
-		landing_envelope = .32
-		crowd_swell = 1.0 if clean else .35
-		arena.react(1.0 if clean else .12)
+		landing_envelope = .28 if clean else .22
+		landing_bite = .55 if clean else .25
+		fall_envelope = 0.0 if clean else (.65 if bool(landed.fall) else .22)
+		crowd_swell = maxf(crowd_swell,1.0 if clean else .35)
+		if clean:
+			arena.celebrate(1.0)
+			chime_envelope = maxf(chime_envelope,1.0)
+			instant_replay.mark_highlight("CLEAN LANDING", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
+		else:
+			arena.react(.12)
+		arena.stamp_landing_wear(skater.position, not clean)
+		director.trigger_landing(clean,clampf(float(landed.turned)/1.2,.65,1.35))
 		broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
 		var joy := primary_joypad()
 		if rumble_enabled and joy >= 0:
 			Input.start_joy_vibration(joy,.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
+			rumble_override_timer = maxf(rumble_override_timer,.22 if clean else .32)
+	var fallen_now := bool(frame.state.get("fallen",false))
+	if fallen_now and not was_fallen_audio and not landed_this_frame:
+		fall_envelope = .55
+		director.trigger_fall()
+	was_fallen_audio = fallen_now
+	var routine_now = frame.get("routine")
+	if routine_now is Dictionary:
+		var r_idx := int(routine_now.get("index",0))
+		if last_routine_index >= 0 and r_idx > last_routine_index:
+			crowd_swell = maxf(crowd_swell,.45)
+			chime_envelope = maxf(chime_envelope,.65)
+			arena.celebrate(.48)
+			director.trigger_element_cheer(.48)
+		last_routine_index = r_idx
+	else:
+		last_routine_index = -1
+	var combo_now := str(frame.get("combo",""))
+	if not combo_now.is_empty() and combo_now != last_combo_heard:
+		crowd_swell = maxf(crowd_swell,.72)
+		chime_envelope = maxf(chime_envelope,.90)
+		arena.celebrate(.75)
+		director.trigger_element_cheer(.72)
+	last_combo_heard = combo_now
+	var foot_change_now := bool(frame.get("footChange",false))
+	if foot_change_now and not last_foot_change_heard:
+		crowd_swell = maxf(crowd_swell,.42)
+		arena.celebrate(.42)
+		director.trigger_element_cheer(.42)
+	last_foot_change_heard = foot_change_now
+	if playing and not overlay.visible and not instant_replay.active:
+		instant_replay.record(frame,skater.position)
 	update_hud()
 	pad_overlay.update_pad(null if overlay.visible else frame.get("pilotPad"))
 	if frame.finished and last_result_tick != int(frame.state.tick):
@@ -2288,6 +2382,9 @@ func update_hud() -> void:
 			var element: Dictionary = catalog.elements[r.sequence[int(r.index)]]
 			coach_title.text = element.title
 			coach_tip.text = str(r.get("how",element.hint))
+			var cue = frame.get("legsCue")
+			if cue is Dictionary and bool(cue.get("jumpRisk",false)) and not str(cue.get("tip","")).is_empty():
+				coach_tip.text += "\n"+str(cue.tip)
 			coach_progress.text = "%02d / %02d    ·    %s" % [int(r.index)+1,r.sequence.size(),r.title]
 			if float(element.duration)>0:
 				coach_progress.text += "\nHold %.1f / %.1f s" % [float(r.held),float(element.duration)]
@@ -2339,11 +2436,44 @@ func update_hud() -> void:
 		coach_title.text = "Find your feet."
 		coach_tip.text = "A fall is part of skating. "+str(frame.get("recover","Tap Space / A to get up."))
 
+func toggle_instant_replay() -> void:
+	if instant_replay.active:
+		var back := instant_replay.stop()
+		var restored = back.get("frame")
+		if restored is Dictionary and not restored.is_empty():
+			skater.apply_frame(restored,true)
+		overlay.visible = bool(back.get("overlay_was_visible",false))
+		playing = bool(back.get("was_playing",false))
+		if top_buttons: top_buttons.visible = not overlay.visible
+		broadcast.set_replay_state({"active":false,"ready_banner":false})
+		return
+	if not instant_replay.has_clip():
+		notice.text = "Skate a passage or stick a jump first to unlock slow-mo instant replay."
+		return
+	stop_all_vibration()
+	if instant_replay.start(frame,playing,overlay.visible):
+		playing = false
+		overlay.visible = false
+		if top_buttons: top_buttons.visible = false
+		if coach_box: coach_box.visible = false
+		hud_time.visible = false
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if instant_replay.active:
+		match event.physical_keycode:
+			KEY_ESCAPE, KEY_F9, KEY_BACKSPACE, KEY_B: toggle_instant_replay()
+			KEY_SPACE: instant_replay.toggle_pause()
+			KEY_V: instant_replay.cycle_angle()
+			KEY_LEFT: instant_replay.scrub(-4.0)
+			KEY_RIGHT: instant_replay.scrub(4.0)
+		return
+	if director.intro_timer > 0.0:
+		director.skip_intro()
 	match event.physical_keycode:
 		KEY_F11: toggle_fullscreen()
+		KEY_F9, KEY_BACKSPACE: toggle_instant_replay()
 		KEY_ESCAPE, KEY_P: pause_game()
 		KEY_V: cycle_camera()
 		KEY_R:
@@ -2487,6 +2617,17 @@ func navigate_back() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
+		if instant_replay.active:
+			match event.button_index:
+				JOY_BUTTON_B, JOY_BUTTON_START: toggle_instant_replay()
+				JOY_BUTTON_A: instant_replay.toggle_pause()
+				JOY_BUTTON_BACK: instant_replay.cycle_angle()
+				JOY_BUTTON_DPAD_LEFT: instant_replay.scrub(-4.0)
+				JOY_BUTTON_DPAD_RIGHT: instant_replay.scrub(4.0)
+			get_viewport().set_input_as_handled()
+			return
+		if director.intro_timer > 0.0 and not overlay.visible:
+			director.skip_intro()
 		if overlay.visible:
 			if event.button_index == JOY_BUTTON_B:
 				if not _close_open_popup():
@@ -2570,6 +2711,15 @@ func _process(dt: float) -> void:
 		kiss_cry.clear()
 		kiss_cry_done = true
 		present_podium()
+	if instant_replay.active:
+		var r_state := instant_replay.step(dt,skater,camera)
+		broadcast.set_replay_state(r_state)
+		arena.update_mirror(camera)
+		arena.update_crowd(skater.position,dt)
+		fill_audio()
+		return
+	instant_replay.tick_banner(dt)
+	broadcast.set_replay_state({"active":false,"ready_banner":playing and not overlay.visible and instant_replay.ready_banner_time > 0.0,"ready_title":instant_replay.highlight_title})
 	skater.effects_active = playing
 	if not frame.is_empty():
 		wear_venue()
@@ -2930,65 +3080,97 @@ func capture() -> void:
 	print("GODOT_CAPTURE_PASS")
 	get_tree().quit()
 
+func update_carve_haptics(dt: float) -> void:
+	rumble_override_timer = maxf(0.0,rumble_override_timer-dt)
+	if not rumble_enabled or not playing or overlay.visible or podium.visible or (kiss_cry != null and kiss_cry.visible) or rumble_override_timer > 0.0:
+		return
+	var joy := primary_joypad()
+	if joy < 0 or frame.is_empty():
+		return
+	haptic_clock += dt
+	if haptic_clock < .075:
+		return
+	haptic_clock = 0.0
+	var s: Dictionary = frame.state
+	var jump_d = s.get("jump")
+	var airborne := jump_d is Dictionary and int(jump_d.get("phase",0)) == 2
+	if airborne or bool(s.get("fallen",false)):
+		return
+	var speed := Vector2(float(s.vel.x),float(s.vel.y)).length()
+	var lean_abs := absf(float(s.get("lean",0.0)))
+	var slip := float(s.blade[0].latSlipAccel)+float(s.blade[1].latSlipAccel)
+	# Tactile steel-on-ice bite purr on deep carves + crisp scrape buzz when skidding hard.
+	var carve_weak := clampf((lean_abs-.28)*1.15,0.0,1.0)*clampf((speed-2.2)/6.5,0.0,1.0)*.16
+	var skid_strong := clampf((slip-.45)/3.0,0.0,1.0)*clampf(speed/5.0,0.0,1.0)*.26
+	if carve_weak > .035 or skid_strong > .04:
+		Input.start_joy_vibration(joy,carve_weak,skid_strong,.095)
+
 func update_camera(dt: float) -> void:
 	camera.cull_mask = 1 if camera_mode==2 and not overlay.visible else 3
 	var s: Dictionary = frame.state
 	var velocity := SimSpace.direction(s.vel.x,s.vel.y)
 	if velocity.length()>.5 and int(s.jump.phase)!=2:
-		follow_direction = follow_direction.lerp(velocity.normalized(),1-exp(-dt*1.8)).normalized()
-	shot = Shot.blend(shot,Shot.framing(s),1-exp(-dt*3.0))
-	var focus: Vector3 = skater.position+Vector3(0,float(shot.aim),0)
-	var desired := focus-follow_direction*float(shot.away)+Vector3(0,float(shot.height),0)+follow_direction.cross(Vector3.UP)*float(shot.away)*.245
-	# It looks a little ahead of a moving skater, to where the program is going.
-	var look := focus+follow_direction*float(shot.lead)*(1.0+velocity.length()*.14)
-	var fov := 46.0
-	if camera_mode == 1:
-		desired = Vector3(clampf(focus.x*.45,-18,18),7.8,31.5)
-		fov = clampf(160.0/desired.distance_to(focus)*10,28,48)
-	elif camera_mode == 2:
-		desired = Vector3(39,44,43)
-		look = Vector3.ZERO
-		fov = 58
-	elif camera_mode == 3:
-		desired = focus-follow_direction*3.5+follow_direction.cross(Vector3.UP)*1.8+Vector3(0,-.25,0)
-		look = focus+Vector3(0,-.3,0)
-		fov = 46
-	if podium.visible:
-		# The podium, from the ice in front of it, drifting slowly side to side.
-		desired = Vector3(sin(presentation_clock*.12)*1.1,1.45,6.4)
-		look = Vector3(0,1.15,0)
-		fov = 34
-	elif overlay.visible:
-		var a := .38+sin(presentation_clock*.09)*.22
-		var front := SimSpace.direction(s.heading.x,s.heading.y)
-		var showcase := front.rotated(Vector3.UP,a)
-		desired = skater.position+showcase*4.2+Vector3(0,1.35,0)
-		look = skater.position+Vector3(0,1.1,0)-showcase.cross(Vector3.UP)*.85
-		fov = 38
-	camera.position = camera.position.lerp(desired,1-exp(-dt*3.0))
-	camera.fov = lerpf(camera.fov,fov,1-exp(-dt*2.5))
-	camera.look_at(look)
+		follow_direction = follow_direction.lerp(velocity.normalized(),1-exp(-dt*2.4)).normalized()
+	shot = Shot.blend(shot,Shot.framing(s),1-exp(-dt*3.4))
+	var fx := director.step(camera,skater.position,s,follow_direction,shot,camera_mode,podium.visible,overlay.visible,presentation_clock,dt)
+	broadcast.set_screen_fx(fx)
+	update_carve_haptics(dt)
 	arena.update_mirror(camera)
 	arena.update_crowd(skater.position,dt)
+	arena.update_jumbotron(frame,dt)
+	# Broadcast audio ducking: subtly dips music -3.5 dB when the stadium erupts so cheers & ice bite cut through.
+	if music != null:
+		var target_db := -12.0 - clampf(crowd_swell,0.0,1.0) * 3.5
+		music.volume_db = lerpf(music.volume_db,target_db,1.0-exp(-dt*4.5))
 
 func fill_audio() -> void:
 	if generator == null:
 		return
 	var s: Dictionary = frame.state
-	var speed := Vector2(s.vel.x,s.vel.y).length()
-	var level := clampf(speed/12.0,0,.55) if playing and int(s.jump.phase)!=2 and not bool(s.fallen) else 0.0
+	var speed := Vector2(float(s.vel.x),float(s.vel.y)).length()
+	var on_ice := playing and int(s.jump.phase)!=2 and not bool(s.fallen)
+	var level := clampf(speed/12.0,0.0,.55) if on_ice else 0.0
+	var scrape := clampf(float(s.blade[0].latSlipAccel)+float(s.blade[1].latSlipAccel),0.0,4.0)*.08
+	var lean_abs := absf(float(s.get("lean",0.0)))
+	# Clean deep-edge carving sings smoothly with hollow ice-slab sub-resonance; lateral skidding turns into grit.
+	var carve_drive := clampf((lean_abs-.25)*1.4,0.0,1.0)*clampf(speed/7.5,0.0,1.0)*clampf(1.0-scrape*2.5,0.0,1.0) if on_ice else 0.0
+	var carve_step := (420.0+speed*42.0+lean_abs*180.0)*TAU/22050.0
+	var ice_sub_step := (94.0+speed*6.5+lean_abs*28.0)*TAU/22050.0
+	var wind_drive := clampf((speed-5.8)/4.8,0.0,1.0)*.14 if playing and not bool(s.fallen) else 0.0
+	var yaw_abs := absf(float(s.get("yawRate",0.0)))
+	var spin_drive := clampf((yaw_abs-5.5)/14.0,0.0,.42) if playing and not bool(s.fallen) else 0.0
+	var spin_step := maxf(2.0,yaw_abs/TAU)*TAU/22050.0
 	for i in mini(generator.get_frames_available(),4096):
 		audio_phase += .045+speed*.0008
+		carve_phase = fmod(carve_phase+carve_step,TAU)
+		ice_sub_phase = fmod(ice_sub_phase+ice_sub_step,TAU)
+		spin_phase = fmod(spin_phase+spin_step,TAU)
+		chime_phase = fmod(chime_phase + 370.0 * TAU / 22050.0, TAU)
 		var noise := rng.randf_range(-1,1)
 		blade_filter = lerpf(blade_filter,noise,.25)
 		crowd_filter = lerpf(crowd_filter,noise,.014)
-		crowd_swell = maxf(0,crowd_swell-1.0/22050.0/4.0)
-		landing_envelope = maxf(0,landing_envelope-1.0/22050.0)
-		var scrape := clampf(float(s.blade[0].latSlipAccel)+float(s.blade[1].latSlipAccel),0,4)*.08
-		var blade := (noise-blade_filter)*level*(.35+scrape)
-		var crowd := crowd_filter*(.16+crowd_swell*2.3) if playing else 0.0
+		applause_filter = lerpf(applause_filter,noise,.085)
+		crowd_swell = maxf(0.0,crowd_swell-1.0/22050.0/4.0)
+		landing_envelope = maxf(0.0,landing_envelope-1.0/22050.0)
+		landing_bite = maxf(0.0,landing_bite-1.0/(22050.0*.085))
+		fall_envelope = maxf(0.0,fall_envelope-1.0/(22050.0*.28))
+		takeoff_envelope = maxf(0.0,takeoff_envelope-1.0/(22050.0*.055))
+		chime_envelope = maxf(0.0,chime_envelope-1.0/(22050.0*.72))
+		var hi_noise := noise-blade_filter
+		var mid_band := applause_filter-crowd_filter
+		var blade := hi_noise*level*(.35+scrape)
+		var carve := sin(carve_phase)*carve_drive*.048+sin(ice_sub_phase)*carve_drive*.11
+		var wind := (blade_filter-crowd_filter)*wind_drive
+		var spin_whir := hi_noise*spin_drive*(.5+.5*sin(spin_phase))*.28
+		var takeoff := hi_noise*takeoff_envelope*.65 if playing else 0.0
+		var bite := hi_noise*landing_bite*.85 if playing else 0.0
+		var chime := (sin(chime_phase)*.5 + sin(chime_phase*1.498)*.32 + sin(chime_phase*2.0)*.18) * (chime_envelope * chime_envelope) * .18 if playing else 0.0
+		var crowd := (crowd_filter*(.16+crowd_swell*2.3)+mid_band*crowd_swell*.52) if playing else 0.0
 		var thud := sin(audio_phase*.7)*landing_envelope*1.5 if playing else 0.0
-		generator.push_frame(Vector2(blade+crowd+thud,blade*.92+crowd+thud))
+		var fall_hit := sin(audio_phase*.34)*fall_envelope*1.65 if playing else 0.0
+		var left_out := clampf(blade+carve+wind+spin_whir+takeoff+bite+chime+crowd+thud+fall_hit,-.95,.95)
+		var right_out := clampf(blade*.92+carve*.96+wind*.94+spin_whir+takeoff+bite*.94+chime*.96+crowd+thud+fall_hit,-.95,.95)
+		generator.push_frame(Vector2(left_out,right_out))
 
 func _exit_tree() -> void:
 	stop_all_vibration()

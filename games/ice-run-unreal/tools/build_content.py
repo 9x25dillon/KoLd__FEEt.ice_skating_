@@ -32,6 +32,11 @@ SKATERS = [
     ("skater-rival-noor.glb", "skater-rival-noor"),
     ("skater-rival-remi.glb", "skater-rival-remi"),
     ("skater-rival-teodora.glb", "skater-rival-teodora"),
+    ("skater-rival-lio.glb", "skater-rival-lio"),
+    # The pairs partner (tools/build_athlete.py --partner): the man who skates pairs with you.
+    ("skater-partner.glb", "skater-partner"),
+    # Coach Mara Ellison (tools/build_athlete.py --coach): seated beside the skater on the kiss-and-cry bench.
+    ("coach-mara.glb", "coach-mara"),
     # Create-a-skater's builds (game/creator.ts buildModel), folder named by model; Athletic is the athlete.
     ("skater-build-light.glb", "skater-build-light"),
     ("skater-build-strong.glb", "skater-build-strong"),

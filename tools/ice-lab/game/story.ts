@@ -79,7 +79,7 @@ export const CHAPTERS: readonly Chapter[] = [
     short: "The music ran out before the program did. Mara doesn't mention it until the very end of the drive home: \"Same time tomorrow.\"",
   },
   {
-    before: "The club's first competition of the year. Lio Tarrant warms up with jumps nobody asked for, and the crowd loves him for it. Your program adds crossovers. Mara: \"Speed you make yourself. Let them watch him leave the ice; you show them how you cover it.\"",
+    before: "The club's first competition of the year. Lio Tarrant warms up with jumps nobody asked for, and the crowd loves her for it. Your program adds crossovers. Mara: \"Speed you make yourself. Let them watch her leave the ice; you show them how you cover it.\"",
     gold: "Every crossover on the beat, every edge held. Lio finds you afterwards: \"How are you that fast without jumping?\" Mara answers for you: \"Feet.\"",
     silver: "A fall in the crossovers, and you skated the rest of it as if it never happened. The club notices that kind of thing.",
     bronze: "Rough in the middle, steady at the end. Mara circles the crossover phrase on the protocol sheet. \"This week, this.\"",
@@ -122,7 +122,7 @@ export const CHAPTERS: readonly Chapter[] = [
     short: "The program ran out in a strange rink, on a strange ice. Mara: \"It's the same sport everywhere. Next time it will feel like it.\"",
   },
   {
-    before: "The Northern Cup, and the four-minute free for the first time. Lio Tarrant has added a jump nobody thought he had, and Remi Castellan is entered too, testing her free before Nationals. Mara: \"Four minutes. The first jump is easy. The last one is the one you train for.\"",
+    before: "The Northern Cup, and the four-minute free for the first time. Lio Tarrant has added a jump nobody thought she had, and Remi Castellan is entered too, testing her free before Nationals. Mara: \"Four minutes. The first jump is easy. The last one is the one you train for.\"",
     gold: "Four minutes, every element, no falls, and Remi Castellan clapping from the kiss-and-cry. Mara writes something in the calendar's margin you aren't allowed to see.",
     silver: "One fall in four minutes, and the last jump stood up anyway. Remi, passing: \"The end of yours was better than the end of mine.\"",
     bronze: "Some of the four minutes were skating and some were getting up, and you finished all of them. Mara: \"That's the distance. Now we make it short.\"",

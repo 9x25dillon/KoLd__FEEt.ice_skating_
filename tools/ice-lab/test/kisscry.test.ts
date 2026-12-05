@@ -17,10 +17,18 @@ test("the sequence: the wait, the reaction, a wave after a good mark; every clip
   const p = setupParams("simulation");
   const good = kissAndCry({ complete: true, place: 1, score: 30, bestBefore: null }, p);
   assert.deepEqual(good.sequence.map(x => x.clip), ["kc.wait", "kc.joy", "kc.wave"]);
+  assert.deepEqual(good.coachSequence.map(x => x.clip), ["kc.coach-wait", "kc.coach-joy", "kc.coach-wait"]);
+  assert.deepEqual(good.coachSequence.map(x => x.seconds), good.sequence.map(x => x.seconds));
   assert.equal(good.sequence[0].seconds, WAIT_SECONDS);
+  const relief = kissAndCry({ complete: true, place: 3, score: 20, bestBefore: 25 }, p);
+  assert.deepEqual(relief.coachSequence.map(x => x.clip), ["kc.coach-wait", "kc.coach-relief", "kc.coach-wait"]);
   const bad = kissAndCry({ complete: false, place: null, score: 0, bestBefore: null }, p);
   assert.deepEqual(bad.sequence.map(x => x.clip), ["kc.wait", "kc.disappointed"]);
-  for (const k of [good, bad]) for (const x of k.sequence) assert.ok(CLIP_BY_ID.has(x.clip), x.clip);
+  assert.deepEqual(bad.coachSequence.map(x => x.clip), ["kc.coach-wait", "kc.coach-comfort"]);
+  assert.deepEqual(bad.coachSequence.map(x => x.seconds), bad.sequence.map(x => x.seconds));
+  for (const k of [good, relief, bad]) {
+    for (const x of [...k.sequence, ...k.coachSequence]) assert.ok(CLIP_BY_ID.has(x.clip), x.clip);
+  }
   assert.ok(kissAndCrySeconds(good) > kissAndCrySeconds(bad));
   assert.ok(!good.state.fallen && good.state.vel.x === 0);
 });
