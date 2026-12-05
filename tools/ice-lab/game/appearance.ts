@@ -1,4 +1,4 @@
-import { bodyPoints } from "../app/draw.ts";
+import { bodyPoints, SEGMENT } from "../app/draw.ts";
 import type { V3 } from "../app/draw.ts";
 import type { SkaterState } from "../sim/types.ts";
 import { MOVE } from "../sim/types.ts";
@@ -214,20 +214,86 @@ export function performancePose(s: SkaterState, p: Params, reducedMotion = false
   const speed = Math.hypot(s.vel.x, s.vel.y);
   const stroke = s.strokeTime > 0 ? Math.sin(Math.min(1, s.strokeTime / p.strokeDuration) * Math.PI) : 0;
   const glide = !s.fallen && s.move === MOVE.None && s.jump.phase === JUMP_PHASE.None;
+  const sideAxis = { x: -s.heading.y, y: s.heading.x };
+  const landedAge = s.landed.tick < 0 ? 999 : s.tick - s.landed.tick;
+  const cleanLanding = glide && s.landed.tick >= 0 && !s.landed.fall && !s.landed.stepOut && landedAge >= 0 && landedAge < 168;
+  const landU = landedAge / 168;
+  const checkout = cleanLanding ? Math.min(1, landU / 0.14) * Math.max(0, 1 - Math.max(0, (landU - 0.68) / 0.32)) : 0;
+  const carve = glide ? Math.max(-1, Math.min(1, s.yawRate * 0.55 + s.lean * 1.4)) : 0;
   if (glide) {
-    const settle = s.landed.tick < 0 || s.landed.fall ? 0 : Math.max(0, 1 - (s.tick - s.landed.tick) / 60);
+    const breath = reducedMotion ? 0 : Math.sin(s.tick / 42) * Math.min(0.022, speed * 0.005);
+    const jdir = s.landed.direction ?? 1;
+    const flow = Math.min(1, Math.max(0, (speed - 1.2) / 4.2) * 0.65 + Math.min(1, Math.abs(s.lean) * 2.2) * 0.45);
     for (let i = 0; i < 2; i++) {
-      const swing = (i === s.strokeFoot ? -1 : 1) * stroke * .24;
-      body.hands[i].x += s.heading.x * swing;
-      body.hands[i].y += s.heading.y * swing;
-      body.hands[i].z += settle * .09 + (reducedMotion ? 0 : Math.sin(s.tick / 32 + i * Math.PI) * Math.min(.025, speed * .003));
+      const armSide = i === 0 ? 1 : -1;
+      const inside = armSide * carve;
+      let fwd = 0;
+      let wide = 0;
+      let lift = 0.045 + breath;
+      if (inside >= 0) {
+        fwd += 0.20 * inside * (1 - checkout);
+        wide -= 0.08 * inside * (1 - checkout);
+        lift += 0.075 * inside * (1 - checkout);
+      } else {
+        const outside = -inside;
+        fwd -= 0.16 * outside * (1 - checkout);
+        wide += 0.07 * outside * (1 - checkout);
+        lift += 0.015 * outside * (1 - checkout);
+      }
+      const pushSide = i === s.strokeFoot ? -1 : 1;
+      fwd += pushSide * stroke * 0.11 * (1 - checkout);
+      wide += (i === s.strokeFoot ? 0.06 : 0.02) * stroke * (1 - checkout);
+      lift += (i === s.strokeFoot ? 0.01 : 0.035) * stroke * (1 - checkout);
+      if (checkout > 0) {
+        const leading = armSide * jdir > 0;
+        fwd += (leading ? 0.24 : -0.18) * checkout;
+        wide += (leading ? -0.05 : 0.10) * checkout;
+        lift += (leading ? 0.10 : 0.06) * checkout;
+      }
+      body.hands[i].x += s.heading.x * fwd + sideAxis.x * armSide * wide;
+      body.hands[i].y += s.heading.y * fwd + sideAxis.y * armSide * wide;
+      body.hands[i].z += lift;
+      if (!s.blade[i].inContact) {
+        const reach = Math.max(flow * 0.75, checkout);
+        if (reach > 0.01) {
+          const hip = body.hips[i];
+          const foot = body.feet[i];
+          const tx = foot.x - s.heading.x * (0.14 * reach + 0.08 * checkout);
+          const ty = foot.y - s.heading.y * (0.14 * reach + 0.08 * checkout);
+          const tz = foot.z + 0.08 * reach + 0.06 * checkout;
+          const dx = tx - hip.x, dy = ty - hip.y, dz = tz - hip.z;
+          const dist = Math.hypot(dx, dy, dz) || 1;
+          const maxLen = SEGMENT * 1.97;
+          const scale = dist > maxLen ? maxLen / dist : 1;
+          body.feet[i] = { x: hip.x + dx * scale, y: hip.y + dy * scale, z: hip.z + dz * scale };
+          const nf = body.feet[i];
+          const dd = Math.hypot(hip.x - nf.x, hip.y - nf.y, hip.z - nf.z) || 1;
+          const ax = (hip.x - nf.x) / dd, ay = (hip.y - nf.y) / dd, az = (hip.z - nf.z) / dd;
+          const px = s.heading.x + sideAxis.x * armSide * 0.35;
+          const py = s.heading.y + sideAxis.y * armSide * 0.35;
+          const along = px * ax + py * ay;
+          let kx = px - ax * along, ky = py - ay * along, kz = -az * along;
+          const kl = Math.hypot(kx, ky, kz);
+          if (kl > 1e-6) { kx /= kl; ky /= kl; kz /= kl; } else { kx = 0; ky = 0; kz = 1; }
+          const bend = Math.sqrt(Math.max(0, SEGMENT * SEGMENT - dd * dd / 4));
+          body.knees[i] = {
+            x: (hip.x + nf.x) / 2 + kx * bend,
+            y: (hip.y + nf.y) / 2 + ky * bend,
+            z: (hip.z + nf.z) / 2 + kz * bend,
+          };
+        }
+      }
     }
   }
   const elbows = body.hands.map((hand, i): V3 => {
     const shoulder = body.shoulders[i];
-    return { x: shoulder.x * .5 + hand.x * .5 - s.heading.x * .06,
-      y: shoulder.y * .5 + hand.y * .5 - s.heading.y * .06,
-      z: shoulder.z * .5 + hand.z * .5 - .075 };
+    const armSide = i === 0 ? 1 : -1;
+    const soft = glide ? 1 : 0.4;
+    return {
+      x: shoulder.x * .5 + hand.x * .5 - s.heading.x * .045 + sideAxis.x * armSide * .045 * soft,
+      y: shoulder.y * .5 + hand.y * .5 - s.heading.y * .045 + sideAxis.y * armSide * .045 * soft,
+      z: shoulder.z * .5 + hand.z * .5 - .055 + checkout * .025,
+    };
   });
   return { body, elbows };
 }

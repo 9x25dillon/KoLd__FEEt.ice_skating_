@@ -87,6 +87,29 @@ const kissAndCry: Clip[] = [
     { t: 0, pose: sat({ ...handsInLap }) },
     { t: 0.4, pose: sat({ head: dir(0, 88), ...handsInLap, upperArmR: dir(15, 10), forearmR: dir(5, 15) }), ease: "out" },
   ], ["kiss-and-cry", "seated"], "A grin and a finger straight at the camera: that one was for home.", { duration: 1.4 }),
+  // Coach Mara Ellison seated on the skater's left, turned gently right toward the skater.
+  ceremony("kc.coach-wait", "Coach waiting for the marks", [
+    { t: 0, pose: sat({ trunk: dir(30, 86), head: dir(38, 86), ...handsInLap }) },
+    { t: 1.7, pose: sat({ trunk: dir(34, 84), head: dir(44, 82), ...handsInLap }), ease: "inOut" },
+  ], ["kiss-and-cry", "seated", "coach", "breath"], "Seated beside the skater, turned gently toward her, steady while the marks come.", { loop: true, duration: 3.4 }),
+  ceremony("kc.coach-joy", "Coach marks: joy", [
+    { t: 0, pose: sat({ trunk: dir(30, 86), head: dir(38, 86), ...handsInLap }) },
+    { t: 0.35, pose: sat({ trunk: dir(45, 82), head: dir(50, 84), upperArmL: dir(-25, -20), forearmL: dir(35, 35), upperArmR: dir(25, -20), forearmR: dir(-35, 35) }), ease: "out" },
+    { t: 0.75, pose: sat({ trunk: dir(45, 82), head: dir(50, 86), upperArmL: dir(-40, -15), forearmL: dir(20, 40), upperArmR: dir(40, -15), forearmR: dir(-20, 40) }), ease: "inOut" },
+    { t: 1.15, pose: sat({ trunk: dir(45, 82), head: dir(50, 84), upperArmL: dir(-25, -20), forearmL: dir(35, 35), upperArmR: dir(25, -20), forearmR: dir(-35, 35) }), ease: "inOut" },
+    { t: 2.0, pose: sat({ trunk: dir(35, 85), head: dir(25, 88), ...handsInLap }), ease: "inOut" },
+  ], ["kiss-and-cry", "seated", "coach", "reaction", "good"], "Leaning in and clapping warmly at a win or personal best.", { duration: 2.4 }),
+  ceremony("kc.coach-relief", "Coach marks: relief", [
+    { t: 0, pose: sat({ trunk: dir(30, 86), head: dir(38, 86), ...handsInLap }) },
+    { t: 0.5, pose: sat({ trunk: dir(38, 84), head: dir(45, 76), upperArmL: dir(-25, -25), forearmL: dir(30, 25), upperArmR: dir(25, -25), forearmR: dir(-30, 25) }), ease: "out" },
+    { t: 1.3, pose: sat({ trunk: dir(38, 84), head: dir(45, 86), upperArmL: dir(-32, -25), forearmL: dir(22, 28), upperArmR: dir(32, -25), forearmR: dir(-22, 28) }), ease: "inOut" },
+    { t: 2.4, pose: sat({ trunk: dir(28, 85), head: dir(32, 86), ...handsInLap }), ease: "inOut" },
+  ], ["kiss-and-cry", "seated", "coach", "reaction", "good"], "An approving nod and quiet applause on a podium finish.", { duration: 2.8 }),
+  ceremony("kc.coach-comfort", "Coach marks: steady", [
+    { t: 0, pose: sat({ trunk: dir(30, 86), head: dir(38, 86), ...handsInLap }) },
+    { t: 0.7, pose: sat({ trunk: dir(55, 78), head: dir(60, 74), upperArmL: dir(-15, -70), forearmL: dir(25, -20), upperArmR: dir(65, -20), forearmR: dir(70, -10) }), ease: "inOut" },
+    { t: 2.0, pose: sat({ trunk: dir(55, 80), head: dir(60, 78), upperArmL: dir(-15, -70), forearmL: dir(25, -20), upperArmR: dir(65, -20), forearmR: dir(70, -10) }), ease: "inOut" },
+  ], ["kiss-and-cry", "seated", "coach", "reaction", "bad"], "Leaning in with a steady hand toward the skater's shoulder: same time tomorrow.", { duration: 2.4 }),
 ];
 
 // ── bows, the podium, skating on ──────────────────────────────────────────────

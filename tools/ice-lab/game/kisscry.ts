@@ -18,6 +18,8 @@ export interface KissAndCry {
   reaction: Reaction;
   /** Clips in order, each for its seconds: the wait, the reaction, then a wave until the podium. */
   sequence: { clip: string; seconds: number }[];
+  /** Coach Mara Ellison's matching seated clips beside the skater, sharing the exact step timings. */
+  coachSequence: { clip: string; seconds: number }[];
   /** A settled standing state on the bench's spot, facing the camera, for a client that poses from one. */
   state: SkaterState;
 }
@@ -27,6 +29,7 @@ export const WAIT_SECONDS = 3.5;
 /** Seconds of waving after the reaction, before the podium. AUTHORED. */
 export const WAVE_SECONDS = 2.4;
 const CLIP: Record<Reaction, string> = { joy: "kc.joy", relief: "kc.relief", disappointed: "kc.disappointed" };
+const COACH_CLIP: Record<Reaction, string> = { joy: "kc.coach-joy", relief: "kc.coach-relief", disappointed: "kc.coach-comfort" };
 
 /**
  * The reaction: joy at a win or a personal best (a better score than the event's best before
@@ -40,12 +43,18 @@ export function reactionTo(o: { complete: boolean; place: number | null; score: 
 }
 
 export function kissAndCry(o: { complete: boolean; place: number | null; score: number; bestBefore: number | null }, params: Params): KissAndCry {
-  const reaction = reactionTo(o), clip = CLIP[reaction];
+  const reaction = reactionTo(o), clip = CLIP[reaction], coachClip = COACH_CLIP[reaction];
+  const reactionSeconds = CLIP_BY_ID.get(clip)!.duration;
   const sequence = [
     { clip: "kc.wait", seconds: WAIT_SECONDS },
-    { clip, seconds: CLIP_BY_ID.get(clip)!.duration },
+    { clip, seconds: reactionSeconds },
     // A wave after a good mark; after a bad one she stays as the reaction left her.
     ...(reaction === "disappointed" ? [] : [{ clip: "kc.wave", seconds: WAVE_SECONDS }]),
+  ];
+  const coachSequence = [
+    { clip: "kc.coach-wait", seconds: WAIT_SECONDS },
+    { clip: coachClip, seconds: reactionSeconds },
+    ...(reaction === "disappointed" ? [] : [{ clip: "kc.coach-wait", seconds: WAVE_SECONDS }]),
   ];
   // Settled as the podium's skaters are (game/podium.ts), on the sheet's centre, facing sim -y.
   const s = createState(params, 0);
@@ -59,7 +68,7 @@ export function kissAndCry(o: { complete: boolean; place: number | null; score: 
     b.tangent = turn(b.tangent);
   }
   s.pos = { ...PODIUM_AT };
-  return { reaction, sequence, state: s };
+  return { reaction, sequence, coachSequence, state: s };
 }
 
 /** Seconds the whole kiss-and-cry runs. */

@@ -117,8 +117,11 @@ for (const f of readdirSync(join(root, "game/audio"))) {
 // The scoring tables, as data beside the page rather than code inside it
 // (convention 3.2). The lab fetches them to score a landed jump; a host that
 // cannot serve them — the single-file bundle — simply shows no score.
+// assist-tiers.json is the Figure Eight's tier router (app/router.ts, D4);
+// without it the panel simply makes no recommendation.
 mkdirSync(join(out, "data"), { recursive: true });
-for (const f of ["scale-of-values.csv", "calls-and-deductions.csv", "spin-features.json", "step-features.json", "segment-rules.csv"]) {
+for (const f of ["scale-of-values.csv", "calls-and-deductions.csv", "spin-features.json", "step-features.json", "segment-rules.csv",
+  "assist-tiers.json"]) {
   copyFileSync(join(root, "..", "..", "data", f), join(out, "data", f));
 }
 

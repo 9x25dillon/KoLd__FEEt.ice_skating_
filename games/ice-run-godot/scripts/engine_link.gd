@@ -62,9 +62,17 @@ func busy() -> bool:
 func _process(_dt: float) -> void:
 	if pipe == null or faulted:
 		return
-	var chunk := pipe.get_buffer(65536)
-	if not chunk.is_empty():
+	# Drain every ready chunk from the pipe: the initial hello catalog exceeds 64 KiB,
+	# and cold Vulkan pipeline compilation can pause the first frame past 10 s.
+	var got_bytes := false
+	while buffer.size() <= 1048576:
+		var chunk := pipe.get_buffer(65536)
+		if chunk.is_empty():
+			break
+		got_bytes = true
 		buffer.append_array(chunk)
+	if got_bytes:
+		last_reply = Time.get_ticks_msec()
 		while true:
 			var end := buffer.find(10)
 			if end < 0:
@@ -90,7 +98,7 @@ func _process(_dt: float) -> void:
 	elif busy() and process_id > 0 and not OS.is_process_running(process_id):
 		var details := error_pipe.get_buffer(4096).get_string_from_utf8().strip_edges() if error_pipe != null else ""
 		fail("Ice Lab exited before answering %s (Node `%s`; Node.js 24.19+ or 26 required). %s" % [str(pending.values()), node_cmd, details.left(400)])
-	elif busy() and Time.get_ticks_msec() - last_reply > 10000:
+	elif busy() and Time.get_ticks_msec() - last_reply > (30000 if not operational else 10000):
 		var details := error_pipe.get_buffer(4096).get_string_from_utf8().strip_edges() if error_pipe != null else ""
 		fail("Ice Lab did not respond to %s (Node `%s`). %s" % [str(pending.values()), node_cmd, details.left(400)])
 

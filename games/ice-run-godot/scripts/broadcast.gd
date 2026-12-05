@@ -37,10 +37,40 @@ const CORAL := Color("e0635a")
 const FLOW_CYAN := Color("7cc5d8")
 const GHOST_CYAN := Color("8fd0ff")
 var font: Font
+var screen_fx_rect: ColorRect
+var screen_fx_mat: ShaderMaterial
+var replay_state: Dictionary = {}
+var replay_blink := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	font = ThemeDB.fallback_font
+	screen_fx_rect = ColorRect.new()
+	screen_fx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_fx_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen_fx_rect.color = Color.WHITE
+	screen_fx_mat = ShaderMaterial.new()
+	screen_fx_mat.shader = load("res://shaders/speed_fx.gdshader")
+	screen_fx_rect.material = screen_fx_mat
+	add_child(screen_fx_rect)
+	move_child(screen_fx_rect,0)
+
+func set_screen_fx(fx: Dictionary) -> void:
+	if screen_fx_mat == null:
+		return
+	screen_fx_mat.set_shader_parameter("speed_norm",float(fx.get("speed_norm",0.0)))
+	screen_fx_mat.set_shader_parameter("celebrate",float(fx.get("celebrate",0.0)))
+	screen_fx_mat.set_shader_parameter("impact",float(fx.get("impact",0.0)))
+	screen_fx_mat.set_shader_parameter("vignette",float(fx.get("vignette",0.26)))
+
+func set_replay_state(st: Dictionary) -> void:
+	var was_active := bool(replay_state.get("active",false))
+	var was_ready := bool(replay_state.get("ready_banner",false))
+	replay_state = st
+	var now_active := bool(st.get("active",false))
+	var now_ready := bool(st.get("ready_banner",false))
+	if now_active or was_active or now_ready != was_ready:
+		queue_redraw()
 
 # The map is the rink seen from above, the same way round as the arena.
 func plan(p: Dictionary) -> Vector2:
@@ -84,6 +114,9 @@ func _process(dt: float) -> void:
 	if legs_jump_risk:
 		pulse_time += dt
 		dirty = true
+	if bool(replay_state.get("active",false)):
+		replay_blink += dt
+		dirty = true
 	if dirty:
 		queue_redraw()
 
@@ -95,7 +128,11 @@ func plate(rect: Rect2, accent: bool = false) -> void:
 	draw_line(rect.position,rect.position+Vector2(rect.size.x,0),GOLD if accent else Color(.4,.6,.7,.35),2)
 
 func _draw() -> void:
-	if data.is_empty() or font == null: return
+	if font == null: return
+	if bool(replay_state.get("active",false)):
+		draw_replay_hud()
+		return
+	if data.is_empty(): return
 	var s: Dictionary = data.state
 	var bottom := size.y-32.0
 	var speed := Vector2(float(s.vel.x),float(s.vel.y)).length()*3.6
@@ -277,6 +314,35 @@ func _draw() -> void:
 		text(Vector2(x+20,163),announcement_detail,13)
 	draw_ghost_plate()
 	draw_element_card()
+	if bool(replay_state.get("ready_banner",false)):
+		var rw := 312.0
+		var rx := size.x - rw - 32.0
+		var ry := 76.0
+		plate(Rect2(rx,ry,rw,30.0),true)
+		text(Vector2(rx+12.0,ry+20.0),"★ HIGHLIGHT READY  ·  PRESS F9 FOR REPLAY",10,GOLD)
+
+func draw_replay_hud() -> void:
+	var bar_h := 56.0
+	var bar_col := Color(.02,.03,.05,.94)
+	draw_rect(Rect2(0.0,0.0,size.x,bar_h),bar_col)
+	draw_rect(Rect2(0.0,size.y-bar_h,size.x,bar_h),bar_col)
+	draw_line(Vector2(0.0,bar_h),Vector2(size.x,bar_h),Color(GOLD,.55),2.0)
+	draw_line(Vector2(0.0,size.y-bar_h),Vector2(size.x,size.y-bar_h),Color(GOLD,.55),2.0)
+	# Live red broadcast replay bug top-left.
+	var dot_a := .45 + .55 * absf(sin(replay_blink * 3.8))
+	draw_circle(Vector2(36.0,28.0),5.5,Color(.95,.22,.22,dot_a))
+	var bug := "INSTANT REPLAY   ·   %s   ·   %s" % [str(replay_state.get("speed_label","0.32× SLOW-MO")),str(replay_state.get("angle_name","AUTO DIRECTOR"))]
+	text(Vector2(50.0,33.0),bug,13,WHITE)
+	var title := str(replay_state.get("title","HIGHLIGHT"))
+	var detail := str(replay_state.get("detail",""))
+	text(Vector2(36.0,size.y-30.0),title if detail.is_empty() else "%s   /   %s" % [title,detail],14,GOLD)
+	draw_string(font,Vector2(36.0,size.y-30.0),"SPACE PAUSE  ·  ←/→ SCRUB  ·  V ANGLE  ·  ESC / B EXIT",HORIZONTAL_ALIGNMENT_RIGHT,size.x-72.0,11,MUTED)
+	# Scrubber bar along the lower letterbox seam.
+	var prog := clampf(float(replay_state.get("progress",0.0)),0.0,1.0)
+	var track_w := size.x - 72.0
+	draw_rect(Rect2(36.0,size.y-14.0,track_w,4.0),TRACK_BG)
+	draw_rect(Rect2(36.0,size.y-14.0,track_w*prog,4.0),GOLD)
+	draw_circle(Vector2(36.0+track_w*prog,size.y-12.0),4.5,WHITE)
 
 func _wrap_lines(value: String, max_w: float, height: int, max_lines: int) -> PackedStringArray:
 	var lines := PackedStringArray()
