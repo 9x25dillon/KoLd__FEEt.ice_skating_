@@ -10,7 +10,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="EDGEWORK · Ice Run (Ultra Showcase)"
+config/name="EDGEWORK · Ice Run"
 config/description="The ice remembers every line. Ice Lab simulation, Godot AAA presentation."
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
