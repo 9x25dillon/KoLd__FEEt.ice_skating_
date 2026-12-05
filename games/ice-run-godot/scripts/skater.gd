@@ -44,6 +44,7 @@ var sparkle_spray: CPUParticles3D
 var breath_vapor: CPUParticles3D
 var hero_rim: OmniLight3D
 var landing_burst: CPUParticles3D
+const LANDING_BURST_AMOUNT := 42
 var last_landed_tick := -1
 var was_fallen_burst := false
 # Each model's own proportions, read from its skeleton (measure_rig); the
@@ -274,7 +275,7 @@ func _ready() -> void:
 		add_child(spray)
 		sprays.append(spray)
 	landing_burst = CPUParticles3D.new()
-	landing_burst.amount = 42
+	landing_burst.amount = LANDING_BURST_AMOUNT
 	landing_burst.lifetime = .55
 	landing_burst.one_shot = true
 	landing_burst.explosiveness = .92
@@ -365,6 +366,12 @@ func trigger_ice_burst(at: Vector3, impact: float, heavy: bool) -> void:
 		return
 	landing_burst.position = Vector3(at.x, .025, at.z)
 	landing_burst.initial_velocity_min = .55 * impact
+	landing_burst.initial_velocity_max = (2.2 if heavy else 1.75) * impact
+	# CPUParticles3D has no amount_ratio (GPUParticles3D only), so scale the count itself: assigning
+	# amount_ratio raised a script error on every landing and the burst never played (found by
+	# tests/pad_acceptance.gd's demonstration landing, 2026-12-03). Setting amount restarts the system,
+	# which this one-shot burst does next anyway.
+	landing_burst.amount = maxi(1, roundi(LANDING_BURST_AMOUNT * (1.0 if heavy else clampf(.62 + .22 * impact, .55, 1.0))))
 	landing_burst.initial_velocity_max = (2.4 if heavy else 1.85) * impact
 	landing_burst.amount = 58 if heavy else clampi(int(38.0 * impact), 26, 52)
 	landing_burst.restart()
