@@ -277,7 +277,7 @@ export class IceEngine {
   if(o.cruise!==undefined)this.cruise=Boolean(o.cruise);
   if(o.track!==undefined){if(!Number.isInteger(o.track)||!tracks[o.track])throw Error('Unknown track');this.track=o.track;}
   if(o.profile!==undefined){if(!Number.isInteger(o.profile)||!SAMPLE_PROFILES[o.profile])throw Error('Unknown profile');this.profile=o.profile;}
-  if(this.setup){this.scheme=3;if(this.setup!=='repertoire')this.beginner=false;if(this.setup==='simulation'||this.setup==='experimental')this.cruise=false;}
+  if(this.setup){this.scheme=3;if(this.setup!=='repertoire')this.beginner=false;if(this.setup==='simulation'||this.setup==='experimental'||this.setup==='diggate')this.cruise=false;}
   if(o.steady!==undefined)this.steadyChoice=o.steady;
   // game/motion/dance.ts: the style whose arms dress a run (presentation only), or null for none.
   if(o.danceStyle!==undefined){if(o.danceStyle!==null&&!styleById(o.danceStyle))throw Error('Unknown dance style');this.danceStyle=o.danceStyle;}
