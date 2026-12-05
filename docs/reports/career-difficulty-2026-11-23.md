@@ -81,3 +81,22 @@ Each of these is either a loosening, a physics change, or authored content, so t
    Presentation only, but it doesn't remove the wall.
 
 Re-run: `node games/ice-run-godot/tools/prepare.mjs --engine-only && nice node games/ice-run-godot/tools/career_difficulty.mjs --json=out.json` (about 10 minutes).
+
+## After the owner's decisions (same day)
+
+The owner chose 1, 3 and 4. **Decision 1** (`jumpTurnFor`: the bar is `max(0.35, 0.5 × legs at take-off)`) and **decision 4**
+(spring ties edge control in `OVERALL_WEIGHTS`; floors re-derived) landed first. Re-measured, same pilot and grid
+(the pilot skates a fresh skater, so decision 4 does not enter these numbers):
+
+| # | Event | Finished before | Finished after decision 1 | Where unfinished runs stop now |
+|---|---|---|---|---|
+| 4 | Championship program | 7/21 | **21/21** (6 gold, 15 silver) | |
+| 6 | Autumn Trophy | 0/21 | **18/21** | the second jump (3) |
+| 7 | Northern Cup | 0/21 | **17/21** | the crossover after a spin (3), the second jump (1) |
+| 8 | Nationals | 0/21 | **12/21** | the **third** jump (4), the crossover after a spin (3), the second jump (1), the pose (1) |
+
+One-jump events are unchanged. The crossover-after-spin stalls are the same 3 runs (and 42 falls) as before decision 1,
+so they are not about jumps; they are left for a separate look.
+
+**Decision 3** (fewer jumps where still walled): only Nationals' third jump still stops runs, so Nationals drops it and
+its edge: two jumps, as in the Northern Cup, closing on a crossover and the pose. A player can still plan a third.
