@@ -1,5 +1,6 @@
 .godot/
 runtime/
+runtime.previous/
 assets/generated/*
 !assets/generated/skater.glb
 !assets/generated/skater.glb.import
