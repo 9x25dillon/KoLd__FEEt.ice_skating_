@@ -59,6 +59,18 @@ test("every career event, and every arcade round through it, has a venue that ex
   assert.equal(venueFor("career", CAREER_EVENTS.findIndex(e => e.exhibition)).id, "gala", "the season's gala is a gala");
 });
 
+test("a judges' panel sits where a panel scores: every scored event past the first ice, never the gala or free skating", () => {
+  for (const ev of CAREER_EVENTS) {
+    const v = venueFor("career", ev.id);
+    if (ev.exhibition) assert.equal(v.judges, false, `${ev.id}: an exhibition is not judged`);
+    // First ice is skated on practice ice, with nobody in the stands to watch it.
+    else if (ev.id !== "first-ice") assert.equal(v.judges, true, `${ev.id} at ${v.id} has no panel`);
+  }
+  assert.equal(venueFor("career", "first-ice").judges, false);
+  for (const mode of ["free", "lesson", "exhibition", "showcase"]) assert.equal(venueFor(mode).judges, false, mode);
+  assert.ok(venueById("gala")!.description.includes("nobody is judging"));
+});
+
 test("every other mode has its own venue, and anything unknown gets the arena", () => {
   for (const [mode, id] of Object.entries(MODE_VENUE)) {
     assert.ok(venueById(id), `${mode} -> ${id}`);

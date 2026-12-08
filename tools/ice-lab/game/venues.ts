@@ -58,6 +58,8 @@ export interface Venue {
   outdoor: boolean;
   /** The Kiss & Cry booth is dressed rinkside. */
   kissAndCry: boolean;
+  /** The judges' panel sits rinkside at centre ice: where a panel scores the skating. The gala has none (nobody is judging). AUTHORED. */
+  judges: boolean;
   light: VenueLight;
 }
 
@@ -65,14 +67,14 @@ export const VENUES: readonly Venue[] = [
   {
     id: "dawn-practice", name: "Practice rink at dawn",
     description: "Empty stands and work lights; the resurfacer's lines are still wet.",
-    crowd: 0, banner: "", fascia: "PUBLIC SKATE     /     LEARN TO SKATE", lighting: "dawn", outdoor: false, kissAndCry: false,
+    crowd: 0, banner: "", fascia: "PUBLIC SKATE     /     LEARN TO SKATE", lighting: "dawn", outdoor: false, kissAndCry: false, judges: false,
     light: { sky: "1a2230", ambient: "9fb4cc", ambientScale: 0.7, fog: "3b4a5c", fogScale: 0.6, key: "ffe3c8", keyScale: 0.5,
       fixtures: 0.2, fixtureColor: "f4f7ff", fixtureScale: 0.85, exposure: 0.95, wash: [], stringLights: 0 },
   },
   {
     id: "club", name: "Riverside club rink",
     description: "Club banners, parents in the front rows, a coffee urn somewhere behind the boards.",
-    crowd: 0.12, banner: "RIVERSIDE\nFSC", fascia: "RIVERSIDE CLUB     /     FIGURE SKATING", lighting: "club", outdoor: false, kissAndCry: false,
+    crowd: 0.12, banner: "RIVERSIDE\nFSC", fascia: "RIVERSIDE CLUB     /     FIGURE SKATING", lighting: "club", outdoor: false, kissAndCry: false, judges: true,
     light: { sky: "1c1a1f", ambient: "d8c7b0", ambientScale: 0.9, fog: "40382f", fogScale: 0.7, key: "ffe2bc", keyScale: 0.8,
       fixtures: 0.6, fixtureColor: "fff1dc", fixtureScale: 0.9, exposure: 1.0, wash: [], stringLights: 0 },
   },
@@ -80,14 +82,14 @@ export const VENUES: readonly Venue[] = [
     // Today's look, unchanged: every scale is 1 and the crowd is the 86% the stands always seated.
     id: "grand-prix", name: "Northlight Arena",
     description: "The Grand Prix: banners in the rafters and a full house that reacts to every landing.",
-    crowd: 0.86, banner: "GRAND\nPRIX", fascia: "E D G E W O R K     /     GRAND PRIX", lighting: "arena", outdoor: false, kissAndCry: false,
+    crowd: 0.86, banner: "GRAND\nPRIX", fascia: "E D G E W O R K     /     GRAND PRIX", lighting: "arena", outdoor: false, kissAndCry: false, judges: true,
     light: { sky: "101724", ambient: "bacddd", ambientScale: 1, fog: "34465b", fogScale: 1, key: "e5efff", keyScale: 1,
       fixtures: 1, fixtureColor: "eaf2ff", fixtureScale: 1, exposure: 1, wash: [], stringLights: 0 },
   },
   {
     id: "championship", name: "Nationals Coliseum",
     description: "Six thousand seats, broadcast lighting, and the Kiss & Cry dressed rinkside.",
-    crowd: 0.97, banner: "NATIONALS", fascia: "THE NATIONALS     /     CHAMPIONSHIP", lighting: "broadcast", outdoor: false, kissAndCry: true,
+    crowd: 0.97, banner: "NATIONALS", fascia: "THE NATIONALS     /     CHAMPIONSHIP", lighting: "broadcast", outdoor: false, kissAndCry: true, judges: true,
     light: { sky: "0b1020", ambient: "c2d4ee", ambientScale: 0.85, fog: "2c3d58", fogScale: 1.1, key: "f2f6ff", keyScale: 1.2,
       fixtures: 1, fixtureColor: "f6f9ff", fixtureScale: 1.35, exposure: 1.1, wash: ["3d6bff"], stringLights: 0 },
   },
@@ -95,14 +97,14 @@ export const VENUES: readonly Venue[] = [
     id: "outdoor-night", name: "Lakeside rink at night",
     // No crowd: the clients' spectators are seated figures, and outdoors there are no stands to seat them on.
     description: "Outdoors under a dark sky and the pines, bulbs strung along the boards, the whole rink to yourself.",
-    crowd: 0, banner: "", fascia: "LAKESIDE WINTER RINK", lighting: "night", outdoor: true, kissAndCry: false,
+    crowd: 0, banner: "", fascia: "LAKESIDE WINTER RINK", lighting: "night", outdoor: true, kissAndCry: false, judges: false,
     light: { sky: "060a14", ambient: "6a7ea8", ambientScale: 0.55, fog: "1a2438", fogScale: 0.5, key: "b9c8ff", keyScale: 0.45,
       fixtures: 0, fixtureColor: "ffd9a0", fixtureScale: 0, exposure: 1.05, wash: [], stringLights: 1 },
   },
   {
     id: "gala", name: "Exhibition gala",
     description: "Spotlights and a coloured wash on the ice; nobody is judging.",
-    crowd: 0.9, banner: "GALA", fascia: "EXHIBITION     /     GALA NIGHT", lighting: "gala", outdoor: false, kissAndCry: false,
+    crowd: 0.9, banner: "GALA", fascia: "EXHIBITION     /     GALA NIGHT", lighting: "gala", outdoor: false, kissAndCry: false, judges: false,
     light: { sky: "07060d", ambient: "8f86b8", ambientScale: 0.35, fog: "2a1f3d", fogScale: 1.3, key: "c9b8ff", keyScale: 0.35,
       fixtures: 0.25, fixtureColor: "fff4e6", fixtureScale: 1.6, exposure: 1.0, wash: ["8a4dff", "ff4d9a", "3dd6ff"], stringLights: 0 },
   },
