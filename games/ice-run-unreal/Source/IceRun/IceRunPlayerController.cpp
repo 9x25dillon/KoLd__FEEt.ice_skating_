@@ -56,7 +56,8 @@ void AIceRunPlayerController::PlayerTick(float DeltaTime)
 	if (Pressed(EKeys::Tab)) Menu.bCycleSetup = true;
 	if (Pressed(EKeys::M)) Menu.bCycleMode = true;
 	if (Pressed(EKeys::F11)) Menu.bFullscreen = true;
-	if (Pressed(EKeys::F9)) Menu.bExport = true;
+	if (Pressed(EKeys::F9) || Pressed(EKeys::BackSpace)) Menu.bReplay = true;
+	if (Pressed(EKeys::B)) Menu.bReplayExit = true;
 	if (Pressed(EKeys::Escape) || Pressed(EKeys::Gamepad_Special_Right)) Menu.bPause = true;
 	if (Pressed(EKeys::Up) || Pressed(EKeys::W) || Pressed(EKeys::Gamepad_DPad_Up) || Pressed(EKeys::Gamepad_LeftStick_Up)) Menu.bUp = true;
 	if (Pressed(EKeys::Down) || Pressed(EKeys::S) || Pressed(EKeys::Gamepad_DPad_Down) || Pressed(EKeys::Gamepad_LeftStick_Down)) Menu.bDown = true;

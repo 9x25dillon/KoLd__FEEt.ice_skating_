@@ -4,6 +4,7 @@
 #include "IceRunGameMode.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
 
 namespace
 {
@@ -115,6 +116,30 @@ void AIceShotCamera::Cycle(const FIceState& State)
 void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, float Dt)
 {
 	const AIceRunGameMode* Game = GetWorld() ? GetWorld()->GetAuthGameMode<AIceRunGameMode>() : nullptr;
+	if (Game && Game->InstantReplay().Active())
+	{
+		// instant_replay.gd step: the broadcast angle the replay wants, eased toward at its own rate.
+		const FIceInstantReplay::FShot& Want = Game->InstantReplay().Shot();
+		const double K = 1.0 - FMath::Exp(-FMath::Clamp(double(Dt), .001, .05) * 9.0);
+		const FVector At = bPlaced ? FMath::Lerp(GetActorLocation(), Want.At, K) : Want.At;
+		bPlaced = true;
+		// Godot's Camera3D fov is vertical, Unreal's horizontal: the replay keeps Godot's framing.
+		double Aspect = 16.0 / 9.0;
+		FVector2D Size = FVector2D::ZeroVector;
+		if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+		{
+			Viewport->GetViewportSize(Size);
+		}
+		if (Size.X > 0.0 && Size.Y > 0.0)
+		{
+			Aspect = Size.X / Size.Y;
+		}
+		const double Wide = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Want.Fov) * .5) * Aspect));
+		Fov = FMath::Lerp(Fov, Wide, K);
+		SetActorLocationAndRotation(At, (Want.Look - At).Rotation());
+		GetCameraComponent()->SetFieldOfView(float(Fov));
+		return;
+	}
 	FVector Podium;
 	if (Game && Game->PodiumFocus(Podium))
 	{
