@@ -158,8 +158,10 @@ test('D2 regression: a live intro/warmup session at tick 0 must be resumable', {
 
 test('D3 regression: toggling a below-fold setting keeps the menu scroll position', {timeout: 200000, skip: needsGodot}, async () => {
   const {out} = await mainResult();
-  const c = checkLine(out, 'scroll_restored_on_toggle');
-  assert.equal(c.pass, true, c.detail);
+  for (const name of ['scroll_reached_content', 'scroll_restored_on_toggle']) {
+    const c = checkLine(out, name);
+    assert.equal(c.pass, true, `${name}: ${c.detail}`);
+  }
 });
 
 test('D4 regression: focus selection skips hidden and FOCUS_NONE controls', {timeout: 200000, skip: needsGodot}, async () => {
