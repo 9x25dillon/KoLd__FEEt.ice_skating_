@@ -529,3 +529,57 @@ for (const setup of ["explorer", "repertoire"] as const) for (const id of TRAVEL
   assert.equal(r.tut.falls, 0, "without a fall");
   assert.ok(Math.abs(r.passed - ONE_STICK_PASS[setup][id]) < 0.02, `${id}: passed at ${r.passed} s (pinned ${ONE_STICK_PASS[setup][id]})`);
 });
+
+// ── The air turn on the one-stick pads ──────────────────────────────────────
+
+/**
+ * "Turn in the air" as its words say on Blade Explorer and Full Repertoire: a curve on the left stick,
+ * the right stick (the arms) the same way with RT all the way for a quarter of a second, both let go, then
+ * RT for soft knees. MEASURED 2026-12-08 on main 63c5b21, from 3 to 5.5 m/s, leaning either way: Explorer
+ * passes with the load 29–33 ticks, the arms 0.7–0.75, the curve 0.4–0.7, the knees 0.5–0.7; Repertoire
+ * with the arms all the way and the knees 0.7, on a band where a deeper curve wants a shorter load: at a
+ * 30-tick load, every try passes on a curve of 0.30, 9 of 12 at 0.34 and none at 0.38 (turning 1.5–2.2 and
+ * falling); at 0.30, every load from 26 to 31 ticks. Until then the words were a guess and the native client
+ * warned Explorer it might not land (engine.mjs frame.tutorial.unproven).
+ */
+const ONE_STICK_SPIN: Record<OneStick, { curve: number; arms: number; soft: number }> = {
+  explorer: { curve: 0.6, arms: 0.75, soft: 0.5 },
+  repertoire: { curve: 0.3, arms: 1, soft: 0.7 },
+};
+/** Ticks RT is held all the way: a quarter of a second. */
+const SPIN_LOAD_TICKS = 30;
+function playSpin(setup: OneStick, v: number, side: number, arms = ONE_STICK_SPIN[setup].arms) {
+  const { curve, soft } = ONE_STICK_SPIN[setup];
+  const p = setupParams(setup), s = createState(p, v), profile = defaultControllerProfile();
+  const st: GameControlState = newSchemeState(), ice = new IceGrid(p.rinkHalfLength, p.rinkHalfWidth);
+  const at = STEPS.findIndex(x => x.id === "spin"), tut = new Tutorial(setup, at);
+  const k0 = Math.round(1 / SIM_DT), k1 = k0 + SPIN_LOAD_TICKS;
+  let k = 0;
+  for (; k < 8 / SIM_DT && tut.index === at; k++) {
+    const h: ControllerHardware = { axes: [0, 0, 0, 0], buttons: Array(16).fill(0), keys: [], connected: true };
+    if (k < k1) h.axes[0] = curve * side;
+    if (k >= k0 && k < k1) { h.axes[2] = arms * side; h.buttons[RT] = 1; }
+    if (k >= k1 + 12) h.buttons[RT] = soft;
+    step(s, setupInput({ hardware: h } as Controls, s, setup, st, p, profile).input, p, SIM_DT, [], ice);
+    tut.sample(s, SIM_DT);
+  }
+  return { passed: tut.index > at ? +(k * SIM_DT).toFixed(3) : -1, falls: tut.falls, turned: s.landed.turned };
+}
+/** s the step passed from 4.5 m/s. Explorer lands 0.97–0.99 rev; Repertoire's assist takes it round 1.5–2.15. */
+const SPIN_PASS: Record<OneStick, number> = { explorer: 3.833, repertoire: 3.833 };
+for (const setup of ["explorer", "repertoire"] as const) test(`${setup}: "Turn in the air" passes on the pad, from 3 to 5.5 m/s, leaning either way`, () => {
+  for (const side of [1, -1]) for (const v of [3, 3.5, 4, 4.5, 5, 5.5]) {
+    const r = playSpin(setup, v, side);
+    assert.ok(r.passed > 0, `${setup} from ${v} m/s, side ${side}: turned ${r.turned.toFixed(2)}`);
+    assert.equal(r.falls, 0, `${setup} from ${v} m/s, side ${side}: without a fall`);
+  }
+  const r = playSpin(setup, 4.5, 1);
+  assert.ok(Math.abs(r.passed - SPIN_PASS[setup]) < 0.02, `passed at ${r.passed} s (pinned ${SPIN_PASS[setup]})`);
+});
+test("Explorer's arms all the way give the air turn nothing: the words say three quarters", () => {
+  for (const v of [3, 4.5, 5.5]) {
+    const r = playSpin("explorer", v, 1, 1);
+    assert.equal(r.passed, -1, `from ${v}`);
+    assert.ok(Math.abs(r.turned) < 0.1, `from ${v}: turned ${r.turned.toFixed(2)}`);
+  }
+});

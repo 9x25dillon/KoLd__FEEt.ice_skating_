@@ -445,10 +445,17 @@ export const STEPS: readonly TutorialStep[] = [
     // MEASURED 2026-11-01, armsWhipMode on: from a straight glide the arms give nothing (best 0.06 rev), so a
     // turning jump starts on an edge. Simulation holds from 3 to 5.5 m/s; Experimental only near 4.5 m/s at full
     // lean (3 of 1,080 tried); Blade Explorer's best clean landing was 0.03 rev in 4,320 tried.
+    // RE-MEASURED 2026-12-08 on main 63c5b21, the one-stick pads (test/tutorial.test.ts ONE_STICK_SPIN): both
+    // land it from 3 to 5.5 m/s, leaning either way, with RT full for a quarter of a second (Explorer 29–33
+    // ticks, Repertoire 26–31) and the arms swung the way of the curve. Explorer's arms 0.7–0.75 of the stick
+    // (full gave 0.03 rev: the 2026-11-01 figure) on a curve 0.4–0.7; Repertoire's all the way, on a curve
+    // of 0.30 (at 0.38 it turns 1.5–2.2 rev and falls). Knees after: Explorer 0.5–0.7, Repertoire 0.7.
     how: c => c.setup === "simulation"
       ? `On a curve, both sticks halfway to one side. Hold ${c.modifier} and push the right stick halfway the same way (the arms), and squeeze LT + RT deep for a third of a second. Let everything go, then squeeze the triggers about halfway for soft knees. Land and glide 2 s.`
       : exp(c) ? "The narrowest step here. At about your starting speed, press B for the right foot and hold both sticks all the way to one side. Hold B + RT for a third of a second, then let go of everything and squeeze RT well past halfway for soft knees. Land and glide 2 s."
-      : "On a curve, push the right stick the way you are leaning as you load RT, then let go of both: half a turn or more. Land clean and glide 2 s.",
+      : c.setup === "repertoire"
+      ? "On a gentle curve: the left stick just under a third of the way to one side (any deeper and you turn too far). Push the right stick all the way the same way (the arms) and squeeze RT all the way, together, for a quarter of a second; then let go of both and squeeze RT most of the way for soft knees. Half a turn or more, land clean and glide 2 s."
+      : "On a curve: the left stick a little past halfway to one side. Push the right stick three quarters of the way the same way (the arms; all the way gives nothing) and squeeze RT all the way, together, for a quarter of a second; then let go of both and squeeze RT about halfway for soft knees. Half a turn or more, land clean and glide 2 s.",
     trust: "You left the ice turning and came back to it standing. It's yours now.",
     check: (s, m) => landedClean(s, m, AIR_TURN),
   },
