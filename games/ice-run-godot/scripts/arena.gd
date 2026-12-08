@@ -41,7 +41,7 @@ var crowd_batch: MultiMesh
 var crowd_base: Array[Transform3D] = []
 var crowd_fill: Array[float] = []   # each body's draw: shown when it is over 1 - crowd
 var concrete_mat: StandardMaterial3D
-var dressing: Node3D      # per-venue extras: washes, string lights, pines, stars, the Kiss & Cry
+var dressing: Node3D      # per-venue extras: washes, string lights, pines, stars, the Kiss & Cry, the judges
 var rink_glass: Node3D    # tempered acrylic boards glass & stanchions (hidden outdoors)
 var glass_material: ShaderMaterial
 var stanchion_mat: StandardMaterial3D
@@ -564,6 +564,8 @@ func update_crowd(skater_at: Vector3, dt: float) -> void:
 	crowd_material.set_shader_parameter("cheer",crowd_mood)
 	crowd_material.set_shader_parameter("ovation",ovation_strength)
 	crowd_material.set_shader_parameter("ovation_phase",ovation_phase)
+	if judges_material != null:
+		judges_material.set_shader_parameter("skater",skater_at)
 	if ribbon_led_mat != null:
 		ribbon_led_mat.set_shader_parameter("hype",crowd_mood)
 		ribbon_led_mat.set_shader_parameter("celebrate",celebrate_pulse)
@@ -820,6 +822,9 @@ func apply_venue(v: Dictionary) -> void:
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
 		add_kiss_and_cry()
+	judges_material = null
+	if bool(v.get("judges",false)):
+		add_judges()
 	if glass_material != null:
 		glass_material.set_shader_parameter("sheen",clampf(lit*fixture_scale,.18,1.35))
 	if ice_material != null:
@@ -1001,3 +1006,66 @@ func add_kiss_and_cry() -> void:
 		lamp.spot_angle = 32
 		lamp.light_color = Color("fff1dc")
 		lamp.light_energy = 4.0
+
+# The judges' panel (venues.ts judges): nine judges at a draped table on a low riser, rinkside at
+# centre ice behind the -z boards, in the 2.7 m between the boards (back face z -28.11) and the
+# first row of stands (z -30.8); the Kiss & Cry is further along the same side, x 11.2 to 14.8.
+# The judges are the crowd's seated body (tools/build_spectator.py) on their own crowd material:
+# they watch the skater but never cheer (update_crowd gives them only her position).
+const JUDGES := 9
+const JUDGE_PITCH := 1.05
+const RISER := .6
+var judges_material: ShaderMaterial
+
+func add_judges() -> void:
+	var z_seat := -29.75
+	var span := float(JUDGES)*JUDGE_PITCH+.4
+	box(Vector3(span+.6,RISER,2.3),Vector3(0,RISER*.5,-29.55),mat(Color("1a222e"),0,.85),dressing)
+	# A draped divider behind the chairs, against the first row: from the ice it sets the panel
+	# apart from the stands (without it the judges read as more crowd at eye height).
+	var drape := mat(Color("1f2d48"),0,.8)
+	box(Vector3(span+.6,1.7,.06),Vector3(0,RISER+.85,-30.68),drape,dressing)
+	box(Vector3(span+.6,.05,.08),Vector3(0,RISER+1.72,-30.68),mat(Color("bea775"),.6,.35),dressing)
+	# The table, its skirt toward the ice and a brass rail along the skirt's top.
+	var desk := RISER+.74
+	box(Vector3(span,.05,.75),Vector3(0,desk,-28.95),mat(Color("2b3442"),.1,.45),dressing)
+	box(Vector3(span,.72,.03),Vector3(0,RISER+.37,-28.6),mat(Color("1f2d48"),0,.75),dressing)
+	box(Vector3(span,.035,.04),Vector3(0,desk-.07,-28.585),mat(Color("bea775"),.6,.35),dressing)
+	var chair := mat(Color("161b24"),.2,.6)
+	var bezel := mat(Color("0c0f14"),.3,.4)
+	var glow := mat(Color("a9c8ff"),0,.3,1.1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1906   # the same panel every time, so the stills are repeatable
+	var suits := [Color("1b2230"),Color("26272b"),Color("353b47"),Color("1d2c45"),Color("3d3238")]
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.use_custom_data = true
+	var scene: Node = load("res://assets/generated/spectator.glb").instantiate()
+	batch.mesh = scene.find_children("*","MeshInstance3D",true,false)[0].mesh
+	scene.free()
+	batch.instance_count = JUDGES
+	for i in JUDGES:
+		var x := (float(i)-float(JUDGES-1)*.5)*JUDGE_PITCH
+		box(Vector3(.46,.06,.44),Vector3(x,RISER+SEAT_HEIGHT-.04,z_seat),chair,dressing)
+		box(Vector3(.46,.5,.05),Vector3(x,RISER+SEAT_HEIGHT+.27,z_seat-.25),chair,dressing)
+		# The model faces its +Z, which is the ice from here; each settled a little their own way.
+		var size := rng.randf_range(.95,1.05)
+		var facing := Basis(Vector3.UP,rng.randf_range(-.08,.08)).scaled(Vector3.ONE*size)
+		batch.set_instance_transform(i,Transform3D(facing,Vector3(x,RISER,z_seat-.02)))
+		batch.set_instance_color(i,(suits[rng.randi()%suits.size()] as Color).darkened(.35))
+		var skin := Color("a07a62").lerp(Color("47332a"),pow(rng.randf(),1.5))
+		batch.set_instance_custom_data(i,Color(skin.r,skin.g,skin.b,rng.randf()))
+		# A scoring screen on the desk, tipped back, lit toward its judge.
+		var screen := Node3D.new()
+		screen.position = Vector3(x+.18,desk+.14,-28.98)
+		screen.rotation.x = .22
+		dressing.add_child(screen)
+		box(Vector3(.36,.24,.03),Vector3.ZERO,bezel,screen)
+		box(Vector3(.32,.2,.004),Vector3(0,0,-.017),glow,screen)
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
+	judges_material = ShaderMaterial.new()
+	judges_material.shader = load("res://shaders/crowd.gdshader")
+	node.material_override = judges_material
+	dressing.add_child(node)
