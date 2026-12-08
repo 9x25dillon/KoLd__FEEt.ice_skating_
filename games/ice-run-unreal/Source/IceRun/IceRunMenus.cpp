@@ -477,6 +477,10 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	if (RunLive() && Latest.Mode != TEXT("free"))
 	{
 		P.Items.Add(Line(TEXT("Continue"), Latest.Mode, TEXT("Back onto the ice, where you left it."), [this] { CloseMenu(); }));
+		if (Replay.HasClip())
+		{
+			P.Items.Add(Line(TEXT("Instant replay"), TEXT("F9"), TEXT("The last highlight in slow motion, from the broadcast's cameras."), [this] { StartReplay(); }));
+		}
 		if (Obj(Latest.Raw, TEXT("tutorial")).IsValid())
 		{
 			P.Items.Add(Line(TEXT("Skip this step"), TEXT(""), TEXT("Earns no XP; the next step starts at once."), [this] { SendOp(TEXT("skipStep"), MakeShared<FJsonObject>()); CloseMenu(); }));
@@ -1183,6 +1187,8 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		RebuildPage();
 	};
 	P.Items.Add(Line(FString::Printf(TEXT("Display   ◀  %s  ▶"), bFull ? TEXT("Fullscreen") : TEXT("Windowed")), TEXT("F11"), TEXT("Fullscreen or a window."), [Display] { Display(); }, [Display](int32) { Display(); }));
+	// main.gd's settings page: F9 is the instant replay now, so the replay file is saved from here.
+	P.Items.Add(Line(TEXT("Save this skate's replay"), TEXT(""), TEXT("The run's inputs to a replay file, to watch again or share."), [this] { SendOp(TEXT("export"), MakeShared<FJsonObject>()); }));
 }
 
 void AIceRunGameMode::BuildResult(FMenuPage& P)
@@ -1240,6 +1246,10 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 		P.Kicker = bShow ? TEXT("CREATION  ·  SHOWCASE") : TEXT("EXHIBITION");
 		P.Accent = ModeAccent(bShow ? TEXT("creation") : TEXT("exhibition"));
 		P.Items.Add(Line(bShow ? TEXT("Back to Creation →") : TEXT("Back to Exhibition →"), TEXT(""), TEXT("Pick another skater, program or dance."), [this, bShow] { OpenMenu(bShow ? TEXT("creation") : TEXT("exhibition")); }));
+	}
+	if (Replay.HasClip())
+	{
+		P.Items.Add(Line(TEXT("Watch slow-mo highlight replay →"), TEXT(""), TEXT("The last highlight again at a third of the speed, from the broadcast's cameras."), [this] { StartReplay(); }));
 	}
 	P.Items.Add(Line(TEXT("Skate it again"), TEXT(""), TEXT("From the first push."), [this] { StartRun(); CloseMenu(); }));
 	P.Items.Add(Line(TEXT("Watch the replay"), TEXT(""), TEXT("The run again, played back from its own inputs through the same solver."), [this]

@@ -341,6 +341,12 @@ void AIceRunHUD::DrawHUD()
 		Paragraph(Mode->Notice(), Margin, Y, Canvas->ClipX - 2 * Margin, Warning, 1.1f * U, Medium);
 		return;
 	}
+	if (Mode->InstantReplay().Active())
+	{
+		// The replay has the whole screen, over a menu if it was started from one.
+		DrawReplay(Mode, U);
+		return;
+	}
 	if (Mode->Paused())
 	{
 		// A menu page is the whole screen's words; the skating readouts wait underneath.
@@ -554,7 +560,16 @@ void AIceRunHUD::DrawHUD()
 		float NoteY = Canvas->ClipY - Margin - 190.f * U;
 		Paragraph(Mode->Notice(), Margin, NoteY, Width, Mode->Faulted() ? Warning : Soft, .95f * U, Medium);
 	}
-	const FString Keys = TEXT("Esc / Menu: lessons and more  ·  Tab setup  ·  M mode  ·  R restart  ·  V camera  ·  F9 save replay  ·  F11 fullscreen");
+	if (Mode->InstantReplay().ReadyLeft() > 0.0 && !F.bFinished)
+	{
+		// broadcast.gd: a clean landing's highlight is ready, for a few seconds.
+		const float RW = 312.f * U, RX = Canvas->ClipX - RW - 32.f * U, RY = 76.f * U;
+		Panel(RX, RY, RW, 30.f * U, FLinearColor(.02f, .03f, .05f, .82f));
+		Panel(RX, RY, RW, 2.f * U, Champagne);
+		float TY = RY + 7.f * U;
+		Line(TEXT("HIGHLIGHT READY  ·  PRESS F9 FOR REPLAY"), RX + 12.f * U, TY, Champagne, .72f * U, Medium);
+	}
+	const FString Keys = TEXT("Esc / Menu: lessons and more  ·  Tab setup  ·  M mode  ·  R restart  ·  V camera  ·  F9 instant replay  ·  F11 fullscreen");
 	float W = 0.f, H = 0.f;
 	Canvas->StrLen(Medium, Keys, W, H);
 	Line(Keys, Canvas->ClipX - Margin - W * .85f * U, NY, FLinearColor(.6f, .66f, .72f, 1.f), .85f * U, Medium);
@@ -835,4 +850,39 @@ void AIceRunHUD::BalanceMeter(const TSharedPtr<FJsonObject>& B, const TSharedPtr
 	Canvas->StrLen(Medium, Label, LW, LH);
 	float LY = Y0 + H + 6.f * U;
 	Line(Label, Mid - LW * .8f * U * .5f, LY, Soft, .8f * U, Medium);
+}
+
+void AIceRunHUD::DrawReplay(const AIceRunGameMode* Mode, float U)
+{
+	const FIceInstantReplay& R = Mode->InstantReplay();
+	UFont* Medium = GEngine->GetMediumFont();
+	const float W = Canvas->ClipX, H = Canvas->ClipY, Bar = 56.f * U;
+	const FLinearColor Letterbox(.02f, .03f, .05f, .94f);
+	const FLinearColor Seam(Champagne.R, Champagne.G, Champagne.B, .55f);
+	Panel(0.f, 0.f, W, Bar, Letterbox);
+	Panel(0.f, H - Bar, W, Bar, Letterbox);
+	Panel(0.f, Bar - U, W, 2.f * U, Seam);
+	Panel(0.f, H - Bar - U, W, 2.f * U, Seam);
+	// The live red dot of a broadcast's replay bug, blinking.
+	const double Clock = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	const float Dot = .45f + .55f * FMath::Abs(FMath::Sin(float(Clock) * 3.8f));
+	Canvas->K2_DrawPolygon(nullptr, FVector2D(36.f * U, 28.f * U), FVector2D(5.5f * U, 5.5f * U), 16, FLinearColor(.95f, .22f, .22f, Dot));
+	const FString Bug = FString::Printf(TEXT("INSTANT REPLAY   ·   %s   ·   %s"), R.Paused() ? TEXT("PAUSED") : TEXT("0.32x SLOW-MO"), FIceInstantReplay::AngleName(R.Cut()));
+	float TW = 0.f, TH = 0.f;
+	Canvas->StrLen(Medium, Bug, TW, TH);
+	float Y = 28.f * U - TH * .9f * U * .5f;
+	Line(Bug, 50.f * U, Y, Ink, .9f * U, Medium);
+	// The highlight's title and detail, and the keys, in the lower bar above the scrubber.
+	const FString Title = R.Detail().IsEmpty() ? R.Title() : FString::Printf(TEXT("%s   /   %s"), *R.Title(), *R.Detail());
+	Y = H - Bar + 10.f * U;
+	Line(Title, 36.f * U, Y, Champagne, .95f * U, Medium);
+	const FString Keys = TEXT("SPACE / A PAUSE   ·   LEFT / RIGHT SCRUB   ·   V ANGLE   ·   ESC / B EXIT");
+	Canvas->StrLen(Medium, Keys, TW, TH);
+	Y = H - Bar + 12.f * U;
+	Line(Keys, W - 36.f * U - TW * .78f * U, Y, Soft, .78f * U, Medium);
+	const float Track = W - 72.f * U;
+	const float Progress = float(FMath::Clamp(R.Progress(), 0.0, 1.0));
+	Panel(36.f * U, H - 14.f * U, Track, 4.f * U, FLinearColor(1.f, 1.f, 1.f, .16f));
+	Panel(36.f * U, H - 14.f * U, Track * Progress, 4.f * U, Champagne);
+	Canvas->K2_DrawPolygon(nullptr, FVector2D(36.f * U + Track * Progress, H - 12.f * U), FVector2D(4.5f * U, 4.5f * U), 16, Ink);
 }

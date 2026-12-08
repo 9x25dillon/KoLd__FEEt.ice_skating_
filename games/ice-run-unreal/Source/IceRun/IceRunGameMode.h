@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "IceBridge.h"
 #include "IceFrame.h"
+#include "IceInstantReplay.h"
 #include "IceRunGameMode.generated.h"
 
 class AIceSkater;
@@ -110,6 +111,8 @@ public:
 	bool Showcase() const { return bPaused && !bShotsWithoutMenu; }
 
 	const FIceFrame& Frame() const { return Latest; }
+	/** scripts/instant_replay.gd: the slow-motion highlight, its camera and its HUD state. */
+	const FIceInstantReplay& InstantReplay() const { return Replay; }
 	/** game/podium.ts: true, with the gold block's foot (cm), while a result's podium stands on the ice. */
 	bool PodiumFocus(FVector& Centre) const
 	{
@@ -157,6 +160,15 @@ private:
 	/** Advances the bench's clock; when the last clip has played, the bench goes and the podium comes. */
 	void StepKissCry(float Dt);
 	void ClearKissCry();
+	/**
+	 * main.gd toggle_instant_replay: the run waits (and any menu stays under it) while the
+	 * highlight plays; the skater takes the live frame back after. A podium or bench on the
+	 * ice steps aside for it. False, with a notice, when nothing has been skated yet.
+	 */
+	bool StartReplay();
+	void StopReplay();
+	/** Plays the replay's snapshot on the skater, from Tick. */
+	void StepReplay(float Dt);
 	/** game/cast.ts via the catalog: a rival's look (model and costume), or null. */
 	TSharedPtr<FJsonObject> RivalLook(const FString& Name) const;
 	/** Content/Generated/skaters.json: a skeletal mesh path by folder, or empty. */
@@ -333,6 +345,13 @@ private:
 	FString AnnounceDetail;
 	double AnnounceLeft = 0.0;
 	int32 LastLandingTick = -1;
+	FIceInstantReplay Replay;
+	/** What the replay hid or showed, to put back: the skater's own hidden state, the podium and bench. */
+	bool bReplaySkaterHidden = false;
+	/** A frame still in flight when the replay began posed the skater live; the replay poses it again. */
+	bool bReplayRepose = false;
+	/** -IceInstantReplay=<seconds>: start the replay that far into the run, for stills. */
+	double ReplayAtSeconds = -1.0;
 	/** The pad shakes on a landing (main.gd rumble_enabled; Settings → Controller vibration). */
 	bool bRumbleOn = true;
 	/** main.gd paddle_layout, kept here for the preferences and handed to the controller. */

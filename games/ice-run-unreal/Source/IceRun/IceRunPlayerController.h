@@ -14,7 +14,10 @@ struct FIceMenuPresses
 	bool bCycleSetup = false;
 	bool bCycleMode = false;
 	bool bFullscreen = false;
-	bool bExport = false;
+	/** F9 / Backspace: the slow-motion instant replay, on or off (main.gd; the replay file is saved from Settings). */
+	bool bReplay = false;
+	/** B leaves a playing replay (main.gd); while skating it is the turn key. */
+	bool bReplayExit = false;
 	/** Esc / the pad's Menu button: the pause menu. */
 	bool bPause = false;
 	// Menu navigation; the game reads these only while its menu is open.

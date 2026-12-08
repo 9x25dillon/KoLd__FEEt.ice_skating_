@@ -390,3 +390,78 @@ void AIceRunGameMode::ClearKissCry()
 	if (bKissRunning && Skater) Skater->SetActorHiddenInGame(false);
 	bKissRunning = false;
 }
+
+namespace
+{
+	/** The podium's and the bench's actors, which step aside while a replay has the ice. */
+	template <typename T>
+	void HideAll(const TArray<TObjectPtr<T>>& Actors, bool bHide)
+	{
+		for (T* A : Actors)
+		{
+			if (A) A->SetActorHiddenInGame(bHide);
+		}
+	}
+}
+
+bool AIceRunGameMode::StartReplay()
+{
+	if (Replay.Active())
+	{
+		return true;
+	}
+	if (!Skater || !Replay.Start())
+	{
+		NoticeText = TEXT("Skate a passage or stick a jump first to unlock slow-mo instant replay.");
+		return false;
+	}
+	// The skater skates the highlight where it happened; a result's podium or bench steps aside.
+	bReplaySkaterHidden = Skater->IsHidden();
+	Skater->SetActorHiddenInGame(false);
+	HideAll(PodiumSkaters, true);
+	HideAll(PodiumBlocks, true);
+	HideAll(KissCrew, true);
+	HideAll(KissProps, true);
+	bReplayRepose = true;
+	UE_LOG(LogIceRun, Display, TEXT("Instant replay: %s / %s."), *Replay.Title(), *Replay.Detail());
+	return true;
+}
+
+void AIceRunGameMode::StopReplay()
+{
+	if (!Replay.Active())
+	{
+		return;
+	}
+	Replay.Stop();
+	HideAll(PodiumSkaters, false);
+	HideAll(PodiumBlocks, false);
+	HideAll(KissCrew, false);
+	HideAll(KissProps, false);
+	if (Skater)
+	{
+		Skater->SetActorHiddenInGame(bReplaySkaterHidden);
+		if (Latest.bValid)
+		{
+			Skater->ApplyFrame(Latest, true);
+		}
+	}
+	bReplayRepose = false;
+}
+
+void AIceRunGameMode::StepReplay(float Dt)
+{
+	if (!Replay.Active())
+	{
+		Replay.TickBanner(Dt);
+		return;
+	}
+	bool bChanged = false, bFirst = false;
+	const FIceInstantReplay::FSnap* Snap = Replay.Step(Dt, bChanged, bFirst);
+	if (Snap && Skater && (bChanged || bReplayRepose))
+	{
+		// instant_replay.gd: the pose snaps at the clip's start, as it loops.
+		Skater->ApplyFrame(Snap->Frame, bFirst && bChanged);
+	}
+	bReplayRepose = false;
+}

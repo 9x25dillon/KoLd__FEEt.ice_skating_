@@ -345,6 +345,8 @@ void AIceRunGameMode::StartRun()
 	{
 		for (const auto& Pair : RunExtra->Values) Options->SetField(FString(*Pair.Key), Pair.Value);
 	}
+	StopReplay();
+	Replay.Clear();
 	ClearPodium();
 	ClearKissCry();
 	bKissDone = false;
@@ -424,6 +426,15 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	}
 	Latest = Frame;
 	Skater->ApplyFrame(Latest, bSnap);
+	if (Replay.Active())
+	{
+		bReplayRepose = true;
+	}
+	else if (bPlaying && !bPaused && RunLive())
+	{
+		// main.gd: the replay keeps what was skated, not what a menu or a result shows.
+		Replay.Record(Latest);
+	}
 	// main.gd apply_partner: the partner's own sim state, carried up by the lift's height.
 	const TSharedPtr<FJsonObject>* Pairs = nullptr;
 	const bool bPairs = Latest.Raw->TryGetObjectField(TEXT("pairs"), Pairs) && Pairs->IsValid();
@@ -637,6 +648,12 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			Ask->SetNumberField(TEXT("score"), 60.0);
 			Bridge.Send(TEXT("podiumPreview"), Ask);
 		}
+		double ReplayAt = -1.0;
+		if (Reply.Op == TEXT("start") && FParse::Value(FCommandLine::Get(), TEXT("IceInstantReplay="), ReplayAt))
+		{
+			// For stills of the instant replay: it starts this many seconds into the run.
+			ReplayAtSeconds = ReplayAt;
+		}
 		int32 KissPlace = 1;
 		if (Reply.Op == TEXT("start") && (FParse::Param(FCommandLine::Get(), TEXT("IceKissCryPreview")) || FParse::Value(FCommandLine::Get(), TEXT("IceKissCryPreview="), KissPlace)))
 		{
@@ -823,7 +840,7 @@ void AIceRunGameMode::HandleMenus()
 		Settings->SetFullscreenMode(Settings->GetFullscreenMode() == EWindowMode::Windowed ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
 		Settings->ApplyResolutionSettings(false);
 	}
-	if (Presses.bCycleCamera && Latest.bValid)
+	if (Presses.bCycleCamera && Latest.bValid && !Replay.Active())
 	{
 		ShotCamera->Cycle(Latest.State);
 	}
@@ -841,6 +858,21 @@ void AIceRunGameMode::HandleMenus()
 	}
 	if (!bOperational || bSmoke)
 	{
+		return;
+	}
+	if (Replay.Active())
+	{
+		// main.gd _unhandled_key_input / _input while the replay plays: Esc, F9, Backspace, B or the pad's
+		// B or Menu leave it; Space or A pauses; V or View changes the angle; left and right scrub.
+		if (Presses.bReplay || Presses.bReplayExit || Presses.bPause || Presses.bBack)
+		{
+			StopReplay();
+			return;
+		}
+		if (Presses.bAccept) Replay.TogglePause();
+		if (Presses.bCycleCamera) Replay.CycleAngle();
+		if (Presses.bLeft) Replay.Scrub(-FIceInstantReplay::ScrubSeconds);
+		if (Presses.bRight) Replay.Scrub(FIceInstantReplay::ScrubSeconds);
 		return;
 	}
 	if (bPaused)
@@ -885,6 +917,11 @@ void AIceRunGameMode::HandleMenus()
 		OpenMenu();
 		return;
 	}
+	if (Presses.bReplay)
+	{
+		StartReplay();
+		return;
+	}
 	if (Presses.bCycleSetup)
 	{
 		ChangeSetup(1);
@@ -903,10 +940,6 @@ void AIceRunGameMode::HandleMenus()
 	{
 		StartRun();
 	}
-	if (Presses.bExport)
-	{
-		Bridge.Send(TEXT("export"));
-	}
 }
 
 void AIceRunGameMode::Tick(float DeltaSeconds)
@@ -919,7 +952,11 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	{
 		OnReply(Reply);
 	}
-	StepKissCry(DeltaSeconds);
+	if (!Replay.Active())
+	{
+		// The bench waits while a replay has the ice.
+		StepKissCry(DeltaSeconds);
+	}
 	if (bFaulted)
 	{
 		return;
@@ -935,6 +972,11 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	HandleMenus();
+	if (ReplayAtSeconds >= 0.0 && RunLive() && Latest.Elapsed >= ReplayAtSeconds && StartReplay())
+	{
+		ReplayAtSeconds = -1.0;
+	}
+	StepReplay(DeltaSeconds);
 	if (PreviewLeft > 0.0)
 	{
 		PreviewLeft -= DeltaSeconds;
@@ -945,7 +987,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	{
 		// main.gd fill_audio's inputs: the blade's level by speed (quiet in the air, down, or under a menu), the slip's scrape.
 		const FIceState& S = Latest.State;
-		const bool bLive = bPlaying && !bPaused;
+		const bool bLive = bPlaying && !bPaused && !Replay.Active();
 		const float Speed = float(S.Vel.Size());
 		const float Level = bLive && S.JumpPhase != IceJumpPhase::Air && !S.bFallen ? FMath::Clamp(Speed / 12.f, 0.f, .55f) : 0.f;
 		const float Scrape = FMath::Clamp(float(S.Blade[0].LatSlipAccel + S.Blade[1].LatSlipAccel), 0.f, 4.f) * .08f;
@@ -958,7 +1000,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	}
 	if (Partner)
 	{
-		Partner->SetEffects(bPlaying && !bPaused);
+		Partner->SetEffects(bPlaying && !bPaused && !Replay.Active());
 	}
 	if (Skater)
 	{
@@ -966,13 +1008,13 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		Rink->UpdateCrowd(Skater->GetActorLocation(), DeltaSeconds);
 	}
 	// The music waits with the run while a menu is up.
-	const bool bHold = bPaused && RunLive();
+	const bool bHold = (bPaused || Replay.Active()) && RunLive();
 	if (Music && bHold != bMusicPaused)
 	{
 		bMusicPaused = bHold;
 		Music->SetPaused(bHold);
 	}
-	if (Latest.bValid && Latest.bFinished && !bPaused && !bSmoke && ShotTimes.Num() == 0)
+	if (Latest.bValid && Latest.bFinished && !bPaused && !Replay.Active() && !bSmoke && ShotTimes.Num() == 0)
 	{
 		// The result stays on the ice a moment, then the menu offers what is next.
 		FinishedFor = FinishedFor < 0.0 ? 0.0 : FinishedFor + DeltaSeconds;
@@ -981,7 +1023,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 			OpenMenu(TEXT("result"));
 		}
 	}
-	if (!bPlaying || !bOperational || bPaused)
+	if (!bPlaying || !bOperational || bPaused || Replay.Active())
 	{
 		TickDebt = 0.0;
 	}
@@ -1453,7 +1495,13 @@ void AIceRunGameMode::SenseLanding()
 	}
 	// main.gd: the hall rises for a clean landing, barely for one that is not.
 	Rink->CrowdReact(bClean ? 1.0 : .12);
-	Announce(bClean ? TEXT("CLEAN LANDING") : TEXT("FIND YOUR EDGE"), FString::Printf(TEXT("%.2f rotations   /   Jump TES %.2f"), Turned, Latest.Technical));
+	const FString Detail = FString::Printf(TEXT("%.2f rotations   /   Jump TES %.2f"), Turned, Latest.Technical);
+	Announce(bClean ? TEXT("CLEAN LANDING") : TEXT("FIND YOUR EDGE"), Detail);
+	if (bClean)
+	{
+		// main.gd: a clean landing is the highlight, once its check-out has been skated.
+		Replay.MarkHighlight(TEXT("CLEAN LANDING"), Detail);
+	}
 	AIceRunPlayerController* PC = Player();
 	if (bRumbleOn && PC)
 	{

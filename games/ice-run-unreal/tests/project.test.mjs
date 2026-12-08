@@ -141,6 +141,47 @@ test("the kiss-and-cry seats you and Mara where kiss_cry.gd does, then gives way
   assert.match(mode, /ClearKissCry\(\);\s+bKissDone = false;/, 'every run starts with the bench cleared');
 });
 
+test("the instant replay keeps instant_replay.gd's spans, speed, angles and shots, on F9", () => {
+  const gd = readFileSync(join(godot, 'scripts/instant_replay.gd'), 'utf8');
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const h = read('Source/IceRun/IceInstantReplay.h');
+  const cpp = read('Source/IceRun/IceInstantReplay.cpp');
+  const gdConst = name => Number(gd.match(new RegExp(`^const ${name} := ([\\d.]+)`, 'm'))[1]);
+  // Godot counts 60 Hz frames; Unreal keeps the same spans in sim seconds.
+  const frames = name => Number(h.match(new RegExp(`${name} = ([\\d.]+) / 60\\.0;`))[1]);
+  assert.equal(frames('RingSeconds'), gdConst('RING_MAX'));
+  assert.equal(frames('TailSeconds'), gdConst('TAIL_FRAMES'));
+  // has_clip: 18 frames of highlight span 17 frame gaps, 24 of passage span 23.
+  assert.match(gd, /highlight\.size\(\) >= 18 or ring\.size\(\) >= 24/);
+  assert.equal(frames('HighlightSeconds'), 17);
+  assert.equal(frames('PassageSeconds'), 23);
+  assert.match(main, /instant_replay\.scrub\(4\.0\)/);
+  assert.equal(frames('ScrubSeconds'), 4);
+  assert.equal(Number(h.match(/SlowRate = ([\d.]+);/)[1]), gdConst('SLOW_RATE'));
+  assert.equal(Number(h.match(/ReadySeconds = ([\d.]+);/)[1]), Number(gd.match(/highlight_detail = pending_detail\s+ready_banner_time = ([\d.]+)/)[1]));
+  const names = s => [...s.matchAll(/"([A-Z -]+)"/g)].map(m => m[1]);
+  assert.deepEqual(names(cpp.match(/Names\[Angles\] = \{([^}]*)\}/)[1]), names(gd.match(/ANGLE_NAMES := \[([^\]]*)\]/)[1]));
+  // The director's cuts and each angle's shot: the same numbers in the same order.
+  assert.match(gd, /cut = 1 if progress < 0\.38 else \(2 if progress < 0\.72 else 3\)/);
+  assert.match(cpp, /Cut = Progress < \.38 \? 1 : \(Progress < \.72 \? 2 : 3\);/);
+  const numbers = (text, from, to, comment) => {
+    const block = text.slice(text.indexOf(from), text.indexOf(to)).replace(comment, '');
+    // Standalone literals, without the 0-3 of switches, clamps and Godot's Vector3(0.0, y, 0.0) padding.
+    return [...block.matchAll(/(?<![\w.])-?\d*\.?\d+/g)].map(m => Number(m[0])).filter(n => ![0, 1, 2, 3].includes(n));
+  };
+  assert.deepEqual(numbers(cpp, 'if (Cut == 1)', 'CurrentShot = Shot;', /\/\/.*$/gm), numbers(gd, 'if cut == 1:', 'var k :=', /#.*$/gm));
+  assert.match(gd, /exp\(-clampf\(dt, 0\.001, 0\.05\) \* 9\.0\)/);
+  assert.match(read('Source/IceRun/IceShotCamera.cpp'), /FMath::Exp\(-FMath::Clamp\(double\(Dt\), \.001, \.05\) \* 9\.0\)/);
+  // main.gd: F9 and Backspace toggle it, and the replay file is saved from Settings.
+  assert.match(main, /KEY_F9, KEY_BACKSPACE: toggle_instant_replay\(\)/);
+  const pc = read('Source/IceRun/IceRunPlayerController.cpp');
+  assert.match(pc, /Pressed\(EKeys::F9\) \|\| Pressed\(EKeys::BackSpace\)\) Menu\.bReplay = true;/);
+  assert.match(read('Source/IceRun/IceRunMenus.cpp'), /"Save this skate's replay".*SendOp\(TEXT\("export"\)/);
+  // A clean landing is the highlight.
+  assert.match(main, /instant_replay\.mark_highlight\("CLEAN LANDING"/);
+  assert.match(read('Source/IceRun/IceRunGameMode.cpp'), /if \(bClean\)\s+\{[^}]*Replay\.MarkHighlight\(TEXT\("CLEAN LANDING"\), Detail\);/);
+});
+
 const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
 const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
 const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));
