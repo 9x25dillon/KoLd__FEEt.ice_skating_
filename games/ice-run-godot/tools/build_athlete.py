@@ -300,7 +300,11 @@ def near_wrist(co):return min((co-wrist_l).length,(co-mirror(wrist_l)).length)<.
 # A sweetheart front and a low scooped back: skaters' necklines.
 def neckline(x,y):
  # Tailored top (partner shirt or coach jacket): a high collar, a shallow V in front, close round the back.
- if TAILORED:return collar_z-(.05-.035*min(1,abs(x)/.07) if y<0 else .015)
+ # Past the side of the neck (0.31 of the shoulder joint's reach: 6.5 cm on the partner, 5 on the coach) it
+ # climbs away, 2 cm for every 1 cm out, so the cloth covers the top of the shoulder: the shoulder rises
+ # above collar height there (1.6 cm at 10 cm out on the partner), and a flat line left a wedge of bare
+ # skin at each corner of the collar with the skin's ragged edge showing (the collar sliver).
+ if TAILORED:return collar_z-(.05-.035*min(1,abs(x)/.07) if y<0 else .015)+2*max(0,abs(x)-.31*shoulder_l.x)
  # Never far above the armpit where it meets the armhole, or the corner stands up as a peak.
  if y<0:line=collar_z-.075-.05*(1-min(1,abs(x)/.11)**2)
  else:line=collar_z-.16+.09*min(1,abs(x)/.16)
@@ -359,9 +363,23 @@ dress=carve(body,'Bodice',(lambda f:is_bodice(f) or is_sleeve(f)) if TAILORED el
 sheer=None if TAILORED else carve(body,'Sleeves',is_sleeve,.0022,sleeve,edge=clean_sleeve)
 boots=carve(body,'Boots',is_boot,.0075,leather,smooth=14)
 # Tailored trousers: the legs' and seat's own faces, smoothed like the boots so they hang as cloth, not paint.
+# They fall over the boot (the cosmetic list, 2026-12-02: "trousers over the boot"), as men's skating
+# trousers and a coach's do: the leg's faces are kept down to a hem on a slant, resting on the instep in
+# front and lower at the heel, and the steel-and-boot pass below lifts them clear of the boot's shaft.
+TROUSER_HEM_FRONT,TROUSER_HEM_BACK=ankle_z+.012,ankle_z-.03
+def foot_forward(x):
+ side='L' if x>0 else 'R';ankle=ankle_l if x>0 else mirror(ankle_l)
+ toe=arm.bones['Foot'+side].tail_local
+ return ankle,Vector((toe.x-ankle.x,toe.y-ankle.y,0)).normalized()
+def trouser_hem(p):
+ ankle,fwd=foot_forward(p.x)
+ d=Vector((p.x-ankle.x,p.y-ankle.y,0))
+ cos=d.normalized().dot(fwd) if d.length>1e-6 else 0
+ return TROUSER_HEM_BACK+(TROUSER_HEM_FRONT-TROUSER_HEM_BACK)*(1+cos)/2
 def is_trouser(f):
  c=centre(f)
- return boot_top-.03<c.z<SHIRT_HEM+.01 and face_mean(f,'ArmL','ArmR','ForearmL','ForearmR','HandL','HandR')<.5
+ low=c.z>trouser_hem(c) and face_mean(f,'FootL','FootR')<.5 if TAILORED else c.z>boot_top-.03
+ return low and c.z<SHIRT_HEM+.01 and face_mean(f,'ArmL','ArmR','ForearmL','ForearmR','HandL','HandR')<.5
 trousers=carve(body,'Trousers',is_trouser,.005,tights,smooth=8) if TAILORED else None
 # ---- skin under the costume is gone; legs wear tights ----
 bm=bmesh.new();bm.from_mesh(body.data);bm.faces.ensure_lookup_table()
@@ -550,8 +568,9 @@ else:
 
 # ---- crystals along the neckline, thinning down the bodice (none on the coach) ----
 gems=[]
-# Menswear's shirt runs to the wrists, so its top edge is the collar only near the middle.
-front=[] if COACH else [v.co.copy() for v in dress.data.vertices if v.co.y<0 and (not MENSWEAR or (abs(v.co.x)<.09 and v.co.z>waist.z+.15))]
+# Menswear's shirt runs to the wrists, so its top edge is the collar only near the middle: out to where
+# the tailored neckline climbs onto the shoulder (neckline()), past which a crystal sat alone on the chest.
+front=[] if COACH else [v.co.copy() for v in dress.data.vertices if v.co.y<0 and (not MENSWEAR or (abs(v.co.x)<.31*shoulder_l.x+.005 and v.co.z>waist.z+.15))]
 if front:
  front_top={}
  for p in front:
@@ -657,6 +676,59 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
    n=(j+1)%RING;p=i*RING;q=(i+1)*RING
    f.append((p+j,p+n,q+n,q+j))
  parts.append(own_mesh('Boot collar '+side,v,f,sole_mat,w))
+ if TAILORED:
+  # The trousers over the boot (is_trouser kept the leg's faces down to the slanted hem): every
+  # trouser point inside the boot's outline, grown by an ease that deepens toward the hem, is lifted
+  # out to it. Above the shaft the outline shrinks back to nothing by FLARE_TOP, so the leg tapers
+  # into the cloth above with no step. Below the shaft's top the cloth takes the boot's own
+  # Foot/Shin weights, so the two bend at the ankle as one.
+  FLARE_TOP=boot_top+.12
+  def boot_at(z):
+   for (z0,*a),(z1,*b) in zip(rows,rows[1:]):
+    if z0<=z<=z1:return [x+(y-x)*(z-z0)/(z1-z0) for x,y in zip(a,b)]
+   return list(rows[-1][1:]) if z>rows[-1][0] else list(rows[0][1:])
+  shaft_top=rows[-1][0]
+  def clear(co):
+   if co.z>=FLARE_TOP:return co
+   fr,bk,half=boot_at(min(co.z,shaft_top))
+   drop=max(0,min(1,(shaft_top-co.z)/(shaft_top-TROUSER_HEM_BACK)))
+   ease=.007+.007*drop
+   # Full clearance until 1.5 cm above the shaft, past its padded collar, then tapering away.
+   grow=1 if co.z<=shaft_top+.015 else (FLARE_TOP-co.z)/(FLARE_TOP-shaft_top-.015)
+   cs=(fr+bk)/2;reach=((fr-bk)/2+ease)*grow;wide=(half+ease)*grow
+   s=(co-ankle).dot(forward)-cs;l=(co-ankle).dot(lateral)
+   r=math.hypot(s/reach,l/wide) if reach>1e-6 and wide>1e-6 else 2
+   if r>=1 or r<1e-6:return co
+   return at(cs+s/r,l/r,co.z)
+  tm=trousers.data
+  mine=[v for v in tm.vertices if (v.co.x>0)==(sign>0) and v.co.z<FLARE_TOP]
+  edges={}
+  for poly in tm.polygons:
+   for e in poly.edge_keys:edges[e]=edges.get(e,0)+1
+  rim={i for e,n in edges.items() if n==1 for i in e}
+  for v in mine:
+   if v.index in rim and v.co.z<boot_top:v.co.z=trouser_hem(v.co)
+   v.co=clear(v.co)
+  # Lifting leaves kinks where neighbours were pushed by different amounts: relax across, then clear again.
+  near={v.index:set() for v in mine}
+  for (i,j),n in edges.items():
+   if i in near and j in near:near[i].add(j);near[j].add(i)
+  for _ in range(4):
+   moved={}
+   for v in mine:
+    if v.index in rim or not near[v.index]:continue
+    avg=sum((tm.vertices[j].co for j in near[v.index]),Vector())/len(near[v.index])
+    moved[v.index]=Vector((v.co.x*.5+avg.x*.5,v.co.y*.5+avg.y*.5,v.co.z))
+   for i,co in moved.items():tm.vertices[i].co=clear(co)
+  names_t={g.index:g.name for g in trousers.vertex_groups}
+  for v in mine:
+   if v.co.z>boot_top+.02:continue
+   blend=max(0,min(1,(v.co.z-ankle_z+.01)/.1))
+   for g in list(v.groups):
+    if names_t[g.group] not in ('Foot'+side,'Shin'+side):trousers.vertex_groups[g.group].remove([v.index])
+   for name,wt in (('Foot'+side,1-blend),('Shin'+side,blend)):
+    (trousers.vertex_groups.get(name) or trousers.vertex_groups.new(name=name)).add([v.index],wt,'REPLACE')
+  tm.update()
  if not COACH:
   # Rocker blade: bows along a 2.1 m radius, then sweeps up into the toe pick.
   v,f,w=[],[],[]
@@ -702,7 +774,8 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
  parts.append(own_mesh('Sole '+side,v,f,sole_mat,w))
  # Laces crossing the instep and shaft, on the boot's own front line.
  v,f,w=[],[],[]
- lace_top=rows[-1][0]-.012
+ # Under tailored trousers the laces stop at the hem (each crossing climbs 13 mm): higher up they stand proud of the oval shaft and poke through the cloth.
+ lace_top=min(rows[-1][0]-.012,TROUSER_HEM_FRONT-.013) if TAILORED else rows[-1][0]-.012
  z=rows[2][0]+.012
  while z<lace_top:
   for wa,wb in ((-.016,.016),(.016,-.016)):
