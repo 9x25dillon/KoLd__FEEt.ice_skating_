@@ -50,6 +50,20 @@ test("the C++ skater keeps skater.gd's constants", () => {
     compared++;
   }
   assert.ok(compared >= 25, `only ${compared} constants compared`);
+  // Flowy skating presentation parity with skater.gd (3f9adbc): springs, 1.45 s check-out, chest carriage, port de bras.
+  const header = read('Source/IceRun/IceSkater.h');
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+  for (const token of [
+    'void SpringStep(', 'void AIceSkater::FollowLanding(', 'double AIceSkater::CheckoutAmount(',
+    'ChestLift', 'BreathClock', 'EdgeFlow', 'HeadTilt', 'PointedFwd', 'FreePole', 'InsideEdge',
+    'MotionRate', 'LandingExit',
+  ]) assert.ok(cpp.includes(token), `IceSkater.cpp should include ${token}`);
+  for (const member of ['ArmVel[4]', 'FreeVel[2]', 'CheckoutLandedTick', 'LandingExitLeft']) {
+    assert.ok(header.includes(member), `IceSkater.h should declare ${member}`);
+  }
+  for (const field of ['TEXT("strokeFoot")', 'TEXT("landed")', 'TEXT("landingQuality")', 'TEXT("twoFoot")']) {
+    assert.ok(frameCpp.includes(field), `IceFrame.cpp should parse ${field}`);
+  }
 });
 
 test('both clients count the sim ticks the debt clamp drops, and say so in the same words', () => {

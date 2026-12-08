@@ -94,6 +94,9 @@ private:
 	void FollowSpin(float Dt, bool bUpright, bool bAir);
 	double ExitProgress() const;
 	double ExitAmount() const;
+	void FollowLanding(float Dt, bool bAir, bool bSpinning);
+	double CheckoutProgress() const;
+	double CheckoutAmount() const;
 	/** A sim vector (m) in the body frame, from the body's current facing. */
 	FVector BodyFromSim(double X, double Y) const;
 	FVector ToComponent(const FVector& BodyPoint) const;
@@ -149,6 +152,7 @@ private:
 	double UpperTurn = 0.0;
 	double HeadTurn = 0.0;
 	double HeadDown = 0.0;
+	double HeadTilt = 0.0;
 	double Backing = 0.0;
 
 	// skater.gd's face. The eyes reach a new target first and the head catches up, so how far they
@@ -170,7 +174,8 @@ private:
 	double SinceBlink = 1.5;
 	bool bFaceWasAirborne = false;
 	double ArmEnergy = 0.0;
-	double SwayClock = 0.0;
+	double BreathClock = 0.0;
+	double EdgeFlow = 0.0;
 	double ArmLag = 0.0;
 	double ArmLagRate = 0.0;
 	double ArmLastYaw = 0.0;
@@ -182,17 +187,24 @@ private:
 	double SpinExitLeft = 0.0;
 	double SpinExitPower = 0.0;
 	double ArmOpen[2] = {1.0, 1.0};
+	int32 CheckoutLandedTick = -1;
+	double LandingExitLeft = 0.0;
+	double LandingExitPower = 0.0;
+	int32 LandingFoot = 1;
+	double LandingSign = 1.0;
 
 	double FallClock = -1.0;
 	double FallSide = 1.0;
 
 	FVector TrunkOffsets[4];
 	FVector FreeFeet[2];
+	FVector FreeVel[2];
 	FVector PrepFeet[2];
 	double PrepAmount[2] = {0.0, 0.0};
 	double FootOnIce[2] = {1.0, 1.0};
 	bool bBladeWasOnIce[2] = {true, true};
 	FVector ArmTargets[4];
+	FVector ArmVel[4];
 	FVector HandLast[2];
 	FVector HandAim[2];
 	FVector ContactSlide[2];

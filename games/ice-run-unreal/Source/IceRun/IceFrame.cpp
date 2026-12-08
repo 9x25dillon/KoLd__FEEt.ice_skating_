@@ -79,6 +79,21 @@ namespace
 		Prep.Lift = Number(O, TEXT("lift"));
 		return Prep;
 	}
+
+	FIceLanded ParseLanded(const TSharedPtr<FJsonObject>& O)
+	{
+		FIceLanded Landed;
+		if (!O.IsValid()) return Landed;
+		Landed.bValid = true;
+		Landed.Tick = int32(Number(O, TEXT("tick"), -1.0));
+		Landed.Revolutions = int32(Number(O, TEXT("revolutions")));
+		Landed.LandingQuality = Number(O, TEXT("landingQuality"), 0.7);
+		Landed.Direction = Number(O, TEXT("direction"), 1.0);
+		Landed.bTwoFoot = Flag(O, TEXT("twoFoot"));
+		Landed.bStepOut = Flag(O, TEXT("stepOut"));
+		Landed.bFall = Flag(O, TEXT("fall"));
+		return Landed;
+	}
 }
 
 FIceFrame FIceFrame::Parse(const TSharedPtr<FJsonObject>& Snapshot)
@@ -101,6 +116,7 @@ FIceFrame FIceFrame::Parse(const TSharedPtr<FJsonObject>& Snapshot)
 	State.ComZ = Number(S, TEXT("comZ"), 0.95);
 	State.Knee = Number(S, TEXT("knee"), 0.35);
 	State.StrokeTime = Number(S, TEXT("strokeTime"));
+	State.StrokeFoot = int32(Number(S, TEXT("strokeFoot")));
 	State.IntAccel = Number(S, TEXT("intAccel"));
 	State.BalanceError = Number(S, TEXT("balanceError"));
 	State.Twist = Number(S, TEXT("twist"));
@@ -116,6 +132,7 @@ FIceFrame FIceFrame::Parse(const TSharedPtr<FJsonObject>& Snapshot)
 	State.JumpVz = Number(Jump, TEXT("vz"));
 	State.JumpRotation = Number(Jump, TEXT("rotation"));
 	State.JumpInertia = Number(Jump, TEXT("inertia"));
+	State.Landed = ParseLanded(Child(S, TEXT("landed")));
 	const TSharedPtr<FJsonObject> Spin = Child(S, TEXT("spin"));
 	State.SpinPosition = int32(Number(Spin, TEXT("position")));
 	State.SpinInertia = Number(Spin, TEXT("inertia"));

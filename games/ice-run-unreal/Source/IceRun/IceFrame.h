@@ -65,6 +65,19 @@ struct FIceFootPrep
 	double Lift = 0.0;
 };
 
+/** sim/jump.ts JumpResult, sent as state.landed: what skater.gd / IceSkater reads for jump check-out. */
+struct FIceLanded
+{
+	bool bValid = false;
+	int32 Tick = -1;
+	int32 Revolutions = 0;
+	double LandingQuality = 0.7;
+	double Direction = 1.0;
+	bool bTwoFoot = false;
+	bool bStepOut = false;
+	bool bFall = false;
+};
+
 /** The solver's SkaterState, the fields scripts/skater.gd poses from. */
 struct FIceState
 {
@@ -77,6 +90,7 @@ struct FIceState
 	double ComZ = 0.95;
 	double Knee = 0.35;
 	double StrokeTime = 0.0;
+	int32 StrokeFoot = 0;
 	double IntAccel = 0.0;
 	double BalanceError = 0.0;
 	double Twist = 0.0;
@@ -96,6 +110,7 @@ struct FIceState
 	FIceBlade Blade[2];
 	FIceSupport Support;
 	FIceFootPrep FootPrep[2];
+	FIceLanded Landed;
 };
 
 /** A trace sample: both blades' contacts, every fourth tick (bridge/engine.mjs advance). */
