@@ -24,9 +24,11 @@ func info(key: String, value: Variant) -> void:
 func catalog_stub() -> Dictionary:
 	return {
 		"setups": [
-			{"id": "explorer", "name": "Blade Explorer", "description": "Lean and pressure."},
 			{"id": "simulation", "name": "Simulation", "description": "One stick per blade."},
+			{"id": "explorer", "name": "Blade Explorer", "description": "Lean and pressure."},
+			{"id": "experimental", "name": "Experimental", "description": "One trigger per leg."},
 			{"id": "diggate", "name": "Dig Gate", "description": "Dig to turn."},
+			{"id": "repertoire", "name": "Full Repertoire", "description": "Dedicated turn and glide bindings."},
 		],
 		"steady": {"defaults": {"explorer": "light"}},
 		"motion": {"styles": []},
@@ -343,27 +345,30 @@ func group_scroll_restore() -> void:
 	await process_frame
 	await process_frame
 	await process_frame
-	var steady = find_button(m.menu, "Controller vibration")
-	check("settings_page_built", steady != null, "rumble toggle present")
-	if steady == null:
+	# Pick a same-page toggle well below the 1080p fold (975 px menu_scroll).
+	# After #145 raised the canvas_items viewport from 1440x900 to 1920x1080,
+	# "Controller vibration" sat above the fold with a 3-setup stub (scroll_vertical = 0).
+	var target = find_button(m.menu, "Elite paddles")
+	check("settings_page_built", target != null, "below-fold paddles toggle present")
+	if target == null:
 		await free_main(m)
 		return
-	steady.grab_focus()
+	target.grab_focus()
 	await process_frame
 	await process_frame
 	info("scroll_geometry", "scroll=%s menu=%s" % [str(m.menu_scroll.size), str(m.menu.size)])
 	var prev = m.menu_scroll.scroll_vertical
 	info("scroll_before_toggle", prev)
-	check("scroll_reached_content", prev > 0, "follow_focus scrolled to the bottom-half control")
-	steady.pressed.emit()
+	check("scroll_reached_content", prev > 0, "follow_focus scrolled to the below-fold control (scroll %d)" % prev)
+	target.pressed.emit()
 	await process_frame
 	await process_frame
 	await process_frame
 	var after = m.menu_scroll.scroll_vertical
 	info("scroll_after_toggle", after)
-	check("scroll_restored_on_toggle", absi(after - prev) <= 60, "D3: same-page rebuild keeps scroll near the toggled control (prev %d, after %d)" % [prev, after])
+	check("scroll_restored_on_toggle", prev > 0 and after > 0 and absi(after - prev) <= 60, "D3: same-page rebuild keeps scroll near the toggled control (prev %d, after %d)" % [prev, after])
 	var owner = m.get_viewport().gui_get_focus_owner()
-	check("focus_restored_on_toggle", owner is Button and str(owner.text).begins_with("Controller vibration"), "keyed focus returns to the toggled control")
+	check("focus_restored_on_toggle", owner is Button and str(owner.text).begins_with("Elite paddles"), "keyed focus returns to the toggled control")
 	await free_main(m)
 
 func write_prefs(text: String) -> void:
