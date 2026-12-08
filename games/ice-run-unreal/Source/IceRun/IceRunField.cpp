@@ -1,5 +1,6 @@
 // The career's field on the ice: the warm-up group before a program (game/warmup.ts) and the
-// podium after a result (game/podium.ts). The twin of main.gd's apply_warmup and scripts/podium.gd.
+// kiss-and-cry and the podium after a result (game/kisscry.ts, game/podium.ts). The twin of main.gd's
+// apply_warmup, scripts/kiss_cry.gd and scripts/podium.gd.
 // Every skater here is posed by AIceSkater from a sim state the bridge sent, like the player and
 // the pairs partner; nothing here scores, places or moves anyone.
 #include "IceRunGameMode.h"
@@ -10,6 +11,8 @@
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/TextRenderActor.h"
+#include "Components/TextRenderComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -203,4 +206,187 @@ void AIceRunGameMode::ClearPodium()
 	PodiumBlocks.Empty();
 	bPodiumBuilt = false;
 	if (Skater) Skater->SetActorHiddenInGame(false);
+}
+
+namespace
+{
+	// scripts/kiss_cry.gd, in its own frame: facing the camera along +z, so x is across the bench.
+	// That frame is the world's turned to face the podium camera (Unreal +Y): (x, y up, z) -> (x, z, y).
+	// Facing the camera, the skater's left is +x (ceremony.ts kc.listen: "coach on her left").
+	constexpr double KissSkaterX = -.32;
+	constexpr double KissCoachX = .34;
+	/** Each turned a little toward the other, radians (kiss_cry.gd: rotation.y PI + .06 and PI - .14). */
+	constexpr double KissSkaterTurn = .06;
+	constexpr double KissCoachTurn = -.14;
+	/** Mara's hair only (kiss_cry.gd COACH_SKIN): her jacket and trousers are not costume slots. */
+	const TCHAR* const KissCoachHair = TEXT("4a3528");
+
+	/** A state moved across the bench by X metres and turned by Turn radians, anticlockwise in the sim's plan. */
+	FIceFrame Seated(FIceFrame Frame, double X, double Turn)
+	{
+		FIceState& S = Frame.State;
+		const auto Rotate = [Turn](const FVector2D& V) { return FVector2D(V.X * FMath::Cos(Turn) - V.Y * FMath::Sin(Turn), V.X * FMath::Sin(Turn) + V.Y * FMath::Cos(Turn)); };
+		S.Pos.X += X;
+		S.Heading = Rotate(S.Heading);
+		for (FIceBlade& B : S.Blade)
+		{
+			B.Contact.X += X;
+			B.Tangent = Rotate(B.Tangent);
+		}
+		S.Vel = FVector2D::ZeroVector;
+		S.YawRate = 0.0;
+		return Frame;
+	}
+}
+
+void AIceRunGameMode::BuildKissCry(const TSharedPtr<FJsonObject>& KissCry)
+{
+	ClearKissCry();
+	const FIceFrame Bench = KissCry.IsValid() ? FIceFrame::Parse(KissCry) : FIceFrame();
+	if (!Bench.bValid) return;
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Steps = nullptr;
+		if (!KissCry->TryGetArrayField(Who == 0 ? TEXT("sequence") : TEXT("coachSequence"), Steps)) continue;
+		for (const TSharedPtr<FJsonValue>& V : *Steps)
+		{
+			const TSharedPtr<FJsonObject> Step = V.IsValid() ? V->AsObject() : nullptr;
+			if (Step.IsValid()) KissSequence[Who].Add(TPair<FString, double>(Step->GetStringField(TEXT("clip")), Step->GetNumberField(TEXT("seconds"))));
+		}
+	}
+	if (KissSequence[0].Num() == 0) return;
+	KissCentre = IceSimSpace::Point(Bench.State.Pos.X, Bench.State.Pos.Y);
+	const auto Local = [this](double X, double Y, double Z) { return KissCentre + FVector(X, Z, Y) * IceSimSpace::CmPerM; };
+
+	// The bench, padded and dark, under their pelvises; the board behind it with its name.
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	const struct { FVector Size, At; FColor Colour; } Boxes[] = {
+		{FVector(1.7, .5, .42), Local(0, .21, -.14), FColor(0x1f, 0x2a, 0x3a)},
+		{FVector(2.8, .06, 1.6), Local(0, .8, -.75), FColor(0x2b, 0x3d, 0x5c)},
+	};
+	for (const auto& B : Boxes)
+	{
+		AStaticMeshActor* Prop = Cube ? GetWorld()->SpawnActor<AStaticMeshActor>(Params) : nullptr;
+		if (!Prop) continue;
+		Prop->SetMobility(EComponentMobility::Movable);
+		Prop->GetStaticMeshComponent()->SetStaticMesh(Cube);
+		// The engine's cube is a metre a side.
+		Prop->SetActorScale3D(B.Size);
+		Prop->SetActorLocation(B.At);
+		if (Plain)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Plain, Prop);
+			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(B.Colour));
+			Prop->GetStaticMeshComponent()->SetMaterial(0, M);
+		}
+		KissProps.Add(Prop);
+	}
+	if (ATextRenderActor* Title = GetWorld()->SpawnActor<ATextRenderActor>(Params))
+	{
+		UTextRenderComponent* T = Title->GetTextRender();
+		T->SetText(FText::FromString(TEXT("KISS & CRY")));
+		T->SetWorldSize(31.f);
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetTextRenderColor(FColor(0xe9, 0xee, 0xf6));
+		// A text render reads along its +X; yaw 90 turns it to the camera (+Y).
+		Title->SetActorLocationAndRotation(Local(0, 1.35, -.715), FRotator(0, 90, 0));
+		KissProps.Add(Title);
+	}
+
+	// You, in your own model and costume, and Mara beside you, each in the bridge's settled state.
+	AIceSkater* You = SpawnFieldSkater(TEXT("You"), true);
+	const FString CoachPath = SkaterAsset(TEXT("coach-mara"));
+	AIceSkater* Mara = nullptr;
+	if (!CoachPath.IsEmpty())
+	{
+		Mara = GetWorld()->SpawnActor<AIceSkater>(Params);
+		if (Mara)
+		{
+			Mara->LoadModel(CoachPath);
+			TSharedRef<FJsonObject> Hair = MakeShared<FJsonObject>();
+			Hair->SetStringField(TEXT("hair"), KissCoachHair);
+			Mara->ApplyCostume(Hair);
+		}
+	}
+	// Without Mara's model you sit in the middle, as kiss_cry.gd does.
+	if (You)
+	{
+		You->SetEffects(false);
+		You->ApplyFrame(Mara ? Seated(Bench, KissSkaterX, KissSkaterTurn) : Seated(Bench, 0.0, 0.0), true);
+	}
+	if (Mara)
+	{
+		Mara->SetEffects(false);
+		Mara->ApplyFrame(Seated(Bench, KissCoachX, KissCoachTurn), true);
+	}
+	KissCrew = {You, Mara};
+
+	// Every clip either of them will need, baked once by the bridge.
+	TArray<FString> Asked;
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		if (!KissCrew[Who]) continue;
+		for (const TPair<FString, double>& Step : KissSequence[Who])
+		{
+			if (Asked.Contains(Step.Key)) continue;
+			Asked.Add(Step.Key);
+			TSharedRef<FJsonObject> Options = MakeShared<FJsonObject>();
+			Options->SetStringField(TEXT("id"), Step.Key);
+			TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+			Payload->SetObjectField(TEXT("options"), Options);
+			SendOp(TEXT("motionTrack"), Payload);
+		}
+	}
+	bKissRunning = true;
+	if (Skater) Skater->SetActorHiddenInGame(true);
+	UE_LOG(LogIceRun, Log, TEXT("Kiss & Cry: %d clips for you%s."), KissSequence[0].Num(), Mara ? TEXT(", Mara beside you") : TEXT(", no coach model"));
+}
+
+void AIceRunGameMode::StepKissCry(float Dt)
+{
+	if (!bKissRunning) return;
+	KissClock += Dt;
+	bool bActive = false;
+	for (int32 Who = 0; Who < 2; ++Who)
+	{
+		double At = 0.0;
+		for (int32 I = 0; I < KissSequence[Who].Num(); ++I)
+		{
+			At += KissSequence[Who][I].Value;
+			if (KissClock >= At) continue;
+			// Your sequence sets the length; Mara's shares its timings (game/kisscry.ts).
+			if (Who == 0) bActive = true;
+			const TSharedPtr<FJsonObject>* Track = KissTracks.Find(KissSequence[Who][I].Key);
+			if (I != KissPlaying[Who] && Track && KissCrew.IsValidIndex(Who) && KissCrew[Who])
+			{
+				KissPlaying[Who] = I;
+				KissCrew[Who]->PlayTrack(*Track);
+			}
+			break;
+		}
+	}
+	if (bActive) return;
+	// Off the bench, onto the podium.
+	ClearKissCry();
+	bKissDone = true;
+	BuildPodium();
+}
+
+void AIceRunGameMode::ClearKissCry()
+{
+	for (AIceSkater* S : KissCrew) if (S) S->Destroy();
+	for (AActor* A : KissProps) if (A) A->Destroy();
+	KissCrew.Empty();
+	KissProps.Empty();
+	KissSequence[0].Empty();
+	KissSequence[1].Empty();
+	KissPlaying[0] = KissPlaying[1] = -1;
+	KissTracks.Empty();
+	KissClock = 0.0;
+	if (bKissRunning && Skater) Skater->SetActorHiddenInGame(false);
+	bKissRunning = false;
 }

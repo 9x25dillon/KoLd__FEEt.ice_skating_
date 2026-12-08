@@ -111,7 +111,13 @@ public:
 
 	const FIceFrame& Frame() const { return Latest; }
 	/** game/podium.ts: true, with the gold block's foot (cm), while a result's podium stands on the ice. */
-	bool PodiumFocus(FVector& Centre) const { Centre = PodiumCentre; return PodiumSkaters.Num() > 0; }
+	bool PodiumFocus(FVector& Centre) const
+	{
+		// The kiss-and-cry is shot the way the podium is: from the ice in front, on the same spot (PODIUM_AT).
+		if (bKissRunning) { Centre = KissCentre; return true; }
+		Centre = PodiumCentre;
+		return PodiumSkaters.Num() > 0;
+	}
 	/** The catalog's rink (minX, maxX, minY, maxY, corner, in sim metres), for the HUD's map. */
 	TSharedPtr<FJsonObject> RinkShape() const
 	{
@@ -142,6 +148,15 @@ private:
 	/** The podium from a list of rows (game/podium.ts PodiumPlace): a result's, or a preview's. */
 	void BuildPodiumFrom(const TArray<TSharedPtr<FJsonValue>>& Rows);
 	void ClearPodium();
+	/**
+	 * game/kisscry.ts, after scripts/kiss_cry.gd: you and coach Mara on the bench in front of its
+	 * board, waiting for the marks, then your reaction, then a wave; then the podium. From a career
+	 * result's kissAndCry (or a preview's). Each clip of its sequences plays for its seconds.
+	 */
+	void BuildKissCry(const TSharedPtr<FJsonObject>& KissCry);
+	/** Advances the bench's clock; when the last clip has played, the bench goes and the podium comes. */
+	void StepKissCry(float Dt);
+	void ClearKissCry();
 	/** game/cast.ts via the catalog: a rival's look (model and costume), or null. */
 	TSharedPtr<FJsonObject> RivalLook(const FString& Name) const;
 	/** Content/Generated/skaters.json: a skeletal mesh path by folder, or empty. */
@@ -382,6 +397,22 @@ private:
 	TArray<TObjectPtr<AActor>> PodiumBlocks;
 	FVector PodiumCentre = FVector::ZeroVector;
 	bool bPodiumBuilt = false;
+	/** game/kisscry.ts: you and Mara (KissCrew[0], [1]), the bench, its board and title. */
+	UPROPERTY()
+	TArray<TObjectPtr<AIceSkater>> KissCrew;
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> KissProps;
+	/** Each one's sequence: the clip and its seconds, in order (kissAndCry.sequence, .coachSequence). */
+	TArray<TPair<FString, double>> KissSequence[2];
+	/** The clip each one is playing, by index into their sequence; -1 before the first. */
+	int32 KissPlaying[2] = {-1, -1};
+	/** Baked clips by id, as they arrive (motionTrack); a clip due before its track starts when it lands. */
+	TMap<FString, TSharedPtr<FJsonObject>> KissTracks;
+	double KissClock = 0.0;
+	FVector KissCentre = FVector::ZeroVector;
+	bool bKissRunning = false;
+	/** This result's bench has been sat through: the podium follows, and the bench is not built again. */
+	bool bKissDone = false;
 	/** The next pairs run is the 90-second challenge. */
 	bool bPairsChallenge = false;
 

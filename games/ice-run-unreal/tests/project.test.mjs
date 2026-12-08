@@ -119,6 +119,28 @@ test("the judges' panel follows the venue's flag and keeps arena.gd's numbers", 
   assert.doesNotMatch(cpp, /JudgesMaterial->SetScalarParameterValue\(TEXT\("Cheer"\), (?!0\.f)/);
 });
 
+test("the kiss-and-cry seats you and Mara where kiss_cry.gd does, then gives way to the podium", () => {
+  const gd = readFileSync(join(godot, 'scripts/kiss_cry.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceRunField.cpp');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const gdConst = name => Number(gd.match(new RegExp(`^const ${name} := (-?[\\d.]+)`, 'm'))[1]);
+  const cppConst = name => Number(cpp.match(new RegExp(`constexpr double ${name} = (-?[\\d.]+);`))[1]);
+  assert.equal(cppConst('KissSkaterX'), gdConst('SKATER_X'));
+  assert.equal(cppConst('KissCoachX'), gdConst('COACH_X'));
+  // kiss_cry.gd turns them PI + .06 and PI - .14 from the model's own facing.
+  assert.match(gd, /skater\.rotation\.y = PI \+ \(\.06 if has_coach else 0\.0\)/);
+  assert.match(gd, /coach\.rotation\.y = PI - \.14/);
+  assert.equal(cppConst('KissSkaterTurn'), .06);
+  assert.equal(cppConst('KissCoachTurn'), -.14);
+  assert.match(gd, /COACH_SKIN := \{"hair": "([0-9a-f]{6})"\}/);
+  assert.equal(cpp.match(/KissCoachHair = TEXT\("([0-9a-f]{6})"\)/)[1], gd.match(/COACH_SKIN := \{"hair": "([0-9a-f]{6})"\}/)[1]);
+  assert.match(cpp, /SkaterAsset\(TEXT\("coach-mara"\)\)/, 'Mara wears her own model');
+  // The order main.gd keeps: the bench on a career result, the podium only once it has run.
+  assert.match(mode, /TryGetObjectField\(TEXT\("kissAndCry"\), KissCry\)\)\s+\{\s+BuildKissCry\(\*KissCry\);\s+\}\s+if \(!bKissRunning\)\s+\{\s+BuildPodium\(\);/);
+  assert.match(cpp, /ClearKissCry\(\);\s+bKissDone = true;\s+BuildPodium\(\);/);
+  assert.match(mode, /ClearKissCry\(\);\s+bKissDone = false;/, 'every run starts with the bench cleared');
+});
+
 const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
 const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
 const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));
