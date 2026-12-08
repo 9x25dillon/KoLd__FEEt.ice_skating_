@@ -255,6 +255,8 @@ void AIceRink::SeatCrowd(const FVector& Middle)
 		UE_LOG(LogIceRun, Warning, TEXT("No audience: %s or %s did not load."), *MeshPath, *MaterialPath);
 		return;
 	}
+	CrowdBody = Body;
+	CrowdLook = Look;
 	Crowd = NewObject<UInstancedStaticMeshComponent>(this);
 	Crowd->SetStaticMesh(Body);
 	Crowd->SetupAttachment(RootComponent);
@@ -332,6 +334,11 @@ void AIceRink::UpdateCrowd(const FVector& SkaterAt, float Dt)
 	{
 		CrowdMaterial->SetVectorParameterValue(TEXT("Skater"), FLinearColor(SkaterAt.X, SkaterAt.Y, SkaterAt.Z, 0.f));
 		CrowdMaterial->SetScalarParameterValue(TEXT("Cheer"), float(CrowdMood));
+	}
+	// The judges watch her too, but are given no cheer (arena.gd hands them only her position).
+	if (JudgesMaterial)
+	{
+		JudgesMaterial->SetVectorParameterValue(TEXT("Skater"), FLinearColor(SkaterAt.X, SkaterAt.Y, SkaterAt.Z, 0.f));
 	}
 }
 
@@ -832,6 +839,95 @@ USpotLightComponent* AIceRink::DressSpot(const FVector& At, const FVector& Aim, 
 	return Spot;
 }
 
+// The judges' panel (venues.ts judges), after arena.gd add_judges: nine judges at a draped table on a
+// low riser, in the 2.7 m between the boards and the first row of stands. arena.gd seats them at
+// centre ice on the side its Kiss & Cry stands on; here the Kiss & Cry is behind the -X boards, so
+// the panel is too, and every arena.gd position (x along the side, z out from the ice, y up; metres)
+// is turned a quarter round onto that side: Middle + (z, -x, y) * 100.
+namespace
+{
+	constexpr int32 Judges = 9;
+	constexpr double JudgePitch = 1.05; // m between seats
+	constexpr double Riser = .6;        // m
+	constexpr double SeatHeight = .36;  // m, arena.gd SEAT_HEIGHT
+}
+
+void AIceRink::SeatJudges()
+{
+	const FVector Middle = HallMiddle;
+	auto At = [&Middle](double X, double Y, double Z) { return Middle + FVector(Z, -X, Y) * 100.0; };
+	auto Size = [](double X, double Y, double Z) { return FVector(Z, X, Y) * 100.0; };
+	const double Span = Judges * JudgePitch + .4;
+	const double ZSeat = -29.75;
+	Dress(Size(Span + .6, Riser, 2.3), At(0, Riser * .5, -29.55), 0, Surface(Hex(TEXT("1a222e")), .85f), true);
+	// A draped divider behind the chairs, against the first row: from the ice it sets the panel apart
+	// from the stands (without it the judges read as more crowd at eye height). A brass rail tops it.
+	UMaterialInstanceDynamic* Brass = Surface(Hex(TEXT("bea775")), .35f, .6f);
+	Dress(Size(Span + .6, 1.7, .06), At(0, Riser + .85, -30.68), 0, Surface(Hex(TEXT("1f2d48")), .8f), true);
+	Dress(Size(Span + .6, .05, .08), At(0, Riser + 1.72, -30.68), 0, Brass);
+	// The table, its skirt toward the ice and a brass rail along the skirt's top.
+	const double Desk = Riser + .74;
+	Dress(Size(Span, .05, .75), At(0, Desk, -28.95), 0, Surface(Hex(TEXT("2b3442")), .45f, .1f), true);
+	Dress(Size(Span, .72, .03), At(0, Riser + .37, -28.6), 0, Surface(Hex(TEXT("1f2d48")), .75f), true);
+	Dress(Size(Span, .035, .04), At(0, Desk - .07, -28.585), 0, Brass);
+	UMaterialInstanceDynamic* Chair = Surface(Hex(TEXT("161b24")), .6f, .2f);
+	UMaterialInstanceDynamic* Bezel = Surface(Hex(TEXT("0c0f14")), .4f, .3f);
+	UMaterialInstanceDynamic* Glow = Surface(Hex(TEXT("a9c8ff")), .3f, 0.f, 300.f);
+
+	UInstancedStaticMeshComponent* Panel = nullptr;
+	if (CrowdBody && CrowdLook)
+	{
+		Panel = NewObject<UInstancedStaticMeshComponent>(this);
+		Panel->SetStaticMesh(CrowdBody);
+		Panel->SetupAttachment(RootComponent);
+		Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Panel->SetCastShadow(false);
+		Panel->SetNumCustomDataFloats(7);
+		JudgesMaterial = UMaterialInstanceDynamic::Create(CrowdLook, this);
+		JudgesMaterial->SetScalarParameterValue(TEXT("Cheer"), 0.f);
+		Panel->SetMaterial(0, JudgesMaterial);
+		Panel->RegisterComponent();
+		Dressing.Add(Panel);
+	}
+	// The same panel every time, so the stills are repeatable (arena.gd's seed).
+	FRandomStream Random(1906);
+	const FLinearColor Suits[] = {RawColour(TEXT("1b2230")), RawColour(TEXT("26272b")), RawColour(TEXT("353b47")), RawColour(TEXT("1d2c45")), RawColour(TEXT("3d3238"))};
+	const FLinearColor Fair = RawColour(TEXT("a07a62")), Deep = RawColour(TEXT("47332a"));
+	for (int32 I = 0; I < Judges; ++I)
+	{
+		const double X = (I - (Judges - 1) * .5) * JudgePitch;
+		Dress(Size(.46, .06, .44), At(X, Riser + SeatHeight - .04, ZSeat), 0, Chair, true);
+		Dress(Size(.46, .5, .05), At(X, Riser + SeatHeight + .27, ZSeat - .25), 0, Chair, true);
+		// The spectator faces its +Y; a yaw of -90 turns that to +X, the ice from here. Each settled a little their own way.
+		const float Scale = Random.FRandRange(.95f, 1.05f);
+		const double Settled = FMath::RadiansToDegrees(Random.FRandRange(-.08f, .08f));
+		const FLinearColor Suit = Suits[Random.RandHelper(UE_ARRAY_COUNT(Suits))] * .65f;
+		const FLinearColor Skin = FMath::Lerp(Fair, Deep, FMath::Pow(Random.FRand(), 1.5f));
+		const float Timing = Random.FRand();
+		if (Panel)
+		{
+			const int32 Index = Panel->AddInstance(FTransform(FRotator(0, -90.0 + Settled, 0), At(X, Riser, ZSeat - .02), FVector(Scale)), true);
+			const float Data[7] = {Suit.R, Suit.G, Suit.B, Skin.R, Skin.G, Skin.B, Timing};
+			Panel->SetCustomData(Index, TArrayView<const float>(Data, 7), false);
+		}
+		// A scoring screen on the desk, tipped back, lit toward its judge: its face is its -X, tilted up 12.6 degrees.
+		const FRotator Tip(-FMath::RadiansToDegrees(.22), 0, 0);
+		const FVector Screen = At(X + .18, Desk + .14, -28.98);
+		UStaticMeshComponent* Frame = Dress(FVector(3, 36, 24), Screen, 0, Bezel);
+		Frame->SetWorldRotation(Tip);
+		UStaticMeshComponent* Face = Dress(FVector(.4, 32, 20), Screen + Tip.RotateVector(FVector(-1.7, 0, 0)), 0, Glow);
+		Face->SetWorldRotation(Tip);
+	}
+	if (Panel)
+	{
+		Panel->MarkRenderStateDirty();
+	}
+	else
+	{
+		UE_LOG(LogIceRun, Log, TEXT("Judges' panel without its judges: the crowd's spectator did not load."));
+	}
+}
+
 void AIceRink::ApplyVenueById(const FString& Id, const TSharedPtr<FJsonObject>& Catalog)
 {
 	const TArray<TSharedPtr<FJsonValue>>* Venues = nullptr;
@@ -874,9 +970,10 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	const TSharedPtr<FJsonObject> L = Venue->TryGetObjectField(TEXT("light"), Found) ? *Found : MakeShared<FJsonObject>();
 	auto Num = [&L](const TCHAR* Key, double Default) { double V = Default; L->TryGetNumberField(Key, V); return V; };
 	auto Col = [&L](const TCHAR* Key, const TCHAR* Default) { FString S = Default; L->TryGetStringField(Key, S); return Hex(*S); };
-	bool bOutdoor = false, bKissCry = false;
+	bool bOutdoor = false, bKissCry = false, bJudges = false;
 	Venue->TryGetBoolField(TEXT("outdoor"), bOutdoor);
 	Venue->TryGetBoolField(TEXT("kissAndCry"), bKissCry);
+	Venue->TryGetBoolField(TEXT("judges"), bJudges);
 	double CrowdShare = .86;
 	Venue->TryGetNumberField(TEXT("crowd"), CrowdShare);
 	FString Banner, Fascia;
@@ -942,6 +1039,11 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	}
 
 	ClearDressing();
+	JudgesMaterial = nullptr;
+	if (bJudges)
+	{
+		SeatJudges();
+	}
 	const FVector Middle = HallMiddle;
 	UMaterialInstanceDynamic* Cloth = Surface(Hex(TEXT("173b51")), .6f, .1f);
 	if (!bOutdoor)
@@ -1075,5 +1177,5 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 
 	// The scene the sky light captured is a different room now.
 	GetWorldTimerManager().SetTimer(SkyTimer, this, &AIceRink::RecaptureSky, .5f, false);
-	UE_LOG(LogIceRun, Log, TEXT("Venue: %s (crowd %.2f%s%s)."), *CurrentVenue, bOutdoor ? 0.0 : CrowdShare, bOutdoor ? TEXT(", outdoors") : TEXT(""), bKissCry ? TEXT(", Kiss & Cry") : TEXT(""));
+	UE_LOG(LogIceRun, Log, TEXT("Venue: %s (crowd %.2f%s%s%s)."), *CurrentVenue, bOutdoor ? 0.0 : CrowdShare, bOutdoor ? TEXT(", outdoors") : TEXT(""), bKissCry ? TEXT(", Kiss & Cry") : TEXT(""), bJudges ? TEXT(", judges") : TEXT(""));
 }
