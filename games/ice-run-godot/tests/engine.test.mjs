@@ -571,6 +571,18 @@ test('the podium names a clip for each place, and the bridge bakes it for the cl
  assert.equal(e.motionTrack({id:'podium.wave',fps:500}).fps,60,'clamped');
 });
 
+test('a kiss-and-cry preview for stills: the reaction its place would bring, a state to sit from, and nothing changed',()=>{
+ const e=new IceEngine(),before=JSON.stringify(e.snapshot());
+ const reaction=place=>e.kissCryPreview(place).kissAndCry.reaction;
+ assert.deepEqual([1,2,3,4].map(reaction),['joy','relief','relief','disappointed']);
+ const k=e.kissCryPreview().kissAndCry;
+ assert.deepEqual(k.sequence.map(x=>x.clip),['kc.wait','kc.joy','kc.wave']);
+ assert.deepEqual(k.coachSequence.map(x=>x.seconds),k.sequence.map(x=>x.seconds),'Mara keeps the skater\'s timings');
+ assert.ok(Number.isFinite(k.state.pos.x)&&Number.isFinite(k.state.heading.y));
+ assert.throws(()=>e.kissCryPreview(0),/A place/);
+ assert.equal(JSON.stringify(e.snapshot()),before);
+});
+
 test('a career result carries its kiss-and-cry: the wait, a reaction read off the result, and a state to sit from',()=>{
  const e=new IceEngine();
  e.configure({setup:null,scheme:1,beginner:true,cruise:true});e.start({mode:'career',event:0});

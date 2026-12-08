@@ -346,6 +346,8 @@ void AIceRunGameMode::StartRun()
 		for (const auto& Pair : RunExtra->Values) Options->SetField(FString(*Pair.Key), Pair.Value);
 	}
 	ClearPodium();
+	ClearKissCry();
+	bKissDone = false;
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetObjectField(TEXT("options"), Options);
 	bPlaying = false;
@@ -635,6 +637,14 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			Ask->SetNumberField(TEXT("score"), 60.0);
 			Bridge.Send(TEXT("podiumPreview"), Ask);
 		}
+		int32 KissPlace = 1;
+		if (Reply.Op == TEXT("start") && (FParse::Param(FCommandLine::Get(), TEXT("IceKissCryPreview")) || FParse::Value(FCommandLine::Get(), TEXT("IceKissCryPreview="), KissPlace)))
+		{
+			// For a still of the kiss-and-cry: the bench as a finish in this place would have it (1 joy, 2-3 relief, else disappointed).
+			TSharedRef<FJsonObject> Ask = MakeShared<FJsonObject>();
+			Ask->SetNumberField(TEXT("place"), FMath::Max(1, KissPlace));
+			Bridge.Send(TEXT("kissCryPreview"), Ask);
+		}
 		int32 Skips = 0;
 		if (RunMode == TEXT("lesson") && FParse::Value(FCommandLine::Get(), TEXT("IceSkipSteps="), Skips))
 		{
@@ -643,6 +653,14 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			{
 				Bridge.Send(TEXT("skipStep"));
 			}
+		}
+	}
+	else if (Reply.Op == TEXT("kissCryPreview"))
+	{
+		const TSharedPtr<FJsonObject>* KissCry = nullptr;
+		if (Reply.Data->TryGetObjectField(TEXT("kissAndCry"), KissCry))
+		{
+			BuildKissCry(*KissCry);
 		}
 	}
 	else if (Reply.Op == TEXT("podiumPreview"))
@@ -672,7 +690,17 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		if (Latest.bFinished)
 		{
 			bPlaying = false;
-			BuildPodium();
+			// game/kisscry.ts: a career result's bench and marks first; the podium once it has run.
+			const TSharedPtr<FJsonObject>* Result = nullptr;
+			const TSharedPtr<FJsonObject>* KissCry = nullptr;
+			if (!bKissDone && !bKissRunning && Latest.Raw.IsValid() && Latest.Raw->TryGetObjectField(TEXT("result"), Result) && (*Result)->TryGetObjectField(TEXT("kissAndCry"), KissCry))
+			{
+				BuildKissCry(*KissCry);
+			}
+			if (!bKissRunning)
+			{
+				BuildPodium();
+			}
 			// The program is over: the music lets go.
 			if (Music && Music->IsPlaying())
 			{
@@ -716,6 +744,11 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 	{
 		// A baked podium clip: every podium skater that asked for it plays it.
 		const FString Id = Reply.Data->GetStringField(TEXT("id"));
+		// The bench's clips are kept until their turn comes (StepKissCry), and only while it runs.
+		if (bKissRunning && (KissSequence[0].ContainsByPredicate([&Id](const TPair<FString, double>& X) { return X.Key == Id; }) || KissSequence[1].ContainsByPredicate([&Id](const TPair<FString, double>& X) { return X.Key == Id; })))
+		{
+			KissTracks.Add(Id, Reply.Data);
+		}
 		for (int32 I = 0; I < PodiumSkaters.Num(); ++I)
 		{
 			if (PodiumSkaters[I] && PodiumClips.IsValidIndex(I) && PodiumClips[I] == Id) PodiumSkaters[I]->PlayTrack(Reply.Data);
@@ -886,6 +919,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	{
 		OnReply(Reply);
 	}
+	StepKissCry(DeltaSeconds);
 	if (bFaulted)
 	{
 		return;

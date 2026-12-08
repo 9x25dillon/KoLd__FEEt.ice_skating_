@@ -255,6 +255,11 @@ export class IceEngine {
   if(!Number.isFinite(score))throw Error('A score is a number');
   return {podium:podium(standings(event,score),this.params)};
  }
+ /** For a still of the kiss-and-cry: the bench as a finished program placed `place` would have it (1 joy, 2-3 relief, else disappointed). Changes nothing. */
+ kissCryPreview(place=1){
+  if(!Number.isInteger(place)||place<1)throw Error('A place is a whole number from 1');
+  return {kissAndCry:kissAndCry({complete:true,place,score:0,bestBefore:null},this.params)};
+ }
  /** Ends the warm-up group and starts the program itself, fresh. */
  endWarmup(){
   if(!this.warmup)throw Error('No warm-up is running');
