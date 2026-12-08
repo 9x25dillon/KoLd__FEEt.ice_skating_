@@ -144,6 +144,17 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CrowdMaterial;
 	double CrowdMood = 0.0;
+	/** The spectator body and its M_Crowd look, kept for the judges' panel (seated the same way). */
+	UPROPERTY()
+	TObjectPtr<class UStaticMesh> CrowdBody;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> CrowdLook;
+
+	/** arena.gd add_judges: the judges' panel rinkside at centre ice (venues.ts judges). */
+	void SeatJudges();
+	/** The judges' own crowd material: they follow the skater but never cheer. Null when the venue has no panel. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> JudgesMaterial;
 
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> RoofParts;
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> CourseParts;

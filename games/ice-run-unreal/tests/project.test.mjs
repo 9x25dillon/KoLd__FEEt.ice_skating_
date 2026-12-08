@@ -102,6 +102,23 @@ test('the fifth camera is a director that cuts among the four authored shots', (
   }
 });
 
+test("the judges' panel follows the venue's flag and keeps arena.gd's numbers", () => {
+  const gd = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceRink.cpp');
+  const gdConst = name => Number(gd.match(new RegExp(`^const ${name} := ([\\d.]+)`, 'm'))[1]);
+  const cppConst = name => Number(cpp.match(new RegExp(`constexpr (?:int32|double) ${name} = ([\\d.]+);`))[1]);
+  for (const [g, c] of [['JUDGES', 'Judges'], ['JUDGE_PITCH', 'JudgePitch'], ['RISER', 'Riser'], ['SEAT_HEIGHT', 'SeatHeight']]) {
+    assert.equal(cppConst(c), gdConst(g), g);
+  }
+  assert.match(cpp, /TryGetBoolField\(TEXT\("judges"\), bJudges\)/, 'ApplyVenue reads venues.ts judges');
+  assert.match(cpp, /if \(bJudges\)\s+\{\s+SeatJudges\(\);/, 'and seats the panel only where it is set');
+  assert.match(gd, /rng\.seed = 1906/);
+  assert.match(cpp, /FRandomStream Random\(1906\);/, 'the same seeded panel as arena.gd');
+  // They follow the skater like the crowd, but nothing ever sets their cheer above zero.
+  assert.match(cpp, /JudgesMaterial->SetVectorParameterValue\(TEXT\("Skater"\)/);
+  assert.doesNotMatch(cpp, /JudgesMaterial->SetScalarParameterValue\(TEXT\("Cheer"\), (?!0\.f)/);
+});
+
 const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
 const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
 const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));
