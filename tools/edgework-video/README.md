@@ -234,6 +234,22 @@ python3 -m edgework_video o6-review /tmp/edgework-takes/take-0001/shots/S01/evid
 spread), marks all outputs `draft-unreviewed` / `promotable: false`, and refuses writing
 inside git worktrees or `annotations/` directories.
 
+## Pre-annotation preflight & unified O1–O7 evidence review
+
+Check a raw clip or take directory against fidelity-gate prerequisites **before** annotating,
+and render any `edgework-evidence/1` sidecar (single or multi-observable O1–O7) into one
+offline HTML scorecard:
+
+```sh
+# Check CFR, FPS vs. O5 band, duration vs. O1 settle window, and homography needs
+python3 -m edgework_video preflight /path/to/clip.mp4 --observables O1,O5,O6
+python3 -m edgework_video preflight /tmp/edgework-takes/take-0001 --observables O1,O2,O5,O6
+
+# Render any edgework-evidence/1 sidecar (O1-O7) into an offline HTML scorecard
+python3 -m edgework_video review /tmp/edgework-takes/take-0001/shots/S01/evidence/take-0001-s01.evidence.json \
+  --out /tmp/edgework-takes/reviews/take-0001-review.html
+```
+
 ## Exit codes
 - `0` — OK (all requested outputs written)
 - `2` — Invalid input (missing file, bad JSON/CSV, out-of-range `frame_index`, unsafe id)

@@ -19,11 +19,13 @@ from .bioes import (
 )
 from .bioes_review import run_bioes_review
 from .calibrate import DEFAULT_HOLDOUT, DEFAULT_MAX_RESIDUAL_M, run_calibrate
+from .evidence_review import run_evidence_review
 from .intake import run_intake, verify_take
 from .metrics import run_metrics
 from .o6_review import run_o6_review
 from .o6_spin import run_o6_draft
 from .pose2d import run_annotate_pose2d
+from .preflight import run_preflight
 from .preview import run_preview
 from .shots import run_shots
 from .wireframe import run_export
@@ -171,6 +173,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_o6review.add_argument("input", type=Path, help="Input edgework-evidence/1 (O6) or edgework-o6-draft/1 JSON.")
     p_o6review.add_argument("--out", required=True, type=Path, help="Output HTML report path (outside git worktrees).")
     p_o6review.add_argument("--replace", action="store_true", help="Overwrite an existing HTML report.")
+
+    p_preflight = sub.add_parser(
+        "preflight",
+        help="Check a raw video or ingested take against O1-O7 fidelity-gate prerequisites before annotating.",
+    )
+    p_preflight.add_argument("target", type=Path, help="Path to a take directory or raw video file (never copied).")
+    p_preflight.add_argument("--observables", default="O1,O5,O6", help="Comma-separated observables (default: O1,O5,O6).")
+    p_preflight.add_argument("--playback", default="live", help="Playback assumption for raw video (default: live).")
+    p_preflight.add_argument("--shot", default="S01", help="Shot id to inspect for calibration in take directories (default: S01).")
+    p_preflight.add_argument("--ffprobe", default="ffprobe", help="ffprobe executable for raw videos (default: ffprobe).")
+
+    p_review = sub.add_parser(
+        "review",
+        help="Render a unified offline HTML review report for ANY edgework-evidence/1 sidecar (O1-O7).",
+    )
+    p_review.add_argument("evidence", type=Path, help="Input edgework-evidence/1 JSON file.")
+    p_review.add_argument("--out", required=True, type=Path, help="Output HTML report path (outside git worktrees).")
+    p_review.add_argument("--replace", action="store_true", help="Overwrite an existing HTML report.")
 
     return parser
 
@@ -340,6 +360,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "o6-review":
             info = run_o6_review(
                 input_path=args.input,
+                out_path=args.out,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "preflight":
+            obs_list = [item.strip() for item in args.observables.split(",") if item.strip()]
+            info = run_preflight(
+                target=args.target,
+                observables=obs_list,
+                playback=args.playback,
+                shot_id=args.shot,
+                ffprobe_bin=args.ffprobe,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "review":
+            info = run_evidence_review(
+                evidence_path=args.evidence,
                 out_path=args.out,
                 replace=args.replace,
             )
