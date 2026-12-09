@@ -12,6 +12,25 @@ import {readFileSync} from 'node:fs';
 import {STEPS as STEPS_FOR_TESTS} from '../runtime/game/tutorial.js';
 import {createHash} from 'node:crypto';
 
+test('free skate says what happened after a landing or a fall (game/practicenote.ts), once each, and no other mode does',()=>{
+ const e=new IceEngine();
+ let f=e.start({mode:'free'});
+ assert.equal(f.practiceNote,null,'a run starts with nothing to say');
+ const t=e.state.tick;
+ e.state.landed={...e.state.landed,tick:t+1,turned:1.02,shortBy:0,fall:false,stepOut:false,twoFoot:false};
+ f=e.advance(emptyControls(),1);
+ assert.deepEqual(f.practiceNote,{tick:t+1,title:'CLEAN LANDING',detail:'1.02 rotations'});
+ e.state.fallen=true;e.state.fallReason=3;
+ f=e.advance(emptyControls(),1);
+ assert.deepEqual(f.practiceNote,{tick:e.state.tick,title:'DOWN',detail:'the toe pick caught the ice'});
+ const once=f.practiceNote.tick;
+ f=e.advance(emptyControls(),2);
+ assert.equal(f.practiceNote.tick,once,'still down is the same fall');
+ e.start({mode:'career',event:0});
+ e.state.landed={...e.state.landed,tick:e.state.tick+1};
+ assert.equal(e.advance(emptyControls(),1).practiceNote,null,'a program is not practice ice');
+});
+
 test('Godot host executes the exact Ice Lab solver across 240 input ticks',()=>{
  // A reference sheet of its own, the same shape engine.mjs gives its live
  // one: iceGridMode is on in GAME_PARAMS, so without this the reference path

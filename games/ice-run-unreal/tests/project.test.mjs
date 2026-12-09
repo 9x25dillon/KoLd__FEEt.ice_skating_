@@ -182,6 +182,21 @@ test("the instant replay keeps instant_replay.gd's spans, speed, angles and shot
   assert.match(read('Source/IceRun/IceRunGameMode.cpp'), /if \(bClean\)\s+\{[^}]*Replay\.MarkHighlight\(TEXT\("CLEAN LANDING"\), Detail\);/);
 });
 
+test("free skate's practice note is announced once, as main.gd does, in place of the scored landing line", () => {
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  // main.gd: a note is shown when its tick is newer than the last, and the landing's own line stays out of free skate.
+  assert.match(main, /practice_note is Dictionary and int\(practice_note\.tick\) > last_practice_tick:\s+last_practice_tick = int\(practice_note\.tick\)\s+broadcast\.announce\(str\(practice_note\.title\),str\(practice_note\.detail\)\)/);
+  assert.match(main, /if str\(frame\.get\("mode",""\)\) != "free":\s+broadcast\.announce\("CLEAN LANDING"/);
+  assert.match(mode, /TryGetObjectField\(TEXT\("practiceNote"\), Note\)/);
+  assert.match(mode, /if \(int32\(Tick\) <= LastPracticeTick\)\s+\{\s+return;\s+\}\s+LastPracticeTick = int32\(Tick\);/);
+  assert.match(mode, /if \(Latest\.Mode != TEXT\("free"\)\)\s+\{[^}]*Announce\(bClean \? TEXT\("CLEAN LANDING"\)/);
+  assert.match(mode, /SenseLanding\(\);\s+SensePractice\(\);/);
+  // Each new run forgets the last note, as it forgets the last landing.
+  assert.equal(main.match(/last_landing_tick = -1\s+last_practice_tick = -1/g)?.length, 1);
+  assert.equal(mode.match(/LastLandingTick = -1;\s+LastPracticeTick = -1;/g)?.length, 2);
+});
+
 const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
 const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
 const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));

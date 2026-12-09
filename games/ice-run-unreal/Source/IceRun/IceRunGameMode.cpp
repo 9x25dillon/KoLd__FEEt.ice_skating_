@@ -610,6 +610,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		TickDebt = 0.0;
 		ResetDebt();
 		LastLandingTick = -1;
+		LastPracticeTick = -1;
 		const TSharedPtr<FJsonObject>* IntroObj = nullptr;
 		bMusicWaiting = Reply.Data->TryGetObjectField(TEXT("intro"), IntroObj) && IntroObj->IsValid();
 		if (bMusicWaiting)
@@ -704,6 +705,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			StartMusic();
 		}
 		SenseLanding();
+		SensePractice();
 		if (Latest.bFinished)
 		{
 			bPlaying = false;
@@ -739,6 +741,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		bPlaying = true;
 		FinishedFor = -1.0;
 		LastLandingTick = -1;
+		LastPracticeTick = -1;
 		CloseMenu();
 		StartMusic();
 		Announce(TEXT("THE REPLAY"), RunPlace());
@@ -1467,6 +1470,27 @@ FString AIceRunGameMode::RunPlace() const
 	return TEXT("Free skate");
 }
 
+void AIceRunGameMode::SensePractice()
+{
+	// game/practicenote.ts via the bridge: free skate's one line on a landing or a fall, each shown once (main.gd).
+	const TSharedPtr<FJsonObject>* Note = nullptr;
+	if (!Latest.bValid || !Latest.Raw->TryGetObjectField(TEXT("practiceNote"), Note) || !Note->IsValid())
+	{
+		return;
+	}
+	double Tick = -1.0;
+	(*Note)->TryGetNumberField(TEXT("tick"), Tick);
+	if (int32(Tick) <= LastPracticeTick)
+	{
+		return;
+	}
+	LastPracticeTick = int32(Tick);
+	FString Title, Detail;
+	(*Note)->TryGetStringField(TEXT("title"), Title);
+	(*Note)->TryGetStringField(TEXT("detail"), Detail);
+	Announce(Title, Detail);
+}
+
 void AIceRunGameMode::SenseLanding()
 {
 	// main.gd: a landing the engine has not reported before (its tick), clean or not.
@@ -1496,7 +1520,11 @@ void AIceRunGameMode::SenseLanding()
 	// main.gd: the hall rises for a clean landing, barely for one that is not.
 	Rink->CrowdReact(bClean ? 1.0 : .12);
 	const FString Detail = FString::Printf(TEXT("%.2f rotations   /   Jump TES %.2f"), Turned, Latest.Technical);
-	Announce(bClean ? TEXT("CLEAN LANDING") : TEXT("FIND YOUR EDGE"), Detail);
+	if (Latest.Mode != TEXT("free"))
+	{
+		// Free skate says what happened instead (SensePractice), and no score.
+		Announce(bClean ? TEXT("CLEAN LANDING") : TEXT("FIND YOUR EDGE"), Detail);
+	}
 	if (bClean)
 	{
 		// main.gd: a clean landing is the highlight, once its check-out has been skated.
