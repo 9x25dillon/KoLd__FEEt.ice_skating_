@@ -289,11 +289,19 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 
 func update_course(frame: Dictionary) -> void:
 	var index := int(frame.rookie.index) if frame.mode == "rookie" else int(frame.run.collected)%12
+	var pulse := 1.0 + sin(float(Time.get_ticks_msec())*.006)*.06
 	if frame.mode != "rookie":
 		for i in targets.size():
-			targets[i].visible = i == index
+			var active := i == index
+			targets[i].visible = active
+			targets[i].position.y = .04 + (0.06 + sin(float(Time.get_ticks_msec())*.009)*.03 if active else 0.0)
+			targets[i].scale = Vector3.ONE * (pulse if active else 1.0)
+			var material := target_materials[i]
+			material.albedo_color = Color("d5c29a")
+			material.emission = Color("d5c29a")
+			material.emission_energy_multiplier = 1.8 if active else 0.0
+			material.emission_enabled = active
 		return
-	var pulse := 1.0 + sin(float(Time.get_ticks_msec())*.006)*.06
 	for i in targets.size():
 		var active := i == index
 		var cleared := i < index
