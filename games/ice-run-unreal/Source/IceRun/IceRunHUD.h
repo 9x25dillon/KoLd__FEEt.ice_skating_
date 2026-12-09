@@ -41,8 +41,10 @@ private:
 	void ElementCard(const TSharedPtr<FJsonObject>& Raw, float U);
 	void Bar(float X, float Y, float W, float Fill, const FLinearColor& Color, float U);
 	void Stroke(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness);
-	/** True while laying a card out to measure it: Line and Paragraph only advance. */
+	/** True while laying a card out to measure it: Line and Paragraph only advance, Panel draws nothing. */
 	bool bMeasuring = false;
+	/** While measuring: the furthest right any Line reached, so a plate can fit its words. */
+	float MeasuredRight = 0.f;
 	/** The line skated, in sim metres, thinned to one point every eight ticks; a new run starts it again. */
 	TArray<FVector2D> LinePath;
 	int32 LineTick = -1;
