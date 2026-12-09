@@ -273,6 +273,10 @@ func _draw() -> void:
 	var map_pos := Vector2(size.x-118.0,bottom-81.0)
 	plate(Rect2(size.x-210.0,bottom-182.0,178.0,182.0))
 	text(Vector2(size.x-194.0,bottom-159.0),"YOUR LINE",10,GOLD)
+	var line_stats = data.get("lineStats")
+	if line_stats is Dictionary and str(data.get("mode","")) != "free":
+		var cov_pct := roundi(clampf(float(line_stats.get("coverage",0.0)),0.0,1.0)*100.0)
+		draw_string(font,Vector2(size.x-194.0,bottom-159.0),"%d%% ICE" % cov_pct,HORIZONTAL_ALIGNMENT_RIGHT,146.0,9,MUTED)
 	var outline := PackedVector2Array()
 	for corner in 4:
 		var center := Vector2(19 if corner in [0,3] else -19,19 if corner<2 else -19)
@@ -319,6 +323,7 @@ func _draw() -> void:
 		text(Vector2(x+20,135),announcement,22,GOLD)
 		text(Vector2(x+20,163),announcement_detail,13)
 	draw_ghost_plate()
+	draw_commentary_plate(bottom-center_h)
 	draw_element_card()
 	if bool(replay_state.get("ready_banner",false)):
 		var rw := 312.0
@@ -431,3 +436,35 @@ func draw_element_card() -> void:
 			draw_rect(Rect2(wx,ry-4,tw+12,18),Color(.85,.74,.52,.18))
 			text(Vector2(wx+6,ry+9),str(word),10,GOLD)
 			wx += tw+18.0
+
+# Design Bible §09 C: two-person broadcast commentary lower-third above the centre telemetry plate.
+# Silent in Free Skate, lessons, rookie, timed and drills (engine omits commentary there).
+func draw_commentary_plate(center_top: float) -> void:
+	if data.get("intro") != null: return
+	var cue = data.get("commentary")
+	if not (cue is Dictionary): return
+	var cue_text := str(cue.get("text","")).strip_edges()
+	if cue_text.is_empty(): return
+	var alpha := clampf(float(cue.get("alpha",1.0)),0.0,1.0)
+	if alpha <= 0.02: return
+	var safe_left := 412.0
+	var safe_right := size.x - 230.0
+	var avail := maxf(320.0, safe_right - safe_left)
+	var w := minf(560.0, avail)
+	var x := clampf(size.x * 0.5 - w * 0.5, safe_left, maxf(safe_left, safe_right - w))
+	var lines := _wrap_lines(cue_text, w - 32.0, 13, 2)
+	if lines.is_empty(): return
+	var h := 28.0 + lines.size() * 17.0
+	var y := maxf(212.0, center_top - h - 12.0)
+	var speaker_id := str(cue.get("speaker","play"))
+	var accent := FLOW_CYAN if speaker_id == "color" else GOLD
+	var speaker_name := str(cue.get("speakerName","BOOTH")).to_upper()
+	var role := str(cue.get("role","")).to_upper()
+	var header := speaker_name if role.is_empty() else "%s  ·  %s" % [speaker_name, role]
+	draw_rect(Rect2(x, y, w, h), Color(INK.r, INK.g, INK.b, INK.a * alpha))
+	draw_line(Vector2(x, y), Vector2(x + w, y), Color(accent.r, accent.g, accent.b, alpha), 2.0)
+	text(Vector2(x + 16.0, y + 17.0), header, 9, Color(accent.r, accent.g, accent.b, alpha))
+	var ly := y + 36.0
+	for line in lines:
+		text(Vector2(x + 16.0, ly), line, 13, Color(WHITE.r, WHITE.g, WHITE.b, alpha))
+		ly += 17.0
