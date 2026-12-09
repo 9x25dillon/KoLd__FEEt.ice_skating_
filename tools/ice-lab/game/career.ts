@@ -272,6 +272,7 @@ export class Choreography {
 /** Versioned progression; only improved medals award XP, so retries cannot farm it. */
 export class CareerState {
   medals = CAREER_EVENTS.map(() => 0);
+  bestScores = CAREER_EVENTS.map(() => 0);
   profile: SkaterProfile = makeProfile("Career skater");
 
   /** How far medals alone would unlock: the first not-yet-earned event. */
@@ -302,6 +303,9 @@ export class CareerState {
   award(routine: Choreography): number {
     const i = CAREER_EVENTS.indexOf(routine.event);
     if (i < 0 || i > this.unlocked || !routine.done) return 0;
+    if (routine.complete && Number.isFinite(routine.segmentScore)) {
+      this.bestScores[i] = Math.max(this.bestScores[i], routine.segmentScore);
+    }
     const improved = Math.max(0, routine.medal - this.medals[i]);
     // Every bonus only pays out alongside a genuine medal improvement — the
     // same anti-farming gate the medal XP itself already has, so a repeat of
@@ -317,19 +321,24 @@ export class CareerState {
     return earned;
   }
   train(stat: StatName) { this.profile = train(this.profile, stat, xpToRaise(this.profile.stats[stat])); }
-  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats }); }
+  serialize() {
+    return JSON.stringify({ version: 1, medals: this.medals, bestScores: this.bestScores, xp: this.profile.xp, stats: this.profile.stats });
+  }
   static restore(json: string | null): CareerState {
     const career = new CareerState();
     try {
       const saved = JSON.parse(json ?? "null");
       if (saved?.version !== 1 || !Array.isArray(saved.medals) || saved.medals.length !== CAREER_EVENTS.length ||
           !saved.medals.every((m: unknown) => Number.isInteger(m) && Number(m) >= 0 && Number(m) <= 3) ||
+          (saved.bestScores !== undefined && (!Array.isArray(saved.bestScores) || saved.bestScores.length !== CAREER_EVENTS.length ||
+            !saved.bestScores.every((score: unknown) => typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= Number.MAX_SAFE_INTEGER))) ||
           !Number.isSafeInteger(saved.xp) || saved.xp < 0 || saved.xp > CAREER_EVENTS.length * 450 ||
           !STAT_NAMES.every(n => Number.isInteger(saved.stats?.[n]) && saved.stats[n] >= 50 && saved.stats[n] <= 100)) return career;
       // Reject a broken unlock chain instead of silently skipping events.
       const firstEmpty = saved.medals.indexOf(0);
       if (firstEmpty >= 0 && saved.medals.slice(firstEmpty).some((m: number) => m !== 0)) return career;
       career.medals = [...saved.medals];
+      if (Array.isArray(saved.bestScores)) career.bestScores = [...saved.bestScores];
       career.profile = makeProfile("Career skater", { xp: saved.xp, stats: saved.stats });
     } catch { /* A missing or invalid save starts a playable career. */ }
     return career;
