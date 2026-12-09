@@ -818,6 +818,7 @@ func show_page(page: String) -> void:
 				menu.add_child(button("Skip this step   /   earns no XP",func():link.send("skipStep")))
 			if frame.get("warmup") != null:
 				menu.add_child(button("Skip the warm-up   /   start the program",func():link.send("endWarmup");resume_game()))
+			menu.add_child(button("Photo mode   /   hold the ice still and frame your own shot",func():enter_photo_mode()))
 		# game/modes.ts MODES: the career first, as the main game; then Arcade, Exhibition and Creation.
 		for m in catalog.get("modes",[{"id":"career","title":"The Season   /   Career","tagline":""}]):
 			var id := str(m.id)
@@ -2306,6 +2307,103 @@ func on_error(message: String) -> void:
 		if boot_test:
 			get_tree().quit(1)
 
+# Photo mode: the sim holds while the player orbits a free camera and saves stills,
+# the same clean frames the presentation captures make. Nothing here touches the sim.
+var photo_mode := false
+var photo_yaw := 0.0
+var photo_pitch := .35
+var photo_dist := 6.0
+var photo_toast: Label
+var photo_toast_time := 0.0
+var photo_saved := 0
+
+func enter_photo_mode() -> void:
+	if photo_mode or not can_resume() or instant_replay.active:
+		return
+	if (podium != null and podium.visible) or (kiss_cry != null and kiss_cry.visible):
+		return
+	photo_mode = true
+	stop_all_vibration()
+	clear_pending_inputs()
+	overlay.hide()
+	broadcast.visible = false
+	top_buttons.hide()
+	coach_box.visible = false
+	hud_time.visible = false
+	pad_overlay.update_pad(null)
+	if ghost_skater != null:
+		ghost_skater.visible = false
+	if ghost_label != null:
+		ghost_label.visible = false
+	var off := camera.global_position - skater.position
+	photo_dist = clampf(off.length(), 2.0, 14.0)
+	photo_pitch = clampf(asin(clampf(off.y / maxf(off.length(), .001), -1.0, 1.0)), .05, 1.2)
+	photo_yaw = atan2(off.x, off.z)
+	if photo_toast == null:
+		photo_toast = label("", 16)
+		photo_toast.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.1, .9))
+		photo_toast.add_theme_constant_override("outline_size", 6)
+		photo_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		photo_toast.position = Vector2(-360, 40)
+		photo_toast.size = Vector2(720, 30)
+		photo_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		root.add_child(photo_toast)
+	photo_toast.text = "PHOTO  ·  sticks / arrows orbit  ·  LT RT / - + zoom  ·  A or F12 save  ·  B or Menu back"
+	photo_toast.visible = true
+	photo_toast_time = 6.0
+
+func exit_photo_mode() -> void:
+	if not photo_mode:
+		return
+	photo_mode = false
+	if photo_toast != null:
+		photo_toast.visible = false
+	# The pause menu owns HUD visibility from here; resume restores it.
+	pause_game()
+
+func save_photo() -> void:
+	DirAccess.make_dir_recursive_absolute("user://photos")
+	var path := "user://photos/photo-%d-%d.png" % [int(frame.state.get("tick", 0)), photo_saved]
+	# The 1080p readback costs a few hundred ms: an explicit player action, never per-frame.
+	var err := get_viewport().get_texture().get_image().save_png(path)
+	photo_saved += 1
+	photo_toast.text = "Saved %s" % path.get_file() if err == OK else "Could not save the photo"
+	photo_toast.visible = true
+	photo_toast_time = 2.5
+
+func step_photo(dt: float) -> void:
+	var joy := -1
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		joy = pads[0]
+	var ox := 0.0
+	var oy := 0.0
+	var zoom := 0.0
+	if joy >= 0:
+		ox = Input.get_joy_axis(joy, JOY_AXIS_LEFT_X)
+		oy = Input.get_joy_axis(joy, JOY_AXIS_LEFT_Y)
+		zoom = Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(joy, JOY_AXIS_TRIGGER_LEFT)
+	if Input.is_key_pressed(KEY_LEFT): ox -= 1.0
+	if Input.is_key_pressed(KEY_RIGHT): ox += 1.0
+	if Input.is_key_pressed(KEY_UP): oy -= 1.0
+	if Input.is_key_pressed(KEY_DOWN): oy += 1.0
+	if Input.is_key_pressed(KEY_MINUS): zoom -= 1.0
+	if Input.is_key_pressed(KEY_EQUAL): zoom += 1.0
+	photo_yaw += ox * dt * 1.6
+	photo_pitch = clampf(photo_pitch - oy * dt * 1.1, .05, 1.2)
+	photo_dist = clampf(photo_dist + zoom * dt * 4.0, 2.0, 14.0)
+	var target := skater.position + Vector3(0, 1.0, 0)
+	camera.global_position = target + Vector3(sin(photo_yaw) * cos(photo_pitch), sin(photo_pitch), cos(photo_yaw) * cos(photo_pitch)) * photo_dist
+	camera.look_at(target, Vector3.UP)
+	camera.cull_mask = 3
+	arena.update_mirror(camera)
+	arena.update_crowd(skater.position, dt)
+	fill_audio()
+	if photo_toast_time > 0.0:
+		photo_toast_time = maxf(0.0, photo_toast_time - dt)
+		if photo_toast_time == 0.0:
+			photo_toast.visible = false
+
 func pause_game() -> void:
 	if overlay.visible:
 		if can_resume():
@@ -2631,6 +2729,12 @@ func navigate_back() -> void:
 		show_page("home")
 
 func _input(event: InputEvent) -> void:
+	if photo_mode and event is InputEventKey and event.pressed:
+		match event.keycode:
+			KEY_F12: save_photo()
+			KEY_ESCAPE: exit_photo_mode()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventJoypadButton and event.pressed:
 		if instant_replay.active:
 			match event.button_index:
@@ -2639,6 +2743,12 @@ func _input(event: InputEvent) -> void:
 				JOY_BUTTON_BACK: instant_replay.cycle_angle()
 				JOY_BUTTON_DPAD_LEFT: instant_replay.scrub(-4.0)
 				JOY_BUTTON_DPAD_RIGHT: instant_replay.scrub(4.0)
+			get_viewport().set_input_as_handled()
+			return
+		if photo_mode:
+			match event.button_index:
+				JOY_BUTTON_A: save_photo()
+				JOY_BUTTON_B, JOY_BUTTON_START: exit_photo_mode()
 			get_viewport().set_input_as_handled()
 			return
 		if director.intro_timer > 0.0 and not overlay.visible:
@@ -2732,6 +2842,9 @@ func _process(dt: float) -> void:
 		arena.update_mirror(camera)
 		arena.update_crowd(skater.position,dt)
 		fill_audio()
+		return
+	if photo_mode:
+		step_photo(dt)
 		return
 	instant_replay.tick_banner(dt)
 	broadcast.set_replay_state({"active":false,"ready_banner":playing and not overlay.visible and instant_replay.ready_banner_time > 0.0,"ready_title":instant_replay.highlight_title})

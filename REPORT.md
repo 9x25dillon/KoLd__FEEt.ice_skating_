@@ -35,7 +35,7 @@ gives coach labels a 7 px dark outline; readable in current stills. No change ma
   Overhead fixtures never mirror at broadcast elevations, and the mirror cap (.44) only binds below ~10°;
   graze and broadcast stills show no visible difference. Mirror-cap .75 + blur .0028 variants likewise
   invisible at captured angles. **All ice.gdshader experiments reverted; shader byte-identical to base.**
-  Both runs show one isolated ~428 ms stall (warm-up class), unchanged by the shader.
+  (The "~428 ms stall" originally reported here was NOT the game: see the 9 Dec correction below.)
 - **Audio hard clamp is not a distortion source.** Temporary per-sample counter in `fill_audio`:
   1 clamp engagement of 933,887 samples (0.0001%) over 60 s of showcase incl. landings and cheers.
   No DSP change justified. Counter removed.
@@ -49,6 +49,50 @@ gives coach labels a 7 px dark outline; readable in current stills. No change ma
 - Captures: `-- --capture`, `-- --capture --capture-telemetry`, `-- --capture --capture-venues` all `GODOT_CAPTURE_PASS`, no script errors.
 - Not run: Unreal contract tests (no Unreal change), python video lanes (no change), opt-in `test:review`
   (menu/export harness; diff touches only HUD draw code and one sign depth).
+
+## Follow-up, 9 Dec: frame-pacing record corrected (branch feat/aaa-polish-next)
+
+The paired benches' isolated ~428/441 ms frames landed at exactly samples 2000 and 3000 — the frames
+where the bench's graze extension called `get_viewport().get_texture().get_image()`: a 1080p GPU→CPU
+readback plus PNG encode on the main thread (~400 ms). Milestone C's review captured stills in a separate
+post-measurement phase for exactly this reason; the graze extension had violated that. **There is no
+recurring gameplay stall.** `polish_bench.gd` now saves graze stills only after the 3600-sample measured
+window, and logs per-frame context (tick/move/jump phase/track/card/visible traces/jumbotron-changed)
+plus every >16.7 ms frame for correlation.
+
+Clean solo 60 s showcase bench at 1920×1080 on the merged main (6ea93ca):
+**dt p50 10.99 / p95 11.67 / p99 12.12 / max 17.77 ms; 1 frame >16.7 ms; 0 frames >33.3 ms; gpu p99 11.71 ms.**
+The 60 FPS acceptance budget (p99 ≤16.7 ms, no recurring >33.3 ms stalls) holds. A mild 15–18 ms cluster
+coincides with element-card/jumbotron headline updates (4 Label3D faces re-rasterised at ≤4 Hz); it stays
+inside budget, so no change was made — chasing it would be scope creep against a passing acceptance check.
+
+## Follow-up 2, 9 Dec: photo mode (player-facing, same branch)
+
+The project's broadcast stills become a player feature: pause menu → "Photo mode" holds the sim and
+hands over a free orbit camera with the HUD hidden. `main.gd:821` (menu entry), `:2320` enter,
+`:2355` exit, `:2364` save, `:2374` orbit step. Controls: left stick / arrows orbit, LT/RT / -/+ zoom
+(2–14 m, pitch 0.05–1.2 rad), A or F12 saves a 1080p PNG to `user://photos/`, B / Menu / Esc returns to
+the pause menu. Enter is guarded (needs a resumable run; blocked during replay, podium, kiss-and-cry);
+ghost skater and label hide for clean frames; a toast carries the controls and save confirmations.
+HUD visibility stays owned by the menu/resume flow — exit only drops photo state and re-pauses.
+The ~400 ms framebuffer readback happens only on an explicit save, never per frame.
+
+Verified with `tools/polish_photo.gd` (outside every test glob): enter hides overlay+broadcast, orbit
+applies, save writes a 1920×1080 PNG, exit lands on the pause menu, resume restores HUD and play —
+`PHOTO_PASS`. Controller review harness 12/12 wrappers (61 internal checks) unchanged by the new menu
+button; bridge 116/107 pass/9 skipped; Ice Lab 1246/1245 pass/1 todo.
+
+## Repair, 9 Dec: #160 shipped arena.gd unable to parse
+
+`origin/main` after #160 (grand-prix-presentation) carried the rookie-gate presentation with two local
+declarations lost in the merge: `set_course` appended `target_material` / `is_jump` that nothing defined,
+so arena.gd failed to parse and every dependent script (kiss_cry, podium, main) fell over at runtime.
+CI stayed green because it hides Godot; the opt-in review harness and any live launch catch it. This
+branch restores the two locals (carve gates `9fc7d5`, jump gates `e5b06d`, as authored in the
+grand-prix worktree) and the intended rookie update loop (active pulses, cleared gates stay dimly
+visible as the route). Verified: headless smoke 6 markers, photo harness PHOTO_PASS, review-controller
+12/12, bridge 116/107/0/9, Ice Lab 1246/1245/0/1todo. **Trap: a Godot-hidden CI cannot catch GDScript
+parse errors — run the opt-in harness or a headless smoke before merging Godot script changes.**
 
 ## Traps found (also in Porter notes #1929, #1941)
 

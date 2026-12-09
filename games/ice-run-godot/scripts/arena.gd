@@ -694,7 +694,9 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 		torus.ring_segments = 8
 		node.mesh = torus
 		node.position = SimSpace.point(p.x,p.y,.04)
-		node.material_override = mat(Color("c6b393"),.1,.4,0.25)
+		var is_jump := bool(p.get("jump",false))
+		var target_material := mat(Color("e5b06d") if is_jump else Color("9fc7d5"),.1,.4,0.35)
+		node.material_override = target_material
 		markers.add_child(node)
 		targets.append(node)
 		target_materials.append(target_material)
@@ -769,7 +771,16 @@ func update_course(frame: Dictionary) -> void:
 			material.emission_enabled = active
 		return
 	for i in targets.size():
-		targets[i].visible = i >= index if frame.mode == "rookie" else i == index
+		var active := i == index
+		var cleared := i < index
+		targets[i].visible = true
+		targets[i].scale = Vector3.ONE * (pulse if active else (.84 if cleared else 1.0))
+		var material := target_materials[i]
+		var base := Color("e5b06d") if target_is_jump[i] else Color("9fc7d5")
+		material.albedo_color = base.darkened(.62) if cleared else base if active else base.darkened(.28)
+		material.emission = base if active else base.darkened(.35)
+		material.emission_energy_multiplier = 1.5 if active else .18
+		material.emission_enabled = true
 
 # ── venues (tools/ice-lab/game/venues.ts) ───────────────────────────────────
 # Presentation only: the ice, the boards and every sim number are the same in every venue.
