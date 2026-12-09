@@ -55,8 +55,11 @@ import {STYLES,styleParams} from '../runtime/game/styles.js';
 import {RIVAL_BACKSTORIES,ORIGINS,originById,leanOf} from '../runtime/game/backstories.js';
 import {Studio,buildModel,sheetFrom,tradePoint,tradeBlock,parseSheet,sheetOverall,creatorCatalog} from '../runtime/game/creator.js';
 import {MODES,ArcadeRun,ArcadeBoard,arcadeRounds,ARCADE_LIVES,rivalCharacter,createdCharacter,characterParams,exhibitionEvent} from '../runtime/game/modes.js';
-import {VENUES,venueFor} from '../runtime/game/venues.js';
+import {VENUES,venueFor,venueById} from '../runtime/game/venues.js';
 import {ProgramPilot,showcaseProgram,PILOT_ELEMENTS} from '../runtime/game/pilot.js';
+import {CommentaryBooth,BOOTH} from '../runtime/game/commentary.js';
+import {LineRecorder,analyzeTrace,renderLinePoster,themeForVenue,POSTER_THEMES} from '../runtime/game/poster.js';
+import {SoundscapeDirector,VENUE_ACOUSTICS} from '../runtime/game/soundscape.js';
 import {readFileSync} from 'node:fs';
 
 const tables=loadTables(readFileSync(new URL('../runtime/data/scale-of-values.csv',import.meta.url),'utf8'),readFileSync(new URL('../runtime/data/calls-and-deductions.csv',import.meta.url),'utf8'));
@@ -76,11 +79,13 @@ export class IceEngine {
   this.profile=0; this.cruise=true; this.sequence=['glide','edge','jump','spin','pose'];
   // game/ghost.ts: opt-in native AI Ghost; zero coupling to player state, ice, replay or score.
   this.ghostEnabled=false; this.ghost=null;
+  // game/commentary.ts & game/poster.ts: presentation-only broadcast booth and "The Line" poster.
+  this.commentaryEnabled=true; this.commentary=null; this.lineRecorder=null; this.soundscape=null;
   // game/steady.ts: null follows the setup's own default (the owner's pick); a level is the player's choice.
   this.steadyChoice=null; this.hand=new SteadyHand(steadyStrength(this.steadyLevel()));
   this.start({mode:'free'});
  }
- catalog() {return {motion:libraryIndex(),story:{coach:COACH,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:VENUES};}
+ catalog() {return {motion:libraryIndex(),story:{coach:COACH,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:VENUES,booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:VENUE_ACOUSTICS};}
  start(options={}) {
   const mode=options.mode??this.mode??'free';
   if(!['free','career','rookie','timed','composer','pairs','armdrill','lesson','arcade','exhibition','showcase'].includes(mode)) throw Error('Unknown skating mode');
@@ -182,6 +187,14 @@ export class IceEngine {
   this.intro=this.introWanted&&this.routine&&!this.warmup?new ProgramIntro(dance?dance.seed:index+1):null;
   // game/practicenote.ts: free skate is practice ice; after a landing or a fall, one line on what happened.
   this.practiceWatch=mode==='free'?new PracticeWatch(this.state.landed.tick):null;
+  // game/commentary.ts: two-person broadcast booth (silent in Free Skate, lessons, rookie, timed, drills).
+  const boothSkater=who?.name??this.career.skater?.name??'Your career skater';
+  const boothRival=mode==='arcade'?(this.arcade?.current?.rival??''):mode==='career'&&!CAREER_EVENTS[index]?.exhibition?(standings(index,null)[0]?.name??''):'';
+  this.commentary=new CommentaryBooth({mode,venue:this.venue,skaterName:boothSkater,eventIndex:index,eventTitle:this.routine?.event.title??'',rivalName:boothRival,exhibition:Boolean(mode==='exhibition'||(mode==='career'&&CAREER_EVENTS[index]?.exhibition)),seed:(index+1)*97+this.runTrack*13,programSeconds:this.routine?.event.seconds??150},this.state.landed.tick);
+  // game/poster.ts: "The Line" blade-tracing recorder for end-of-program SVG export and ice coverage.
+  this.lineRecorder=new LineRecorder(6,6000,this.state.landed.tick);
+  // game/soundscape.ts: Design Bible §5.3-5.5 acoustic mix director (hush, -9 dB jump interiority, clap-along).
+  this.soundscape=new SoundscapeDirector({mode,venue:this.venue,musicBpm:runTrack?.bpm??112,musicOffset:runTrack?.offset??0},this.state.landed.tick);
   this.syncGhost(true);
   return this.snapshot();
  }
@@ -351,6 +364,7 @@ export class IceEngine {
   // game/motion/dance.ts: the style whose arms dress a run (presentation only), or null for none.
   if(o.danceStyle!==undefined){if(o.danceStyle!==null&&!styleById(o.danceStyle))throw Error('Unknown dance style');this.danceStyle=o.danceStyle;}
   if(o.ghost!==undefined){if(typeof o.ghost!=='boolean')throw Error('Invalid ghost choice');this.ghostEnabled=o.ghost;}
+  if(o.commentary!==undefined){if(typeof o.commentary!=='boolean')throw Error('Invalid commentary choice');this.commentaryEnabled=o.commentary;}
   // At once, mid-run too: it is a hand on the input, nothing in the params.
   this.hand.strength=steadyStrength(this.steadyLevel());
   this.syncGhost(false);
@@ -441,8 +455,9 @@ export class IceEngine {
   const linked=this.combo.sample(this.state);if(linked){this.comboLabel=linked;this.comboFlash=1.8;}
   this.comboFlash=Math.max(0,this.comboFlash-SIM_DT);
   const spinning=this.state.move===MOVE.Spin;
+  let completedSpinLevel=null;
   if(spinning)this.spinTracker.sample(this.state.spin);
-  else if(this.wasSpinning){this.spinLevel=scoreSpinLevel(this.spinTracker.finish(),spinThresholds,this.spinTracker.footChanges,this.spinTracker.variations).level;this.spinTracker.reset();}
+  else if(this.wasSpinning){this.spinLevel=scoreSpinLevel(this.spinTracker.finish(),spinThresholds,this.spinTracker.footChanges,this.spinTracker.variations).level;completedSpinLevel=this.spinLevel;this.spinTracker.reset();}
   this.wasSpinning=spinning;
   if(this.routine)this.routine.sample(this.state,this.low,SIM_DT,events);
   if(this.routine?.done) {
@@ -473,6 +488,44 @@ export class IceEngine {
   if(this.mode==='lesson')this.ghost=tutorialGhost(this.lesson?.step??null,this.ghost,this.state,this.ghostEnabled&&!this.finished);
   if(this.ghost&&!this.finished)this.ghost.tick(this.state);
   else if(this.finished)this.ghost=null;
+  // game/poster.ts & game/commentary.ts: strictly read-only presentation observers.
+  if(this.lineRecorder)this.lineRecorder.sample(this.state,completedSpinLevel);
+  if(this.soundscape){
+   this.soundscape.observe({
+    state:this.state,
+    dt:SIM_DT,
+    elapsed:this.elapsed,
+    routineCurrent:this.routine&&!this.routine.done?this.routine.current:null,
+    routineComplete:this.routine?.complete??false,
+    routineDone:this.routine?.done??false,
+    comboLabel:this.comboFlash>0?this.comboLabel:'',
+    completedSpinLevel,
+    inIntro:Boolean(this.intro),
+    inWarmup:Boolean(this.warmup),
+    finished:this.finished,
+   });
+  }
+  if(this.commentary&&this.commentaryEnabled&&!this.player){
+   this.commentary.observe({
+    state:this.state,
+    dt:SIM_DT,
+    elapsed:this.elapsed,
+    routineCurrent:this.routine&&!this.routine.done?this.routine.current:null,
+    routineIndex:this.routine?this.routine.index:-1,
+    routineTotal:this.routine?this.routine.event.routine.length:0,
+    routineComplete:this.routine?.complete??false,
+    routineDone:this.routine?.done??false,
+    routineFalls:this.routine?.falls??0,
+    medal:this.routine?.medal??0,
+    comboLabel:this.comboFlash>0?this.comboLabel:'',
+    completedSpinLevel,
+    footChange:this.footChangeFlash>1.15,
+    pairsLiftPhase:this.pairs?.liftPhase??null,
+    inIntro:Boolean(this.intro),
+    inWarmup:Boolean(this.warmup),
+    finished:this.finished,
+   });
+  }
  }
  finishLesson(){
   const l=this.lesson,title=this.course==='trust'?'You trust the ice.':'Your hands know the way.';
@@ -501,6 +554,29 @@ export class IceEngine {
   return this.snapshot();
  }
  exportReplay(){return this.pairs?JSON.stringify({format:'edgework-pairs/1',challenge:this.pairs.challenge,solo:JSON.parse(this.recorder.toJson()),partners:this.pairFrames}):this.recorder.toJson();}
+ /** game/poster.ts: export "The Line" stylised SVG tracing poster for the current/finished run. */
+ exportPoster(options={}){
+  const samples=this.lineRecorder?.samples??[];
+  const markers=this.lineRecorder?.markers??[];
+  const theme=options.theme&&Object.hasOwn(POSTER_THEMES,options.theme)?options.theme:themeForVenue(this.venue??'grand-prix');
+  const venueName=venueById(this.venue??'grand-prix')?.name??'Northlight Arena';
+  const r=this.routine;
+  const medalLabel=r&&r.complete&&MEDALS[r.medal]?MEDALS[r.medal]:'';
+  const meta={
+   title:options.title??r?.event.title??(this.mode==='free'?'Free Skate Line':'Edgework Session'),
+   skaterName:options.skaterName??this.who?.name??this.career.skater?.name??'Your career skater',
+   venueName,
+   mode:this.mode,
+   durationSeconds:this.elapsed,
+   tes:r?r.technicalScore:null,
+   pcs:r?.pcsScore?.total??null,
+   totalScore:r?r.segmentScore:null,
+   medalLabel,
+   iceCoverage:this.ice.coverage(),
+   theme,
+  };
+  return {svg:renderLinePoster(samples,markers,meta),coverage:analyzeTrace(samples,markers,this.ice.coverage()),theme,sampleCount:samples.length,markerCount:markers.length};
+ }
  setArmFocus(focus){if(![0,1,2].includes(focus))throw Error('Unknown arm focus');this.career.armFocus=focus;}
  /** A new injury this run, in words; empty when there is none. */
  bodyNote(){
@@ -571,6 +647,10 @@ export class IceEngine {
    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
    recover:recoverHow(words),
    practiceNote:this.practiceWatch&&!this.player?this.practiceWatch.note:null,
+   commentary:this.commentaryEnabled&&!this.player?(this.commentary?.current??null):null,
+   commentaryEnabled:this.commentaryEnabled,
+   soundscape:this.soundscape?.current??null,
+   lineStats:this.lineRecorder?analyzeTrace(this.lineRecorder.samples,this.lineRecorder.markers,this.ice.coverage()):null,
    // unproven: a warning for a tutorial step no scripted pad has passed on this setup (main.gd, IceRunHUD.cpp show it
    // when not empty). It named Explorer's "Turn in the air" until 2026-12-08, when Explorer and Repertoire passed it
    // (tools/ice-lab/test/tutorial.test.ts ONE_STICK_SPIN); every step is proven now.

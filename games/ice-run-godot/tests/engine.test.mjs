@@ -671,3 +671,44 @@ test('the double loop lesson places the skater at its entry for each try, and th
  assert.deepEqual([e.state.pos.x,e.state.pos.y,e.state.vel.x,e.state.fallen],[10,38,-6.6,false]);
  assert.equal(e.snapshot().tutorial.index,0,'still the same step');
 });
+
+test('broadcast commentary stays silent in Free Skate, speaks in Career, and never alters replay digests',()=>{
+ const a=new IceEngine(),b=new IceEngine();
+ assert.ok(a.catalog().booth.play&&a.catalog().booth.color,'catalog exposes two-person booth');
+ assert.ok(a.catalog().posterThemes.length>=4,'catalog exposes poster themes');
+ a.start({mode:'free'});
+ for(let i=0;i<30;i++)a.advance({push:i%15===0},4);
+ assert.equal(a.snapshot().commentary,null,'free skate stays quiet');
+ a.configure({commentary:true});b.configure({commentary:false});
+ a.start({mode:'career',event:0});b.start({mode:'career',event:0});
+ for(let i=0;i<30;i++){a.advance({push:i%15===0},4);b.advance({push:i%15===0},4);}
+ const snapA=a.snapshot(),snapB=b.snapshot();
+ assert.ok(snapA.commentary&&snapA.commentary.text.length>0,'career mode emits broadcast commentary');
+ assert.equal(snapB.commentary,null,'disabling commentary silences the booth');
+ assert.deepEqual(a.state,b.state,'commentary never alters solver state');
+ assert.equal(a.exportReplay(),b.exportReplay(),'commentary never alters replay recording');
+});
+
+test('The Line poster export records real blade travel and emits valid XML-safe SVG',()=>{
+ const e=new IceEngine();
+ e.start({mode:'career',event:0});
+ for(let i=0;i<40;i++)e.advance({lean:0.45,push:i%12===0},6);
+ const poster=e.exportPoster({title:'First <Ice> & Line'});
+ assert.ok(poster.sampleCount>10,'recorded trace samples');
+ assert.ok(poster.coverage.totalDistanceM>5,'measured real travel distance');
+ assert.ok(poster.svg.startsWith('<svg ')&&poster.svg.endsWith('</svg>'),'valid SVG document');
+ assert.ok(poster.svg.includes('First &lt;Ice&gt; &amp; Line'),'XML-escaped title');
+ assert.ok(poster.svg.includes('The ice remembers every line.'),'tagline preserved');
+});
+
+test('soundscape director exposes venue acoustics and stays inert to solver state',()=>{
+ const e=new IceEngine();
+ assert.ok(e.catalog().acoustics.championship.reverbTailSec>3.0,'championship acoustics listed');
+ e.start({mode:'free'});
+ const freeSnap=e.advance({lean:0.45,push:true},6);
+ assert.ok(freeSnap.soundscape,'free skate exposes soundscape');
+ assert.equal(freeSnap.soundscape.crowdGain,0,'free skate has zero crowd bed');
+ e.start({mode:'career',event:0});
+ const careerSnap=e.advance({lean:0.45,push:true},6);
+ assert.ok(careerSnap.soundscape&&careerSnap.soundscape.acoustics.id==='dawn-practice');
+});
