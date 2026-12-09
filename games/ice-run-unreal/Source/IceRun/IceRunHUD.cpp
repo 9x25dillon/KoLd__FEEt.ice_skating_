@@ -491,8 +491,14 @@ void AIceRunHUD::DrawHUD()
 	{
 		const TSharedPtr<FJsonObject> Rookie = Obj(Raw, TEXT("rookie"));
 		Title = Str(Rookie, TEXT("title"));
-		Tip = Str(Rookie, TEXT("hint"));
-		Progress = FString::Printf(TEXT("%d / 8 gates · %d clean"), int32(Num(Rookie, TEXT("index"))), int32(Num(Rookie, TEXT("cleared"))));
+		// main.gd update_hud: the rings' colours explained, and what the next gate asks for.
+		Tip = Str(Rookie, TEXT("hint")) + TEXT("\nBlue ring: carve · amber ring: jump.");
+		const int32 GateIndex = int32(Num(Rookie, TEXT("index")));
+		bool bJumpGate = false;
+		const TSharedPtr<FJsonObject> RookieTarget = Obj(Rookie, TEXT("target"));
+		if (RookieTarget.IsValid()) RookieTarget->TryGetBoolField(TEXT("jump"), bJumpGate);
+		const TCHAR* GateLabel = GateIndex >= 8 ? TEXT("COURSE COMPLETE") : bJumpGate ? TEXT("JUMP GATE") : TEXT("CARVE GATE");
+		Progress = FString::Printf(TEXT("%d / 8 gates · %d clean\nNEXT · %s"), GateIndex, int32(Num(Rookie, TEXT("cleared"))), GateLabel);
 	}
 	else if (F.Mode == TEXT("timed"))
 	{
@@ -544,7 +550,13 @@ void AIceRunHUD::DrawHUD()
 			float BY = Top;
 			Line(Title, Margin, BY, Ink, 1.3f * U, Large);
 			Paragraph(Tip, Margin, BY, Width, Soft, 1.0f * U, Medium);
-			Line(Progress, Margin, BY, Champagne, .95f * U, Medium);
+			// Line by line, keeping each line's own spacing (the rookie's "NEXT ·" sits under its count).
+			TArray<FString> ProgressLines;
+			Progress.ParseIntoArray(ProgressLines, TEXT("\n"), false);
+			for (const FString& ProgressLine : ProgressLines)
+			{
+				Line(ProgressLine, Margin, BY, Champagne, .95f * U, Medium);
+			}
 			Line(Cue, Margin, BY, Ink, .95f * U, Medium);
 			Height = BY - Top;
 		}
