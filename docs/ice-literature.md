@@ -355,6 +355,54 @@ are **not** to be entered as `expected` until checked.
     inertia of 1.7 ± 0.28 kg·m² in the air and 1.3 ± 0.3 over the last 0.20 s, which is unchecked.
   - **Next:** O6 still looks footage-first ([fidelity-video-intake.md](fidelity-video-intake.md)).
 
+- **`air-time-double-{axel,loop,salchow,lutz,flip,toeloop}-yamaguchi2025`** — O5 `air_time_s`, *added 2026-12-09*.
+  Yamaguchi and Sakurai 2025 (Front Sports Act Living 7:1597598, PMC12426178, CC BY, read in full):
+  seven Japanese national-level women, 20.0 ± 1.4 years, 1.55 ± 0.04 m, 46.9 ± 3.7 kg; six double-jump
+  types, one successful jump per skater per type, judged by another skilled skater; Vicon MX/T-20S and a
+  Fastec camera, both 500 Hz, synchronized; flight time by frame inspection, blade-off to blade-contact —
+  the gate's own definition. Table 2 flight time (s): axel 0.493 ± 0.030, loop 0.443 ± 0.025,
+  salchow 0.419 ± 0.014, lutz 0.481 ± 0.043, flip 0.479 ± 0.043, toe loop 0.471 ± 0.028.
+  All six cased one-sided on the cohort's mean body; scripts derived from test/entries.test.ts's six
+  entries by test/yamaguchi-case-scripts.ts, only the whip chosen, to turn the named revolutions.
+  All pass: the model flies 0.617–0.683 s, 0.14–0.24 s over the cohort means — the same flies-too-long
+  question the Koga entry records; a one-sided case cannot see it. O5 now has ten external passing
+  cases from three independent sources (Bruening, Koga, Yamaguchi).
+  - **Not cased:** Table 2's rotational angle (shoulders in air: axel 700.6 ± 34.0°, loop 470.5 ± 23.9,
+    salchow 463.4 ± 25.6, lutz 487.0 ± 31.7, flip 489.2 ± 30.4, toe loop 476.7 ± 27.7) and rotational
+    velocity (axel 1422.6 ± 61.8 deg/s, the other five 1013–1109): shoulder rotation is not the blade or
+    hip orientation `revolutions_turned` reads, and in-air rate has no observable. Table 3's whole-body
+    angular momentum at takeoff (normalized, ×10⁻³ s⁻¹: axel 152.1 ± 7.1, loop 140.2 ± 11.2,
+    salchow 143.7 ± 7.1, lutz 138.7 ± 9.8, flip 134.8 ± 10.7, toe loop 133.4 ± 10.5): no gate observable.
+    The paper's finding: whole-body angular momentum is similar across the six types; the generation
+    strategy differs by body part (free-leg transfer dominates except in the axel).
+- **O2/O3/O7 literature search, 2026-12-09:** no open-access primary source found that measures a
+  turn's cusp geometry, a per-stroke speed gain at a given starting speed, or a figure tracing radius.
+  - **Searched:** Europe PMC title survey "figure skating" (53 hits) and (TITLE:"ice hockey" OR
+    TITLE:skating) AND (crossover OR stride OR acceleration OR push-off); the ISBS archive
+    (figure skating turn, skating turns, twizzle — twizzle: zero hits).
+  - **Read, not usable:**
+    - **IceSense** (Ridge et al 2020, Sensors 20:7082, CC BY, read in full): instrumented figure blade;
+      the first measured on-ice jump landing force, a double flip at about 4× body weight. Calibration
+      is the paper's subject. No gate observable reads force.
+    - **Khandan** et al 2022 (Sci Rep 12:22280, CC BY, read in full): hockey stride IMU methods on 14 m
+      of synthetic ice; reports relative errors only (stride time 3 ± 3%, contact time 4 ± 3%, stride
+      length 2 ± 6%, stride velocity 2 ± 8%), no absolute per-stride values; cohort speed 1.71 ± 0.61 m/s.
+    - **Buckeridge** et al 2015 (PLoS One 10:e0127324, CC BY, read in full): on-ice hockey 30 m, 2nd vs
+      6th stride; plantar force, EMG, joint angles. Performance is 10 m split times (high caliber
+      1.93 ± 0.03 s acceleration, 1.14 ± 0.02 s steady state), not per-stride gains.
+    - **Glaude-Roy** et al 2024 (Eur J Sport Sci 24:1414, CC BY, read in full): hockey 44.8 m radar
+      sprint force–velocity profiles; F0/V0/Pmax are mono-exponential fit extrapolations (males
+      F0 4.65 ± 0.41 N/kg, V0 9.83 ± 0.46 m/s), not measured per-stride gains.
+    - **Jablonka** et al 2026 (Sports 14:290, CC BY, abstract and methods read): hockey 20 m continuous
+      velocity (1080 Sprint, 333 Hz); the reported outcomes are segment velocities and split times,
+      no per-stride resolution.
+  - **Federolf 2008 abstract re-read** (primary for what it states): the flared CT Edge blades (4°, 6°, 8°)
+    friction about 13%, 21%, 22% below the standard 0.0071; no spread reported for the flared blades, so
+    no u_m can be sourced; recorded, not cased. Friction decreased with increasing load.
+  - **Next:** O2/O3/O7 look footage-first, like O6 ([fidelity-video-intake.md](fidelity-video-intake.md)).
+    The gate's O7 stub already says two-sided gains need a source reporting effort; the hockey F–V
+    literature reports effort as a fit, not a per-push measurement.
+
 ---
 
 ## 10 · What neither paper answers

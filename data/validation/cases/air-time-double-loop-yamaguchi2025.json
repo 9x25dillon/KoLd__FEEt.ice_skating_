@@ -1,0 +1,95 @@
+{
+  "id": "air-time-double-loop-yamaguchi2025",
+  "kind": "jump",
+  "role": "validation",
+  "source": {
+    "type": "literature",
+    "citation": "Yamaguchi M, Sakurai S (2025). Comparisons of angular momentum at takeoff in six types of jumps in women's figure skating. Front Sports Act Living 7:1597598. doi:10.3389/fspor.2025.1597598 (PMC12426178, CC BY). Table 2, row 'Loop (L)', column 'Flight time'.",
+    "primary_checked": true,
+    "notes": "Open access; read in full (PMC12426178), so primary outright. Seven Japanese female skaters, national level, age 20.0 +/- 1.4 years, height 1.55 +/- 0.04 m, body mass 46.9 +/- 3.7 kg, all able to land six types of double jump, counterclockwise. Vicon MX/T-20S and a Fastec high-speed camera, both 500 Hz, electrically synchronized; flight time checked visually frame by frame: takeoff the first frame the skate blade left the ice, touchdown the first frame it contacted - the gate's air_time_s definition (fidelity-gate section 4.3 O5). One successful jump per skater per type, judged by another skilled figure skater; Table 2 mean +/- SD over the seven. u_m is the reported SD. One-sided (O5): the model has no effort input, so the case asks only that the model can fly at least this long. skater is the cohort's mean body. Script: test/entries.test.ts's loop entry (written before this case, so no input was chosen for it), its stick mirror baked in by test/yamaguchi-case-scripts.ts, which also checks it; only the takeoff whip differs, to turn the two revolutions the case names (whip 0.53 -> 2.005 rev, clean, standing). Air time is fixed by the lift at the release, so the whip cannot move it. First run 2026-12-09 on responsive: 0.683 s, a pass. NOTED, NOT ACTED ON: the model flies about 0.1-0.2 s longer than this cohort's mean, the same flies-too-long question the Koga entry records (jumpImpulse scales by sqrt(55 / mass)); a one-sided case cannot see it and the gate has no vz observable. Table 2's rotational angle (shoulders in air) and rotational velocity, and Table 3's takeoff angular momentum, have no gate observable; recorded in ice-literature.md section 9, not cased."
+  },
+  "requires": [
+    "jumps",
+    "moves",
+    "crossover"
+  ],
+  "skater": {
+    "mass_kg": 46.9,
+    "height_m": 1.55
+  },
+  "venue": null,
+  "inputs": {
+    "initial": {
+      "speed_ms": -5,
+      "lean_rad": 0
+    },
+    "modes": {
+      "jumpMode": 2,
+      "movesMode": 1
+    },
+    "script": [
+      {
+        "seconds": 3,
+        "input": {
+          "lean": -0.3,
+          "knee": 0.9,
+          "push": true
+        }
+      },
+      {
+        "seconds": 0.6,
+        "input": {
+          "lean": -0.3,
+          "knee": 0.45,
+          "weight": 1
+        }
+      },
+      {
+        "seconds": 0.3,
+        "input": {
+          "lean": -0.3,
+          "knee": 0.95,
+          "weight": 1,
+          "carriage": 0.53
+        }
+      },
+      {
+        "seconds": 0.008333,
+        "input": {
+          "knee": 0,
+          "weight": 1,
+          "carriage": 0.53
+        }
+      },
+      {
+        "seconds": 0.016667,
+        "input": {
+          "knee": 0,
+          "weight": 1
+        }
+      },
+      {
+        "seconds": 1.841667,
+        "input": {
+          "knee": 0.8,
+          "weight": 1
+        }
+      }
+    ],
+    "clip": null
+  },
+  "observable": {
+    "name": "air_time_s",
+    "window": "flight",
+    "radius": null
+  },
+  "expected": {
+    "comparison": "at_least",
+    "value": 0.443,
+    "unit": "s",
+    "measurement_uncertainty": 0.025,
+    "band": 0.05,
+    "tolerance": 0.05590169943749475,
+    "confidence": "L1"
+  }
+}
