@@ -321,6 +321,39 @@ are **not** to be entered as `expected` until checked.
   **unmodelled**: speed skates, stroking, at a speed and radius the model's figure blade cannot hold.
   The measured tilts agree with atan(a / g) to within 2.7° on all six rows of the paper. See
   [divergences/speedskate-curve-out-of-envelope.md](divergences/speedskate-curve-out-of-envelope.md).
+- **`axel-rotation-king1993`**: not cased, *read 2026-12-08*. King, Arnold and Smith 1993, "A
+  biomechanical comparison of single, double, and triple axels", ISBS 11 Conference Proceedings
+  pp. 138–141 (open archive, ojs.ub.uni-konstanz.de/cpa/article/view/1695; authors keep copyright). Read
+  in full.
+  - **Cohort and method:** five elite men, body mass and height not reported. Three 60 Hz cameras with a
+    1/500 shutter; PEAK 3D, twelve-segment model, digitised by hand. Each skater's best jump of each type
+    was analysed, and the authors ran no statistics ("limited number of subjects and trials").
+  - **Table 3, in-air rotation velocity:** single axel 2.9 rev/s, double 4.3, triple 4.9 (means of the
+    five rows, which the text confirms). The highest per skater is 5.4 rev/s.
+  - **Table 2, take-off vertical velocity:** 3.24, 3.38 and 3.32 m/s (means of the five rows; range 2.8 to
+    3.6). The paper reports no trend across jump types. Table 3's jump heights (0.53 to 0.81 m) are
+    "determined by vertical velocity at take-off", so they are derived, not measured, and flight time
+    is not reported.
+  - **Moment of inertia:** "neither angular momentum or moment of inertia were directly measured".
+  - **Why it is not cased:**
+    - The rotation rates are flight averages over a whole jump, not a named position held over whole
+      revolutions, so they are not O6 `spin_rate_rps`.
+    - There is no open/tucked pair, so they are not `pull_in_ratio`.
+    - They are not air time, so they are not O5.
+    - The gate has no v<sub>z</sub> observable.
+  - **For the open v<sub>z</sub> question in the Koga entry:** elite adult men leave the ice at about 3.3 m/s
+    on every axel type. That sits near the model's 3.575 m/s for a clean takeoff, while Koga's youth
+    sit 0.85 to 1.8 m/s below it. This adds a second, independent population to that gate decision. It
+    is not a case: the masses are not reported and the cohort's body cannot be set.
+- **O6 spin literature, searched 2026-12-08:** no open-access primary source found that measures
+  revolution rate in a named spin position, a pull-in ratio, or spin decay.
+  - **Searched:** PMC, MDPI, Frontiers, Human Kinetics, Taylor & Francis and the ISBS archives.
+  - **Secondary only:** the Cabell and Bateman chapter ("Biomechanics in figure skating") quotes about
+    1 rev/s for an upright spin and up to 3 rev/s for a sit spin, which is not usable as `expected`.
+  - **Not read:** the ISBS paper "Effective use of angular momentum for rotations about the longitudinal
+    axis" (commons.nmu.edu, ISBS article 1698) returned HTTP 403. A secondary quote gives a jump
+    inertia of 1.7 ± 0.28 kg·m² in the air and 1.3 ± 0.3 over the last 0.20 s, which is unchecked.
+  - **Next:** O6 still looks footage-first ([fidelity-video-intake.md](fidelity-video-intake.md)).
 
 ---
 
