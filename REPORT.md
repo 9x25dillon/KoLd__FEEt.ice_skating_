@@ -82,6 +82,18 @@ applies, save writes a 1920×1080 PNG, exit lands on the pause menu, resume rest
 `PHOTO_PASS`. Controller review harness 12/12 wrappers (61 internal checks) unchanged by the new menu
 button; bridge 116/107 pass/9 skipped; Ice Lab 1246/1245 pass/1 todo.
 
+## Repair, 9 Dec: #160 shipped arena.gd unable to parse
+
+`origin/main` after #160 (grand-prix-presentation) carried the rookie-gate presentation with two local
+declarations lost in the merge: `set_course` appended `target_material` / `is_jump` that nothing defined,
+so arena.gd failed to parse and every dependent script (kiss_cry, podium, main) fell over at runtime.
+CI stayed green because it hides Godot; the opt-in review harness and any live launch catch it. This
+branch restores the two locals (carve gates `9fc7d5`, jump gates `e5b06d`, as authored in the
+grand-prix worktree) and the intended rookie update loop (active pulses, cleared gates stay dimly
+visible as the route). Verified: headless smoke 6 markers, photo harness PHOTO_PASS, review-controller
+12/12, bridge 116/107/0/9, Ice Lab 1246/1245/0/1todo. **Trap: a Godot-hidden CI cannot catch GDScript
+parse errors — run the opt-in harness or a headless smoke before merging Godot script changes.**
+
 ## Traps found (also in Porter notes #1929, #1941)
 
 - `/tmp/edgework-godot-*.png` are shared fixed names; a concurrent capture from another tree overwrote
