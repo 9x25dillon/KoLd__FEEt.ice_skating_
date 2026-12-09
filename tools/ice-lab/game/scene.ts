@@ -108,7 +108,11 @@ export class SkateScene {
     if(rookie) {
       ctx.beginPath();ctx.arc(0,18,18,-Math.PI/2,Math.PI/6);ctx.strokeStyle="#9f7acc20";ctx.lineWidth=7.2;ctx.stroke();
       ctx.setLineDash([.4,.6]);ctx.strokeStyle="#85659a88";ctx.lineWidth=.045;ctx.stroke();ctx.setLineDash([]);
-      if(!rookie.done){const g=rookie.target;ctx.beginPath();ctx.arc(g.x,g.y,3.3,0,Math.PI*2);ctx.fillStyle="#62bf8b28";ctx.fill();ctx.strokeStyle="#4a987b";ctx.lineWidth=.06;ctx.stroke();}
+      if(!rookie.done){
+        const g=rookie.target, pulse=3.3+Math.sin(s.tick*.045)*.45, jump=!!g.jump;
+        ctx.beginPath();ctx.arc(g.x,g.y,pulse,0,Math.PI*2);ctx.fillStyle=jump?"#d9a5f330":"#62bf8b28";ctx.fill();ctx.strokeStyle=jump?"#b48ed3":"#4a987b";ctx.lineWidth=.06;ctx.stroke();
+        ctx.beginPath();ctx.arc(g.x,g.y,pulse+1.1,0,Math.PI*2);ctx.strokeStyle=jump?"#e7c8ff55":"#b8f0ce44";ctx.lineWidth=.035;ctx.stroke();
+      }
     }
     if(playground) for(const goal of TARGETS){
       ctx.beginPath();ctx.arc(goal.x,goal.y,2.4,0,Math.PI*2);ctx.fillStyle="#f4c45c25";ctx.fill();ctx.strokeStyle="#b78735";ctx.lineWidth=.1;ctx.stroke();
@@ -217,13 +221,14 @@ export class SkateScene {
       if (skin === this.skin) this.stepArms.apply(rendered, s, this.stepMotion);
       const { body: b, elbows } = rendered;
       if (low) {
-        // Pose overlay only: actual blade contacts and knee compression remain physical.
-        b.shoulder = { x:b.hip.x - s.heading.x * 0.48, y:b.hip.y - s.heading.y * 0.48, z:b.hip.z + 0.05 };
-        b.head = { x:b.shoulder.x - s.heading.x * 0.2, y:b.shoulder.y - s.heading.y * 0.2, z:b.shoulder.z + 0.07 };
+        // Keep the closing pose upright so the shoulders stay connected to the
+        // torso; the old cantilever put the shoulder line almost at hip height.
+        b.shoulder = { x:b.hip.x - s.heading.x * 0.16, y:b.hip.y - s.heading.y * 0.16, z:b.hip.z + 0.44 };
+        b.head = { x:b.shoulder.x - s.heading.x * 0.07, y:b.shoulder.y - s.heading.y * 0.07, z:b.shoulder.z + 0.23 };
         for (let i = 0; i < 2; i++) {
           const side = i ? -1 : 1;
           b.shoulders[i] = { x:b.shoulder.x - s.heading.y * side * 0.18, y:b.shoulder.y + s.heading.x * side * 0.18, z:b.shoulder.z };
-          b.hands[i] = { x:b.shoulders[i].x - s.heading.y * side * 0.45, y:b.shoulders[i].y + s.heading.x * side * 0.45, z:b.shoulder.z - 0.1 };
+          b.hands[i] = { x:b.shoulders[i].x - s.heading.y * side * 0.43, y:b.shoulders[i].y + s.heading.x * side * 0.43, z:b.shoulder.z + 0.04 };
         }
       }
       if (!s.fallen) this.fallSides.delete(s);
