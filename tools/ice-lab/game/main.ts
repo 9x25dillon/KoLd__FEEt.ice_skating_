@@ -150,6 +150,7 @@ try { best = Math.max(0, Number(localStorage.getItem("edgework-ice-run-best")) |
 el("record").textContent = `Personal best · ${best.toLocaleString()} pts`;
 
 function start() {
+  el("results").hidden = true;
   params = applyProfile(setup ? setupParams(setup, assistance) : beginner ? BEGINNER_PARAMS : GAME_PARAMS, careerMode ? career.profile : SAMPLE_PROFILES[profileIndex]);
   applyTrack(params);
   document.body.dataset.career = String(careerMode);
@@ -513,7 +514,8 @@ function refreshCareer() {
   CAREER_EVENTS.forEach((event, i) => {
     const card = document.createElement("article"); card.className = "career-event";
     const title = document.createElement("h3"); title.textContent = `${String(i + 1).padStart(2, "0")} / ${event.title}`;
-    const details = document.createElement("p"); details.textContent = `${event.venue} · ${event.seconds}s · ${MEDALS[career.medals[i]]}`;
+    const best = career.bestScores[i] > 0 ? ` · Best ${career.bestScores[i].toFixed(2)}` : "";
+    const details = document.createElement("p"); details.textContent = `${event.venue} · ${event.seconds}s · ${MEDALS[career.medals[i]]}${best}`;
     const routine = document.createElement("p"); routine.textContent = event.routine.map(id => ELEMENTS[id].title).join(" → ");
     const button = document.createElement("button"); button.disabled = i > career.unlocked;
     button.textContent = !button.disabled ? (career.medals[i] ? "Replay program →" : "Skate this program →")
@@ -538,6 +540,55 @@ function refreshCareer() {
 function openCareer() { resumeAfterCareer = mode === "playing"; pause(); refreshCareer(); careerBoard.showModal(); }
 el("career-menu").addEventListener("click", openCareer);
 el("career-open").addEventListener("click", openCareer);
+function renderResults(c: Choreography, xp: number, personalBest: boolean): void {
+  const results = el("results");
+  const complete = c.complete;
+  const nextEvent = careerEvent + 1 < CAREER_EVENTS.length && career.unlocked >= careerEvent + 1
+    ? CAREER_EVENTS[careerEvent + 1] : null;
+  el("results-eyebrow").textContent = complete ? "OFFICIAL RESULT" : "PROGRAM REVIEW";
+  el("results-title").textContent = `${c.event.title} · ${complete ? "program complete" : "rehearsal ended"}`;
+  el("results-score").textContent = c.segmentScore.toFixed(2);
+  el("results-medal").textContent = complete ? `${MEDALS[c.medal]} medal` : "No medal";
+  el("results-best").textContent = personalBest
+    ? "NEW PERSONAL BEST"
+    : complete && career.bestScores[careerEvent] > 0
+      ? `Personal best · ${career.bestScores[careerEvent].toFixed(2)}`
+      : "First official result";
+  const breakdown = [
+    `TES · ${c.technicalScore.toFixed(2)}`,
+    `PCS · ${c.pcsScore ? c.pcsScore.total.toFixed(2) : "not available"}`,
+    `Deductions · −${c.deductions.toFixed(2)} · ${c.falls} fall${c.falls === 1 ? "" : "s"}`,
+    `Season XP · +${xp}`,
+  ];
+  const list = el("results-breakdown");
+  list.replaceChildren(...breakdown.map(label => { const item = document.createElement("li"); item.textContent = label; return item; }));
+  const judgeMarks = c.pcsScore
+    ? [
+      `Composition · ${c.pcsScore.composition.toFixed(2)}`,
+      `Presentation · ${c.pcsScore.presentation.toFixed(2)}`,
+      `Skating skills · ${c.pcsScore.skatingSkills.toFixed(2)}`,
+    ]
+    : ["Judges' component data unavailable"];
+  if (c.sheet) judgeMarks.push(`Jump protocol · ${c.sheet.lines.length ? c.sheet.lines.join(", ") : "No jumps called"}`);
+  const judgeList = el("results-judges-list");
+  judgeList.replaceChildren(...judgeMarks.map(label => { const item = document.createElement("li"); item.textContent = label; return item; }));
+  el("results-next").textContent = nextEvent
+    ? `Next up · ${nextEvent.title} is unlocked. Open Career to train or skate the next event.`
+    : careerEvent < CAREER_EVENTS.length - 1
+      ? "Next event locked · improve your medal or train your overall to unlock the next rung."
+      : "Season complete · replay any event to improve its medal and sharpen your total.";
+  const nextAction = el("results-next-action") as HTMLButtonElement;
+  nextAction.hidden = !complete || !nextEvent;
+  if (nextEvent) nextAction.textContent = `Skate ${nextEvent.title} →`;
+  results.hidden = false;
+}
+el("results-career").addEventListener("click", openCareer);
+el("results-next-action").addEventListener("click", () => {
+  const nextIndex = careerEvent + 1;
+  if (nextIndex >= CAREER_EVENTS.length || career.unlocked < nextIndex) return;
+  careerEvent = nextIndex; careerMode = true; courseMode = false; freeSkate = true; cruise = true;
+  start();
+});
 el("career-close").addEventListener("click", () => careerBoard.close());
 careerBoard.addEventListener("close", () => { if (resumeAfterCareer) resume(); });
 function renderRoutine() {
@@ -568,7 +619,9 @@ function drawCareer() {
 function finishCareer() {
   if (!choreography) return;
   mode = "done"; musicEl.pause();
+  const previousBest = career.bestScores[careerEvent] ?? 0;
   const c = choreography, xp = career.award(c); saveCareer();
+  renderResults(c, xp, c.complete && Number.isFinite(c.segmentScore) && c.segmentScore > previousBest + 1e-9);
   el("title").textContent = c.complete ? `${MEDALS[c.medal]} on ice.` : "One more rehearsal.";
   const next = careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
   // sim/pcs.ts's own score, never shown anywhere before this — silently absent (rather than a
