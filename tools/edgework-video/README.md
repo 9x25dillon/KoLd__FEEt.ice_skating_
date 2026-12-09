@@ -175,6 +175,65 @@ not promote a candidate into a simulation case. Generated reports must stay
 outside git worktrees; existing report files need explicit `--replace`.
 Malformed evidence and source/output aliases are refused before writing.
 
+## BIOES jump air-time toolkit (`YourSkatingCoach`, arXiv:2410.20427v2)
+
+Pure standard-library tooling implementing the `O -> B -> I+ -> E -> O` sequence-labeling
+representation, linear-chain CRF Viterbi decoding (Eq. 1–2), and evaluation metrics
+(Eq. 3 Mean Error Percentage, frame accuracy, macro F1, edit distance) from
+*YourSkatingCoach* (Chen et al., 2024; primary-checked note in
+[`docs/yourskatingcoach-2410.20427v2.md`](../../docs/yourskatingcoach-2410.20427v2.md)).
+
+```sh
+# Track one skater from multi-person AlphaPose or COCO-17 pose JSON (§3.1)
+python3 -m edgework_video bioes-track /tmp/alphapose-results.json \
+  --max-step-px 120 --out /tmp/skater.coco17.json
+
+# Convert human events CSV <-> BIOES JSON
+python3 -m edgework_video bioes-convert /tmp/a1.csv --to-bioes --frame-count 120 --fps 30 --out /tmp/a1.bioes.json
+python3 -m edgework_video bioes-convert /tmp/a1.bioes.json --to-events --out /tmp/a1-roundtrip.csv
+
+# Score predicted vs. ground-truth jump air-time sequences (single clip or --dataset manifest)
+python3 -m edgework_video bioes-eval --pred /tmp/pred.bioes.json --gt /tmp/gt.bioes.json --fps 30
+python3 -m edgework_video bioes-eval --dataset /tmp/eval-manifest.json --out /tmp/dataset-eval.json
+
+# Draft-only pre-annotation from 2D pose JSON (edgework-pose2d/1 or tracked COCO-17)
+python3 -m edgework_video bioes-draft /tmp/jump.pose2d.json --fps 30 \
+  --out /tmp/jump.draft.csv --bioes-out /tmp/jump.draft.bioes.json
+
+# Render standalone offline HTML timeline review (no scripts, no remote assets)
+python3 -m edgework_video bioes-review /tmp/jump.draft.bioes.json \
+  --eval /tmp/eval.json --out /tmp/jump-review.html
+```
+
+**Draft-only safety rules:**
+- `bioes-draft` outputs are strictly unreviewed pre-annotations (`status: "draft-unreviewed"`,
+  `promotable: false`, CSV `note` tagged `draft:yourskatingcoach-bioes;unreviewed;verify-visually`).
+- Output commands refuse paths inside any git worktree and refuse writing directly into any
+  `annotations/` directory so automated drafts can never masquerade as human evidence.
+- Both air-time conventions are reported explicitly: `yourskatingcoachAirTimeSec = count(I) / fps`
+  and `boundaryAirTimeSec = (E - B) / fps` (plus `ptsAirTimeSec = t_sec[E] - t_sec[B]` when
+  `probe/frames.json` is supplied).
+
+## O6 upright spin draft & offline HTML review
+
+Draft-only revolution-pass pre-annotation from 2D shoulders (`o6-draft`) and offline
+HTML review (`o6-review`) for both real `edgework-evidence/1` O6 sidecars and O6 drafts:
+
+```sh
+# Draft-only rev_pass CSV + JSON from 2D pose (edgework-pose2d/1 or tracked COCO-17)
+python3 -m edgework_video o6-draft /tmp/spin.coco17.json --fps 60 \
+  --out /tmp/spin.draft.csv --draft-json /tmp/spin.o6-draft.json
+
+# Offline HTML review of a draft OR a real O6 evidence sidecar
+python3 -m edgework_video o6-review /tmp/spin.o6-draft.json --out /tmp/spin-draft-review.html
+python3 -m edgework_video o6-review /tmp/edgework-takes/take-0001/shots/S01/evidence/take-0001-s01-spin.evidence.json \
+  --out /tmp/spin-evidence-review.html
+```
+
+`o6-draft` splits `open` vs. `tucked` strictly from revolution-period speedup (never wrist
+spread), marks all outputs `draft-unreviewed` / `promotable: false`, and refuses writing
+inside git worktrees or `annotations/` directories.
+
 ## Exit codes
 - `0` — OK (all requested outputs written)
 - `2` — Invalid input (missing file, bad JSON/CSV, out-of-range `frame_index`, unsafe id)

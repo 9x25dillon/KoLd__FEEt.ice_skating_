@@ -10,9 +10,19 @@ from typing import Sequence
 
 from . import EXIT_INVALID_INPUT, EXIT_OK, EdgeworkVideoError, __version__
 from .annotate import run_annotate
+from .bioes import (
+    run_bioes_convert,
+    run_bioes_draft,
+    run_bioes_eval,
+    run_bioes_eval_dataset,
+    run_bioes_track,
+)
+from .bioes_review import run_bioes_review
 from .calibrate import DEFAULT_HOLDOUT, DEFAULT_MAX_RESIDUAL_M, run_calibrate
 from .intake import run_intake, verify_take
 from .metrics import run_metrics
+from .o6_review import run_o6_review
+from .o6_spin import run_o6_draft
 from .pose2d import run_annotate_pose2d
 from .preview import run_preview
 from .shots import run_shots
@@ -79,6 +89,88 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_verify = sub.add_parser("verify", help="Verify schemas, hashes, and PTS monotonicity of a take.")
     p_verify.add_argument("take", type=Path, help="Path to a take directory containing manifest.json.")
+
+    p_bconv = sub.add_parser(
+        "bioes-convert",
+        help="Convert between EDGEWORK events CSV (blade_off/touchdown) and YourSkatingCoach BIOES JSON.",
+    )
+    p_bconv.add_argument("input", type=Path, help="Input events CSV or edgework-bioes/1 JSON.")
+    p_bconv.add_argument("--out", required=True, type=Path, help="Output file path (outside git worktrees).")
+    bconv_mode = p_bconv.add_mutually_exclusive_group(required=True)
+    bconv_mode.add_argument("--to-bioes", action="store_true", help="Convert events CSV to edgework-bioes/1 JSON.")
+    bconv_mode.add_argument("--to-events", action="store_true", help="Convert edgework-bioes/1 JSON to events CSV.")
+    p_bconv.add_argument("--frame-count", type=int, default=None, help="Total frame count (required for CSV input without --frames-json).")
+    p_bconv.add_argument("--frames-json", type=Path, default=None, help="Optional probe/frames.json for frame count, FPS, and PTS air time.")
+    p_bconv.add_argument("--fps", type=float, default=None, help="Optional constant frame rate for air-time seconds.")
+    p_bconv.add_argument("--replace", action="store_true", help="Overwrite an existing output file if content differs.")
+
+    p_beval = sub.add_parser(
+        "bioes-eval",
+        help="Evaluate predicted vs. ground-truth jump BIOES sequences (YourSkatingCoach Eq. 3, F1, edit distance).",
+    )
+    p_beval.add_argument("--pred", type=Path, default=None, help="Predicted BIOES JSON or events CSV (single-clip mode).")
+    p_beval.add_argument("--gt", type=Path, default=None, help="Ground-truth BIOES JSON or events CSV (single-clip mode).")
+    p_beval.add_argument("--dataset", type=Path, default=None, help="Multi-clip JSON manifest [{clip, pred, gt, fps?, frameCount?}, ...].")
+    p_beval.add_argument("--frame-count", type=int, default=None, help="Frame count when reading CSV inputs.")
+    p_beval.add_argument("--frames-json", type=Path, default=None, help="Optional probe/frames.json for frame count, FPS, and PTS air time.")
+    p_beval.add_argument("--fps", type=float, default=None, help="Optional constant frame rate for air-time seconds.")
+    p_beval.add_argument("--out", type=Path, default=None, help="Optional JSON report path (outside git worktrees).")
+    p_beval.add_argument("--replace", action="store_true", help="Overwrite an existing --out file if content differs.")
+
+    p_btrack = sub.add_parser(
+        "bioes-track",
+        help="Track one skater across multi-person AlphaPose or COCO-17 pose JSON (YourSkatingCoach §3.1).",
+    )
+    p_btrack.add_argument("poses", type=Path, help="Multi-person AlphaPose list JSON or {frames: [{frameIndex, people}]} JSON.")
+    p_btrack.add_argument("--out", required=True, type=Path, help="Output single-skater COCO-17 JSON (outside git worktrees).")
+    p_btrack.add_argument("--init-person", type=int, default=None, help="Optional 0-based person index on first populated frame.")
+    p_btrack.add_argument("--min-conf", type=float, default=0.2, help="Minimum joint confidence for weighted matching (default: 0.2).")
+    p_btrack.add_argument("--max-step-px", type=float, default=None, help="Optional max pixel step before flagging a tracking gap.")
+    p_btrack.add_argument("--replace", action="store_true", help="Overwrite an existing output file if content differs.")
+
+    p_bdraft = sub.add_parser(
+        "bioes-draft",
+        help="Draft-only constrained Viterbi jump air-time pre-annotator from 2D pose JSON (never evidence).",
+    )
+    p_bdraft.add_argument("pose", type=Path, help="Input edgework-pose2d/1 or COCO-17 2D skeleton JSON.")
+    p_bdraft.add_argument("--out", required=True, type=Path, help="Output draft events CSV (outside git worktrees and annotations/).")
+    p_bdraft.add_argument("--bioes-out", type=Path, default=None, help="Optional companion edgework-bioes/1 draft JSON.")
+    p_bdraft.add_argument("--fps", type=float, default=30.0, help="Frame rate in fps (default: 30.0).")
+    p_bdraft.add_argument("--elevation-threshold", type=float, default=0.12, help="Normalized blade elevation threshold (default: 0.12).")
+    p_bdraft.add_argument("--min-air-s", type=float, default=0.10, help="Minimum airborne duration in seconds (default: 0.10).")
+    p_bdraft.add_argument("--enter-penalty", type=float, default=-3.0, help="CRF O->B transition penalty (default: -3.0).")
+    p_bdraft.add_argument("--replace", action="store_true", help="Overwrite an existing output file if content differs.")
+
+    p_breview = sub.add_parser(
+        "bioes-review",
+        help="Render a standalone offline HTML timeline review report from a BIOES JSON (read-only).",
+    )
+    p_breview.add_argument("bioes", type=Path, help="Input edgework-bioes/1 JSON file.")
+    p_breview.add_argument("--out", required=True, type=Path, help="Output HTML report path (outside git worktrees).")
+    p_breview.add_argument("--eval", dest="eval_json", type=Path, default=None, help="Optional bioes-eval JSON report to include.")
+    p_breview.add_argument("--replace", action="store_true", help="Overwrite an existing HTML report.")
+
+    p_o6draft = sub.add_parser(
+        "o6-draft",
+        help="Draft-only O6 upright-spin rev_pass pre-annotator from 2D pose JSON (never evidence).",
+    )
+    p_o6draft.add_argument("pose", type=Path, help="Input edgework-pose2d/1 or COCO-17 2D skeleton JSON.")
+    p_o6draft.add_argument("--out", required=True, type=Path, help="Output draft rev_pass CSV (outside git worktrees and annotations/).")
+    p_o6draft.add_argument("--draft-json", type=Path, default=None, help="Optional companion edgework-o6-draft/1 JSON.")
+    p_o6draft.add_argument("--fps", type=float, default=30.0, help="Frame rate in fps (default: 30.0).")
+    p_o6draft.add_argument("--min-amp", type=float, default=0.08, help="Minimum normalized shoulder oscillation amplitude (default: 0.08).")
+    p_o6draft.add_argument("--min-rev-s", type=float, default=0.12, help="Minimum single-revolution period in seconds (default: 0.12).")
+    p_o6draft.add_argument("--max-rev-s", type=float, default=1.50, help="Maximum single-revolution period in seconds (default: 1.50).")
+    p_o6draft.add_argument("--pull-in-ratio", type=float, default=1.25, help="Minimum omega_tucked/omega_open ratio to split open vs tucked (default: 1.25).")
+    p_o6draft.add_argument("--replace", action="store_true", help="Overwrite an existing output file if content differs.")
+
+    p_o6review = sub.add_parser(
+        "o6-review",
+        help="Render a standalone offline HTML review report for an O6 evidence sidecar or O6 draft JSON.",
+    )
+    p_o6review.add_argument("input", type=Path, help="Input edgework-evidence/1 (O6) or edgework-o6-draft/1 JSON.")
+    p_o6review.add_argument("--out", required=True, type=Path, help="Output HTML report path (outside git worktrees).")
+    p_o6review.add_argument("--replace", action="store_true", help="Overwrite an existing HTML report.")
 
     return parser
 
@@ -161,6 +253,97 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "verify":
             summary = verify_take(args.take)
             print(json.dumps({"ok": True, **summary}))
+            return EXIT_OK
+        if args.command == "bioes-convert":
+            mode = "to-bioes" if args.to_bioes else "to-events"
+            info = run_bioes_convert(
+                input_path=args.input,
+                out_path=args.out,
+                mode=mode,
+                frame_count=args.frame_count,
+                frames_json=args.frames_json,
+                fps=args.fps,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "bioes-eval":
+            if args.dataset is not None:
+                if args.pred is not None or args.gt is not None:
+                    raise EdgeworkVideoError("Use either --dataset or --pred/--gt, not both.", EXIT_INVALID_INPUT)
+                info = run_bioes_eval_dataset(
+                    manifest_path=args.dataset,
+                    out_path=args.out,
+                    replace=args.replace,
+                )
+            else:
+                if args.pred is None or args.gt is None:
+                    raise EdgeworkVideoError("bioes-eval requires --pred and --gt (or --dataset).", EXIT_INVALID_INPUT)
+                info = run_bioes_eval(
+                    pred_path=args.pred,
+                    gt_path=args.gt,
+                    frame_count=args.frame_count,
+                    frames_json=args.frames_json,
+                    fps=args.fps,
+                    out_path=args.out,
+                    replace=args.replace,
+                )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "bioes-track":
+            info = run_bioes_track(
+                input_path=args.poses,
+                out_path=args.out,
+                init_person=args.init_person,
+                min_conf=args.min_conf,
+                max_step_px=args.max_step_px,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "bioes-draft":
+            info = run_bioes_draft(
+                pose_path=args.pose,
+                out_csv=args.out,
+                fps=args.fps,
+                elevation_threshold=args.elevation_threshold,
+                min_air_sec=args.min_air_s,
+                enter_jump_penalty=args.enter_penalty,
+                bioes_out=args.bioes_out,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "bioes-review":
+            info = run_bioes_review(
+                bioes_path=args.bioes,
+                out_path=args.out,
+                eval_path=args.eval_json,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "o6-draft":
+            info = run_o6_draft(
+                pose_path=args.pose,
+                out_csv=args.out,
+                fps=args.fps,
+                min_amp_norm=args.min_amp,
+                min_rev_sec=args.min_rev_s,
+                max_rev_sec=args.max_rev_s,
+                pull_in_min_ratio=args.pull_in_ratio,
+                draft_json_out=args.draft_json,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
+            return EXIT_OK
+        if args.command == "o6-review":
+            info = run_o6_review(
+                input_path=args.input,
+                out_path=args.out,
+                replace=args.replace,
+            )
+            print(json.dumps({"ok": True, **info}))
             return EXIT_OK
         raise EdgeworkVideoError(f"Unknown command: {args.command}", EXIT_INVALID_INPUT)
     except EdgeworkVideoError as exc:
