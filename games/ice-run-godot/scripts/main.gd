@@ -74,6 +74,8 @@ var pad_overlay: Control
 var broadcast: Control
 var presentation_clock := 0.0
 var last_landing_tick := -1
+# game/practicenote.ts via the bridge: free skate's last note shown, by its tick.
+var last_practice_tick := -1
 var controller_status: Label
 var rumble_enabled := true
 var paddle_layout := 0
@@ -2103,6 +2105,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 		apply_ghost(true)
 		last_result_tick = -1
 		last_landing_tick = -1
+		last_practice_tick = -1
 		var start_jump = frame.state.get("jump")
 		last_jump_phase = int(start_jump.get("phase",0)) if start_jump is Dictionary else 0
 		var start_routine = frame.get("routine")
@@ -2183,7 +2186,9 @@ func on_engine(op: String, data: Dictionary) -> void:
 			arena.react(.12)
 		arena.stamp_landing_wear(skater.position, not clean)
 		director.trigger_landing(clean,clampf(float(landed.turned)/1.2,.65,1.35))
-		broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
+		# Free skate says what happened instead (the practice note below), and no score.
+		if str(frame.get("mode","")) != "free":
+			broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
 		var joy := primary_joypad()
 		if rumble_enabled and joy >= 0:
 			Input.start_joy_vibration(joy,.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
@@ -2217,6 +2222,11 @@ func on_engine(op: String, data: Dictionary) -> void:
 		arena.celebrate(.42)
 		director.trigger_element_cheer(.42)
 	last_foot_change_heard = foot_change_now
+	# game/practicenote.ts: free skate's one line on a landing or a fall, each shown once.
+	var practice_note = frame.get("practiceNote")
+	if practice_note is Dictionary and int(practice_note.tick) > last_practice_tick:
+		last_practice_tick = int(practice_note.tick)
+		broadcast.announce(str(practice_note.title),str(practice_note.detail))
 	if playing and not overlay.visible and not instant_replay.active:
 		instant_replay.record(frame,skater.position)
 	update_hud()

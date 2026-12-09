@@ -341,10 +341,13 @@ private:
 	FString RunPlace() const;
 	/** After each frame: a landing's thud, the crowd's swell, the pad's rumble, and its announcement (main.gd). */
 	void SenseLanding();
+	/** After each frame in free skate: the bridge's practice note (game/practicenote.ts), announced once. */
+	void SensePractice();
 	FString AnnounceTitle;
 	FString AnnounceDetail;
 	double AnnounceLeft = 0.0;
 	int32 LastLandingTick = -1;
+	int32 LastPracticeTick = -1;
 	FIceInstantReplay Replay;
 	/** What the replay hid or showed, to put back: the skater's own hidden state, the podium and bench. */
 	bool bReplaySkaterHidden = false;

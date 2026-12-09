@@ -35,6 +35,7 @@ import {MotionPlayer} from '../runtime/game/motion/player.js';
 import {bakeTrack,TRACK_FPS} from '../runtime/game/motion/track.js';
 import {ProgramIntro} from '../runtime/game/motion/intro.js';
 import {kissAndCry} from '../runtime/game/kisscry.js';
+import {PracticeWatch} from '../runtime/game/practicenote.js';
 import {WarmupGroup,WARMUP_SECONDS} from '../runtime/game/warmup.js';
 import {podium} from '../runtime/game/podium.js';
 import {COURSES,courseById,courseSteps,howContext,elementHow,recoverHow} from '../runtime/game/padcourse.js';
@@ -179,6 +180,8 @@ export class IceEngine {
   // Off unless asked, so every scripted run (tests, rival_baseline.mjs) starts exactly as before.
   this.introWanted=options.intro??this.introWanted??false;
   this.intro=this.introWanted&&this.routine&&!this.warmup?new ProgramIntro(dance?dance.seed:index+1):null;
+  // game/practicenote.ts: free skate is practice ice; after a landing or a fall, one line on what happened.
+  this.practiceWatch=mode==='free'?new PracticeWatch(this.state.landed.tick):null;
   this.syncGhost(true);
   return this.snapshot();
  }
@@ -396,6 +399,7 @@ export class IceEngine {
     this.tick(this.rusty?this.rusty.apply(input,s):input,(c.pairHold?1:0)|(c.pairLift?2:0));
    }
    this.elapsed+=SIM_DT;
+   if(this.practiceWatch&&!this.player)this.practiceWatch.observe(this.state);
    if(this.warmup){this.warmup.tick();if(this.warmup.done){this.endWarmup();break;}}
    if(this.state.tick%4===0)this.trace.push(this.state.blade.map(b=>({x:b.contact.x,y:b.contact.y,contact:b.inContact&&this.state.jump.phase!==JUMP_PHASE.Air&&!this.state.fallen})));
    if(this.pairs&&this.state.tick%4===0)this.partnerTrace.push(this.pairs.partner.blade.map(b=>({x:b.contact.x,y:b.contact.y,contact:b.inContact&&this.pairs.partner.jump.phase!==JUMP_PHASE.Air&&!this.pairs.partner.fallen&&this.pairs.liftPhase==='none'})));
@@ -566,6 +570,7 @@ export class IceEngine {
    motion:this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
    recover:recoverHow(words),
+   practiceNote:this.practiceWatch&&!this.player?this.practiceWatch.note:null,
    // unproven: a warning for a tutorial step no scripted pad has passed on this setup (main.gd, IceRunHUD.cpp show it
    // when not empty). It named Explorer's "Turn in the air" until 2026-12-08, when Explorer and Repertoire passed it
    // (tools/ice-lab/test/tutorial.test.ts ONE_STICK_SPIN); every step is proven now.
