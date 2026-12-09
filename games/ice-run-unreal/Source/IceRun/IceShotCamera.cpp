@@ -9,6 +9,10 @@
 namespace
 {
 	double Ease(double Rate, double Dt) { return 1.0 - FMath::Exp(-Rate * Dt); }
+	double VerticalToHorizontal(double VerticalDeg, double Aspect)
+	{
+		return FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalDeg) * .5) * Aspect));
+	}
 	constexpr double M = IceSimSpace::CmPerM;
 }
 
@@ -16,8 +20,26 @@ AIceShotCamera::AIceShotCamera()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PostUpdateWork;
-	GetCameraComponent()->SetFieldOfView(46.f);
+	GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 	GetCameraComponent()->bConstrainAspectRatio = false;
+}
+
+double AIceShotCamera::HorizontalFov(double VerticalDeg) const
+{
+	double Aspect = 16.0 / 9.0;
+	FVector2D Size = FVector2D::ZeroVector;
+	if (const UWorld* World = GetWorld())
+	{
+		if (UGameViewportClient* Viewport = World->GetGameViewport())
+		{
+			Viewport->GetViewportSize(Size);
+		}
+	}
+	if (Size.X > 0.0 && Size.Y > 0.0)
+	{
+		Aspect = Size.X / Size.Y;
+	}
+	return VerticalToHorizontal(VerticalDeg, Aspect);
 }
 
 void AIceShotCamera::Watch(AIceSkater* Skater)
@@ -123,21 +145,9 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 		const double K = 1.0 - FMath::Exp(-FMath::Clamp(double(Dt), .001, .05) * 9.0);
 		const FVector At = bPlaced ? FMath::Lerp(GetActorLocation(), Want.At, K) : Want.At;
 		bPlaced = true;
-		// Godot's Camera3D fov is vertical, Unreal's horizontal: the replay keeps Godot's framing.
-		double Aspect = 16.0 / 9.0;
-		FVector2D Size = FVector2D::ZeroVector;
-		if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-		{
-			Viewport->GetViewportSize(Size);
-		}
-		if (Size.X > 0.0 && Size.Y > 0.0)
-		{
-			Aspect = Size.X / Size.Y;
-		}
-		const double Wide = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Want.Fov) * .5) * Aspect));
-		Fov = FMath::Lerp(Fov, Wide, K);
+		Fov = FMath::Lerp(Fov, Want.Fov, K);
 		SetActorLocationAndRotation(At, (Want.Look - At).Rotation());
-		GetCameraComponent()->SetFieldOfView(float(Fov));
+		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 		return;
 	}
 	FVector Podium;
@@ -151,7 +161,7 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 		bPlaced = true;
 		Fov = FMath::Lerp(Fov, 34.0, Ease(2.5, Dt));
 		SetActorLocationAndRotation(At, (Look - At).Rotation());
-		GetCameraComponent()->SetFieldOfView(float(Fov));
+		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 		return;
 	}
 	if (Game && Game->Showcase())
@@ -167,7 +177,7 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 		bPlaced = true;
 		Fov = FMath::Lerp(Fov, 38.0, Ease(2.5, Dt));
 		SetActorLocationAndRotation(At, (Look - At).Rotation());
-		GetCameraComponent()->SetFieldOfView(float(Fov));
+		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 		return;
 	}
 	const FVector Velocity = IceSimSpace::Direction(S.Vel.X, S.Vel.Y);
@@ -209,5 +219,5 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 	bPlaced = true;
 	Fov = FMath::Lerp(Fov, TargetFov, Ease(2.5, Dt));
 	SetActorLocationAndRotation(At, (Look - At).Rotation());
-	GetCameraComponent()->SetFieldOfView(float(Fov));
+	GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 }

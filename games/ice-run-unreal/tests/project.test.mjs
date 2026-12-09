@@ -100,6 +100,13 @@ test('the fifth camera is a director that cuts among the four authored shots', (
   for (const state of ['Directed', 'CutAge', 'GlideAge', 'SinceJump', 'SpinShot', 'LastMove']) {
     assert.match(header, new RegExp(`\\b${state}\\b`), `${state} persists between frames`);
   }
+  // Godot Camera3D FOV is vertical, Unreal's is horizontal: every SetFieldOfView call must convert through HorizontalFov.
+  assert.match(camera, /2\.0 \* FMath::Atan\(FMath::Tan\(FMath::DegreesToRadians\(VerticalDeg\) \* \.5\) \* Aspect\)/, 'IceShotCamera converts vertical FOV to horizontal');
+  const setFovs = [...camera.matchAll(/SetFieldOfView\((.+)\);/g)].map(m => m[1]);
+  assert.ok(setFovs.length >= 5, `expected all camera paths to set FOV, found ${setFovs.length}`);
+  for (const arg of setFovs) {
+    assert.equal(arg, 'float(HorizontalFov(Fov))', `unconverted SetFieldOfView(${arg})`);
+  }
 });
 
 test("the judges' panel follows the venue's flag and keeps arena.gd's numbers", () => {
