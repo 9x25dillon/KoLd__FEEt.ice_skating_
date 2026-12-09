@@ -504,15 +504,16 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	// No arrow at a cone: the point is to go round it, not at it.
 	const bool bPoint = Targets.IsValidIndex(Next) && Targets[Next].Kind != TEXT("cone") && !Latest.bFinished;
 	Rink->PointArrow(Skater->GetActorLocation(), bPoint ? TOptional<FVector2D>(FVector2D(Targets[Next].X, Targets[Next].Y)) : TOptional<FVector2D>());
-	// The course's next marker glows: the rookie's gate, the light course's light.
+	// The course's next marker glows and breathes: the rookie's gate, the light course's light (arena.gd update_course).
 	const TSharedPtr<FJsonObject>* Progress = nullptr;
+	const double Seconds = GetWorld()->GetRealTimeSeconds();
 	if (Latest.Mode == TEXT("rookie") && Latest.Raw->TryGetObjectField(TEXT("rookie"), Progress))
 	{
-		Rink->SetTarget(int32((*Progress)->GetNumberField(TEXT("index"))));
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
 	}
 	else if (Latest.Mode == TEXT("timed") && Latest.Raw->TryGetObjectField(TEXT("run"), Progress))
 	{
-		Rink->SetTarget(int32((*Progress)->GetNumberField(TEXT("collected"))));
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("collected"))), Seconds);
 	}
 }
 

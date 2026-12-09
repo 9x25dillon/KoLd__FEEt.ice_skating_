@@ -126,6 +126,48 @@ test("the judges' panel follows the venue's flag and keeps arena.gd's numbers", 
   assert.doesNotMatch(cpp, /JudgesMaterial->SetScalarParameterValue\(TEXT\("Cheer"\), (?!0\.f)/);
 });
 
+test("the course's rings follow arena.gd: blue to carve, amber to jump, the next one breathing", () => {
+  const gd = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceRink.cpp');
+  const hud = read('Source/IceRun/IceRunHUD.cpp');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const course = gd.slice(gd.indexOf('func update_course'), gd.indexOf('# ── venues'));
+  const hex = name => cpp.match(new RegExp(`const TCHAR\\* const ${name} = TEXT\\("([0-9a-f]{6})"\\);`))[1];
+  const num = name => Number(cpp.match(new RegExp(`\\b${name} = (-?[\\d.]+)f?[,;]`))[1]);
+  // The gates' two colours and the light's.
+  assert.match(course, new RegExp(`Color\\("${hex('JumpGate')}"\\) if target_is_jump\\[i\\] else Color\\("${hex('CarveGate')}"\\)`));
+  assert.match(course, new RegExp(`material\\.albedo_color = Color\\("${hex('CourseLight')}"\\)`));
+  // Cleared gates shrink and darken; the ones ahead darken less.
+  assert.match(course, new RegExp(`\\(\\.84 if cleared else 1\\.0\\)`));
+  assert.equal(num('ClearedScale'), .84);
+  assert.match(course, /base\.darkened\(\.62\) if cleared else base if active else base\.darkened\(\.28\)/);
+  assert.equal(num('ClearedDark'), .62);
+  assert.equal(num('AheadDark'), .28);
+  // The breath and the bob: Godot's ticks in ms times .006 and .009 are rad/s 6 and 9.
+  assert.match(course, /var pulse := 1\.0 \+ sin\(float\(Time\.get_ticks_msec\(\)\)\*\.006\)\*\.06/);
+  assert.equal(num('PulseRate'), 6);
+  assert.equal(num('PulseDepth'), .06);
+  assert.match(course, /\.04 \+ \(0\.06 \+ sin\(float\(Time\.get_ticks_msec\(\)\)\*\.009\)\*\.03 if active else 0\.0\)/);
+  assert.equal(num('BobRate'), 9);
+  assert.equal(num('BobHeight'), 6, 'cm: 0.06 m');
+  assert.equal(num('BobDepth'), 3, 'cm: 0.03 m');
+  // The light course shows only its next light; the gates all stay up.
+  assert.match(course, /targets\[i\]\.visible = active/);
+  assert.match(cpp, /Markers->SetMeshSectionVisible\(I, bActive\);/);
+  assert.match(mode, /Rink->UpdateCourse\(int32\(\(\*Progress\)->GetNumberField\(TEXT\("index"\)\)\), Seconds\);/);
+  assert.doesNotMatch(mode, /Rink->SetTarget\(/);
+  // main.gd's coach card: the legend and the next gate.
+  assert.match(main, /"\\nBlue ring: carve · amber ring: jump\."/);
+  assert.match(hud, /TEXT\("\\nBlue ring: carve · amber ring: jump\."\)/);
+  for (const label of ['COURSE COMPLETE', 'JUMP GATE', 'CARVE GATE']) {
+    assert.match(main, new RegExp(`"${label}"`));
+    assert.match(hud, new RegExp(`TEXT\\("${label}"\\)`));
+  }
+  assert.match(main, /"%d \/ 8 gates · %d clean\\nNEXT · %s"/);
+  assert.match(hud, /TEXT\("%d \/ 8 gates · %d clean\\nNEXT · %s"\)/);
+});
+
 test("the kiss-and-cry seats you and Mara where kiss_cry.gd does, then gives way to the podium", () => {
   const gd = readFileSync(join(godot, 'scripts/kiss_cry.gd'), 'utf8');
   const cpp = read('Source/IceRun/IceRunField.cpp');

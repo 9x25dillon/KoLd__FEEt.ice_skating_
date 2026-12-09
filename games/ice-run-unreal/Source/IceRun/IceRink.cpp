@@ -35,6 +35,29 @@ namespace
 
 	FLinearColor Hex(const TCHAR* Code) { return FLinearColor::FromSRGBColor(FColor::FromHex(Code)); }
 
+	/** Godot's Color.darkened(By): each sRGB channel times 1 - By, then to linear like Hex. */
+	FLinearColor Darkened(const TCHAR* Code, float By)
+	{
+		FColor C = FColor::FromHex(Code);
+		C.R = uint8(FMath::RoundToInt(C.R * (1.f - By)));
+		C.G = uint8(FMath::RoundToInt(C.G * (1.f - By)));
+		C.B = uint8(FMath::RoundToInt(C.B * (1.f - By)));
+		return FLinearColor::FromSRGBColor(C);
+	}
+
+	// arena.gd set_course / update_course: a gate to carve, a gate to jump, the light course's light.
+	const TCHAR* const CarveGate = TEXT("9fc7d5");
+	const TCHAR* const JumpGate = TEXT("e5b06d");
+	const TCHAR* const CourseLight = TEXT("d5c29a");
+	constexpr double MarkerInner = 170.0, MarkerOuter = 183.0, MarkerLift = .6; // cm: arena.gd's torus, flat on the ice
+	constexpr double ClearedScale = .84;  // a cleared gate shrinks
+	constexpr double PulseDepth = .06;    // the next marker breathes 6% (sin(ms * .006))
+	constexpr double PulseRate = 6.0;     // rad/s
+	constexpr double BobRate = 9.0;       // rad/s: the next light bobs (sin(ms * .009))
+	constexpr double BobHeight = 6.0;     // cm above the ice, ± BobDepth
+	constexpr double BobDepth = 3.0;
+	constexpr float ClearedDark = .62f, AheadDark = .28f;
+
 	/**
 	 * Adds a triangle facing along Normal, whichever order the corners came in. Unreal's front
 	 * face is the one whose corners run clockwise seen from in front: (B-A) x (C-A) points away
@@ -473,43 +496,34 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 	}
 	CourseParts.Reset();
 	MarkerMaterials.Reset();
+	MarkerCentres.Reset();
+	MarkerJumps.Reset();
 	Markers->ClearAllMeshSections();
 	Target = -1;
 	const bool bGates = Mode == TEXT("rookie");
+	bMarkerGates = bGates;
 	const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
 	if (!Catalog.IsValid() || !(bGates || Mode == TEXT("timed")) || !Catalog->TryGetArrayField(bGates ? TEXT("gates") : TEXT("lights"), Points))
 	{
 		return;
 	}
-	constexpr int32 Segments = 48;
-	constexpr double Inner = 170.0, Outer = 183.0, Lift = .6; // cm: arena.gd's torus, flat on the ice
 	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 	UMaterialInstanceDynamic* Orange = Surface(Hex(TEXT("ff7a2f")), .5f, 0.f, .4f);
 	for (int32 I = 0; I < Points->Num(); ++I)
 	{
 		const TSharedPtr<FJsonObject> P = (*Points)[I]->AsObject();
 		const double X = P->GetNumberField(TEXT("x")), Y = P->GetNumberField(TEXT("y"));
-		const FVector Centre = IceSimSpace::Point(X, Y) + FVector(0, 0, Lift);
-		TArray<FVector> V;
-		TArray<int32> T;
-		TArray<FVector> N;
-		for (int32 K = 0; K <= Segments; ++K)
-		{
-			const double A = K * UE_DOUBLE_TWO_PI / Segments;
-			const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.0);
-			V.Append({Centre + Dir * Inner, Centre + Dir * Outer});
-			N.Append({FVector::UpVector, FVector::UpVector});
-		}
-		for (int32 K = 0; K < Segments; ++K)
-		{
-			const int32 B = K * 2;
-			Triangle(T, V, B, B + 1, B + 3, FVector::UpVector);
-			Triangle(T, V, B, B + 3, B + 2, FVector::UpVector);
-		}
-		Markers->CreateMeshSection_LinearColor(I, V, T, N, {}, {}, {}, false);
-		UMaterialInstanceDynamic* Glow = Surface(bGates ? Hex(TEXT("c6b393")) : Hex(TEXT("8fd3ff")), .4f, .1f, DimGlow);
+		bool bJump = false;
+		P->TryGetBoolField(TEXT("jump"), bJump);
+		MarkerCentres.Add(IceSimSpace::Point(X, Y) + FVector(0, 0, MarkerLift));
+		MarkerJumps.Add(bGates && bJump);
+		LayMarker(I, 1.0, 0.0, true);
+		// arena.gd set_course: blue rings to carve, amber to jump; UpdateCourse lights the next one.
+		UMaterialInstanceDynamic* Glow = Surface(Hex(!bGates ? CourseLight : bJump ? JumpGate : CarveGate), .4f, .1f, DimGlow);
 		Markers->SetMaterial(I, Glow);
 		MarkerMaterials.Add(Glow);
+		// The light course shows only its next light (arena.gd update_course).
+		Markers->SetMeshSectionVisible(I, bGates);
 		if (!bGates || !Cone)
 		{
 			continue;
@@ -528,8 +542,7 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 			Mesh->RegisterComponent();
 			CourseParts.Add(Mesh);
 		}
-		bool bJump = false;
-		if (P->TryGetBoolField(TEXT("jump"), bJump) && bJump)
+		if (bJump)
 		{
 			const FVector Across = IceSimSpace::Direction(FMath::Sin(Angle), -FMath::Cos(Angle));
 			CourseParts.Add(Box(FVector(7.0 * IceSimSpace::CmPerM, 9.0, 9.0), IceSimSpace::Point(X, Y, .22), FMath::RadiansToDegrees(FMath::Atan2(Across.Y, Across.X)), Orange, true));
@@ -537,23 +550,83 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 	}
 }
 
-void AIceRink::SetTarget(int32 Index)
+void AIceRink::LayMarker(int32 Section, double Scale, double Lift, bool bCreate)
 {
-	if (MarkerMaterials.Num() == 0)
+	constexpr int32 Segments = 48;
+	const FVector Centre = MarkerCentres[Section] + FVector(0, 0, Lift);
+	TArray<FVector> V;
+	TArray<FVector> N;
+	for (int32 K = 0; K <= Segments; ++K)
+	{
+		const double A = K * UE_DOUBLE_TWO_PI / Segments;
+		const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.0);
+		V.Append({Centre + Dir * MarkerInner * Scale, Centre + Dir * MarkerOuter * Scale});
+		N.Append({FVector::UpVector, FVector::UpVector});
+	}
+	if (!bCreate)
+	{
+		Markers->UpdateMeshSection_LinearColor(Section, V, N, {}, {}, {}, false);
+		return;
+	}
+	TArray<int32> T;
+	for (int32 K = 0; K < Segments; ++K)
+	{
+		const int32 B = K * 2;
+		Triangle(T, V, B, B + 1, B + 3, FVector::UpVector);
+		Triangle(T, V, B, B + 3, B + 2, FVector::UpVector);
+	}
+	Markers->CreateMeshSection_LinearColor(Section, V, T, N, {}, {}, {}, false);
+}
+
+void AIceRink::UpdateCourse(int32 Index, double Seconds)
+{
+	const int32 Count = MarkerMaterials.Num();
+	if (Count == 0)
 	{
 		return;
 	}
-	const int32 Next = Index % MarkerMaterials.Num();
-	if (Next == Target)
-	{
-		return;
-	}
-	if (MarkerMaterials.IsValidIndex(Target))
-	{
-		MarkerMaterials[Target]->SetScalarParameterValue(TEXT("Emissive"), DimGlow);
-	}
-	MarkerMaterials[Next]->SetScalarParameterValue(TEXT("Emissive"), TargetGlow);
+	// The rookie's index runs 0..8 and stops; the lights' collected count wraps (arena.gd: % 12).
+	const int32 Next = bMarkerGates ? Index : Index % Count;
+	const bool bChanged = Next != Target;
 	Target = Next;
+	const double Pulse = 1.0 + FMath::Sin(Seconds * PulseRate) * PulseDepth;
+	if (!bMarkerGates)
+	{
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const bool bActive = I == Next;
+			Markers->SetMeshSectionVisible(I, bActive);
+			if (bActive)
+			{
+				LayMarker(I, Pulse, BobHeight + FMath::Sin(Seconds * BobRate) * BobDepth, false);
+				if (bChanged)
+				{
+					MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), Hex(CourseLight));
+					MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), TargetGlow);
+				}
+			}
+		}
+		return;
+	}
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const bool bActive = I == Next;
+		const bool bCleared = I < Next;
+		if (bActive)
+		{
+			LayMarker(I, Pulse, 0.0, false);
+		}
+		else if (bChanged)
+		{
+			LayMarker(I, bCleared ? ClearedScale : 1.0, 0.0, false);
+		}
+		if (bChanged)
+		{
+			const TCHAR* Base = MarkerJumps[I] ? JumpGate : CarveGate;
+			MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), bActive ? Hex(Base) : Darkened(Base, bCleared ? ClearedDark : AheadDark));
+			MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow : DimGlow);
+		}
+	}
 }
 
 void AIceRink::Ring(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Centre, double Inner, double Outer, UMaterialInterface* Material)

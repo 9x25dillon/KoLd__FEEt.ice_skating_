@@ -42,8 +42,12 @@ public:
 	int32 TraceCount() const { return Traces; }
 	/** The course on the ice for a mode: the rookie's gates and cones, the light course's lights (arena.gd set_course). */
 	void SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Catalog);
-	/** The marker to make for: it glows; the rest stay dim. Past the last, it wraps (the lights do). */
-	void SetTarget(int32 Index);
+	/**
+	 * arena.gd update_course, called with each frame: the rookie's gates stay up, blue to carve and
+	 * amber to jump, the next one bright and breathing, the cleared ones small and dark; the light
+	 * course shows only its next light, bobbing above the ice. Seconds is real time (Godot's ticks).
+	 */
+	void UpdateCourse(int32 Index, double Seconds);
 	/** A lesson's travel targets: rings to reach, a cone to round; the next one glows. Rebuilt only when they change. */
 	void SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next);
 	/** An arrow on the ice, a little ahead of the skater, pointing at a sim-space target; hidden without one. */
@@ -160,7 +164,12 @@ private:
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> CourseParts;
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> MarkerMaterials;
+	TArray<FVector> MarkerCentres;
+	TArray<bool> MarkerJumps;
+	bool bMarkerGates = false;
 	int32 Target = -1;
+	/** Lays course marker Section's flat ring at Scale, Lift cm above where SetCourse put it. */
+	void LayMarker(int32 Section, double Scale, double Lift, bool bCreate);
 	TArray<FIceTarget> LessonTargets;
 	int32 LessonNext = -1;
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> LessonParts;
