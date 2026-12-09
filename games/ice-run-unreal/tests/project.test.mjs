@@ -168,6 +168,26 @@ test("the course's rings follow arena.gd: blue to carve, amber to jump, the next
   assert.match(hud, /TEXT\("%d \/ 8 gates · %d clean\\nNEXT · %s"\)/);
 });
 
+test("the spin level and scores sit on broadcast.gd's ink plate, as YOUR LINE does", () => {
+  const gd = readFileSync(join(godot, 'scripts/broadcast.gd'), 'utf8');
+  const hud = read('Source/IceRun/IceRunHUD.cpp');
+  // 0c007e0: Godot gave LAST SPIN / LEVEL the same plate as the rest of its HUD.
+  assert.match(gd, /plate\(Rect2\(32\.0,bottom-196\.0,spin_w\+32\.0,26\.0\)\)/);
+  assert.match(gd, /^const INK := Color\(\.035,\.065,\.10,/m);
+  assert.match(gd, /Color\(\.4,\.6,\.7,\.35\)/);
+  assert.match(hud, /const FLinearColor ReadoutPlate\(\.035f, \.065f, \.10f, \.82f\);/);
+  assert.match(hud, /const FLinearColor ReadoutEdge\(\.4f, \.6f, \.7f, \.35f\);/);
+  assert.match(hud, /constexpr float ReadoutInset = 16\.f;/, "text 16 px in, as Godot's 32 -> 48");
+  // The readout (with the spin level on its Technical line) is measured, then drawn on the plate.
+  const block = hud.slice(hud.indexOf('const float Top = Y;'), hud.indexOf('// Top right:'));
+  assert.match(block, /Panel\(PlateX, Top - 10\.f \* U, PlateW, Height \+ 18\.f \* U, ReadoutPlate\);/);
+  assert.match(block, /Line\(Technical, Margin, Y, Champagne/);
+  assert.match(hud, /Last spin: level %s/);
+  // YOUR LINE shares the plate, and a measuring pass paints nothing.
+  assert.match(hud, /Panel\(PX, PY, PW, PH, ReadoutPlate\);/);
+  assert.match(hud, /void AIceRunHUD::Panel\([^)]*\)\s*\{\s*if \(bMeasuring\)\s*\{[^}]*return;/);
+});
+
 test("the kiss-and-cry seats you and Mara where kiss_cry.gd does, then gives way to the podium", () => {
   const gd = readFileSync(join(godot, 'scripts/kiss_cry.gd'), 'utf8');
   const cpp = read('Source/IceRun/IceRunField.cpp');

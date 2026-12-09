@@ -154,9 +154,9 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1247 tests: 1246 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 116 tests: 107 pass, 0 fail, 9 skipped |
-| Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 16 tests: 14 pass, 0 fail, 2 skipped |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1259 tests: 1258 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 120 tests: 111 pass, 0 fail, 9 skipped |
+| Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 18 tests: 16 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 44 cases: 17 pass, 0 fail, 25 unsourced, 2 unmodelled |
 | Fidelity gate ([§6.3](docs/fidelity-gate.md#63--the-gate-is-met)) | | **not met** |

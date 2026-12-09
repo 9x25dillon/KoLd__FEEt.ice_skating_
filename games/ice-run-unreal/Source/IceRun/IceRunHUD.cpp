@@ -10,6 +10,10 @@ namespace
 	const FLinearColor Ink(.92f, .96f, 1.f, 1.f);
 	const FLinearColor Soft(.72f, .80f, .88f, 1.f);
 	const FLinearColor Champagne(.86f, .76f, .58f, 1.f);
+	// broadcast.gd plate(): INK under the words, a faint steel line along the top; text 16 px in.
+	const FLinearColor ReadoutPlate(.035f, .065f, .10f, .82f);
+	const FLinearColor ReadoutEdge(.4f, .6f, .7f, .35f);
+	constexpr float ReadoutInset = 16.f;
 	const FLinearColor Warning(1.f, .62f, .48f, 1.f);
 
 	FString Clock(double Seconds)
@@ -52,11 +56,20 @@ void AIceRunHUD::Line(const FString& Text, float X, float& Y, const FLinearColor
 	}
 	float W = 0.f, H = 0.f;
 	Canvas->StrLen(Font, Text, W, H);
+	if (bMeasuring)
+	{
+		MeasuredRight = FMath::Max(MeasuredRight, X + W * Scale);
+	}
 	Y += H * Scale * 1.15f;
 }
 
 void AIceRunHUD::Panel(float X, float Y, float W, float H, const FLinearColor& Color)
 {
+	if (bMeasuring)
+	{
+		// A card's measuring pass lays out at the top of the screen: its bars must not paint there.
+		return;
+	}
 	FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(W, H), Color);
 	Tile.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Tile);
@@ -390,8 +403,6 @@ void AIceRunHUD::DrawHUD()
 	{
 		Move += FString::Printf(TEXT("   ·   COMBINATION %s"), *F.Combo);
 	}
-	Line(Move, Margin, Y, Ink, 1.25f * U, Large);
-	Line(FString::Printf(TEXT("Left %s   ·   Right %s"), *F.Edge[0], *F.Edge[1]), Margin, Y, Soft, 1.05f * U, Medium);
 	FString Technical = FString::Printf(TEXT("Jump TES %.2f"), F.Technical);
 	if (F.SpinLevel >= 0)
 	{
@@ -409,14 +420,38 @@ void AIceRunHUD::DrawHUD()
 		// main.gd: the pairs score and how much of it you skated in unison.
 		Technical = FString::Printf(TEXT("Pairs %d   ·   unison %.0f%%"), int32(Num(Pairs, TEXT("score"))), Num(Pairs, TEXT("sync")) * 100.0);
 	}
-	Line(Technical, Margin, Y, Champagne, 1.05f * U, Medium);
-	Meters(F, Margin, Y, U);
+	FString LastJump;
 	const TSharedPtr<FJsonObject> Landed = Obj(Raw, TEXT("jump"));
 	if (Landed.IsValid())
 	{
 		bool bClean = false;
 		Landed->TryGetBoolField(TEXT("clean"), bClean);
-		Line(FString::Printf(TEXT("Last jump: %s, %.2f rev, %s"), *Str(Landed, TEXT("kind")), Num(Landed, TEXT("rotations")), bClean ? TEXT("clean") : TEXT("not clean")), Margin, Y, Soft, .95f * U, Medium);
+		LastJump = FString::Printf(TEXT("Last jump: %s, %.2f rev, %s"), *Str(Landed, TEXT("kind")), Num(Landed, TEXT("rotations")), bClean ? TEXT("clean") : TEXT("not clean"));
+	}
+	// broadcast.gd plate() (0c007e0): the readout sits on an ink plate, as YOUR LINE does, so the
+	// boards' rail and bright ice never run through the spin level or the scores. Measured, then drawn.
+	{
+		const float Top = Y;
+		float Height = 0.f;
+		MeasuredRight = Margin;
+		for (const bool bDraw : {false, true})
+		{
+			bMeasuring = !bDraw;
+			if (bDraw)
+			{
+				const float PlateX = Margin - ReadoutInset * U, PlateW = MeasuredRight - Margin + 2.f * ReadoutInset * U;
+				Panel(PlateX, Top - 10.f * U, PlateW, Height + 18.f * U, ReadoutPlate);
+				Panel(PlateX, Top - 10.f * U, PlateW, 2.f * U, ReadoutEdge);
+			}
+			Y = Top;
+			Line(Move, Margin, Y, Ink, 1.25f * U, Large);
+			Line(FString::Printf(TEXT("Left %s   ·   Right %s"), *F.Edge[0], *F.Edge[1]), Margin, Y, Soft, 1.05f * U, Medium);
+			Line(Technical, Margin, Y, Champagne, 1.05f * U, Medium);
+			Meters(F, Margin, Y, U);
+			Line(LastJump, Margin, Y, Soft, .95f * U, Medium);
+			Height = Y - Top;
+		}
+		bMeasuring = false;
 	}
 
 	// Top right: what is being skated, on what, through which camera, and the clock.
@@ -716,6 +751,10 @@ void AIceRunHUD::ElementCard(const TSharedPtr<FJsonObject>& Raw, float U)
 
 void AIceRunHUD::Bar(float X, float Y, float W, float Fill, const FLinearColor& Color, float U)
 {
+	if (bMeasuring)
+	{
+		MeasuredRight = FMath::Max(MeasuredRight, X + W);
+	}
 	Panel(X, Y, W, 3.f * U, FLinearColor(.19f, .26f, .31f, .9f));
 	Panel(X, Y, W * FMath::Clamp(Fill, 0.f, 1.f), 3.f * U, Color);
 }
@@ -807,8 +846,8 @@ void AIceRunHUD::RinkMap(const AIceRunGameMode* Mode, const FIceFrame& F, float 
 	// The plate, over the keys line at the bottom right.
 	const float Side = 170.f * U, PW = Side + 32.f * U, PH = Side + 48.f * U;
 	const float PX = Canvas->ClipX - 36.f * U - PW, PY = Canvas->ClipY - 36.f * U - 40.f * U - PH;
-	Panel(PX, PY, PW, PH, FLinearColor(.035f, .065f, .10f, .82f));
-	Panel(PX, PY, PW, 2.f * U, FLinearColor(.4f, .6f, .7f, .35f));
+	Panel(PX, PY, PW, PH, ReadoutPlate);
+	Panel(PX, PY, PW, 2.f * U, ReadoutEdge);
 	float TY = PY + 8.f * U;
 	Line(TEXT("YOUR LINE"), PX + 16.f * U, TY, Champagne, .7f * U, Medium);
 	// The rink from above, the same way round as the arena: sim x to the right, sim y up the screen.
