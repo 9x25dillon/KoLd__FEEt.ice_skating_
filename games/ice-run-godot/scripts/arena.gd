@@ -5,6 +5,14 @@ var ice_material: ShaderMaterial
 var arena_environment: Environment
 var crowd_material: ShaderMaterial
 var crowd_mood := 0.0
+# Photosensitivity policy: 1 full house, 0 flashes off. The venue's own base is kept
+# so toggling mid-event restores exactly the lighting the venue authored.
+var flash_policy := 1.0
+var flash_base := 0.0
+
+func refresh_flashes() -> void:
+	if crowd_material != null:
+		crowd_material.set_shader_parameter("flash_strength",flash_base*flash_policy)
 # tools/build_spectator.py: the height under a seated thigh, so a body sits on its seat.
 const SEAT_HEIGHT := .36
 const SEAT_PITCH := .6
@@ -459,7 +467,8 @@ func _ready() -> void:
 	follow_beam.rotation.x = PI*.5
 	follow_spot.add_child(follow_beam)
 	if crowd_material != null:
-		crowd_material.set_shader_parameter("flash_strength",.78)
+		flash_base = .78
+		refresh_flashes()
 	var trace_node := MultiMeshInstance3D.new()
 	trace_mesh = MultiMesh.new()
 	trace_mesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -902,8 +911,8 @@ func apply_venue(v: Dictionary) -> void:
 	if jumbotron_mat != null:
 		jumbotron_mat.set_shader_parameter("brightness",0.0 if outdoor else (1.15 if lighting in ["broadcast","gala"] else .95))
 	if crowd_material != null:
-		var flash := 0.0 if outdoor else (1.0 if lighting == "broadcast" else (.78 if lighting == "arena" else (.55 if lighting == "gala" else 0.0)))
-		crowd_material.set_shader_parameter("flash_strength",flash)
+		flash_base = 0.0 if outdoor else (1.0 if lighting == "broadcast" else (.78 if lighting == "arena" else (.55 if lighting == "gala" else 0.0)))
+		refresh_flashes()
 
 # A coloured spot on the ice from high in the roof, one of `count` around the sheet.
 func add_wash(color: Color, k: int, count: int) -> void:
