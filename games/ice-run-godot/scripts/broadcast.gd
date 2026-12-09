@@ -295,7 +295,11 @@ func _draw() -> void:
 	draw_circle(current,3,GOLD)
 	draw_line(current,current+Vector2(float(s.heading.x),-float(s.heading.y))*9,WHITE,1.5,true)
 	if int(data.get("spinLevel",-1))>=0:
-		text(Vector2(48.0,bottom-180.0),"LAST SPIN  /  LEVEL "+("B" if int(data.spinLevel)==0 else str(data.spinLevel)),12,GOLD)
+		# Gold on white ice is unreadable from the high camera: give it the same plate as the rest.
+		var spin_str := "LAST SPIN  /  LEVEL "+("B" if int(data.spinLevel)==0 else str(data.spinLevel))
+		var spin_w := font.get_string_size(spin_str,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
+		plate(Rect2(32.0,bottom-196.0,spin_w+32.0,26.0))
+		text(Vector2(48.0,bottom-180.0),spin_str,12,GOLD)
 	if data.get("intro") != null:
 		var who = data.get("who")
 		var skater_name := str(who.name) if who is Dictionary and str(who.get("name","")) != "" else "Your career skater"

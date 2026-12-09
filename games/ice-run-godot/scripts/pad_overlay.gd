@@ -38,6 +38,24 @@ func _ax(i: int) -> float:
 func _text(pos: Vector2, text: String, size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	draw_string(font, pos, text, align, width, size, color)
 
+## draw_string clips at the width; long hand descriptions and legends wrap instead.
+func _wrap(value: String, max_w: float, height: int, max_lines: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var current := ""
+	for word in value.split(" ", false):
+		var candidate := word if current.is_empty() else current + " " + word
+		if not current.is_empty() and font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x > max_w:
+			if lines.size() + 1 >= max_lines:
+				lines.append(current + "…")
+				return lines
+			lines.append(current)
+			current = word
+		else:
+			current = candidate
+	if not current.is_empty():
+		lines.append(current)
+	return lines
+
 func _stick(c: Vector2, x: float, y: float, clicked: bool, name: String) -> void:
 	draw_circle(c, 40.0, WELL)
 	draw_arc(c, 40.0, 0.0, TAU, 48, EDGE if clicked else DIM, 3.0 if clicked else 1.5)
@@ -72,7 +90,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), PANEL)
 	draw_rect(Rect2(0, 0, w, 4), EDGE)
 	_text(Vector2(18, 30), "THE COMPUTER'S HANDS  ·  SIMULATION", 13, EDGE)
-	_text(Vector2(18, 58), str(pad.get("doing","")), 18, INK, HORIZONTAL_ALIGNMENT_LEFT, w - 36.0)
+	var doing := _wrap(str(pad.get("doing","")), w - 36.0, 18, 2)
+	for i in doing.size():
+		_text(Vector2(18, 52 + i * 20), doing[i], 18, INK)
 	# The controller body.
 	var top := 96.0
 	var body := Rect2(40, top + 24, w - 80, h - top - 92)
@@ -102,4 +122,7 @@ func _draw() -> void:
 		if _b(i) > 0.05: used.append(str(ROLE[i]))
 	if absf(_ax(0)) > 0.05 or absf(_ax(2)) > 0.05:
 		used.insert(0, "Sticks  lean · %s" % ("right" if _ax(0) > 0 else "left"))
-	_text(Vector2(18, h - 22), "   ·   ".join(used) if not used.is_empty() else "Hands off: the skater glides", 14, INK if not used.is_empty() else DIM, HORIZONTAL_ALIGNMENT_LEFT, w - 36.0)
+	var legend := _wrap("   ·   ".join(used) if not used.is_empty() else "Hands off: the skater glides", w - 36.0, 14, 2)
+	var legend_y := h - 22 - (legend.size() - 1) * 18
+	for i in legend.size():
+		_text(Vector2(18, legend_y + i * 18), legend[i], 14, INK if not used.is_empty() else DIM)

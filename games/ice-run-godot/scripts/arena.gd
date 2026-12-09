@@ -311,7 +311,8 @@ func _ready() -> void:
 		led.rotation.y = angle+PI
 		led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hall.add_child(led)
-		fascia_signs.append(sign_text("E D G E W O R K     /     GRAND PRIX",basis*Vector3(0,8.32,42.78),.018,Color("d8ebfa"),angle+PI,hall))
+		# In front of the columns' ice-side face (42.75), or a column hides the sign's middle.
+		fascia_signs.append(sign_text("E D G E W O R K     /     GRAND PRIX",basis*Vector3(0,8.32,42.70),.018,Color("d8ebfa"),angle+PI,hall))
 		# Event banners, rigging and structural columns.
 		for x in [-34,-17,0,17,34]:
 			box(Vector3(.5,19,.5),basis*Vector3(x,9.5,43),rail,hall)
