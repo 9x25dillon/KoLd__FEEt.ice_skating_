@@ -347,6 +347,7 @@ void AIceRunGameMode::StartRun()
 	}
 	StopReplay();
 	Replay.Clear();
+	ExitPhotoMode();
 	ClearPodium();
 	ClearKissCry();
 	bKissDone = false;
@@ -655,6 +656,12 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			// For stills of the instant replay: it starts this many seconds into the run.
 			ReplayAtSeconds = ReplayAt;
 		}
+		double PhotoAt = -1.0;
+		if (Reply.Op == TEXT("start") && FParse::Value(FCommandLine::Get(), TEXT("IcePhotoMode="), PhotoAt))
+		{
+			// For stills of photo mode: the run pauses and the free camera takes over this many seconds in.
+			PhotoAtSeconds = PhotoAt;
+		}
 		int32 KissPlace = 1;
 		if (Reply.Op == TEXT("start") && (FParse::Param(FCommandLine::Get(), TEXT("IceKissCryPreview")) || FParse::Value(FCommandLine::Get(), TEXT("IceKissCryPreview="), KissPlace)))
 		{
@@ -843,7 +850,7 @@ void AIceRunGameMode::HandleMenus()
 		Settings->SetFullscreenMode(Settings->GetFullscreenMode() == EWindowMode::Windowed ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
 		Settings->ApplyResolutionSettings(false);
 	}
-	if (Presses.bCycleCamera && Latest.bValid && !Replay.Active())
+	if (Presses.bCycleCamera && Latest.bValid && !Replay.Active() && !bPhotoMode)
 	{
 		ShotCamera->Cycle(Latest.State);
 	}
@@ -861,6 +868,20 @@ void AIceRunGameMode::HandleMenus()
 	}
 	if (!bOperational || bSmoke)
 	{
+		return;
+	}
+	if (bPhotoMode)
+	{
+		// main.gd _input in photo mode: A or F12 saves; B, Menu or Esc go back to the pause menu.
+		if (Presses.bPhotoExit)
+		{
+			ExitPhotoMode();
+			return;
+		}
+		if (Presses.bPhotoSave)
+		{
+			SavePhoto();
+		}
 		return;
 	}
 	if (Replay.Active())
@@ -980,6 +1001,19 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		ReplayAtSeconds = -1.0;
 	}
 	StepReplay(DeltaSeconds);
+	if (PhotoAtSeconds >= 0.0 && RunLive() && Latest.Elapsed >= PhotoAtSeconds)
+	{
+		PhotoAtSeconds = -1.0;
+		OpenMenu();
+		EnterPhotoMode();
+		PhotoSaveIn = 1.5;
+	}
+	if (PhotoSaveIn >= 0.0 && bPhotoMode)
+	{
+		PhotoSaveIn -= DeltaSeconds;
+		if (PhotoSaveIn < 0.0) SavePhoto();
+	}
+	StepPhoto(DeltaSeconds);
 	if (PreviewLeft > 0.0)
 	{
 		PreviewLeft -= DeltaSeconds;

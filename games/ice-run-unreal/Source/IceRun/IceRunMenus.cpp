@@ -490,6 +490,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 		{
 			P.Items.Add(Line(TEXT("Skip the warm-up"), TEXT(""), TEXT("The group leaves the ice and your program starts."), [this] { SendOp(TEXT("endWarmup"), MakeShared<FJsonObject>()); CloseMenu(); }));
 		}
+		P.Items.Add(Line(TEXT("Photo mode"), TEXT("F12 saves"), TEXT("Hold the ice still and frame your own shot."), [this] { EnterPhotoMode(); }));
 		P.Items.Add(Line(TEXT("Start it again"), TEXT(""), TEXT("From the first push."), [this] { StartRun(); CloseMenu(); }));
 	}
 	const TSharedPtr<FJsonObject> Career = CareerObject();
@@ -516,6 +517,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	if (RunLive() && Latest.Mode == TEXT("free"))
 	{
 		P.Items.Add(Line(TEXT("Skate freely"), TEXT(""), TEXT("Quiet ice. No judges, no clock; the practice list follows along."), [this] { CloseMenu(); }));
+		P.Items.Add(Line(TEXT("Photo mode"), TEXT("F12 saves"), TEXT("Hold the ice still and frame your own shot."), [this] { EnterPhotoMode(); }));
 	}
 	P.Items.Add(Line(TEXT("Pairs"), TEXT("with a partner"), TEXT("Skate with a partner the sim skates too: matching edges, hand in hand, a side-by-side spin, a supported lift, a final line together."),
 		[this] { bPairsChallenge = false; StartMode(TEXT("pairs")); }));

@@ -347,6 +347,23 @@ void AIceRunHUD::DrawHUD()
 		DrawReplay(Mode, U);
 		return;
 	}
+	if (Mode->PhotoMode())
+	{
+		// main.gd photo mode: a clean frame, with only the toast (the controls, then what was saved), centred at the top.
+		const FString Toast = Mode->PhotoToast();
+		if (!Toast.IsEmpty())
+		{
+			const float Scale = 1.0f * U;
+			float W = 0.f, H = 0.f;
+			Canvas->StrLen(Medium, Toast, W, H);
+			FCanvasTextItem Item(FVector2D((Canvas->ClipX - W * Scale) * .5f, 40.f * U), FText::FromString(Toast), Medium, Ink);
+			Item.Scale = FVector2D(Scale, Scale);
+			Item.bOutlined = true;
+			Item.OutlineColor = FLinearColor(0.03f, 0.06f, 0.1f, .9f);
+			Canvas->DrawItem(Item);
+		}
+		return;
+	}
 	if (Mode->Paused())
 	{
 		// A menu page is the whole screen's words; the skating readouts wait underneath.

@@ -150,6 +150,15 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 		return;
 	}
+	FVector PhotoAt, PhotoLook;
+	if (Game && Game->PhotoShot(PhotoAt, PhotoLook))
+	{
+		// main.gd step_photo: the player's orbit, placed at once (no ease), at the lens the run had.
+		bPlaced = true;
+		SetActorLocationAndRotation(PhotoAt, (PhotoLook - PhotoAt).Rotation());
+		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
+		return;
+	}
 	FVector Podium;
 	if (Game && Game->PodiumFocus(Podium))
 	{

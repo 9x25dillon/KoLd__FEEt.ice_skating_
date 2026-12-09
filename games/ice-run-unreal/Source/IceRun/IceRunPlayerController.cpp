@@ -59,12 +59,29 @@ void AIceRunPlayerController::PlayerTick(float DeltaTime)
 	if (Pressed(EKeys::F9) || Pressed(EKeys::BackSpace)) Menu.bReplay = true;
 	if (Pressed(EKeys::B)) Menu.bReplayExit = true;
 	if (Pressed(EKeys::Escape) || Pressed(EKeys::Gamepad_Special_Right)) Menu.bPause = true;
+	if (Pressed(EKeys::F12) || Pressed(EKeys::Gamepad_FaceButton_Bottom)) Menu.bPhotoSave = true;
+	if (Pressed(EKeys::Escape) || Pressed(EKeys::Gamepad_FaceButton_Right) || Pressed(EKeys::Gamepad_Special_Right)) Menu.bPhotoExit = true;
 	if (Pressed(EKeys::Up) || Pressed(EKeys::W) || Pressed(EKeys::Gamepad_DPad_Up) || Pressed(EKeys::Gamepad_LeftStick_Up)) Menu.bUp = true;
 	if (Pressed(EKeys::Down) || Pressed(EKeys::S) || Pressed(EKeys::Gamepad_DPad_Down) || Pressed(EKeys::Gamepad_LeftStick_Down)) Menu.bDown = true;
 	if (Pressed(EKeys::Left) || Pressed(EKeys::A) || Pressed(EKeys::Gamepad_DPad_Left) || Pressed(EKeys::Gamepad_LeftStick_Left)) Menu.bLeft = true;
 	if (Pressed(EKeys::Right) || Pressed(EKeys::D) || Pressed(EKeys::Gamepad_DPad_Right) || Pressed(EKeys::Gamepad_LeftStick_Right)) Menu.bRight = true;
 	if (Pressed(EKeys::Enter) || Pressed(EKeys::SpaceBar) || Pressed(EKeys::Gamepad_FaceButton_Bottom)) Menu.bAccept = true;
 	if (Pressed(EKeys::BackSpace) || Pressed(EKeys::Gamepad_FaceButton_Right)) Menu.bBack = true;
+}
+
+FVector AIceRunPlayerController::PhotoSticks() const
+{
+	// Godot's joypad Y reads down as +; Unreal's stick reads up as +.
+	float Ox = Axis(EKeys::Gamepad_LeftX);
+	float Oy = -Axis(EKeys::Gamepad_LeftY);
+	float Zoom = Axis(EKeys::Gamepad_RightTriggerAxis) - Axis(EKeys::Gamepad_LeftTriggerAxis);
+	if (Down(EKeys::Left)) Ox -= 1.f;
+	if (Down(EKeys::Right)) Ox += 1.f;
+	if (Down(EKeys::Up)) Oy -= 1.f;
+	if (Down(EKeys::Down)) Oy += 1.f;
+	if (Down(EKeys::Hyphen)) Zoom -= 1.f;
+	if (Down(EKeys::Equals)) Zoom += 1.f;
+	return FVector(Ox, Oy, Zoom);
 }
 
 void AIceRunPlayerController::ClearPending()
