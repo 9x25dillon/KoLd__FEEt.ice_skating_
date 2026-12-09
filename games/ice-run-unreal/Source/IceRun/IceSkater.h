@@ -109,7 +109,7 @@ private:
 	 * the twin of skater.gd apply_motion: joints placed with this model's lengths, eased in and out.
 	 * A full-body clip moves the pelvis; the skirt then hangs from Hip and Spine as it sets them.
 	 */
-	void ApplyMotion(float Dt, FVector& Hip, FVector& Spine);
+	void ApplyMotion(float Dt, FVector& Hip, FVector& Spine, TArray<FVector>& Legs);
 	/** A bone's head where the pose has put it, in the body frame. */
 	FVector BoneHead(FName Name) const;
 	FVector SegDir(const TCHAR* Name, const FVector& Fallback) const;

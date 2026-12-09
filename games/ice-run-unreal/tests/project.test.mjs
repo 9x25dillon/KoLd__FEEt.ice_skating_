@@ -139,6 +139,12 @@ test("the kiss-and-cry seats you and Mara where kiss_cry.gd does, then gives way
   assert.match(mode, /TryGetObjectField\(TEXT\("kissAndCry"\), KissCry\)\)\s+\{\s+BuildKissCry\(\*KissCry\);\s+\}\s+if \(!bKissRunning\)\s+\{\s+BuildPodium\(\);/);
   assert.match(cpp, /ClearKissCry\(\);\s+bKissDone = true;\s+BuildPodium\(\);/);
   assert.match(mode, /ClearKissCry\(\);\s+bKissDone = false;/, 'every run starts with the bench cleared');
+  // Ceremony polish: hide gameplay HUD during Kiss & Cry / Podium, resolve routine titles, and collide skirt against animated seated legs.
+  const hud = read('Source/IceRun/IceRunHUD.cpp');
+  const skater = read('Source/IceRun/IceSkater.cpp');
+  assert.match(hud, /if \(Mode->PodiumFocus\(CeremonyFocus\)\)\s*\{[^}]*return;/, 'HUD hides gameplay overlays during Kiss & Cry and Podium');
+  assert.match(hud, /Title = Mode->ElementTitle\(\(\*Sequence\)\[Index\]->AsString\(\)\);/, 'HUD resolves human element titles instead of raw ids');
+  assert.match(skater, /ApplyMotion\(Dt, Hip, Spine, Legs\);/, 'ApplyMotion updates Legs so SwingSkirt collides with seated/animated thighs');
 });
 
 test("the instant replay keeps instant_replay.gd's spans, speed, angles and shots, on F9", () => {
