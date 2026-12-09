@@ -8,7 +8,7 @@ Preset under test **`responsive`** (the public build's boot preset); reference *
 
 ## Gate
 
-**Gate not met.** 11 pass, 0 fail, 25 unsourced, 2 unmodelled, of 38 cases.
+**Gate not met.** 17 pass, 0 fail, 25 unsourced, 2 unmodelled, of 44 cases.
 
 | §6.3 | Condition | State |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ External passing counts literature cases only once `primary_checked` is true (§
 | O2 tracing curvature | 2 | 0 | 0 | 2 | 0 | 0 / 3 |
 | O3 edge transitions | 7 | 0 | 0 | 7 | 0 | 0 / 3 |
 | O4 speed decay | 5 | 1 | 0 | 4 | 0 | 1 / 3 |
-| O5 jump rotation | 10 | 6 | 0 | 4 | 0 | 4 / 3 |
+| O5 jump rotation | 16 | 12 | 0 | 4 | 0 | 10 / 3 |
 | O6 moment of inertia | 3 | 0 | 0 | 3 | 0 | 0 / 3 |
 | O7 propulsion | 3 | 0 | 0 | 3 | 0 | 0 / 3 |
 
@@ -36,7 +36,7 @@ External passing counts literature cases only once `primary_checked` is true (§
 | Observable | Cases | Pass | Fail | Unsourced | Unmodelled |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `air_time_height_residual_m` | 2 | 2 | 0 | 0 | 0 |
-| `air_time_s` | 5 | 4 | 0 | 1 | 0 |
+| `air_time_s` | 11 | 10 | 0 | 1 | 0 |
 | `carve_held` | 1 | 0 | 0 | 1 | 0 |
 | `carve_lean_deg` | 3 | 0 | 0 | 1 | 2 |
 | `carve_lean_residual_deg` | 4 | 4 | 0 | 0 | 0 |
@@ -69,6 +69,12 @@ a deviation larger than its tolerance, and such a pass says nothing about how fa
 | Case | Source | Observable | Comparison | Expected | Tolerance | Actual | Deviation | Verdict | Two-sided | `spec` |
 | --- | --- | --- | :---: | ---: | ---: | ---: | ---: | --- | :---: | --- |
 | `air-time-double-axel-koga2025` | literature | `air_time_s` | ≥ | 0.5100 s | 0.0640 | 0.7250 | 0.2150 | pass | over by 0.1510 | pass 0.7333 |
+| `air-time-double-axel-yamaguchi2025` | literature | `air_time_s` | ≥ | 0.4930 s | 0.0583 | 0.6417 | 0.1487 | pass | over by 0.0904 | pass 0.6583 |
+| `air-time-double-flip-yamaguchi2025` | literature | `air_time_s` | ≥ | 0.4790 s | 0.0659 | 0.6167 | 0.1377 | pass | over by 0.0717 | pass 0.5833 |
+| `air-time-double-loop-yamaguchi2025` | literature | `air_time_s` | ≥ | 0.4430 s | 0.0559 | 0.6833 | 0.2403 | pass | over by 0.1844 | pass 0.6583 |
+| `air-time-double-lutz-yamaguchi2025` | literature | `air_time_s` | ≥ | 0.4810 s | 0.0659 | 0.6250 | 0.1440 | pass | over by 0.0781 | pass 0.6333 |
+| `air-time-double-salchow-yamaguchi2025` | literature | `air_time_s` | ≥ | 0.4190 s | 0.0519 | 0.6417 | 0.2227 | pass | over by 0.1707 | pass 0.6250 |
+| `air-time-double-toeloop-yamaguchi2025` | literature | `air_time_s` | ≥ | 0.4710 s | 0.0573 | 0.6667 | 0.1957 | pass | over by 0.1384 | pass 0.6500 |
 | `air-time-isolated-jumps-bruening2018` | literature | `air_time_s` | ≥ | 0.4400 s | 0.0781 | 0.5917 | 0.1517 | pass | over by 0.0736 | pass 0.5917 |
 | `air-time-single-axel-koga2025` | literature | `air_time_s` | ≥ | 0.4000 s | 0.0860 | 0.7250 | 0.3250 | pass | over by 0.2390 | pass 0.7333 |
 | `air-time-waltz-jump-koga2025` | literature | `air_time_s` | ≥ | 0.3600 s | 0.1118 | 0.7250 | 0.3650 | pass | over by 0.2532 | pass 0.7333 |
