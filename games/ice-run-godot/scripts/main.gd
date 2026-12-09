@@ -704,8 +704,10 @@ func update_hud() -> void:
 				coach_progress.text += "\nHold %.1f / %.1f s" % [float(r.held),float(element.duration)]
 	elif frame.mode == "rookie":
 		coach_title.text = frame.rookie.title
-		coach_tip.text = frame.rookie.hint
-		coach_progress.text = "%d / 8 gates · %d clean" % [int(frame.rookie.index),int(frame.rookie.cleared)]
+		coach_tip.text = str(frame.rookie.hint) + "\nBlue ring: carve · amber ring: jump."
+		var gate_index := int(frame.rookie.index)
+		var gate_label := "COURSE COMPLETE" if gate_index >= 8 else ("JUMP GATE" if bool(frame.rookie.target.get("jump",false)) else "CARVE GATE")
+		coach_progress.text = "%d / 8 gates · %d clean\nNEXT · %s" % [gate_index,int(frame.rookie.cleared),gate_label]
 	elif frame.mode == "timed":
 		coach_title.text = "Follow the lights"
 		coach_tip.text = "Carve toward the next marker. Push through the curve and keep your line."

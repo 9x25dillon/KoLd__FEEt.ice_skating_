@@ -4,6 +4,8 @@ var trace_count := 0
 var previous: Array = [null, null]
 var markers: Node3D
 var targets: Array[Node3D] = []
+var target_materials: Array[StandardMaterial3D] = []
+var target_is_jump: Array[bool] = []
 const CAPACITY := 18000
 
 func mat(color: Color, metal: float = 0.0, rough: float = 0.5, emission: float = 0.0) -> StandardMaterial3D:
@@ -265,6 +267,8 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	for child in markers.get_children():
 		child.queue_free()
 	targets.clear()
+	target_materials.clear()
+	target_is_jump.clear()
 	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else []
 	for p in points:
 		var node := MeshInstance3D.new()
@@ -275,11 +279,29 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 		torus.ring_segments = 8
 		node.mesh = torus
 		node.position = Vector3(float(p.x),.04,float(p.y)-18)
-		node.material_override = mat(Color("c6b393"),.1,.4,0.25)
+		var is_jump := bool(p.get("jump",false))
+		var target_material := mat(Color("e5b06d") if is_jump else Color("9fc7d5"),.1,.4,0.35)
+		node.material_override = target_material
 		markers.add_child(node)
 		targets.append(node)
+		target_materials.append(target_material)
+		target_is_jump.append(is_jump)
 
 func update_course(frame: Dictionary) -> void:
 	var index := int(frame.rookie.index) if frame.mode == "rookie" else int(frame.run.collected)%12
+	if frame.mode != "rookie":
+		for i in targets.size():
+			targets[i].visible = i == index
+		return
+	var pulse := 1.0 + sin(float(Time.get_ticks_msec())*.006)*.06
 	for i in targets.size():
-		targets[i].visible = i >= index if frame.mode == "rookie" else i == index
+		var active := i == index
+		var cleared := i < index
+		targets[i].visible = true
+		targets[i].scale = Vector3.ONE * (pulse if active else (.84 if cleared else 1.0))
+		var material := target_materials[i]
+		var base := Color("e5b06d") if target_is_jump[i] else Color("9fc7d5")
+		material.albedo_color = base.darkened(.62) if cleared else base if active else base.darkened(.28)
+		material.emission = base if active else base.darkened(.35)
+		material.emission_energy_multiplier = 1.5 if active else .18
+		material.emission_enabled = true
