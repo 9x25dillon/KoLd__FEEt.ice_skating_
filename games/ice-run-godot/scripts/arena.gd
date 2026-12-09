@@ -25,6 +25,8 @@ var trace_lifted := -1
 const TRACE_STEP := .05
 var markers: Node3D
 var targets: Array[Node3D] = []
+var target_materials: Array[StandardMaterial3D] = []
+var target_is_jump: Array[bool] = []
 const CAPACITY := 18000
 # tools/ice-lab/game/venues.ts: the room around the ice, rebuilt per venue by apply_venue().
 # Everything that changes between venues is grouped here; the ice and boards never change.
@@ -680,6 +682,8 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	for child in markers.get_children():
 		child.queue_free()
 	targets.clear()
+	target_materials.clear()
+	target_is_jump.clear()
 	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else []
 	for p in points:
 		var node := MeshInstance3D.new()
@@ -693,6 +697,8 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 		node.material_override = mat(Color("c6b393"),.1,.4,0.25)
 		markers.add_child(node)
 		targets.append(node)
+		target_materials.append(target_material)
+		target_is_jump.append(is_jump)
 
 # A lesson's travel targets (game/tutorial.ts TutorialTarget): a ring at each reach, a cone to round;
 # the next one glows. Rebuilt only when the step's targets change.
@@ -749,6 +755,19 @@ func update_course(frame: Dictionary) -> void:
 					blade_skids[i] = clampf((float(bl.get("latSlipAccel",0.0))-.22)/2.4,0.0,1.0)
 					blade_edges[i] = clampf(absf(float(bl.get("tilt",0.0)))/.85,0.0,1.0)
 	var index := int(frame.rookie.index) if frame.mode == "rookie" else int(frame.run.collected)%12
+	var pulse := 1.0 + sin(float(Time.get_ticks_msec())*.006)*.06
+	if frame.mode != "rookie":
+		for i in targets.size():
+			var active := i == index
+			targets[i].visible = active
+			targets[i].position.y = .04 + (0.06 + sin(float(Time.get_ticks_msec())*.009)*.03 if active else 0.0)
+			targets[i].scale = Vector3.ONE * (pulse if active else 1.0)
+			var material := target_materials[i]
+			material.albedo_color = Color("d5c29a")
+			material.emission = Color("d5c29a")
+			material.emission_energy_multiplier = 1.8 if active else 0.0
+			material.emission_enabled = active
+		return
 	for i in targets.size():
 		targets[i].visible = i >= index if frame.mode == "rookie" else i == index
 
