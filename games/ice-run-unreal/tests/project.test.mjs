@@ -1,0 +1,262 @@
+// Checks that need no Unreal install: the project file, the bridge ops the client sends, and that
+// the C++ port of the skater and the sim-space mapping still agree with the Godot scripts they
+// follow. With an installed engine and a built module (UE_ROOT), it also runs the live smoke test.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, existsSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {dirname, join} from 'node:path';
+import {homedir} from 'node:os';
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const godot = join(root, '../ice-run-godot');
+const read = path => readFileSync(join(root, path), 'utf8');
+
+test('the project names its module and the plugins it builds on', () => {
+  const project = JSON.parse(read('IceRun.uproject'));
+  assert.equal(project.Modules[0].Name, 'IceRun');
+  const plugins = project.Plugins.map(p => p.Name);
+  for (const name of ['ProceduralMeshComponent', 'PythonScriptPlugin']) assert.ok(plugins.includes(name), name);
+});
+
+test('every op the client sends is one the bridge answers', () => {
+  const host = readFileSync(join(godot, 'bridge/host.mjs'), 'utf8');
+  const answered = new Set([...host.matchAll(/case '([a-zA-Z]+)'/g)].map(m => m[1]));
+  // The session's own sends, and the menus' (SendOp).
+  const source = ['Source/IceRun/IceRunGameMode.cpp', 'Source/IceRun/IceRunMenus.cpp'].map(read).join('\n');
+  const sent = new Set([...source.matchAll(/(?:Bridge\.Send|SendOp)\(TEXT\("([a-zA-Z]+)"\)/g)].map(m => m[1]));
+  sent.add('quit');
+  for (const op of ['start', 'frame', 'configure', 'plan', 'timeline', 'train', 'drill', 'rest', 'armFocus', 'dress', 'design']) assert.ok(sent.has(op), `the client never sends '${op}'`);
+  for (const op of sent) assert.ok(answered.has(op), `host.mjs has no '${op}'`);
+});
+
+test('sim space puts the sheet centre where the Godot game does', () => {
+  const gd = readFileSync(join(godot, 'scripts/sim_space.gd'), 'utf8');
+  const centre = Number(gd.match(/RINK_CENTRE_Y := ([\d.]+)/)[1]);
+  const cpp = read('Source/IceRun/IceSimSpace.h');
+  assert.equal(Number(cpp.match(/RinkCentreY = ([\d.]+)/)[1]), centre);
+});
+
+test("the C++ skater keeps skater.gd's constants", () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceSkater.cpp');
+  const pascal = name => name.toLowerCase().replace(/(^|_)([a-z])/g, (_, __, c) => c.toUpperCase());
+  let compared = 0;
+  for (const [, name, value] of gd.matchAll(/^const ([A-Z_]+) := ([\d.]+)\s*(?:#.*)?$/gm)) {
+    const port = cpp.match(new RegExp(`constexpr double ${pascal(name)} = ([\\d.]+);`));
+    if (!port) continue;
+    assert.equal(Number(port[1]), Number(value), name);
+    compared++;
+  }
+  assert.ok(compared >= 25, `only ${compared} constants compared`);
+  // Flowy skating presentation parity with skater.gd (3f9adbc): springs, 1.45 s check-out, chest carriage, port de bras.
+  const header = read('Source/IceRun/IceSkater.h');
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+  for (const token of [
+    'void SpringStep(', 'void AIceSkater::FollowLanding(', 'double AIceSkater::CheckoutAmount(',
+    'ChestLift', 'BreathClock', 'EdgeFlow', 'HeadTilt', 'PointedFwd', 'FreePole', 'InsideEdge',
+    'MotionRate', 'LandingExit',
+  ]) assert.ok(cpp.includes(token), `IceSkater.cpp should include ${token}`);
+  for (const member of ['ArmVel[4]', 'FreeVel[2]', 'CheckoutLandedTick', 'LandingExitLeft']) {
+    assert.ok(header.includes(member), `IceSkater.h should declare ${member}`);
+  }
+  for (const field of ['TEXT("strokeFoot")', 'TEXT("landed")', 'TEXT("landingQuality")', 'TEXT("twoFoot")']) {
+    assert.ok(frameCpp.includes(field), `IceFrame.cpp should parse ${field}`);
+  }
+});
+
+test('both clients count the sim ticks the debt clamp drops, and say so in the same words', () => {
+  // The clamp (12 ticks, 100 ms) discards owed sim time when the bridge is late; unreported, that is
+  // the program clock falling behind the music with nothing in the log.
+  const gd = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceRunGameMode.cpp');
+  assert.match(gd, /var owed := tick_debt\+dt\*120\.0\n\ttick_debt = minf\(12\.0,owed\)\n\tcount_debt\(owed-tick_debt\)/, 'main.gd counts what the clamp cut');
+  assert.match(cpp, /const double Owed = TickDebt \+ DeltaSeconds \* 120\.0;\s+TickDebt = FMath::Min\(12\.0, Owed\);\s+CountDebt\(Owed - TickDebt\);/, 'IceRunGameMode.cpp counts what the clamp cut');
+  const said = text => [...text.matchAll(/"(Tick debt: [^"]+)"/g)].map(m => m[1]);
+  assert.equal(said(gd).length, 2, 'main.gd logs a saturation and a run total');
+  assert.deepEqual(said(cpp), said(gd), 'the two clients log the same lines');
+  for (const reset of [/\ttick_debt = 0\.0\n\t\treset_debt\(\)/, ]) assert.match(gd, reset, 'main.gd starts each run with the counters at zero');
+  assert.match(cpp, /TickDebt = 0\.0;\s+ResetDebt\(\);/, 'IceRunGameMode.cpp starts each run with the counters at zero');
+});
+
+test('the fifth camera is a director that cuts among the four authored shots', () => {
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const camera = read('Source/IceRun/IceShotCamera.cpp');
+  const header = read('Source/IceRun/IceShotCamera.h');
+  assert.match(mode, /StartCamera % 5/, 'command-line camera selection includes Director');
+  assert.match(camera, /Tracking.*Broadcast.*Rink.*Blade.*Director/, 'the HUD names all five modes');
+  assert.match(camera, /CameraMode = \(CameraMode \+ 1\) % 5;/, 'View cycles through all five modes');
+  assert.match(camera, /CameraMode == 4 \? Direct\(S, Dt\) : CameraMode/, 'Director chooses one of the four fixed framings');
+  const direct = camera.slice(camera.indexOf('int32 AIceShotCamera::Direct'), camera.indexOf('AIceShotCamera::FShot'));
+  for (const rule of [
+    /bJumping \|\| S\.bFallen \|\| SinceJump < 1\.6/,
+    /S\.Move == IceMove::Spin/,
+    /S\.Move == IceMove::Turn \|\| S\.Move == IceMove::Twizzle/,
+    /S\.Move == IceMove::Spiral \|\| S\.Move == IceMove::InaBauer/,
+    /GlideAge > 12\.0/,
+    /Want == 0 && bJumping \? \.4 : 1\.6/,
+  ]) assert.match(direct, rule);
+  for (const state of ['Directed', 'CutAge', 'GlideAge', 'SinceJump', 'SpinShot', 'LastMove']) {
+    assert.match(header, new RegExp(`\\b${state}\\b`), `${state} persists between frames`);
+  }
+  // Godot Camera3D FOV is vertical, Unreal's is horizontal: every SetFieldOfView call must convert through HorizontalFov.
+  assert.match(camera, /2\.0 \* FMath::Atan\(FMath::Tan\(FMath::DegreesToRadians\(VerticalDeg\) \* \.5\) \* Aspect\)/, 'IceShotCamera converts vertical FOV to horizontal');
+  const setFovs = [...camera.matchAll(/SetFieldOfView\((.+)\);/g)].map(m => m[1]);
+  assert.ok(setFovs.length >= 5, `expected all camera paths to set FOV, found ${setFovs.length}`);
+  for (const arg of setFovs) {
+    assert.equal(arg, 'float(HorizontalFov(Fov))', `unconverted SetFieldOfView(${arg})`);
+  }
+});
+
+test("the judges' panel follows the venue's flag and keeps arena.gd's numbers", () => {
+  const gd = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceRink.cpp');
+  const gdConst = name => Number(gd.match(new RegExp(`^const ${name} := ([\\d.]+)`, 'm'))[1]);
+  const cppConst = name => Number(cpp.match(new RegExp(`constexpr (?:int32|double) ${name} = ([\\d.]+);`))[1]);
+  for (const [g, c] of [['JUDGES', 'Judges'], ['JUDGE_PITCH', 'JudgePitch'], ['RISER', 'Riser'], ['SEAT_HEIGHT', 'SeatHeight']]) {
+    assert.equal(cppConst(c), gdConst(g), g);
+  }
+  assert.match(cpp, /TryGetBoolField\(TEXT\("judges"\), bJudges\)/, 'ApplyVenue reads venues.ts judges');
+  assert.match(cpp, /if \(bJudges\)\s+\{\s+SeatJudges\(\);/, 'and seats the panel only where it is set');
+  assert.match(gd, /rng\.seed = 1906/);
+  assert.match(cpp, /FRandomStream Random\(1906\);/, 'the same seeded panel as arena.gd');
+  // They follow the skater like the crowd, but nothing ever sets their cheer above zero.
+  assert.match(cpp, /JudgesMaterial->SetVectorParameterValue\(TEXT\("Skater"\)/);
+  assert.doesNotMatch(cpp, /JudgesMaterial->SetScalarParameterValue\(TEXT\("Cheer"\), (?!0\.f)/);
+});
+
+test("the kiss-and-cry seats you and Mara where kiss_cry.gd does, then gives way to the podium", () => {
+  const gd = readFileSync(join(godot, 'scripts/kiss_cry.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceRunField.cpp');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const gdConst = name => Number(gd.match(new RegExp(`^const ${name} := (-?[\\d.]+)`, 'm'))[1]);
+  const cppConst = name => Number(cpp.match(new RegExp(`constexpr double ${name} = (-?[\\d.]+);`))[1]);
+  assert.equal(cppConst('KissSkaterX'), gdConst('SKATER_X'));
+  assert.equal(cppConst('KissCoachX'), gdConst('COACH_X'));
+  // kiss_cry.gd turns them PI + .06 and PI - .14 from the model's own facing.
+  assert.match(gd, /skater\.rotation\.y = PI \+ \(\.06 if has_coach else 0\.0\)/);
+  assert.match(gd, /coach\.rotation\.y = PI - \.14/);
+  assert.equal(cppConst('KissSkaterTurn'), .06);
+  assert.equal(cppConst('KissCoachTurn'), -.14);
+  assert.match(gd, /COACH_SKIN := \{"hair": "([0-9a-f]{6})"\}/);
+  assert.equal(cpp.match(/KissCoachHair = TEXT\("([0-9a-f]{6})"\)/)[1], gd.match(/COACH_SKIN := \{"hair": "([0-9a-f]{6})"\}/)[1]);
+  assert.match(cpp, /SkaterAsset\(TEXT\("coach-mara"\)\)/, 'Mara wears her own model');
+  // The order main.gd keeps: the bench on a career result, the podium only once it has run.
+  assert.match(mode, /TryGetObjectField\(TEXT\("kissAndCry"\), KissCry\)\)\s+\{\s+BuildKissCry\(\*KissCry\);\s+\}\s+if \(!bKissRunning\)\s+\{\s+BuildPodium\(\);/);
+  assert.match(cpp, /ClearKissCry\(\);\s+bKissDone = true;\s+BuildPodium\(\);/);
+  assert.match(mode, /ClearKissCry\(\);\s+bKissDone = false;/, 'every run starts with the bench cleared');
+});
+
+test("the instant replay keeps instant_replay.gd's spans, speed, angles and shots, on F9", () => {
+  const gd = readFileSync(join(godot, 'scripts/instant_replay.gd'), 'utf8');
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const h = read('Source/IceRun/IceInstantReplay.h');
+  const cpp = read('Source/IceRun/IceInstantReplay.cpp');
+  const gdConst = name => Number(gd.match(new RegExp(`^const ${name} := ([\\d.]+)`, 'm'))[1]);
+  // Godot counts 60 Hz frames; Unreal keeps the same spans in sim seconds.
+  const frames = name => Number(h.match(new RegExp(`${name} = ([\\d.]+) / 60\\.0;`))[1]);
+  assert.equal(frames('RingSeconds'), gdConst('RING_MAX'));
+  assert.equal(frames('TailSeconds'), gdConst('TAIL_FRAMES'));
+  // has_clip: 18 frames of highlight span 17 frame gaps, 24 of passage span 23.
+  assert.match(gd, /highlight\.size\(\) >= 18 or ring\.size\(\) >= 24/);
+  assert.equal(frames('HighlightSeconds'), 17);
+  assert.equal(frames('PassageSeconds'), 23);
+  assert.match(main, /instant_replay\.scrub\(4\.0\)/);
+  assert.equal(frames('ScrubSeconds'), 4);
+  assert.equal(Number(h.match(/SlowRate = ([\d.]+);/)[1]), gdConst('SLOW_RATE'));
+  assert.equal(Number(h.match(/ReadySeconds = ([\d.]+);/)[1]), Number(gd.match(/highlight_detail = pending_detail\s+ready_banner_time = ([\d.]+)/)[1]));
+  const names = s => [...s.matchAll(/"([A-Z -]+)"/g)].map(m => m[1]);
+  assert.deepEqual(names(cpp.match(/Names\[Angles\] = \{([^}]*)\}/)[1]), names(gd.match(/ANGLE_NAMES := \[([^\]]*)\]/)[1]));
+  // The director's cuts and each angle's shot: the same numbers in the same order.
+  assert.match(gd, /cut = 1 if progress < 0\.38 else \(2 if progress < 0\.72 else 3\)/);
+  assert.match(cpp, /Cut = Progress < \.38 \? 1 : \(Progress < \.72 \? 2 : 3\);/);
+  const numbers = (text, from, to, comment) => {
+    const block = text.slice(text.indexOf(from), text.indexOf(to)).replace(comment, '');
+    // Standalone literals, without the 0-3 of switches, clamps and Godot's Vector3(0.0, y, 0.0) padding.
+    return [...block.matchAll(/(?<![\w.])-?\d*\.?\d+/g)].map(m => Number(m[0])).filter(n => ![0, 1, 2, 3].includes(n));
+  };
+  assert.deepEqual(numbers(cpp, 'if (Cut == 1)', 'CurrentShot = Shot;', /\/\/.*$/gm), numbers(gd, 'if cut == 1:', 'var k :=', /#.*$/gm));
+  assert.match(gd, /exp\(-clampf\(dt, 0\.001, 0\.05\) \* 9\.0\)/);
+  assert.match(read('Source/IceRun/IceShotCamera.cpp'), /FMath::Exp\(-FMath::Clamp\(double\(Dt\), \.001, \.05\) \* 9\.0\)/);
+  // main.gd: F9 and Backspace toggle it, and the replay file is saved from Settings.
+  assert.match(main, /KEY_F9, KEY_BACKSPACE: toggle_instant_replay\(\)/);
+  const pc = read('Source/IceRun/IceRunPlayerController.cpp');
+  assert.match(pc, /Pressed\(EKeys::F9\) \|\| Pressed\(EKeys::BackSpace\)\) Menu\.bReplay = true;/);
+  assert.match(read('Source/IceRun/IceRunMenus.cpp'), /"Save this skate's replay".*SendOp\(TEXT\("export"\)/);
+  // A clean landing is the highlight.
+  assert.match(main, /instant_replay\.mark_highlight\("CLEAN LANDING"/);
+  assert.match(read('Source/IceRun/IceRunGameMode.cpp'), /if \(bClean\)\s+\{[^}]*Replay\.MarkHighlight\(TEXT\("CLEAN LANDING"\), Detail\);/);
+});
+
+test("free skate's practice note is announced once, as main.gd does, in place of the scored landing line", () => {
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  // main.gd: a note is shown when its tick is newer than the last, and the landing's own line stays out of free skate.
+  assert.match(main, /practice_note is Dictionary and int\(practice_note\.tick\) > last_practice_tick:\s+last_practice_tick = int\(practice_note\.tick\)\s+broadcast\.announce\(str\(practice_note\.title\),str\(practice_note\.detail\)\)/);
+  assert.match(main, /if str\(frame\.get\("mode",""\)\) != "free":\s+broadcast\.announce\("CLEAN LANDING"/);
+  assert.match(mode, /TryGetObjectField\(TEXT\("practiceNote"\), Note\)/);
+  assert.match(mode, /if \(int32\(Tick\) <= LastPracticeTick\)\s+\{\s+return;\s+\}\s+LastPracticeTick = int32\(Tick\);/);
+  assert.match(mode, /if \(Latest\.Mode != TEXT\("free"\)\)\s+\{[^}]*Announce\(bClean \? TEXT\("CLEAN LANDING"\)/);
+  assert.match(mode, /SenseLanding\(\);\s+SensePractice\(\);/);
+  // Each new run forgets the last note, as it forgets the last landing.
+  assert.equal(main.match(/last_landing_tick = -1\s+last_practice_tick = -1/g)?.length, 1);
+  assert.equal(mode.match(/LastLandingTick = -1;\s+LastPracticeTick = -1;/g)?.length, 2);
+});
+
+const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
+const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
+const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));
+
+test('the live engine skates the first career routine in Unreal', {skip: !existsSync(editorCmd) || !built ? 'needs UE_ROOT, a built module and the prepared runtime' : false, timeout: 600_000}, () => {
+  const out = execFileSync(editorCmd, [join(root, 'IceRun.uproject'), '-game', '-nullrhi', '-unattended', '-nosplash', '-nosound', '-IceSmoke', '-UseFixedTimeStep', '-FPS=60', '-stdout'], {encoding: 'utf8', maxBuffer: 256 << 20});
+  assert.match(out, /UNREAL_SMOKE_PASS/);
+});
+
+test('the menus walk a career round through the live engine: plan, music, skate, result and story, train, dress, compose, pairs', {skip: !existsSync(editorCmd) || !built ? 'needs UE_ROOT, a built module and the prepared runtime' : false, timeout: 600_000}, () => {
+  const out = execFileSync(editorCmd, [join(root, 'IceRun.uproject'), '-game', '-nullrhi', '-unattended', '-nosplash', '-nosound', '-IceMenuTest', '-UseFixedTimeStep', '-FPS=60', '-stdout', '-FullStdOutLogOutput'], {encoding: 'utf8', maxBuffer: 256 << 20});
+  assert.match(out, /UNREAL_MENUS_PASS/);
+});
+
+test('the landing the client senses carries every field it reads', async () => {
+  // SenseLanding (the thud, the crowd's swell, the rumble, CLEAN LANDING) reads the snapshot's state.landed.
+  const {IceEngine} = await import('../../ice-run-godot/bridge/engine.mjs');
+  const e = new IceEngine();
+  e.start({mode: 'free'});
+  const landed = e.snapshot().state.landed;
+  const cpp = read('Source/IceRun/IceRunGameMode.cpp');
+  const body = cpp.slice(cpp.indexOf('void AIceRunGameMode::SenseLanding'));
+  const fields = [...body.slice(0, body.indexOf('\n}\n')).matchAll(/\(\*Landed\)->TryGet\w+Field\(TEXT\("(\w+)"\)/g)].map(m => m[1]);
+  assert.deepEqual(fields.sort(), ['fall', 'stepOut', 'tick', 'turned']);
+  for (const field of fields) assert.ok(Object.hasOwn(landed, field), `state.landed has no '${field}'`);
+});
+
+test('the story and the coach reach the bridge catalog and snapshot the menus read', async () => {
+  const {IceEngine} = await import('../../ice-run-godot/bridge/engine.mjs');
+  const e = new IceEngine();
+  const story = e.catalog().story;
+  assert.equal(story.chapters.length, e.catalog().events.length);
+  for (const key of ['season', 'coach', 'cast', 'statTitles']) assert.ok(story[key], key);
+  assert.ok(Array.isArray(e.snapshot().career.advice));
+});
+
+test("the frame's footPrep is parsed and IceSkater blends toward it at PREP_RATE before freeSwing", async () => {
+  const {IceEngine} = await import('../../ice-run-godot/bridge/engine.mjs');
+  const e = new IceEngine();
+  e.start({mode: 'free'});
+  const preps = e.snapshot().footPrep;
+  assert.ok(Array.isArray(preps) && preps.length === 2, 'snapshot carries two footPrep entries');
+  for (const field of ['pose', 'weight', 'at', 'lift']) {
+    assert.ok(Object.hasOwn(preps[0], field), `footPrep[0] has '${field}'`);
+  }
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+  assert.match(frameCpp, /TryGetArrayField\(TEXT\("footPrep"\)/, 'IceFrame.cpp parses footPrep array');
+  for (const field of ['pose', 'weight', 'at', 'lift']) {
+    assert.match(frameCpp, new RegExp(`TEXT\\("${field}"\\)`), `IceFrame.cpp reads footPrep.${field}`);
+  }
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  assert.match(skaterCpp, /constexpr double PrepRate = 10\.0;/, 'IceSkater.cpp matches skater.gd PREP_RATE');
+  const blendIdx = skaterCpp.indexOf('Free = FMath::Lerp(Free, PrepFeet[I], PrepAmount[I]);');
+  const swingIdx = skaterCpp.indexOf('Free = H + RotY(Free - H, S.FreeSwing);');
+  assert.ok(blendIdx > 0 && swingIdx > blendIdx, 'footPrep blend runs before sim freeSwing');
+});

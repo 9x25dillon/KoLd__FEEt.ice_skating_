@@ -1,0 +1,22 @@
+test_base_evidence_is_valid (test_pose2d.EvidenceSchemaParityTests.test_base_evidence_is_valid) ... ok
+test_o1_d1_frames_sha256_pattern_independent_of_pose2d (test_pose2d.EvidenceSchemaParityTests.test_o1_d1_frames_sha256_pattern_independent_of_pose2d) ... ok
+test_o1_d2_metric_observable_required_but_null_allowed (test_pose2d.EvidenceSchemaParityTests.test_o1_d2_metric_observable_required_but_null_allowed) ... ok
+test_o1_d2_required_keys_enforced (test_pose2d.EvidenceSchemaParityTests.test_o1_d2_required_keys_enforced) ... ok
+test_cli_import_metrics_provenance_and_determinism (test_pose2d.Pose2dTests.test_cli_import_metrics_provenance_and_determinism) ... ok
+test_constructed_angle_roll_and_signed_direction_at_30_and_60fps (test_pose2d.Pose2dTests.test_constructed_angle_roll_and_signed_direction_at_30_and_60fps) ... ok
+test_import_identity_shot_bounds_overwrite_and_symlink_guards (test_pose2d.Pose2dTests.test_import_identity_shot_bounds_overwrite_and_symlink_guards) ... ok
+test_invalid_json_is_reported_and_missing_annotations_are_unavailable (test_pose2d.Pose2dTests.test_invalid_json_is_reported_and_missing_annotations_are_unavailable) ... ok
+test_missing_window_annotator_and_frame_gaps_do_not_produce_values (test_pose2d.Pose2dTests.test_missing_window_annotator_and_frame_gaps_do_not_produce_values) ... ok
+test_nonsteady_degenerate_and_view_limits (test_pose2d.Pose2dTests.test_nonsteady_degenerate_and_view_limits) ... ok
+test_steady_window_timing_regimes_and_human_attestations (test_pose2d.Pose2dTests.test_steady_window_timing_regimes_and_human_attestations) ... ok
+test_timing_and_rejection_markers (test_pose2d.Pose2dTests.test_timing_and_rejection_markers) ... ok
+test_uncertainty_includes_spread_and_does_not_round_promotion (test_pose2d.Pose2dTests.test_uncertainty_includes_spread_and_does_not_round_promotion) ... ok
+test_validator_rejects_bad_types_and_indices (test_pose2d.Pose2dTests.test_validator_rejects_bad_types_and_indices) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.056s
+
+OK
+{"ok": true, "annotationsFile": "/tmp/tmph593f42c/take/shots/S01/annotations/A1.pose2d.json"}
+{"ok": true, "annotationsFile": "/tmp/tmph593f42c/take/shots/S01/annotations/A2.pose2d.json"}
+FOCUSED_EXIT=0

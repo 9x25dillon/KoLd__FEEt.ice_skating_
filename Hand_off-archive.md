@@ -6,6 +6,9 @@ read it for history and the reasoning behind decisions, never as current state.
 
 The seventeenth session's §0 (2026-09-23) was moved here, unedited, at the close of the eighteenth.
 The nineteenth session's §0 (2026-09-24) was moved here, unedited, at the close of the twentieth (2026-09-25).
+The 1 November 2026 hand-off (session 7d6a47c6) was moved here, unedited, at the close of 1 November 2026 (session 6fc58871).
+The pairs and Grand Prix hand-off (2026-09-28) was moved here, unedited, at the close of the 2026-11-01 session.
+The 1 November morning hand-off (session 6fc58871) was moved here, unedited, at the evening close of 1 November 2026 (session 5d8349e8).
 
 ## 0 (seventeenth) · Start here (written at the close of 2026-09-23, seventeenth session)
 
@@ -1425,3 +1428,401 @@ them into three later — bring options from all of them when asked.
 - `experiment()` in `test/setups.test.ts` reads `input.pushPower!` — an automatic crossover's push has none.
 - Headless Firefox screenshots fail while the operator's Firefox is open; agents used headless Chromium on
   another port.
+
+## Pairs and Grand Prix hand-off (written 2026-09-28)
+
+# Hand-off — EDGEWORK / Pairs skating
+
+## Newest close: 28 September 2026 (pairs)
+
+Read [the pairs session review](docs/session-review-2026-09-28-pairs.md) first;
+the Grand Prix hand-off below it remains authoritative for build and repository
+mechanics.
+
+### State
+
+- Branch `pairs-skating` (worktree `/home/kill/KoLd__FEEt.ice_skating_/.delivery/pairs`),
+  based on main `6154e62` (PR #52). Pairs work: `dfcfeb2` plus the docs commit.
+- Delivered: partner sim (`tools/ice-lab/game/pairs.ts`), bridge mode `pairs`
+  (+ `pairsChallenge`, replay `edgework-pairs/1`), Godot menu/controls/HUD,
+  `games/ice-run-godot/tests/pairs.test.mjs`. Bridge 28/28, Godot smoke passes.
+- Verify publication before assuming anything:
+  `git fetch origin; gh pr list --head pairs-skating --state all; git log -3 origin/main`.
+
+### Next steps, in order
+
+1. **Playtest pairs** (operator plays; Firefox for browser, Godot for native).
+   Record notes as timestamped list: hold, lift, spin, drift, fall recovery.
+2. Check G/T and D-pad left/right against Full-repertoire and Experimental
+   bindings; move them if they collide.
+3. Look at the partner: model choice (currently Berserker glb), spacing, lift
+   height. Capture a screenshot or replay clip; do not judge by tests alone.
+4. ~~Add a pairs stage to the Godot `--smoke-test`~~ **Done** (PR #54, `089d7ac`): partner presented and hand offer reaches the bridge; lift deliberately not covered (needs a steady glide, would be flaky).
+5. Draw partner traces on the rink with their own `previous` state in `arena.gd`.
+6. Run `npm test` and compare the eight inherited failures.
+
+### Rules that still apply
+
+- No deletes, resets, cleans, force pushes or overwrites. Additive edits only.
+- Keep pairs points separate from ISU protocol scoring; the lift is assisted, not
+  a validated two-body model — do not claim otherwise.
+- New worktree shortcuts: fresh worktrees need `node games/ice-run-godot/tools/prepare.mjs`
+  and `godot4 --headless --path games/ice-run-godot --import` before any smoke run.
+- Codex's own history/goals live in `~/.codex` (`history.jsonl`, `goals_1.sqlite`);
+  check them first when asked to continue its work.
+- `gh pr merge` may be blocked for the assistant; ask the operator for `!`.
+
+---
+
+# Hand-off — EDGEWORK / Grand Prix
+
+## Authoritative close: 27 September 2026
+
+Read this page first, then [the session review](docs/session-review-2026-09-27-grand-prix.md)
+and [build notes](docs/grand-prix-build.md). The previous handoff, including the
+landing investigation and earlier history, is preserved in
+[the archived handoff](docs/handoff-before-grand-prix-2026-09-27.md). Its relative
+links were written from the repository root; resolve them there.
+
+## Objective and delivered work
+
+Continue a professional figure-skating game using the existing simulation, with
+Xbox Elite Series 2 as the primary input and a PS3-inspired native presentation.
+Northlight Arena, competition athlete, shaders, broadcast HUD, four cameras,
+audio, optional vibration and controller menus are implemented. Career, Composer,
+scoring protocols and replay support remain. This is a playable development build;
+the physical double loop is still unresolved.
+
+## Repository and publication
+
+- Repository: `9x25dillon/KoLd__FEEt.ice_skating_`.
+- Integration branch: `grand-prix-presentation`, based on verified main `0392bf0`
+  (PR #51). The user explicitly authorized commit, push and merge.
+- Authoritative delivery worktree on this machine:
+  `/home/kill/KoLd__FEEt.ice_skating_/.delivery/grand-prix`.
+- The outer checkout remains on `phase17-assurance` at `a3c942e`, with older game
+  edits and unrelated work. Do not mistake it for the delivered source or reset it.
+- Preserve `E_W_replays_sessions_eng_bld/`, `session-notes/`, saved root HTML,
+  nested research worktrees, phase17 notes and the unrelated turns-test edit.
+- Verify publication rather than assuming this pre-commit document knows its own
+  eventual commit hash:
+
+```sh
+git fetch origin
+git status --short --branch
+git log -5 --oneline origin/main
+gh pr list --head grand-prix-presentation --state all
+git diff origin/main --stat
+```
+
+If this branch is merged, start the next change in a clean worktree from verified
+current main. Inspect ownership and changes before editing. Never sweep nested
+research checkouts into a commit.
+
+## Run and verify
+
+From the delivery worktree (not the older outer checkout):
+
+```sh
+npm start                       # Godot source launch; Node, Godot, FFmpeg needed
+npm run start:browser            # browser game and workshop
+npm run build:native             # Linux export; templates must be installed
+npm test                         # currently eight inherited failures
+node games/ice-run-godot/tools/prepare.mjs --engine-only
+node --test --test-isolation=none games/ice-run-godot/tests/*.test.mjs
+./games/ice-run-godot/exports/linux/ice-run.x86_64 --headless -- --smoke-test
+```
+
+The exported executable is `games/ice-run-godot/exports/linux/ice-run.x86_64`.
+Keep its PCK, bridge and runtime adjacent. Node 24.19+ or 26 is required; the
+runtime is not bundled. Exports are ignored build products. Editable athlete:
+`games/ice-run-godot/assets/source/skater-competition.blend`; builder:
+`games/ice-run-godot/tools/build_competition_skater.py`. Do not regenerate the
+model unless changing it.
+
+`-- --capture` on the executable renders gameplay, four cameras and menus into
+`/tmp/edgework-godot-*.png`. Smoke/capture use isolated save paths. Checked-in
+screenshots live in `docs/presentation/`. Browser integration was checked on
+port 8124; existing outer-checkout and research servers may use 8123/8130.
+Identify the owner before stopping a server; never use a broad process kill.
+
+Controller: A selects, B returns, D-pad navigates, Menu pauses. Native View cycles
+camera (blocked while airborne); browser View restarts a run. Start with Blade
+Explorer. Native has Simulation, Explorer, Experimental and Repertoire. Browser
+also exposes Dig Gate, the tutorial, ghost and workshop. Native separate-paddle
+presets require driver exposure; duplicate-button profiles work through ordinary
+button mappings. No physical Elite 2 validation has been completed.
+
+## Evidence and known failures
+
+- Baseline current main: 737 tests, 729 pass / eight fail.
+- Integrated suite: 741 tests, 733 pass / the same eight fail.
+- Native bridge/host: 22 pass after regeneration. An earlier manifest mismatch
+  was caused by edits after preparation; refresh runtime after source edits.
+- Simulated Xbox browser checks cover tutorial shortcut, ghost checkbox, menus,
+  settings, disconnect/reconnect and career, without page exceptions.
+- Linux export, exported career/protocol smoke and actual renderer captures were
+  checked. No sustained FPS benchmark or physical-controller feel test was done.
+- Older 613/613 results describe the `/35` development checkout only.
+
+Inherited failures: two `backjump.test.ts`, two ghost double-loop assertions,
+one committed replay fixture, three turning-jump tutorial assertions. Logs are
+`/tmp/grand-prix-main-baseline.log`, `grand-prix-integrated-tests.log`,
+`grand-prix-integrated-native.log`, `grand-prix-integrated-smoke.log` and
+`grand-prix-integrated-capture.log` (all under `/tmp`). Compare names, not just counts.
+Do not call the whole suite green or regenerate fixture goldens to conceal drift.
+
+## Physics constraints to preserve
+
+Read [takeoff-orientation.md](docs/takeoff-orientation.md) and the archived handoff
+before touching mechanics. The current research contract remains unfinished `/39`;
+`/40` canonicalization is a separate task. Physical double-loop landings are not
+solved. Keep experimental behavior default-off. Do not change grip, hip ceiling,
+tuck or landing shock to disguise the contact problem. Shoulder rotation from a
+paper is not automatically blade rotation on ice.
+
+The measured prior baseline is 87.151 degrees of body AND travel rotation before
+blade-off, 475.957 airborne body degrees, and 115.957 degrees off backward at first
+contact. Verify the named experiment before treating those numbers as current.
+No physics solver source was changed for this presentation integration.
+
+## Next session: three priorities
+
+1. **Physical controller acceptance.** Record OS, connection, controller profile,
+   exposed button IDs and selected setup. Play launch → free skate → pause →
+   setup change → career without mouse input; check reconnect, triggers, paddle
+   mappings and vibration. Fix concrete failures with reproducible steps.
+2. **Visual and performance review.** Agree on a reference screenshot and target
+   resolution/frame rate. Inspect athlete close-ups and moving knees/shoulders,
+   backward travel, jumps, all cameras and menu readability. Capture frame times;
+   optimize measured costs. The current animation is procedural, not mocap.
+3. **Choose one next workstream explicitly.** Either continue native feature
+   parity/polish or resume the unresolved landing mechanism. For physics, reproduce
+   the eight failures and isolate one physical cause; keep presentation changes
+   separate. For product work, decide whether native Dig Gate/tutorial/ghost is
+   the next priority rather than assuming prepared modules mean complete parity.
+
+## Work habits that will improve the next session
+
+Fetch and map worktrees first. Define an observable acceptance sequence. Capture
+real gameplay early. Finish source edits before generating bridge modules, then
+run targeted checks and one final export. Preserve historical notes and data.
+Keep the user informed of concrete findings and limitations. The user authorizes
+routine implementation choices and dislikes repeated confirmation requests;
+ask only for missing decisions that materially block useful work.
+
+## Hand-off of 1 November 2026, session 7d6a47c6 (written 2026-11-01 01:05)
+
+# Hand-off — EDGEWORK / native game
+
+## Resume here
+**Newest close:** 1 November 2026 · Claude Code, Opus 5.5 · session `7d6a47c6`
+**Where things stand:** The native Godot game is much further on. PR #56 merged it to `main` (physics-driven pose, CC0 athlete, Forward+, arm tiers, landing stamina). A second batch is pushed but **not merged**: branch `crowd-and-ice`, with real crowd seating, cleaner ice, the spin finish, relaxed arms, backward gaze, square shoulders, pointed free foot and a COIL bar. A close-up pass followed: real irises (the eyes were blank), satin fabric, clean armholes, and the pose lab now wears the real costume. Nobody has played any of this on a physical pad. CI is red on 8 older tests.
+**Corrects the previous hand-off:** pairs and Grand Prix are not the newest work; that hand-off is now in `Hand_off-archive.md`.
+**Decision needed:** whether to open a PR for `crowd-and-ice` and merge it. Reply "open the PR" to start.
+**Start with:**
+1. `git fetch origin; git log --oneline origin/main..origin/crowd-and-ice`: confirms the unmerged batch.
+2. Check for branch `grip-search` and `docs/grip-search.md`: the delegated research result (see In flight).
+3. Play Experimental on the pad and note what feels wrong. Nothing else tells us how the camera, arms and landing stamina feel.
+
+## Progress track (newest first)
+| Date | Session | Shipped | State after |
+|---|---|---|---|
+| 2026-11-01 | Opus 5.5 `7d6a47c6` | `crowd-and-ice` pushed, unmerged | Crowd in seats, clean ice, spin finish, relaxed arms, gaze, shoulders, COIL bar |
+| 2026-10-31 | Opus 5.5 `7d6a47c6` | PR #56 merged, `e1c6d67` | Native game on `main`; README current; public browser build not deployed (tests gate it) |
+| 2026-09-28 | Earlier | PR #54, #55, pairs mode | Pairs playable; see archive |
+| 2026-09-27 | Earlier | Grand Prix, PR #52 | Northlight Arena; see archive |
+
+## In flight
+- **Grip search** done, on `grip-search` (`370dcb7`, pushed, no PR, reproduced by the main session): `docs/grip-search.md` there. Shoulder wind pays about +5 kg m^2/s (best L 9.62 to 14.96, Experimental loop), only with arms in, leaving the ice while the shoulders are still swinging. Winding and holding pays nothing, it does not stack with arms out, and it does not raise the best achievable jump. The pad cannot reach it as mapped, because carriage is at least |windup|.
+- **`crowd-and-ice`** pushed: done and checked by script and render, not played. Verify with the One-shot check below.
+
+## Decisions (why things are the way they are)
+- 2026-10-31 **Forward+ over Compatibility**: ambient occlusion, haze, skin. Rejected keeping low-end and mobile GPUs. One line in `project.godot` reverts it, but the look would need retuning.
+- 2026-10-31 **MakeHuman data, not code**: base mesh, skin, hair are CC0; its code is AGPL and is not used. Vendored in `games/ice-run-godot/assets/source/makehuman/`.
+- 2026-10-31 **Fox Engine: public technique only**: no Konami code or data.
+- 2026-10-31 **Difficulty is how much physics is live** (owner's direction, 2026-11-01): the setups already work this way. Not faster judges or harsher scores.
+- 2026-10-31 **Career arm tiers**: Function, Shared, Expression, trained by drills; other modes get both. Numbers are authored and untuned.
+- 2026-10-31 **Landing stamina settles at touchdown**: cheapening the takeoff moved the pinned 115.957 degree baseline, so the takeoff still pays in full. On in Experimental and Dig Gate only.
+- 2026-10-31 **No Earth rotation model**: about 1.6e-6 of a 33 rad/s spin and 0.7 degrees over a program. The rink crown is the larger real effect, and it already exists, off.
+- 2026-11-01 **No free momentum bonus for shoulder wind**: the sim's rule is that twist makes spin only while the ice holds the feet. The grip search confirmed a small real effect through a holding edge.
+- 2026-11-01 **Career training that closes off elements**: owner's design, in `docs/open-decisions.md`, not built. No real athlete's name in the game (D6).
+- 2026-11-01 **kgirl not used for the grip search**: it is an LLM harness, and the search is CPU arithmetic.
+
+## Dead ends (don't retry without new information)
+- Blaming screen-space reflections, then the probe, for the ice patches: both wrong. It was the roof-reflection term's hard limit, found with `pose_lab.gd --off=`.
+- A scripted spin in `pose_clip.mjs` that never started: claims about spins from it were false. Check a clip contains the move.
+- Shoulder wind in plain scripted takeoffs: the feet pivot against the shoulders (`twistRate` +5, `yawDev` -6) and momentum stays near zero.
+- Regenerating fixtures or rewriting pinned numbers to pass tests: never.
+
+## Open questions (settle these first)
+- **Possible free angular momentum, found by the grip search:** stepping carriage 0 to 1 on the release tick reads L 41.43 instead of 14.96 in the best case, because `bodyRate` (`sim/jump.ts`) reads that tick's carriage for the upper body's inertia. Not fixed, and untested on a pad. It touches the takeoff research, so the owner decides.
+- Should the pad be remapped so wind and arms separate? Only then is the shoulder effect reachable in play.
+- How do the camera moves, arm swing and landing stamina feel in play? Only a playtest settles this.
+- Is leading-shoulder-first the right way round for the arms at a spin finish? A skater would know.
+- Backward gaze along the blade is the owner's style choice; real skaters usually look over a shoulder. Blend them if skaters object.
+- Is the name "Edgework" clear? The README says to resolve this before any public announcement. Was the Reddit post made?
+
+## State (verified 00:36-00:45 PDT)
+- `main` `e1c6d67`, PR #56 merged. CI red on the 8 older tests.
+- `crowd-and-ice`, worktree `.delivery/crowd`. No PR yet.
+- Outer checkout `phase17-assurance`: old dirty work, not this session's. Never sweep it into a commit.
+
+## Project health
+- `npm test`: 736 pass, 8 fail (two `backjump`, two ghost double-loop, v1 fixture, three turning-jump tutorial). Bridge 30/30. Godot smoke and capture pass. Pose lab passes on all four models, both spin directions.
+- About 4.9 ms per frame at 1080p on an RTX 2080 Super, without the Node bridge. No sustained in-game benchmark.
+- README image and clip predate `crowd-and-ice`; re-render when it is merged.
+- Fragile: the crowd is the costliest thing added. Second-arm timing at a spin finish is now measured unreliably (98 and 25 degrees), so judge it by eye. Expression and Function arms look too alike.
+
+## Next steps, in order
+0. Look items next: blinking and small eye movement, the sleeve's top band, the skirt's small front slit, Expression arms. Judge close up with `pose_lab.gd --view=torso` or `--view=body`.
+1. Decide on the PR, merge with `! gh pr merge <n> --merge`, re-render `docs/presentation/edgework-now.*`.
+2. Playtest on the pad, with notes as a timestamped list.
+3. Read the grip search result, then decide on the coil axis and difficulty tiers.
+4. Give Expression arms a stronger identity; consider a stamina cost for holding arms out (physics change, ask first).
+5. Try the rink crown in Experimental.
+
+## One-shot check
+    bash ~/.claude/skills/hanoffed/scripts/scan.sh --root ~/KoLd__FEEt.ice_skating_ --fetch
+    npm test
+    node games/ice-run-godot/tools/prepare.mjs --engine-only
+    node --test --test-isolation=none games/ice-run-godot/tests/*.test.mjs
+    node games/ice-run-godot/tools/pose_clip.mjs /tmp/clip.json
+    godot4 --headless --path games/ice-run-godot --script res://tools/pose_lab.gd -- --clip=/tmp/clip.json --check
+    godot4 --headless --path games/ice-run-godot -- --smoke-test
+
+Fresh worktrees need `node games/ice-run-godot/tools/prepare.mjs` and `godot4 --headless --path games/ice-run-godot --import` first. Run from a worktree, not the outer checkout. `npm start` launches the game. `pose_lab.gd` views: `--view=boots|face|stands|rink|broadcast`, `--off=probe,sun,fixtures,roof`, `--steps=4` for a faster display, `--shots=<dir> --ticks=...`.
+
+## Rules that still apply
+- No deletes, resets, cleans, force pushes or overwrites. Additive edits only.
+- New work in a fresh worktree off `origin/main`. Another session may share the checkout. Never use a broad process kill.
+- Do not change grip, hip ceiling, tuck or landing shock to disguise the contact problem. Keep new physics default-off. Replay stays at unfinished `/39`.
+- Do not rewrite goldens or pinned numbers to pass tests. Compare failures by name.
+- `pose_lab` proves agreement with the sim, not with real skaters; never present it as realism evidence.
+- Judge renders by looking at them, close up as well as at game distance. The lab now wears the costume; `--no-costume` skips it.
+- `gh pr merge` may be blocked for the assistant; ask the owner for `!`.
+- The owner decides gate policy. Answer the question first, then build; "keep going" means the next grounded item.
+
+## Vocabulary so far
+word, referent, idempotent, provenance, invariant, presupposition, stipulate, contiguous, fast-forward, confabulation, threat model, reaction torque, confound
+
+## Opening prompt for next session (edit the brackets)
+> Read `Hand_off.md` in `.delivery/crowd` and run its one-shot check. Then [open the PR for crowd-and-ice | read docs/grip-search.md | here are my playtest notes: ...]. Stipulate: live work. When we wrap up: /hanoffed [target].
+
+## 1 November morning · Hand-off (written 1 November 2026, 09:15 PST)
+
+# Hand-off — EDGEWORK / native game
+
+## Resume here
+**Newest close:** 1 November 2026, 09:15 PST · Claude Code, Opus 5.5 · session `6fc58871`
+**Where things stand:** Three PRs merged today, so `main` has the crowd and ice batch, blink and gaze, the costume pass, the skirt slit fix and distinct Function and Expression arms. The hand-off's look list is finished. README media and this file are on branch `readme-media`, in a PR that may still be waiting to merge; check with the first command below. Nobody has played any of this on a physical pad. CI is red on the same 8 older tests.
+**Corrects the previous hand-off:** `crowd-and-ice` is no longer unmerged; it merged as PR #57. **Corrects PR #58:** that PR did not fix the skirt's front slit. PR #59 did.
+**Decision needed:** none to continue. Merge the README PR if it is still open: `! gh pr merge --merge readme-media`.
+**Start with:**
+1. `git fetch origin; gh pr list --head readme-media --state all; git log --oneline -3 origin/main`: confirms what merged.
+2. Create a worktree off `origin/main` (see Rules), then `npm start`, and play Experimental on the pad. Note what feels wrong as a timestamped list.
+3. Check free skate's arms first: PR #59 changed the look of every non-career mode, and only stills have judged it.
+
+## Progress track (newest first)
+| Date | Session | Shipped | State after |
+|---|---|---|---|
+| 2026-11-01 | Opus 5.5 `6fc58871` | README media, this file (`readme-media`) | README shows the current build |
+| 2026-11-01 | Opus 5.5 `6fc58871` | PR #59 `8c205ea` | Skirt slit fixed (55 to 3 mm, lab limit); Function and Expression differ in carriage, timing, line and wrists |
+| 2026-11-01 | Opus 5.5 `6fc58871` | PR #58 `b2abf54` | No sleeve band; smooth waist; deliberate knife pleats; seat follows the pelvis; no armhole peaks |
+| 2026-11-01 | Opus 5.5 `6fc58871` | PR #57 `3fa8871` | Crowd and ice batch on `main`; blink, gaze, brown irises, shorter matte lashes |
+| 2026-10-31 | Opus 5.5 `7d6a47c6` | PR #56 `e1c6d67` | Native game on `main`; public browser build not deployed (tests gate it) |
+| 2026-09-28 | Earlier | PR #54, #55, pairs mode | Pairs playable; see archive |
+| 2026-09-27 | Earlier | Grand Prix, PR #52 | Northlight Arena; see archive |
+
+## In flight
+- **README media** on `readme-media` (pushed, PR open at close): done, waiting only on the merge. `edgework-now.png` and `.mp4` re-rendered, `edgework-closeup.png` new.
+- **Grip search** on `grip-search` (`370dcb7`, pushed, no PR): `docs/grip-search.md` there. Shoulder wind adds about +5 kg m^2/s (best L 9.62 to 14.96, Experimental loop), only with arms in and leaving the ice while the shoulders still swing. It does not raise the best achievable jump, and the pad cannot reach it as mapped.
+
+## Decisions (why things are the way they are)
+- 2026-11-01 **Eyes lead the head, using its own lag**: gaze comes from the existing `looking` and `head_turn` values, not a canned animation. Fixations and blink timing are authored presentation.
+- 2026-11-01 **Iris remapped in the shader**: the CC0 `brown.png` really is red-orange. The vendored file stays untouched.
+- 2026-11-01 **Sleeve fades in, with no cord**: constant density made the band. A cord read as a wire hoop at game distance. Rejected: keeping a thinner cord.
+- 2026-11-01 **Seat weights moved from thighs to pelvis**: the source weights swing the seat through a skirt that hangs from the hips. Rejected: a wider skirt alone, which made a bustle.
+- 2026-11-01 **Knife pleats on purpose**: the old pleats were an accident of jagged radii, and smoothing erased them.
+- 2026-11-01 **Arm tiers stay below the shoulder**: the owner's rule that nobody holds arms level for a program. Numbers are authored. No stamina cost added: that is a physics change for the owner to ask for.
+- 2026-10-31 **Forward+ over Compatibility**: ambient occlusion, haze, skin. Rejected keeping low-end and mobile GPUs. One line in `project.godot` reverts it, but the look would need retuning.
+- 2026-10-31 **MakeHuman data, not code**: base mesh, skin, hair are CC0; its code is AGPL and is not used.
+- 2026-10-31 **Fox Engine: public technique only**: no Konami code or data.
+- 2026-10-31 **Difficulty is how much physics is live** (owner, 2026-11-01): not faster judges or harsher scores.
+- 2026-10-31 **Career arm tiers**: Function, Shared, Expression, trained by drills; other modes get both. Numbers are authored and untuned.
+- 2026-10-31 **Landing stamina settles at touchdown**: cheapening the takeoff moved the pinned 115.957 degree baseline. On in Experimental and Dig Gate only.
+- 2026-10-31 **No Earth rotation model**: about 1.6e-6 of a 33 rad/s spin. The rink crown is the larger real effect, and it already exists, off.
+- 2026-11-01 **No free momentum bonus for shoulder wind**: twist makes spin only while the ice holds the feet.
+- 2026-11-01 **Career training that closes off elements**: owner's design, in `docs/open-decisions.md`, not built. No real athlete's name in the game (D6).
+
+## Dead ends (don't retry without new information)
+- Calling the skirt slit fixed from stills: it only appears in motion, when a raised leg passes between panels. Use `skirt_pierce_m` and check several ticks.
+- Seating the eye deeper to remove the pale band under the lid: it did not respond to 0.8 or 2.6 mm.
+- Per-row skirt clearance: makes a bustle, and the panels' straight bones cannot carry one. Use one curve per panel.
+- Giving the inner skirt layer its own clearance: it passes through the outer layer. It follows the outer layer at a growing gap.
+- Blaming screen-space reflections, then the probe, for ice patches: it was the roof-reflection term's hard limit, found with `pose_lab.gd --off=`.
+- A scripted spin in `pose_clip.mjs` that never started: check a clip contains the move.
+- Shoulder wind in plain scripted takeoffs: the feet pivot against the shoulders and momentum stays near zero.
+- Regenerating fixtures or rewriting pinned numbers to pass tests: never.
+
+## Open questions (settle these first)
+- **How do the arms, camera, blinks and landing stamina feel in play?** Only a playtest settles this.
+- **Does the arm timing look right in motion?** Judged from stills; watch `docs/presentation/arm-tiers.mp4`.
+- **Is the skirt too full near the hips?** A taste call by the owner. Less fullness may let the seat show. `OUTER_FLARE`, `PANEL_CURVE` and `SEAT_ROOM` in `build_athlete.py`.
+- **Does the slit stay closed on other moves?** Measured on one test routine.
+- **What causes the pale band at the lower-outer eyelid?** Not the dome's depth. Try hiding the lash card alone.
+- **Is there a sliver at the armhole at tick 1600?** Compare with the old build.
+- **Does pelvis weighting look wrong at the leg opening** with the thigh raised and the skirt lifted? Not specifically checked.
+- **Possible free angular momentum:** stepping carriage 0 to 1 on the release tick reads L 41.43 instead of 14.96, because `bodyRate` (`sim/jump.ts`) reads that tick's carriage. Not fixed. It touches the takeoff research, so the owner decides.
+- Should the pad be remapped so wind and arms separate? Only then is the shoulder effect reachable.
+- Is leading-shoulder-first right for arms at a spin finish? Backward gaze along the blade is the owner's style; real skaters usually look over a shoulder. A skater would know.
+- Is the name "Edgework" clear? The README says to resolve this before any public announcement. Was the Reddit post made?
+
+## State (verified 09:00-09:15 PST)
+- `main` `8c205ea`, PR #59 merged. CI red on the 8 older tests.
+- `readme-media`, worktree `.delivery/readme`: README media and this file.
+- Worktrees from today, all merged except the last: `.delivery/crowd`, `.delivery/costume`, `.delivery/arms`, `.delivery/readme`. Left in place under the no-deletes rule.
+- Outer checkout `phase17-assurance`: old dirty work, not this session's. Never sweep it into a commit.
+
+## Project health
+- `npm test`: 736 pass, 8 fail (two `backjump`, two ghost double-loop, v1 fixture, three turning-jump tutorial). Bridge 30/30. Smoke passes. Pose lab passes on all four models. Run on PR #59's tree; the README change touches no code.
+- `checks.sh --run` skips everything here because it assumes npm dependencies this project does not use. Use the commands below.
+- About 4.27 ms GPU per frame at 1080p on an RTX 2080 Super, from `--gpu-time`, without the Node bridge. No sustained in-game benchmark.
+- Fragile: the crowd is the costliest thing added. Second-arm timing at a spin finish measures unreliably, so judge it by eye. The model has no finger bones, so hands stay in a slightly stiff spread.
+
+## Next steps, in order
+1. Merge the README PR.
+2. Playtest on the pad, with notes as a timestamped list. The look list is finished, so this is the most useful next input.
+3. Decide on the skirt's fullness from the clips.
+4. Read the grip search result, then decide on the coil axis, the pad remap and the free-momentum question.
+5. Consider finger bones, if close-ups matter for the investor case. This needs new rigging.
+6. Consider a stamina cost for holding arms out (physics change, ask first). Try the rink crown in Experimental.
+
+## One-shot check
+    bash ~/.claude/skills/hanoffed/scripts/scan.sh --root ~/KoLd__FEEt.ice_skating_ --fetch
+    npm test
+    node games/ice-run-godot/tools/prepare.mjs --engine-only
+    node --test --test-isolation=none games/ice-run-godot/tests/*.test.mjs
+    node games/ice-run-godot/tools/pose_clip.mjs /tmp/clip.json
+    godot4 --headless --path games/ice-run-godot --script res://tools/pose_lab.gd -- --clip=/tmp/clip.json --check
+    godot4 --headless --path games/ice-run-godot -- --smoke-test
+
+Fresh worktrees need `node games/ice-run-godot/tools/prepare.mjs` and `godot4 --headless --path games/ice-run-godot --import` first. Run from a worktree, not the outer checkout. `npm start` launches the game.
+
+`pose_lab.gd` views: `--view=boots|face|eyes|torso|body|stands|rink|broadcast`, `--off=probe,sun,fixtures,roof`, `--steps=4`, `--shots=<dir> --ticks=...`, `--gaze=x,y --lid=0..1`, `--arm-style=0..1`, `--gpu-time`, `--no-costume`. Rebuild the athlete with `blender --background --python tools/build_athlete.py`, then re-import. Record clips with `--write-movie <file> --fixed-fps 60 ... --movie`; the lab steps at 60 fps, so 30 plays at half speed.
+
+## Rules that still apply
+- No deletes, resets, cleans, force pushes or overwrites. Additive edits only.
+- New work in a fresh worktree off `origin/main`. Another session may share the checkout. Never use a broad process kill.
+- Do not change grip, hip ceiling, tuck or landing shock to disguise the contact problem. Keep new physics default-off. Replay stays at unfinished `/39`.
+- Do not rewrite goldens or pinned numbers to pass tests. Compare failures by name.
+- `pose_lab` proves agreement with the sim, not with real skaters; never present it as realism evidence.
+- Judge renders by looking at them, close up **and** at game distance, against the old build, at several moments. A close-up fix can damage the distant read, and some flaws only exist in motion.
+- `gh pr merge` may be blocked for the assistant; ask the owner for `!`.
+- The owner decides gate policy. Answer the question first, then build; "keep going" means the next grounded item.
+
+## Vocabulary so far
+word, referent, idempotent, provenance, invariant, presupposition, stipulate, contiguous, fast-forward, confabulation, threat model, reaction torque, confound, regression, acceptance criterion
+
+## Opening prompt for next session (edit the brackets)
+> Read `Hand_off.md` in a fresh worktree off `origin/main` and run its one-shot check. Then [here are my playtest notes: ... | settle the skirt's fullness | read docs/grip-search.md on branch grip-search]. Stipulate: live work. When we wrap up: /hanoffed [target].

@@ -51,6 +51,8 @@ function perform(id: string, angle = 0.8, speed = 3) {
     back: dot(s.vel, s.heading) < 0, turn: `${codeToString(s.moveDone.fromCode)}>${codeToString(s.moveDone.toCode)}` };
 }
 const near = (x: number, y: number, tol = 0.01) => Math.abs(x - y) < tol;
+/** Revolutions the loop routine turns. MEASURED 2026-11-02. */
+const LOOP_TURNED = 2.02;
 
 test("the tricks keep their ids and order, and index-based start still works", () => {
   assert.deepEqual(TRICKS.map(t => t.id), ["strokes", "dig", "loop", "snowplow", "spin", "three"]);
@@ -61,7 +63,7 @@ test("the tricks keep their ids and order, and index-based start still works", (
 });
 
 test("a stride routine spawns beside the player, travelling their way at their speed — a glide when they stand, capped", () => {
-  for (const angle of ANGLES) for (const t of TRICKS) for (const [speed, want] of [[3, 3], [0, GHOST_GLIDE], [11, GHOST_TOP]] as const) {
+  for (const angle of ANGLES) for (const t of TRICKS.filter(x => x.entry === "stride")) for (const [speed, want] of [[3, 3], [0, GHOST_GLIDE], [11, GHOST_TOP]] as const) {
     const p = player(angle, speed), g = new Ghost(p, 0, [t]);
     const d = Math.hypot(g.s.pos.x - p.pos.x, g.s.pos.y - p.pos.y);
     assert.ok(Math.abs(d - GHOST_BESIDE) < 1e-9, `${t.id}: ${d} m`);
@@ -88,8 +90,11 @@ test("a trick without a stride entry still spawns at its entry state, pad releas
 test("strokes: from the player's speed, LT, RT… for 3 s, standing — every heading", () => {
   // MEASURED at 0.8, 2.4 and -2.3 rad alike: 1 (a glide from a standstill)
   // -> 2.447 m/s after 3 s of strokes; 3 -> 4.276; 5 -> 5.984; 7 -> 7.582.
-  // (2.475 and 4.280 before a push at a crawl landed on both feet.)
-  for (const angle of ANGLES) for (const [v0, v3] of [[0, 2.447], [3, 4.276], [5, 5.984], [7, 7.582]]) {
+  // (2.475 and 4.280 before a push at a crawl landed on both feet.) Since the
+  // legs move the load over time (2026-11-14): 2.465, 4.275, 5.984, 7.582.
+  // Since the standing start (startPushMode, the owner's ask 2026-11-27): from a standstill 3.224;
+  // from 3 m/s up it has blended into the cruising stroke, so the rest stand.
+  for (const angle of ANGLES) for (const [v0, v3] of [[0, 3.224], [3, 4.275], [5, 5.984], [7, 7.582]]) {
     const r = perform("strokes", angle, v0);
     assert.equal(r.s.fallen, false);
     assert.equal(r.respawned, false);
@@ -101,8 +106,11 @@ test("dig: strokes, a three-turn to skate backward, then the gate's dig winds th
   // MEASURED: RFI three-turn onto RBO; both sticks 0.3 left, LB + RB 2.25 s:
   // the gate leans, digs, recovers; the blades wind the body -0.42 (from a
   // standstill), -0.41 (3 m/s), -0.55 (5), -0.12 (7: the curve is shallow
-  // that fast); backward and standing after, 3.1-5.3 m/s.
-  for (const angle of ANGLES) for (const [v0, w] of [[0, -0.419], [3, -0.405], [5, -0.552], [7, -0.124]]) {
+  // that fast); backward and standing after, 3.1-5.3 m/s. Since the legs move
+  // the load over time (2026-11-14): -0.415, -0.424, -0.500, and -0.503 at 7 m/s,
+  // where the dig now winds as fully as it does slower. Since the standing start (2026-11-27):
+  // from a standstill -0.373 (she reaches the dig faster); 3 m/s and up unchanged.
+  for (const angle of ANGLES) for (const [v0, w] of [[0, -0.373], [3, -0.424], [5, -0.500], [7, -0.503]]) {
     const r = perform("dig", angle, v0);
     assert.equal(r.s.fallen, false);
     assert.equal(r.g.failed, 0);
@@ -113,14 +121,14 @@ test("dig: strokes, a three-turn to skate backward, then the gate's dig winds th
   }
 });
 
-test("loop: skated into from the player's stride, the double loop lands clean — from standstill to 7 m/s, every heading", () => {
-  // MEASURED: strokes on a left curve to 5.5 m/s, RFI three-turn onto RBO,
-  // both sticks deepen the edge (lean -0.18 at takeoff, against -0.10 to
-  // -0.15 off the right stick alone), held 1 s, then RT + B + heel 0.35 s:
-  // takeoff L 37.9-38.2 at 4.4-6.6 m/s; B in the air once the landing will
-  // have turned 1.95. A clean double loop, standing through the run-out:
-  // 1.893 revolutions from a standstill, 1.970 from 3 m/s, 1.993 from 5, 1.990 from 7.
-  for (const angle of ANGLES) for (const [v0, turned] of [[0, 1.893], [3, 1.970], [5, 1.993], [7, 1.990]]) {
+test("loop: from its entry at 5.25 m/s, a clean double loop whatever the player is doing, every heading", () => {
+  // Re-scripted 2026-11-02: the old routine held the arms wound through the
+  // load, which under armsWhipMode swings them against the jump (L 0, no turn).
+  // MEASURED: a glide, RFI three-turn onto RBO, both sticks 0.9, RT half for 1 s,
+  // RT full with B then X for 0.4 s, B in the air: a clean double, standing
+  // through the run-out. It spawns at its entry, so the player's speed changes
+  // nothing about the jump.
+  for (const angle of ANGLES) for (const v0 of [0, 3, 5, 7, 8]) {
     const r = perform("loop", angle, v0);
     assert.equal(r.respawned, false);
     assert.equal(r.s.fallen, false, `loop from ${v0} at ${angle}`);
@@ -129,26 +137,24 @@ test("loop: skated into from the player's stride, the double loop lands clean �
     assert.equal(r.s.landed.revolutions, 2);
     assert.equal(r.s.landed.rotationCall, 0);
     assert.equal(r.s.landed.fall, false);
-    assert.ok(near(r.s.landed.turned, turned), `loop from ${v0}: ${r.s.landed.turned.toFixed(3)}`);
+    assert.equal(r.s.landed.stepOut, false);
+    assert.ok(near(r.s.landed.turned, LOOP_TURNED), `loop from ${v0}: ${r.s.landed.turned.toFixed(3)}`);
   }
 });
 
-test("loop: every player speed, 0-8 m/s by 0.5, lands a clean double", () => {
-  // MEASURED (heading 0.8): 1.88-1.99 revolutions, all clean, all standing.
-  // On a 0.05 m/s grid: 161 of 161 land standing, 152 clean, 7 a quarter
-  // short, 2 hit the boards from centre ice.
-  for (let v0 = 0; v0 <= 8; v0 += 0.5) {
-    const r = perform("loop", 0.8, v0);
-    assert.ok(!r.s.fallen && !r.respawned && r.s.landed.revolutions === 2 && r.s.landed.rotationCall === 0,
-      `from ${v0}: ${r.s.landed.turned.toFixed(2)} turned, call ${r.s.landed.rotationCall}`);
-  }
+test("loop: the spawn is the entry, not the player's stride", () => {
+  const p = player(0.8, 3), g = new Ghost(p, 0, [trick("loop")]);
+  assert.equal(trick("loop").entry, undefined);
+  assert.ok(near(len(g.s.vel), trick("loop").speed, 1e-9));
+  assert.ok(dot(g.s.vel, p.vel) > 0, "travelling the player's way");
 });
 
 test("snowplow: pushed up to speed if slow, then toes in and inside edges — it stops, standing", () => {
   // MEASURED: from a standstill and 3 m/s the Simulation pushes reach 3.8 /
   // 3.5 m/s and the snowplow brings the skater to rest; from 5 m/s 2.438
-  // after 3.5 s of plow (the source test: 5 -> 2.79 in 3 s), from 7 4.013.
-  for (const angle of ANGLES) for (const [v0, vOver] of [[0, 1.217], [3, 0.991], [5, 2.438], [7, 4.013]]) {
+  // after 3.5 s of plow (the source test: 5 -> 2.79 in 3 s), from 7 4.013. Since the standing
+  // start (2026-11-27): from a standstill 1.126; 3 m/s and up unchanged.
+  for (const angle of ANGLES) for (const [v0, vOver] of [[0, 1.126], [3, 0.991], [5, 2.438], [7, 4.013]]) {
     const r = perform("snowplow", angle, v0);
     assert.equal(r.s.fallen, false);
     assert.ok(near(r.vOver, vOver), `snowplow from ${v0}: ${r.vOver.toFixed(3)}`);
@@ -161,8 +167,9 @@ test("spin (new): strokes, onto the left forward outside edge, Y held 3 s — a 
   // MEASURED: LFO into the spin, 3 s on the button (360 ticks spinning):
   // 8.61 revolutions from a standstill, 9.34 from 3 m/s, 10.42 from 5, 13.77
   // from 7 (a faster entry, more angular momentum); out backward on RBO at
-  // 2.0 m/s, standing.
-  for (const angle of ANGLES) for (const [v0, rev] of [[0, 8.61], [3, 9.34], [5, 10.42], [7, 13.77]]) {
+  // 2.0 m/s, standing. Since the standing start (2026-11-27): 8.83 from a standstill (more
+  // entry speed, more angular momentum, as the faster rows show); 3 m/s and up unchanged.
+  for (const angle of ANGLES) for (const [v0, rev] of [[0, 8.83], [3, 9.34], [5, 10.42], [7, 13.77]]) {
     const r = perform("spin", angle, v0);
     assert.equal(r.s.fallen, false);
     assert.equal(r.spinTicks, 360);

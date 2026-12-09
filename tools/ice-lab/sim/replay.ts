@@ -269,6 +269,47 @@ export const REPLAY_SCHEMA = "edgework-replay/1";
 //       pitchAnkle and pitchIntAccel, present only with both modes on.
 //       Fixture rebased, every digest unchanged; clips from those setups
 //       at /38 must be re-recorded.
+//       Still unfinished at /39: the 17 levers added since (armsWhipMode, the
+//       push-off, the landing-chain modes and others) were not bumped, so that
+//       one /40 can follow the operator's canonicalisation. The fixture was
+//       rebased onto them on 2026-11-02, every digest unchanged: replayed
+//       through 9f622f7 and today's build, all 240 ticks matched on every state
+//       field and event. /39 clips recorded before those levers do not load.
+//       2026-11-09, also unbumped for the same /40: jumpDirMode (0 by
+//       default, 1 in every setup), JumpState optional loadSense/windupSign/
+//       rotDir and JumpResult optional direction, present only at 1. The
+//       fixture was rebased, every digest unchanged.
+//       Also unbumped: Params flexibility and staminaLegsPerLegHold;
+//       SkatingInput optional freeLegRaise; SkaterState optional freeRaise/
+//       freeRaiseRate/freeKnee, SpinState optional variation/varRevs/
+//       variationsHeld, SpiralState optional peakRaise/aboveHip, MoveResult
+//       optional variations/peakRaise/aboveHip — present only once the raise
+//       is asked. Fixture rebased, every digest unchanged.
+//       2026-11-14, also unbumped: Params weightTransferMode (0 everywhere)
+//       and weightTransferTime; SkaterState optional loadBias/loadRate/
+//       loadAsked, present only at 1. Fixture rebased, every digest unchanged.
+//       2026-11-18, also unbumped: Params beatCrossoverHoldSuppress (0 by
+//       default), a mapping-only guard (game/full-controls.ts) — the solver
+//       never reads it. Fixture rebased, every digest unchanged.
+//       2026-11-27, also unbumped: SkatingInput optional pushBack (a push
+//       from a stop that drives backward) and SkaterState optional
+//       strokeBack, present only on such a stroke; Params boardsAssistMode
+//       and boardsUnstickMode (0 by default; game/rink.ts reads them, the
+//       solver never does), and the standing start startPushMode (0 by
+//       default, 1 in GAME_PARAMS) with startPushBeta/Gain/Speed. A clip
+//       recorded before them lacks them and loads with them off
+//       (LATE_PARAMS), so it plays back exactly; every digest unchanged.
+//       2026-11-19, also unbumped: Params crossPlaceMode (0 everywhere);
+//       SkaterState optional crossed, present only at 1. Fixture rebased, every
+//       digest unchanged.
+//       2026-11-20, also unbumped: crossPlaceMode 1 is judged every tick (a
+//       live inside-foot under-push with the outside foot carrying most of the
+//       load), and ships on in Simulation, Experimental and Dig Gate. No
+//       replay recorded before it ran mode 1 (it was off in every setup); the
+//       fixture runs mode 0, every digest unchanged.
+//       2026-11-20, also unbumped: Params comSwayMode (0 everywhere) and
+//       comSwayTransferTime; SkaterState optional loadPlan and swayVel,
+//       present only at 1. Fixture rebased, every digest unchanged.
 export const REPLAY_SOLVER = "ice-lab-f64/39";
 export const MAX_REPLAY_TICKS = SIM_HZ * 300;
 export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
@@ -367,8 +408,20 @@ function number(value: unknown, path: string, min: number, max: number): number 
   return value;
 }
 
+/**
+ * Params keys a clip recorded before them may lack, read as the value every such run used. Added
+ * without breaking older /39 clips (the earlier additions stopped them loading): a missing key here
+ * is exactly how the recorded run behaved.
+ */
+const LATE_PARAMS: Partial<Record<keyof Params, number>> = {
+  boardsAssistMode: 0, boardsUnstickMode: 0,
+  startPushMode: 0, startPushBeta: Math.PI / 2, startPushGain: 2, startPushSpeed: 3,
+};
+
 function params(value: unknown, path: string): Params {
-  const obj = object(value, path, Object.keys(DEFAULT_PARAMS));
+  const late = Object.keys(LATE_PARAMS);
+  const obj = object(value, path, Object.keys(DEFAULT_PARAMS).filter((k) => !late.includes(k)), late);
+  for (const [key, was] of Object.entries(LATE_PARAMS)) if (!Object.hasOwn(obj, key)) obj[key] = was;
   // Keep tunings the panel warns about: reproducing a BAD tuning is a reason
   // to record it. No substitution of current defaults or assist presets.
   for (const key of Object.keys(DEFAULT_PARAMS)) {
@@ -402,12 +455,14 @@ export function parseReplay(json: string): Replay {
     const frame = object(root.frames[i], path, ["input", "scheme", "digest"], ["params"]);
     const input = object(frame.input, `${path}.input`,
       ["lean", "knee", "weight", "pitch", "leanSplit", "push", "brake", "carriage", "windup", "toe", "turn", "bracket", "twizzle", "spin", "inaBauer"],
-      ["pitchSplit", "kneeSplit", "toeOut", "toeOutSplit", "pushFoot", "pushPower", "pushKnee", "freeLeg"]);
+      ["pitchSplit", "kneeSplit", "toeOut", "toeOutSplit", "pushFoot", "pushPower", "pushKnee", "pushBack", "freeLeg"]);
     if (Object.hasOwn(input, "pushFoot") && input.pushFoot !== 0 && input.pushFoot !== 1)
       throw new Error(`${path}.input.pushFoot: expected 0 or 1`);
     if (Object.hasOwn(input, "pushPower")) number(input.pushPower, `${path}.input.pushPower`, 0, 1);
     if (Object.hasOwn(input, "pushKnee")) number(input.pushKnee, `${path}.input.pushKnee`, 0, 1);
     if (Object.hasOwn(input, "freeLeg")) number(input.freeLeg, `${path}.input.freeLeg`, 0, 1);
+    if (Object.hasOwn(input, "pushBack") && typeof input.pushBack !== "boolean")
+      throw new Error(`${path}.input.pushBack: expected a boolean`);
     for (const key of ["pitchSplit", "kneeSplit", "toeOut", "toeOutSplit"])
       if (Object.hasOwn(input, key)) number(input[key], `${path}.input.${key}`, -1, 1);
     for (const key of ["lean", "pitch", "leanSplit", "windup"]) number(input[key], `${path}.input.${key}`, -1, 1);

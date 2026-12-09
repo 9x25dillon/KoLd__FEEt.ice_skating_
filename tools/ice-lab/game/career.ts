@@ -2,7 +2,7 @@ import { MOVE, TURN_KIND, EVENT, FOOT, codeToString, NEUTRAL_INPUT } from "../si
 import type { SkaterState, EdgeEvent } from "../sim/types.ts";
 import { JUMP_PHASE } from "../sim/jump.ts";
 import { SIM_HZ } from "../sim/params.ts";
-import { makeProfile, train, xpToRaise, STAT_NAMES, overall, TIERS } from "../sim/profile.ts";
+import { makeProfile, train, xpToRaise, STAT_NAMES, overall } from "../sim/profile.ts";
 import type { SkaterProfile, StatName } from "../sim/profile.ts";
 import { ComboTracker } from "../sim/combo.ts";
 import { ProtocolSheet, segmentScore } from "../sim/sheet.ts";
@@ -15,12 +15,29 @@ import { SessionMeter } from "../sim/session.ts";
 import { PcsMeter, pcsInputsFrom, scorePcs } from "../sim/pcs.ts";
 import type { SegmentRule, PcsScore } from "../sim/pcs.ts";
 import type { IceGrid } from "../sim/ice.ts";
+import { JUMP_FAMILIES, RUST_PER_STEP, RUST_PER_WEEK, RUST_TURN, landingFamily } from "./training.ts";
+import { STYLES, STYLE_PER_WEEK, STYLE_RUST_PER_STEP, customStyle } from "./styles.ts";
+import type { Style } from "./styles.ts";
+import { RunJournal, addJournal, emptyJournal, leanings, styleShares } from "./journal.ts";
+import type { Journal } from "./journal.ts";
+
+/** The custom style's index, after the four (game/styles.ts STYLES). */
+export const CUSTOM_STYLE = STYLES.length;
+import type { JumpFamily, Rust } from "./training.ts";
+import { BODY_REGIONS, HEALED_UNDER, INJURED_AT, REST_PER_WEEK, noInjury, noWear, wornProfile } from "./wear.ts";
+import type { BodyRegion, FallHit, Injured, Wear } from "./wear.ts";
+import { parseSheet, sheetProfile } from "./creator.ts";
+import type { SkaterSheet } from "./creator.ts";
+import { ORIGIN_STAT, ORIGIN_STYLE_MASTERY } from "./backstories.ts";
+import { checkTimeline, cueResult, parseTimeline, timelineOrder } from "./composer.ts";
+import { styleById } from "./motion/dance.ts";
+import type { BeatGrid, CueResult, CueTime, Timeline } from "./composer.ts";
 
 export const ELEMENTS = {
   glide: { title: "Opening glide", hint: "Hold Space / A to push. Glide upright above 3 m/s for 3 seconds.", duration: 3 },
   edge: { title: "Carving phrase", hint: "Hold A / D or steer gently with the left stick. Hold a moving edge for 2 seconds.", duration: 2 },
   crossover: { title: "Crossover phrase", hint: "Carve and push with Space / A. Keep the curve through a crossover.", duration: 0.08 },
-  jump: { title: "Jump accent", hint: "Build speed, then J / D-pad up in Beginner. In Simulation, load Shift / RT and release. Land without a fall or step-out.", duration: 0 },
+  jump: { title: "Jump accent", hint: "Build speed on a curve, then J / D-pad up in Beginner. In Simulation, load Shift / RT and release. Turn at least half a revolution in the air (a little less as your legs tire) and land without a fall or step-out.", duration: 0 },
   spin: { title: "Spin phrase", hint: "Carve at speed, then hold Y for one new full rotation. Release to exit.", duration: 0 },
   step: { title: "Step sequence", hint: "Chain different footwork: three-turns, mohawks, brackets, loops and rockers (hold B through the cusp), counters (hold N), twizzles, crossovers, edge changes. Five distinct types, both feet, inside a rolling stretch of skating.", duration: 2 },
   spiral: { title: "Spiral", hint: "Carve with weight fully on one foot, then hold I / LB+RB. The free leg extends; works backward too. Hold for 2 seconds.", duration: 2 },
@@ -46,6 +63,14 @@ export interface CareerEvent {
    * it, the same graceful degradation every other score here already has.
    */
   discipline?: string; segment?: string;
+  /** The career season this event belongs to, 1 when unset (SEASONS below). */
+  season?: number;
+  /**
+   * An exhibition: skated, scored and paid like any event, but no field is
+   * placed against it and it adds nothing to the season's points (design
+   * bible § Game modes, Gala / Exhibition: no rules, no required elements).
+   */
+  exhibition?: boolean;
 }
 export const CAREER_EVENTS: readonly CareerEvent[] = [
   { id: "first-ice", title: "First ice", venue: "Community rink · foundations", seconds: 75, routine: ["glide", "edge", "pose"], discipline: "women", segment: "short" },
@@ -53,7 +78,35 @@ export const CAREER_EVENTS: readonly CareerEvent[] = [
   { id: "jump-showcase", title: "Jump showcase", venue: "District exhibition · take flight", seconds: 105, routine: ["edge", "crossover", "jump", "pose"], discipline: "women", segment: "short" },
   { id: "regional", title: "Regional spotlight", venue: "Regional arena · rotation & control", seconds: 120, routine: ["glide", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short" },
   { id: "finale", title: "Championship program", venue: "Championship arena · your complete routine", seconds: 150, routine: ["glide", "crossover", "jump", "edge", "spin", "jump", "pose"], discipline: "women", segment: "free" },
+  // Season two, the Nationals season (owner, 2026-11-11; design bible § The Season:
+  // club → regionals → nationals). Senior lengths: a short program of 2:40 and a free
+  // skate of 4:00, data/segment-rules.csv's women rows. The routines use only the six
+  // elements the rival pilot (games/ice-run-godot/tools/rival_baseline.mjs) can skate,
+  // so every BASELINE is measured, and each jump follows an edge: on
+  // 2026-11-11's engine the pilot falls on a half turn straight out of a crossover; spiral, step and combo wait on measured pads (the
+  // owner's call). A player adds them with a plan, up to PLAN_EXTRA.
+  { id: "sectionals", title: "Sectional qualifier", venue: "Sectionals · the road to Nationals", seconds: 160, routine: ["glide", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", season: 2 },
+  { id: "autumn-trophy", title: "Autumn Trophy", venue: "Senior B · your first international", seconds: 160, routine: ["glide", "edge", "jump", "spin", "crossover", "edge", "jump", "pose"], discipline: "women", segment: "short", season: 2 },
+  { id: "northern-cup", title: "Northern Cup", venue: "Senior B · the four-minute free", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "free", season: 2 },
+  // Nationals had three jumps until the owner's decision 3 of 2026-11-23 (docs/reports/career-difficulty-2026-11-23.md):
+  // with the fatigue-eased bar (jumpTurnFor) every other event finishes, but the third jump, taken off on legs spent by
+  // two jumps and two spins, stopped 12 of the pilot's 21 runs (measured 2026-12-02; 7 finished). Two jumps now, as in
+  // the Northern Cup, and 19 of 21 finish, as there. The last phrase keeps its closing crossover. A player can still
+  // plan a third (PLAN_EXTRA).
+  { id: "nationals", title: "Nationals", venue: "Nationals Coliseum · six thousand seats", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 2 },
+  { id: "gala", title: "Exhibition gala", venue: "Nationals Coliseum · the medallists' gala", seconds: 180, routine: ["glide", "edge", "spin", "pose"], discipline: "women", segment: "short", season: 2, exhibition: true },
 ];
+/** Each season's events, as CAREER_EVENTS indices, first to last. */
+export const SEASONS = [
+  { season: 1, first: 0, last: 4 },
+  { season: 2, first: 5, last: 9 },
+] as const;
+/** The season event `i` belongs to. */
+export function seasonOf(i: number): number { return CAREER_EVENTS[i]?.season ?? 1; }
+/** Whether event `i` closes its season: its result carries the season's last words. */
+export function seasonEnds(i: number): boolean { return SEASONS.some(x => x.last === i); }
+/** Season one's championship: its medal forges the custom style (game/journal.ts). */
+export const SEASON_ONE_FINALE = SEASONS[0].last;
 export const MEDALS = ["Unplayed", "Bronze", "Silver", "Gold"] as const;
 /** XP each of hypeMean and flowMean can add at 1.0, on top of a medal's own 150 — the operator's
  *  bridge, made a number: a routine skated with sustained hype and flow can be worth as much again. */
@@ -71,6 +124,78 @@ export const STEP_LEVEL_XP = 40;
  *  richest componentFactor), scaled down hard so it reads as a style bonus alongside the
  *  technical score above rather than dwarfing it. */
 export const PCS_XP_PER_POINT = 3;
+
+/**
+ * The overall (sim/profile.ts) each event asks of the skater, index for index
+ * with CAREER_EVENTS. AUTHORED, TO BE RETUNED FROM PLAY.
+ *
+ * These were profile.ts's TIERS floors (0, 40, 55, 70, 85), which cannot be
+ * reached: 55 costs 2,955 XP spread evenly, 85 costs 33,885, and a season of
+ * five gold medals pays 2,250 plus bonuses, so the last two events could never
+ * open. The floors below are what a skater can reach on silver medals alone
+ * (300 XP an event) trained into edge control, the stat `overall` weights most:
+ * test/career.test.ts pins that. Bronze alone falls short, so a clean program
+ * still does not skip the training it needs. TIERS still names a skater's level.
+ *
+ * Re-spaced 2026-11-02 from the owner's season: the old 0, 0, 51, 51.5, 52 were
+ * all cleared after two events. Measured, the most overall silver XP buys before
+ * each event is 50, 50.56, 51.40, 51.96, 52.52; each floor sits just under it, so
+ * every event asks for the XP of the ones before it spent on training. Owner's call.
+ *
+ * Re-derived 2026-11-23 for the re-weighted OVERALL_WEIGHTS (spring ties edge control at 0.24): what
+ * silver XP buys into edge control alone is now 50.48, 51.20, 51.68, 52.16, 52.64, 53.12, 53.36, 53.84,
+ * 54.32, and each floor sits just under it (rounded down to 0.05), as before. Splitting the same XP
+ * between edge control and spring buys more by the finale (52.40 there, 54.80 by the gala), so training
+ * the jump is no longer a cost against the gates. Were 0, 50.5, 51.35, 51.9, 52.5, 53.05, 53.6, 53.9, 54.45, 55.0.
+ */
+export const EVENT_FLOORS = [0, 50.45, 51.15, 51.65, 52.15, 52.6, 53.1, 53.35, 53.8, 54.3] as const;
+/** Training weeks a new career starts with, and what each improved medal tier adds. Authored. */
+export const START_WEEKS = 4, WEEKS_PER_TIER = 2;
+/**
+ * Weeks a finished, medalled run earns a career that is stuck: no week in hand and the next event
+ * stat-locked. Weeks otherwise come only from improving a medal, so a skater with golds on every
+ * open event who had spent their weeks on drills, style or rest could never train again (found
+ * 2026-11-23, test/career-weeks-lock.test.ts). One week, one stat point: the way out is earned run by run. Authored.
+ */
+export const PRACTICE_WEEKS = 1;
+/** Elements a planned program may add past its event's own. Authored. */
+export const PLAN_EXTRA = 2;
+/**
+ * Revolutions a career jump element must turn in the air, landed clean: the
+ * tutorial's AIR_TURN. The owner's rule of 2026-11-02, after a season of golds
+ * on straight hops that scored no jump at all.
+ */
+export const JUMP_TURN = 0.5;
+/**
+ * The jump's bar eases as the legs tire (owner, 2026-11-23, docs/reports/career-difficulty-2026-11-23.md):
+ * rotation follows SkaterState.legs. The course's own technique turns 0.57–0.64 rev fresh, 0.48–0.54 at
+ * legs 0.88 and 0.38–0.43 at 0.7, and legs barely recover inside a program, so every event with a second
+ * jump was a wall. The bar is JUMP_TURN scaled by the legs at take-off, never under FATIGUE_JUMP_FLOOR:
+ * fresh legs still need the full half turn, and spent ones (under 0.7) still cannot count a hop. Rust adds
+ * on top, as before. Setups without stamina keep legs at 1, so their bar is unchanged. AUTHORED.
+ */
+export const FATIGUE_JUMP_FLOOR = 0.35;
+/** The turn a jump element needs from legs `legs` (0..1) at take-off, before rust. */
+export function jumpTurnFor(legs: number): number {
+  return Math.max(FATIGUE_JUMP_FLOOR, JUMP_TURN * Math.min(1, Math.max(0, Number.isFinite(legs) ? legs : 1)));
+}
+/**
+ * Whether a program can be skated at this event: every element the event asks for,
+ * in any order, and up to PLAN_EXTRA more of any kind. Null is the event's own layout.
+ */
+export function validPlan(event: CareerEvent, plan: unknown): plan is ElementId[] {
+  if (!Array.isArray(plan) || plan.length > event.routine.length + PLAN_EXTRA) return false;
+  if (!plan.every(id => typeof id === "string" && Object.hasOwn(ELEMENTS, id))) return false;
+  const left = [...plan] as ElementId[];
+  for (const need of event.routine) {
+    const at = left.indexOf(need);
+    if (at < 0) return false;
+    left.splice(at, 1);
+  }
+  return true;
+}
+/** XP for passing a lesson step (game/padcourse.ts) for the first time, by step id. Authored. */
+export const LESSON_XP = 25;
 
 /** Ordered choreography reads live solver results; no input press earns a move. */
 export class Choreography {
@@ -125,6 +250,10 @@ export class Choreography {
    * three scores above already have when their data fails to load.
    */
   pcsScore: PcsScore | null = null;
+  /** 0..1, game/armfocus.ts: what the skater chose their arms to do, as the panel sees it. */
+  armExpression = 0;
+  /** game/journal.ts: what the physics saw this run, for the season's custom style. */
+  readonly journal = new RunJournal();
   private segmentRules?: readonly SegmentRule[];
   private ice?: IceGrid;
   private sessionMeter = new SessionMeter();
@@ -140,8 +269,31 @@ export class Choreography {
     this.stepThresholds = stepThresholds; this.segmentRules = segmentRules; this.ice = ice;
     this.sheet = tables ? new ProtocolSheet(tables) : undefined;
   }
+  /**
+   * game/composer.ts: the program on its music, index for index with the
+   * routine, or null. With cues the program runs to the end of its time, the
+   * owner's choice of 2026-11-02, and each element's timing is recorded in
+   * cueResults. Nothing scores that timing.
+   */
+  cues: CueTime[] | null = null;
+  /** Runs the event's whole time even once every element is done: every career program, owner 2026-11-02. */
+  fullTime = false;
+  /** game/training.ts: the career's rust, which raises how far a jump must turn. Null skates sharp. */
+  rust: Rust | null = null;
+  /** Revolutions a landing of this call must have turned to count as a jump element. */
+  jumpBar(kind: number, legs = 1): number { return jumpTurnFor(legs) + (this.rust ? RUST_TURN * this.rust[landingFamily(kind)] : 0); }
+  /** SkaterState.legs on the last grounded tick: the legs a jump took off with (jumpTurnFor). */
+  private groundLegs = 1;
+  cueResults: (CueResult | null)[] = [];
+  /** Lays the program on its music. The cues must name the routine's elements in its order. */
+  setCues(cues: readonly CueTime[]): boolean {
+    if (cues.length !== this.event.routine.length || cues.some((c, i) => c.id !== this.event.routine[i])) return false;
+    this.cues = [...cues];
+    this.cueResults = cues.map(() => null);
+    return true;
+  }
   get complete() { return this.index === this.event.routine.length; }
-  get done() { return this.complete || this.elapsed >= this.event.seconds; }
+  get done() { return this.cues || this.fullTime ? this.elapsed >= this.event.seconds : this.complete || this.elapsed >= this.event.seconds; }
   get seconds() { return Math.max(0, this.event.seconds - this.elapsed); }
   get current() { return this.event.routine[this.index]; }
   /** Fall deductions, by data/calls-and-deductions.csv's schedule; 0 without score tables. */
@@ -155,6 +307,7 @@ export class Choreography {
     if (this.done || !Number.isFinite(dt) || dt <= 0) return;
     this.elapsed = Math.min(this.event.seconds, this.elapsed + dt);
     this.hypeSum += s.hype; this.flowSum += s.flow; this.samples++;
+    this.journal.sample(s, dt);
     if (this.startMusicCredit < 0) this.startMusicCredit = s.musicCredit;
     if (this.startLobeAlternations < 0) this.startLobeAlternations = s.lobeAlternations;
     if (this.startLobeRepeats < 0) this.startLobeRepeats = s.lobeRepeats;
@@ -166,6 +319,10 @@ export class Choreography {
     this.sessionMeter.sample(s, NEUTRAL_INPUT, events as EdgeEvent[], dt);
     this.pcsMeter.sample(s);
     const freshLanding = s.landed.tick >= 0 && s.landed.tick !== this.lastLanding;
+    // The legs a jump takes off with: the last grounded tick before it, never the landing's own (which
+    // has already paid the landing's cost); the landing is judged with the value from before it.
+    const takeoffLegs = this.groundLegs;
+    if (s.jump.phase === JUMP_PHASE.None && !s.fallen && !freshLanding) this.groundLegs = s.legs ?? 1;
     this.lastLanding = s.landed.tick;
     // The protocol sheet (sim/sheet.ts) scores each landing and applies the
     // repetition rule across the whole program, so a later combination can
@@ -185,7 +342,7 @@ export class Choreography {
       const segments = this.spinTracker.finish();
       if (this.spinThresholds) {
         this.bestSpinLevel = Math.max(this.bestSpinLevel,
-          scoreSpinLevel(segments, this.spinThresholds, this.spinTracker.footChanges).level);
+          scoreSpinLevel(segments, this.spinThresholds, this.spinTracker.footChanges, this.spinTracker.variations).level);
       }
       this.spinTracker.reset();
     }
@@ -236,7 +393,7 @@ export class Choreography {
       glide: grounded && s.move === MOVE.None && speed >= 3,
       edge: grounded && s.move === MOVE.None && speed >= 2 && Math.abs(s.lean) > 0.12,
       crossover: grounded && speed >= 2 && s.crossover && s.strokeTime > 0,
-      jump: freshLanding && !s.landed.fall && !s.landed.stepOut && s.landed.height > 0.05,
+      jump: freshLanding && !s.landed.fall && !s.landed.stepOut && s.landed.height > 0.05 && Math.abs(s.landed.turned) >= this.jumpBar(s.landed.kind, takeoffLegs),
       spin: this.spinProgress >= Math.PI * 2,
       step: (stepWindow?.level ?? 0) >= 1,
       spiral: s.move === MOVE.Spiral,
@@ -245,6 +402,7 @@ export class Choreography {
     };
     this.held = active[this.current] ? this.held + dt : 0;
     if (active[this.current] && this.held + 1e-9 >= ELEMENTS[this.current].duration) {
+      if (this.cues) this.cueResults[this.index] = cueResult(this.cues[this.index], this.elapsed);
       this.index++; this.held = 0; this.spinProgress = 0;
     }
     if (this.done) this.finalizePcs(s);
@@ -264,7 +422,7 @@ export class Choreography {
     const musicCredit = Math.max(0, s.musicCredit - Math.max(0, this.startMusicCredit));
     const lobeAlternations = Math.max(0, s.lobeAlternations - Math.max(0, this.startLobeAlternations));
     const lobeRepeats = Math.max(0, s.lobeRepeats - Math.max(0, this.startLobeRepeats));
-    const inputs = pcsInputsFrom(this.sessionMeter.summary(), this.pcsMeter, musicCredit, lobeAlternations, lobeRepeats);
+    const inputs = { ...pcsInputsFrom(this.sessionMeter.summary(), this.pcsMeter, musicCredit, lobeAlternations, lobeRepeats), armExpression: this.armExpression };
     this.pcsScore = scorePcs(rule, inputs, this.ice, s.tick);
   }
 }
@@ -273,6 +431,74 @@ export class Choreography {
 export class CareerState {
   medals = CAREER_EVENTS.map(() => 0);
   profile: SkaterProfile = makeProfile("Career skater");
+  /** game/armfocus.ts: the tier chosen, and each tier's best drill score. */
+  armFocus = 1;
+  armBest = [0, 0, 0];
+  /** Lesson step ids passed, each paid once. */
+  lessons: string[] = [];
+  /** Training weeks in hand. Raising a stat or drilling a jump family costs one. */
+  weeks = START_WEEKS;
+  /** game/training.ts: 0 sharp .. 1 fully rusty, by jump family. */
+  rust: Rust = { toe: 0, edge: 0 };
+  /** Families drilled since the last season step; those not drilled rust at the next. */
+  drilled: Record<JumpFamily, boolean> = { toe: false, edge: false };
+  /** The player's own layout for each event; null skates the event's. */
+  plans: (ElementId[] | null)[] = CAREER_EVENTS.map(() => null);
+  /** game/composer.ts: each event's program on its music, or null. Its order is plans[i]. */
+  timelines: (Timeline | null)[] = CAREER_EVENTS.map(() => null);
+  /**
+   * game/motion/dance.ts: the dance style that dresses each event's program, by id, or null for
+   * the one in Settings. Presentation only: it moves no physics and no score.
+   */
+  dances: (string | null)[] = CAREER_EVENTS.map(() => null);
+  /** Best segment score at each event, for the standings; null until skated. */
+  best: (number | null)[] = CAREER_EVENTS.map(() => null);
+  /** game/wear.ts: what falling has done to the body, 0 fresh upward, by region. */
+  wear: Wear = noWear();
+  /** game/styles.ts: the style skated (an index into STYLES, -1 none), and each style's drilled mastery, 0..1. */
+  style = -1;
+  styleMastery: number[] = [...STYLES.map(() => 0), 0];
+  /**
+   * game/journal.ts: the first season's journal, filled by every finished
+   * career run until the finale is medalled; then the leanings it reads into
+   * (STYLES order), from which the custom style (index CUSTOM_STYLE) is
+   * forged, and the player's nudge toward one of the four (-1 none).
+   */
+  journal: Journal = emptyJournal();
+  customLeanings: number[] | null = null;
+  customNudge = -1;
+  /** The custom style as it stands, nudge included; null until the first season is done. */
+  get custom(): Style | null { return this.customLeanings ? customStyle(styleShares(this.customLeanings, this.customNudge)) : null; }
+  /** The style skated: one of the four, the custom one, or null for none. */
+  get activeStyle(): Style | null { return this.style === CUSTOM_STYLE ? this.custom : STYLES[this.style] ?? null; }
+  /** Tip the custom style a quarter toward one of the four, or back to none. Free, any time. */
+  nudgeCustom(i: number) { if (i === -1 || STYLES[i]) this.customNudge = i; }
+  /** Regions injured: set at INJURED_AT, cleared under HEALED_UNDER. */
+  injured: Injured = noInjury();
+  /**
+   * game/creator.ts: the created skater this career belongs to, or null for the
+   * original "Career skater" (every save from before 2026-11-11). Their body,
+   * name and costume; their stats live on `profile` as they train.
+   */
+  skater: SkaterSheet | null = null;
+
+  /**
+   * A new career for a created skater: their origin's (reshaped) stats on their
+   * body, and their origin's style taken up, one week drilled
+   * (backstories.ts ORIGIN_STYLE_MASTERY), which is also where the custom style
+   * leans once it is forged. Everything else is a new career's.
+   */
+  static fromSheet(sheet: SkaterSheet): CareerState {
+    const career = new CareerState();
+    career.skater = { ...sheet, stats: { ...sheet.stats } };
+    career.profile = sheetProfile(sheet);
+    if (STYLES[sheet.style]) {
+      career.style = sheet.style;
+      career.customNudge = sheet.style;
+      career.styleMastery = career.styleMastery.map((m, i) => i === sheet.style ? ORIGIN_STYLE_MASTERY : m);
+    }
+    return career;
+  }
 
   /** How far medals alone would unlock: the first not-yet-earned event. */
   get medalCap(): number {
@@ -280,29 +506,28 @@ export class CareerState {
     return next < 0 ? CAREER_EVENTS.length - 1 : next;
   }
   /**
-   * How far the skater's own stats permit, independent of any medal.
-   *
-   * CAREER_EVENTS and profile.ts's TIERS are the same five rungs, index for
-   * index (club, regionals, nationals, grand prix, worlds) — the queued
-   * "stat balance tied to the competitive scoring", with `overall()` and the
-   * tier floors as the literal attachment points. A neutral, untrained
-   * profile (`overall` 50) already clears club (0) and regionals (40), so a
-   * new career is not stat-locked out of its first two events; nationals
-   * (55) is where training stops being optional.
+   * How far the skater's own stats permit, independent of any medal: the last
+   * event in a row whose EVENT_FLOORS entry `overall()` clears. A neutral
+   * profile (`overall` 50) clears the first two, so a new career is not
+   * stat-locked out of them; the third is where training stops being optional.
    */
   get statCap(): number {
     const o = overall(this.profile);
     let cap = 0;
-    for (let i = 0; i < TIERS.length; i++) if (o >= TIERS[i].floor) cap = i;
+    for (let i = 0; i < EVENT_FLOORS.length; i++) if (o >= EVENT_FLOORS[i]) cap = i;
     return cap;
   }
+  /** No week to train with while the next medalled event is stat-locked: only a repeat run (PRACTICE_WEEKS) moves it. */
+  get outOfWeeks(): boolean { return this.weeks < 1 && this.statCap < this.medalCap; }
   /** The lower of the two: a clean program does not skip the training it needs. */
   get unlocked(): number { return Math.min(this.medalCap, this.statCap); }
 
   award(routine: Choreography): number {
-    const i = CAREER_EVENTS.indexOf(routine.event);
+    // By id: a planned program is its own event object, on the same rung.
+    const i = CAREER_EVENTS.findIndex(e => e.id === routine.event.id);
     if (i < 0 || i > this.unlocked || !routine.done) return 0;
     const improved = Math.max(0, routine.medal - this.medals[i]);
+    const stuck = improved === 0 && routine.medal > 0 && this.outOfWeeks;
     // Every bonus only pays out alongside a genuine medal improvement — the
     // same anti-farming gate the medal XP itself already has, so a repeat of
     // an already-earned medal cannot be replayed purely for the bonus.
@@ -312,25 +537,177 @@ export class CareerState {
         + STEP_LEVEL_XP * routine.bestStepLevel + Math.round(PCS_XP_PER_POINT * (routine.pcsScore?.total ?? 0))
       : 0;
     const earned = improved * 150 + bonus;
+    if (improved > 0) this.weeks += improved * WEEKS_PER_TIER;
+    if (stuck) this.weeks += PRACTICE_WEEKS;
+    if (this.medals[i] === 0 && routine.medal > 0) this.seasonStep();
+    // The first season's journal: every finished run, until the finale's medal forges the custom style.
+    if (!this.customLeanings) {
+      this.journal = addJournal(this.journal, routine.journal.finish());
+      if (i === SEASON_ONE_FINALE && routine.medal > 0) this.customLeanings = leanings(this.journal);
+    }
+    if (routine.complete) this.best[i] = Math.max(this.best[i] ?? -Infinity, routine.segmentScore);
     this.medals[i] = Math.max(this.medals[i], routine.medal);
     this.profile = { ...this.profile, xp: this.profile.xp + earned };
     return earned;
   }
-  train(stat: StatName) { this.profile = train(this.profile, stat, xpToRaise(this.profile.stats[stat])); }
-  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats }); }
+  /** Only an improved drill counts, the same anti-farming rule the medals follow. Returns the points gained. */
+  recordDrill(focus: number, score: number): number {
+    const gained = Math.max(0, score - this.armBest[focus]);
+    this.armBest[focus] += gained;
+    return gained;
+  }
+  /** A lesson step passed: XP the first time only, so a lesson cannot be farmed. Returns the XP gained. */
+  recordLesson(id: string): number {
+    if (this.lessons.includes(id)) return 0;
+    this.lessons.push(id);
+    this.profile = { ...this.profile, xp: this.profile.xp + LESSON_XP };
+    return LESSON_XP;
+  }
+  /** Why event `i` is closed, for the menu; empty when it is open. */
+  lockReason(i: number): string {
+    if (i <= this.unlocked) return "";
+    if (i > this.medalCap) return "Earn a medal at the event before it.";
+    const need = EVENT_FLOORS[i], have = overall(this.profile);
+    if (this.outOfWeeks)
+      return `Needs overall ${need.toFixed(2)}; you are at ${have.toFixed(2)}. No training weeks left: skate any event you have medalled again for a week of practice.`;
+    return `Needs overall ${need.toFixed(2)}; you are at ${have.toFixed(2)}. Train below, or better a medal for more XP.`;
+  }
+  /** Raises a stat by one, for its XP and a week. Does nothing unless both are in hand. */
+  train(stat: StatName) {
+    if (this.weeks < 1) return;
+    const before = this.profile.stats[stat];
+    this.profile = train(this.profile, stat, xpToRaise(before));
+    if (this.profile.stats[stat] !== before) this.weeks--;
+  }
+  /** A week on a jump family: rust comes off, and it will hold through the next season step. */
+  drill(family: JumpFamily) {
+    if (this.weeks < 1) return;
+    this.weeks--;
+    this.rust = { ...this.rust, [family]: Math.max(0, this.rust[family] - RUST_PER_WEEK) };
+    this.drilled = { ...this.drilled, [family]: true };
+  }
+  /** Take up a style, or -1 for none. Free: its cost comes at once, and a style put down keeps its mastery but rusts. */
+  chooseStyle(i: number) { if (i === -1 || STYLES[i] || (i === CUSTOM_STYLE && this.customLeanings)) this.style = i; }
+  /** A week of style drills: mastery up, toward the style's full benefit. */
+  drillStyle() {
+    if (this.weeks < 1 || !this.activeStyle || this.styleMastery[this.style] >= 1) return;
+    this.weeks--;
+    this.styleMastery = this.styleMastery.map((m, i) => i === this.style ? Math.min(1, m + STYLE_PER_WEEK) : m);
+  }
+  /** A fall in career. Returns the region if this one made it an injury. */
+  takeFall(hit: FallHit): BodyRegion | null {
+    this.wear = { ...this.wear, [hit.region]: this.wear[hit.region] + hit.wear };
+    if (this.injured[hit.region] || this.wear[hit.region] < INJURED_AT) return null;
+    this.injured = { ...this.injured, [hit.region]: true };
+    return hit.region;
+  }
+  /** A week's rest for one region. Does nothing without a week in hand, or with nothing to rest. */
+  rest(region: BodyRegion) {
+    if (this.weeks < 1 || this.wear[region] <= 0) return;
+    this.weeks--;
+    this.wear = { ...this.wear, [region]: Math.max(0, this.wear[region] - REST_PER_WEEK) };
+    if (this.wear[region] < HEALED_UNDER) this.injured = { ...this.injured, [region]: false };
+  }
+  /** The skater as they can skate today: trained stats, less what falling has cost. */
+  get bodyProfile(): SkaterProfile { return wornProfile(this.profile, this.wear, this.injured); }
+  /** A new event medalled: time has passed, and what was not drilled slips. */
+  private seasonStep() {
+    for (const { id } of JUMP_FAMILIES) if (!this.drilled[id]) this.rust[id] = Math.min(1, this.rust[id] + RUST_PER_STEP);
+    this.rust = { ...this.rust };
+    this.drilled = { toe: false, edge: false };
+    // A style put down rusts; the one skated holds.
+    this.styleMastery = this.styleMastery.map((m, i) => i === this.style ? m : Math.max(0, m - STYLE_RUST_PER_STEP));
+  }
+  /** Sets event `i`'s layout, or null for its own. Returns whether it was allowed. */
+  setPlan(i: number, plan: ElementId[] | null): boolean {
+    if (!CAREER_EVENTS[i] || (plan !== null && !validPlan(CAREER_EVENTS[i], plan))) return false;
+    this.plans[i] = plan && [...plan];
+    // A layout edited without its music no longer matches the timeline's bars.
+    this.timelines[i] = null;
+    return true;
+  }
+  /** Lays event `i`'s program on its music; its order becomes the plan. Returns whether it was allowed. */
+  setTimeline(i: number, timeline: unknown, grid: BeatGrid): boolean {
+    const t = parseTimeline(timeline);
+    if (!CAREER_EVENTS[i] || !t || !checkTimeline(CAREER_EVENTS[i], grid, t).ok) return false;
+    this.timelines[i] = t;
+    this.plans[i] = timelineOrder(t);
+    return true;
+  }
+  /** Takes event `i`'s program off its music; the order stays. */
+  clearTimeline(i: number) { if (CAREER_EVENTS[i]) this.timelines[i] = null; }
+  /** Dresses event `i` in dance style `id`, or null for the Settings one. Returns whether it was allowed. */
+  setDance(i: number, id: string | null): boolean {
+    if (!CAREER_EVENTS[i] || (id !== null && !styleById(id))) return false;
+    this.dances[i] = id;
+    return true;
+  }
+  /** Event `i` as this skater will skate it. */
+  planned(i: number): CareerEvent {
+    const plan = this.plans[i];
+    return plan ? { ...CAREER_EVENTS[i], routine: plan } : CAREER_EVENTS[i];
+  }
+  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats, armFocus: this.armFocus, armBest: this.armBest, lessons: this.lessons, weeks: this.weeks, rust: this.rust, drilled: this.drilled, plans: this.plans, timelines: this.timelines, dances: this.dances, best: this.best, wear: this.wear, injured: this.injured, style: this.style, styleMastery: this.styleMastery, journal: this.journal, customLeanings: this.customLeanings, customNudge: this.customNudge, skater: this.skater }); }
   static restore(json: string | null): CareerState {
     const career = new CareerState();
     try {
       const saved = JSON.parse(json ?? "null");
+      // A save from before season two holds season one's five events: it gains the rest, unplayed.
+      const one = SEASONS[0].last + 1, n = CAREER_EVENTS.length;
+      const fit = (a: unknown, fill: unknown): unknown[] | null =>
+        Array.isArray(a) && a.length === n ? a : Array.isArray(a) && a.length === one ? [...a, ...Array(n - one).fill(fill)] : null;
+      if (saved && typeof saved === "object") {
+        saved.medals = fit(saved.medals, 0) ?? saved.medals;
+        for (const k of ["plans", "timelines", "dances", "best"]) if (saved[k] !== undefined) saved[k] = fit(saved[k], null) ?? saved[k];
+      }
+      // A created skater (game/creator.ts) may start under 50 in a stat; the original never did.
+      const sheet = saved?.skater == null ? null : parseSheet(saved.skater);
+      if (saved?.skater != null && !sheet) return career;
+      const floor = sheet ? ORIGIN_STAT.min : 50;
       if (saved?.version !== 1 || !Array.isArray(saved.medals) || saved.medals.length !== CAREER_EVENTS.length ||
           !saved.medals.every((m: unknown) => Number.isInteger(m) && Number(m) >= 0 && Number(m) <= 3) ||
-          !Number.isSafeInteger(saved.xp) || saved.xp < 0 || saved.xp > CAREER_EVENTS.length * 450 ||
-          !STAT_NAMES.every(n => Number.isInteger(saved.stats?.[n]) && saved.stats[n] >= 50 && saved.stats[n] <= 100)) return career;
+          !Number.isSafeInteger(saved.xp) || saved.xp < 0 ||
+          !STAT_NAMES.every(n => Number.isInteger(saved.stats?.[n]) && saved.stats[n] >= floor && saved.stats[n] <= 100)) return career;
       // Reject a broken unlock chain instead of silently skipping events.
       const firstEmpty = saved.medals.indexOf(0);
       if (firstEmpty >= 0 && saved.medals.slice(firstEmpty).some((m: number) => m !== 0)) return career;
       career.medals = [...saved.medals];
-      career.profile = makeProfile("Career skater", { xp: saved.xp, stats: saved.stats });
+      career.skater = sheet;
+      career.profile = sheet ? { ...sheetProfile(sheet, saved.xp), stats: { ...saved.stats } } : makeProfile("Career skater", { xp: saved.xp, stats: saved.stats });
+      // Absent from saves older than the arm drills; a bad value keeps the defaults, not the whole career at risk.
+      if ([0, 1, 2].includes(saved.armFocus)) career.armFocus = saved.armFocus;
+      if (Array.isArray(saved.armBest) && saved.armBest.length === 3 && saved.armBest.every((b: unknown) => Number.isInteger(b) && Number(b) >= 0 && Number(b) <= 100)) career.armBest = [...saved.armBest];
+      // Saves from before training weeks: they keep the start's weeks and no rust. A bad field keeps the default.
+      if (Number.isSafeInteger(saved.weeks) && saved.weeks >= 0) career.weeks = saved.weeks;
+      const unit = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+      if (unit(saved.rust?.toe) && unit(saved.rust?.edge)) career.rust = { toe: saved.rust.toe, edge: saved.rust.edge };
+      if (typeof saved.drilled?.toe === "boolean" && typeof saved.drilled?.edge === "boolean") career.drilled = { toe: saved.drilled.toe, edge: saved.drilled.edge };
+      if (Array.isArray(saved.plans) && saved.plans.length === CAREER_EVENTS.length) career.plans = saved.plans.map((plan: unknown, i: number) => validPlan(CAREER_EVENTS[i], plan) ? plan : null);
+      // Saves from before the Composer have no timelines. One must still match its event's plan.
+      if (Array.isArray(saved.timelines) && saved.timelines.length === CAREER_EVENTS.length)
+        career.timelines = saved.timelines.map((value: unknown, i: number) => {
+          const t = value === null ? null : parseTimeline(value), plan = career.plans[i];
+          return t && plan && timelineOrder(t).join() === plan.join() ? t : null;
+        });
+      // Saves from before per-event dances dress every event in the Settings style. An unknown id does too.
+      if (Array.isArray(saved.dances) && saved.dances.length === CAREER_EVENTS.length)
+        career.dances = saved.dances.map((d: unknown) => typeof d === "string" && styleById(d) ? d : null);
+      if (Array.isArray(saved.best) && saved.best.length === CAREER_EVENTS.length && saved.best.every((b: unknown) => b === null || Number.isFinite(b))) career.best = [...saved.best];
+      // Saves from before wear keep a fresh body. A bad field keeps the default.
+      const regions = BODY_REGIONS.map(r => r.id);
+      if (regions.every(r => Number.isFinite(saved.wear?.[r]) && saved.wear[r] >= 0)) career.wear = Object.fromEntries(regions.map(r => [r, saved.wear[r]])) as Wear;
+      if (regions.every(r => typeof saved.injured?.[r] === "boolean")) career.injured = Object.fromEntries(regions.map(r => [r, saved.injured[r]])) as Injured;
+      // Saves from before styles skate with none. A bad field keeps the default.
+      // Saves from before the custom style have four masteries and no journal.
+      if (Array.isArray(saved.styleMastery) && (saved.styleMastery.length === STYLES.length || saved.styleMastery.length === STYLES.length + 1) && saved.styleMastery.every((m: unknown) => unit(m)))
+        career.styleMastery = [...saved.styleMastery, ...(saved.styleMastery.length === STYLES.length ? [0] : [])];
+      const j = emptyJournal();
+      if (saved.journal && (Object.keys(j) as (keyof Journal)[]).every((k) => Number.isFinite(saved.journal[k]) && saved.journal[k] >= 0))
+        career.journal = Object.fromEntries((Object.keys(j) as (keyof Journal)[]).map((k) => [k, saved.journal[k]])) as unknown as Journal;
+      if (Array.isArray(saved.customLeanings) && saved.customLeanings.length === STYLES.length && saved.customLeanings.every((m: unknown) => unit(m))) career.customLeanings = [...saved.customLeanings];
+      if (Number.isInteger(saved.customNudge) && (saved.customNudge === -1 || STYLES[saved.customNudge])) career.customNudge = saved.customNudge;
+      if (Number.isInteger(saved.style) && (saved.style === -1 || STYLES[saved.style] || (saved.style === CUSTOM_STYLE && career.customLeanings))) career.style = saved.style;
+      if (Array.isArray(saved.lessons) && saved.lessons.length <= 200 && saved.lessons.every((l: unknown) => typeof l === "string" && l.length <= 40)) career.lessons = [...saved.lessons];
     } catch { /* A missing or invalid save starts a playable career. */ }
     return career;
   }

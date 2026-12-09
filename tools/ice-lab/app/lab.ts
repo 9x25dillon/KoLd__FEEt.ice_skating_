@@ -26,6 +26,8 @@ import {
   EdgeCourse, START_SPEED as EDGES_SPEED, EDGES_BEST_KEY, drawGates, drawGateLabels, edgeLines,
 } from "./edges.ts";
 import { loadBest, saveBest, drawPanel, DIM } from "./course.ts";
+import { parseRouter, recommend, loadHistory, pushHistory } from "./router.ts";
+import type { RouterConfig, Attempt } from "./router.ts";
 import type { Best, Course, PanelLine } from "./course.ts";
 import { JumpAttempt, startSpeed as jumpStart, jumpBestKey, jumpLines } from "./jumps.ts";
 import { GHOST_SOURCES, ghostRun, timeGap, raceLines } from "./race.ts";
@@ -95,6 +97,12 @@ export class Lab {
   /** Bests by slot — a course, or one jump of the challenge — loaded when first asked for. */
   private bests: Record<string, Best | null> = {};
   private newBest = false;
+  /**
+   * D4's tier router (app/router.ts): data/assist-tiers.json, fetched like the
+   * score tables, and the finished figures it reads. No data, no reading.
+   */
+  private router: RouterConfig | null = null;
+  private figures: Attempt[] = loadHistory(storage());
   /** The jump the challenge asks for, 0..5: keys 1-6. */
   private jumpTarget = 0;
   /** The ghost's replay, re-run beside the live one. Its own player. */
@@ -194,6 +202,7 @@ export class Lab {
     window.addEventListener("keydown", () => { if (this.sound) this.audio.unlock(); });
     window.addEventListener("pointerdown", () => { if (this.sound) this.audio.unlock(); });
     void this.loadScoreTables();
+    void this.loadRouter();
     this.clock.start();
   }
 
@@ -349,6 +358,10 @@ export class Lab {
       this.splitGap = timeGap(this.ghostAhead, run.result().progress, run.ticks);
     }
     if (was !== "running" || run.state !== "done") return;
+    if (run instanceof FigureEight) {
+      const f = run.result();
+      this.figures = pushHistory(storage(), this.figures, { rms: f.rms, edgeShare: f.edgeShare, drift: f.drift });
+    }
     const r = run.result() as ReturnType<Course["result"]> & { rms?: number; edgeShare?: number; clean?: number };
     const clip = this.recorder.toJson();
     this.lastClips[this.slot()] = clip;
@@ -469,7 +482,9 @@ export class Lab {
           lines.push([ahead ? `ghost: ${this.ghostLabel} at this jump · ${ahead.result.score.toFixed(2)}`
             : this.ghostSource === "off" ? "no ghost · H for one" : "no ghost yet: land one", DIM]);
         } else {
-          lines = kind === "figure8" ? figureLines(fig?.result() ?? null, best, this.newBest)
+          lines = kind === "figure8"
+            ? figureLines(fig?.result() ?? null, best, this.newBest,
+              this.router ? recommend(this.router, this.figures) : null)
             : edgeLines(gates, this.state, best, this.newBest);
           lines.push(...(ahead
             ? raceLines(ahead, this.ghostLabel, run?.result() ?? null, run?.ticks ?? 0, this.params, this.splitGap)
@@ -572,6 +587,18 @@ export class Lab {
     return `SCORE ${j.label}${j.scoredAs && !j.label.startsWith(j.scoredAs) ? ` (as ${j.scoredAs})` : ""}  `
       + `BV ${j.baseValue.toFixed(2)}  GOE ${j.goe >= 0 ? "+" : ""}${j.goe.toFixed(2)} × ${j.goeStep.toFixed(2)}`
       + `  → ${j.score.toFixed(2)}`;
+  }
+
+  /** As the score tables: only over http, and a bad file means no router, not a wrong one. */
+  private async loadRouter(): Promise<void> {
+    if (typeof location === "undefined" || !/^https?:$/.test(location.protocol ?? "")) return;
+    try {
+      const r = await fetch("../data/assist-tiers.json");
+      if (!r.ok) throw new Error(`assist-tiers.json: ${r.status}`);
+      this.router = parseRouter(await r.text());
+    } catch {
+      this.router = null;
+    }
   }
 
   /** Only over http: file:// and the test stub have nothing to fetch from. */

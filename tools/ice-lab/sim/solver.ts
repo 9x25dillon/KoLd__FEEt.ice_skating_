@@ -100,6 +100,193 @@ const legKnees = (input: SkatingInput, floor = 0): [number, number] => {
 const supportKnee = ([l, r]: [number, number], weightR: number): number => l + weightR * (r - l);
 
 /**
+ * Which way the current stroke drives: -1 backward (a C-cut), 1 forward. The
+ * travel decides once it is past dirSpeedEps; below it, a stroke that began
+ * from a stop with pushBack drives backward (SkatingInput.pushBack), and any
+ * other forward, as a push from rest always has.
+ */
+function strokeDir(s: SkaterState, p: Params): -1 | 1 {
+  const along = dot(s.vel, s.heading);
+  if (along < -p.dirSpeedEps) return -1;
+  return along <= p.dirSpeedEps && s.strokeBack === true ? -1 : 1;
+}
+
+/**
+ * THE WEIGHT TRANSFER (weightTransferMode). How far the load sits toward the
+ * right blade from an even split (loadBias: the right's share less one half,
+ * -0.5 all left .. 0.5 all right), moved toward the asked bias as a critically
+ * damped second-order response: it starts and finishes at rate zero, never
+ * overshoots from rest, and is snapped to the ask within TRANSFER_EPS (which
+ * is where a blade that is giving up the load leaves the ice).
+ * TRANSFER_SETTLE is the x at which (1 + x) e^-x = TRANSFER_EPS, so a whole
+ * transfer, one blade to the other, takes weightTransferTime. A move that owns
+ * its foot, or the first tick on the ice after the air, sets it outright.
+ *
+ * Kept as a bias about the even split, not as a share, so the mirror is exact:
+ * every operation on it is odd, and IEEE arithmetic negates exactly, where
+ * 1 - share does not round the way share does (the mirror test measured
+ * 1.2e-14 m of drift with a share).
+ */
+const TRANSFER_EPS = 0.005, TRANSFER_SETTLE = 7.43;
+function transferLoad(s: SkaterState, p: Params, dt: number, asked: number, owned: boolean): number {
+  if (p.comSwayMode === 1) return transferSmooth(s, p, dt, asked, owned);
+  s.loadAsked = asked;
+  if (owned || s.loadBias === undefined) { s.loadBias = asked; s.loadRate = 0; return asked; }
+  const w = TRANSFER_SETTLE / p.weightTransferTime;
+  let rate = (s.loadRate ?? 0) + (w * w * (asked - s.loadBias) - 2 * w * (s.loadRate ?? 0)) * dt;
+  let bias = s.loadBias + rate * dt;
+  if (bias <= -0.5 || bias >= 0.5) { bias = clamp(bias, -0.5, 0.5); rate = 0; }
+  if (Math.abs(asked - bias) < TRANSFER_EPS && Math.abs(rate) < TRANSFER_EPS * w) { bias = asked; rate = 0; }
+  s.loadBias = bias; s.loadRate = rate;
+  return bias;
+}
+
+/**
+ * [position, rate, accel] at t of the quintic from (x0, v0, a0) at 0 to
+ * (xf, 0, 0) at T: the minimum-jerk path. Every term is odd in (x0, v0, a0,
+ * xf), so a mirrored run negates exactly.
+ */
+function minJerk(x0: number, v0: number, a0: number, xf: number, T: number, t: number): [number, number, number] {
+  const d = xf - x0, T2 = T * T, T3 = T2 * T;
+  const c3 = (20 * d - 12 * v0 * T - 3 * a0 * T2) / (2 * T3);
+  const c4 = (-30 * d + 16 * v0 * T + 3 * a0 * T2) / (2 * T3 * T);
+  const c5 = (12 * d - 6 * v0 * T - a0 * T2) / (2 * T3 * T2);
+  const t2 = t * t;
+  return [
+    x0 + v0 * t + a0 / 2 * t2 + c3 * t2 * t + c4 * t2 * t2 + c5 * t2 * t2 * t,
+    v0 + a0 * t + 3 * c3 * t2 + 4 * c4 * t2 * t + 5 * c5 * t2 * t2,
+    a0 + 6 * c3 * t + 12 * c4 * t2 + 20 * c5 * t2 * t,
+  ];
+}
+
+/**
+ * The load under comSwayMode 1: a minimum-jerk plan to the asked bias over
+ * comSwayTransferTime, re-planned from where the load is (its rate and
+ * acceleration carried) whenever the ask changes. The plan is evaluated, not
+ * integrated, so it ends exactly. loadRate is the tick's own change over dt,
+ * which is what the body's sway and its push on the blades are made of.
+ */
+function transferSmooth(s: SkaterState, p: Params, dt: number, asked: number, owned: boolean): number {
+  const T = p.comSwayTransferTime;
+  const prevAsked = s.loadAsked ?? asked;
+  s.loadAsked = asked;
+  if (owned || s.loadBias === undefined || s.loadPlan === undefined) {
+    s.loadBias = asked; s.loadRate = 0; s.loadPlan = [asked, 0, 0, T];
+    return asked;
+  }
+  let plan = s.loadPlan;
+  if (asked !== prevAsked) {
+    const [, v, a] = plan[3] >= T ? [0, 0, 0] : minJerk(plan[0], plan[1], plan[2], prevAsked, T, plan[3]);
+    plan = [s.loadBias, v, a, 0];
+  }
+  const t = Math.min(plan[3] + dt, T);
+  const bias = clamp(t >= T ? asked : minJerk(plan[0], plan[1], plan[2], asked, T, t)[0], -0.5, 0.5);
+  s.loadRate = (bias - s.loadBias) / dt;
+  s.loadBias = bias;
+  s.loadPlan = [plan[0], plan[1], plan[2], t];
+  return bias;
+}
+
+/**
+ * comSwayMode: the body's velocity over the stance that keeps the blades
+ * planted while the load moves at loadRate. stanceOffset/stanceAlong move each
+ * blade by 2 * half per unit of load; the body moves the other way.
+ */
+function swayPlanVel(s: SkaterState, p: Params): Vec2 {
+  const rate = s.loadRate ?? 0, halfW = s.crossed ? -CROSS_HALF_WIDTH : p.stanceHalfWidth;
+  const lat = mul(perpLeft(s.heading), -2 * halfW * rate);
+  return s.crossed ? add(lat, mul(s.heading, 2 * s.crossSide * CROSS_HALF_ALONG * rate)) : lat;
+}
+
+/**
+ * comSwayMode: the largest share k (0..1) of a velocity change dv on the
+ * stance that the slip solve about to run would still hold without a skid,
+ * by its own rule (a blade, or the pooled grip, holds while its share of
+ * the sideways velocity is within biteCapacity * dt). A blade already past
+ * its bite allows only a change that doesn't make it worse. Odd in dv and the
+ * velocity, so a mirrored run gets the same k.
+ */
+function swayHeadroom(s: SkaterState, p: Params, dt: number, stroking: boolean, footOn: boolean, torqueOn: boolean, dv: Vec2): number {
+  const fit = (x: number, d: number, lim: number): number => {
+    if (d === 0) return 1;
+    if (Math.abs(x) > lim) return x * d < 0 ? Math.min(1, 2 * Math.abs(x) / Math.abs(d)) : 0;
+    return clamp(((d > 0 ? lim : -lim) - x) / d, 0, 1);
+  };
+  let k = 1;
+  if (footOn) {
+    // slipSolveFeet's own lateral velocity at each blade, spin and all.
+    const bodyLeft = perpLeft(s.heading), spin = torqueOn ? s.yawDev ?? 0 : 0;
+    for (let i = 0; i < 2; i++) {
+      const b = s.blade[i];
+      if (!b.inContact || (stroking && i === s.strokeFoot) || b.weight <= 0) continue;
+      const baseR = add(mul(b.tangent, (digS(s, p, i) - 0.5) * p.bladeLength), mul(bodyLeft, stanceOffset(s, p, i)));
+      const r = s.crossed ? add(baseR, mul(s.heading, stanceAlong(s, p, i))) : baseR;
+      const n = perpLeft(b.tangent);
+      k = Math.min(k, fit(dot(add(s.vel, mul(perpLeft(r), spin)), n), dot(dv, n), b.biteCapacity * dt / (p.mass * b.weight)));
+    }
+  } else {
+    const n = perpLeft(s.heading);
+    let grip = 0;
+    for (let i = 0; i < 2; i++) {
+      const b = s.blade[i];
+      if (b.inContact && !(stroking && i === s.strokeFoot)) grip += b.biteCapacity;
+    }
+    k = fit(dot(s.vel, n), dot(dv, n), grip * dt / p.mass);
+  }
+  return k;
+}
+
+/**
+ * m: half the lateral crossing clearance between blades in a crossover
+ * under-push (crossPlaceMode 1). At 50/50 load the blades sit 2 * 0.06 = 12 cm
+ * apart across the heading, past each other's normal lines, clear of boot and
+ * blade width with no interpenetration. AUTHORED.
+ */
+export const CROSS_HALF_WIDTH = 0.06;
+/**
+ * m: half the fore-aft clearance between blades in a crossover under-push
+ * (outside blade ahead, inside blade pushing under behind; 20 cm apart along
+ * the heading). AUTHORED.
+ */
+export const CROSS_HALF_ALONG = 0.10;
+/**
+ * Share of the load the outside (crossed-over) foot must carry, above which an
+ * inside-foot push on a curve crosses the blades (crossPlaceMode 1): "carrying
+ * most of it". AUTHORED, 2026-11-20.
+ */
+export const CROSS_OUTSIDE_SHARE = 0.5;
+
+/**
+ * m from the pendulum's base (the centre of pressure) to blade i, toward
+ * perpLeft of the stance's frame. weightTransferMode 0: half a stance either
+ * side on two feet, both under the base on one. 1: the stance moves with the
+ * load and the base stays the centre of pressure, so the loaded blade is under
+ * it and the other is out by the stance's width: share-weighted, the offsets
+ * sum to zero at every share. With crossPlaceMode 1 during a crossover
+ * under-push (s.crossed), the outside blade sits past the skating blade's line
+ * on the far side (negated half-width, authored crossing clearance).
+ */
+function stanceOffset(s: SkaterState, p: Params, i: number): number {
+  const halfW = s.crossed ? -CROSS_HALF_WIDTH : p.stanceHalfWidth;
+  if (p.weightTransferMode === 1 && s.loadBias !== undefined)
+    return i === FOOT.Left ? halfW * (1 + 2 * s.loadBias) : -halfW * (1 - 2 * s.loadBias);
+  return s.supportMode === 2 ? (i === FOOT.Left ? halfW : -halfW) : 0;
+}
+
+/**
+ * m along the stance's heading from the centre of pressure to blade i during a
+ * crossed placement (outside blade ahead, inside blade behind). Share-weighted
+ * offsets sum to zero so COP stays at the pendulum's base. 0 when not crossed.
+ */
+function stanceAlong(s: SkaterState, p: Params, i: number): number {
+  if (!s.crossed) return 0;
+  const halfA = -s.crossSide * CROSS_HALF_ALONG;
+  if (p.weightTransferMode === 1 && s.loadBias !== undefined)
+    return i === FOOT.Left ? halfA * (1 + 2 * s.loadBias) : -halfA * (1 - 2 * s.loadBias);
+  return s.supportMode === 2 ? (i === FOOT.Left ? halfA : -halfA) : 0;
+}
+
+/**
  * kg: the body this blade carries round a curve and stops sliding sideways.
  * normalLoadMode 0 reads it off the load, normalLoad / g, which is the mass
  * only while nothing moves vertically: a knee bending took mass off the
@@ -180,8 +367,9 @@ function slipSolveFeet(
   for (let i = 0; i < 2; i++) {
     const b = s.blade[i];
     if (!b.inContact || (stroking && i === s.strokeFoot)) continue;
-    const side = s.supportMode === 2 ? (i === FOOT.Left ? p.stanceHalfWidth : -p.stanceHalfWidth) : 0;
-    const r = add(mul(b.tangent, (digS(s, p, i) - 0.5) * p.bladeLength), mul(bodyLeft, side));
+    const side = stanceOffset(s, p, i);
+    const baseR = add(mul(b.tangent, (digS(s, p, i) - 0.5) * p.bladeLength), mul(bodyLeft, side));
+    const r = s.crossed ? add(baseR, mul(s.heading, stanceAlong(s, p, i))) : baseR;
     const n = perpLeft(b.tangent);
     const vLat = dot(add(s.vel, mul(perpLeft(r), spin)), n), into = -sign(vLat);
     const need = p.mass * b.weight * Math.abs(vLat);
@@ -462,6 +650,41 @@ function freeLegTorque(s: SkaterState, p: Params, input: SkatingInput, dt: numbe
 }
 
 /**
+ * THE FREE LEG'S RAISE (SkatingInput.freeLegRaise; issue #74, Finesse). The
+ * free leg lifted at the hip against gravity: one rigid lever of the leg's
+ * mass (freeLegMass), its centre freeLegReach from the hip, shortened by the
+ * free knee's bend (bent double, the thigh carries it a third nearer). Its
+ * angle from hanging is raise x pi: 0.5 at hip height, 1 straight up. The hip
+ * holds it with gravity compensated and a spring-damper to the raise asked
+ * (freeLegStiffness, freeLegDamping), all within freeLegTorqueMax; the joint
+ * stops at `flexibility`, however hard it is asked. Holding it costs the legs
+ * in proportion to the hip's torque (staminaLegsPerLegHold). Raising a leg
+ * moves no centre of mass by itself — the body rearranges round it — so it
+ * asks nothing of the balance here; what it changes is a spin's inertia
+ * (sim/moves.ts) and what a spiral is credited with. Absent the input,
+ * nothing here runs and no state appears.
+ */
+function freeLegRaiseTick(s: SkaterState, p: Params, input: SkatingInput, dt: number, staminaOn: boolean): void {
+  if (input.freeLegRaise === undefined && s.freeRaise === undefined) return;
+  const free = s.move === MOVE.Spin ? 1 - s.spin.foot : s.supportMode === 1 ? 1 - s.supportFoot : -1;
+  const [kl, kr] = legKnees(input);
+  const knee = free < 0 ? 0 : clamp(free === FOOT.Left ? kl : kr, 0, 1);
+  const asked = free < 0 ? 0 : clamp(axis(input.freeLegRaise ?? 0, 0), 0, 1);
+  const stop = Math.PI * clamp(p.flexibility, 0, 1);
+  const r = p.freeLegReach * (1 - knee / 3), m = p.freeLegMass * p.mass, I = (4 / 3) * m * r * r;
+  let th = Math.PI * (s.freeRaise ?? 0), w = Math.PI * (s.freeRaiseRate ?? 0);
+  const target = Math.min(Math.PI * asked, stop);
+  const gravity = m * p.gravity * r * sin(th);
+  const hip = clamp(gravity + p.freeLegStiffness * (target - th) - p.freeLegDamping * w, -p.freeLegTorqueMax, p.freeLegTorqueMax);
+  w += ((hip - gravity) / I) * dt;
+  th += w * dt;
+  if (th > stop) { th = stop; w = Math.min(w, 0); }
+  if (th < 0) { th = 0; w = Math.max(w, 0); }
+  s.freeRaise = th / Math.PI; s.freeRaiseRate = w / Math.PI; s.freeKnee = knee;
+  if (staminaOn) s.legs = clamp(s.legs - p.staminaLegsPerLegHold * Math.abs(hip) / p.freeLegTorqueMax * dt, 0, 1);
+}
+
+/**
  * The jump reads the knee it loads, lands and absorbs on: the standing leg's.
  * Without a split this is the input itself, untouched.
  */
@@ -584,6 +807,10 @@ export function createState(p: Params, speed = 0, lean = 0): SkaterState {
     ...(p.pivotGrooveMode === 1 ? { pivotSlip: 0 } : {}),
     ...(p.pitchMode === 1 ? { pitch: 0, pitchRate: 0, pitchContact: 0, pitchOffTime: 0, contactAsked: [0.5, 0.5] as [number, number], digL: 0 } : {}),
     ...(p.pitchMode === 1 && p.pitchInternalMode === 1 ? { pitchAnkle: 0, pitchIntAccel: 0 } : {}),
+    // Two feet, an even share: what supportMode 2 above already says.
+    ...(p.weightTransferMode === 1 ? { loadBias: 0, loadRate: 0, loadAsked: 0 } : {}),
+    ...(p.weightTransferMode === 1 && p.comSwayMode === 1 ? { loadPlan: [0, 0, 0, p.comSwayTransferTime] as [number, number, number, number], swayVel: v2(0, 0) } : {}),
+    ...(p.crossPlaceMode === 1 ? { crossed: false } : {}),
   };
 }
 
@@ -685,6 +912,12 @@ export function step(
   // bite, no stroke, no balance loop to fall out of. sim/jump.ts flies the
   // body and lands it. Unreachable while jumpMode is 0.
   if (s.jump.phase === JUMP_PHASE.Air) {
+    // No blade carries anything in the air; the landing foot takes the load whole.
+    if (p.weightTransferMode === 1) s.loadBias = s.loadRate = undefined;
+    if (p.comSwayMode === 1) s.loadPlan = undefined;
+    // The body's sway leaves the ice with it: back into the flight's velocity.
+    if (p.comSwayMode === 1 && s.swayVel !== undefined) { s.vel = add(s.vel, s.swayVel); s.swayVel = v2(0, 0); }
+    if (p.crossPlaceMode === 1) s.crossed = false;
     jumpAir(s, legInput(input), pFatigue, dt, events);
     // A landing resolves INSIDE jumpAir, on this early-return path — the only
     // one there is, every landing goes through it — so this is the one place
@@ -735,12 +968,18 @@ export function step(
   // An Ina Bauer is held, not a pivot: it ends when the button is let go, or
   // the glide runs out, and the carve skates it in between. A Spiral is the
   // same shape of held move, one blade instead of two.
+  freeLegRaiseTick(s, p, input, dt, staminaOn);
   if (s.move === MOVE.InaBauer) {
     s.inaBauer.t += dt;
     if (!input.inaBauer || s.fallen || len(s.vel) < 0.5 * p.inaBauerMinSpeed) inaBauerEnd(s, events);
   }
   if (s.move === MOVE.Spiral) {
     s.spiral.t += dt;
+    if (s.freeRaise !== undefined) {
+      // What makes it a spiral on a panel's sheet: the free leg at or above the hip.
+      s.spiral.peakRaise = Math.max(s.spiral.peakRaise ?? 0, s.freeRaise);
+      if (s.freeRaise >= 0.5) s.spiral.aboveHip = (s.spiral.aboveHip ?? 0) + dt;
+    }
     if (!input.inaBauer || s.fallen || len(s.vel) < 0.5 * p.spiralMinSpeed) spiralEnd(s, events);
   }
   if (freshMoves & HELD.Turn) turnStart(s, p, false);
@@ -800,8 +1039,24 @@ export function step(
   // A move is made on one foot: the pivot or spinning foot, and after a mohawk's cusp the other.
   const loadFoot = !turning ? -1 : s.move === MOVE.Spin ? s.spin.foot : turnLoadFoot(s);
   // An Ina Bauer is on both feet, whatever the weight input says.
+  // weightTransferMode: the legs move the load over time toward the share asked,
+  // as a bias about the even split (transferLoad).
+  const biasBefore = s.loadBias;
+  const bias = p.weightTransferMode !== 1 ? 0
+    : transferLoad(s, p, dt, loadFoot >= 0 ? loadFoot - 0.5 : ina ? 0 : weightR - 0.5, loadFoot >= 0 || ina);
+  // comSwayMode: how far the legs moved the load this tick. A share set
+  // outright (a move that owns its foot, the first tick down) is not a sway.
+  const swaying = p.comSwayMode === 1 && p.weightTransferMode === 1 && biasBefore !== undefined
+    && alive && loadFoot < 0 && !ina;
+  // Not swaying (a move that owns its foot, the air, a fall): the body's sway
+  // velocity goes back into the skater's, so no momentum is lost.
+  if (p.comSwayMode === 1 && !swaying && s.swayVel !== undefined) {
+    s.vel = add(s.vel, s.swayVel);
+    s.swayVel = v2(0, 0);
+  }
+  let swayDone = false;
   const weights = loadFoot === FOOT.Right ? [0, 1] : loadFoot === FOOT.Left ? [1, 0]
-    : ina ? [0.5, 0.5] : [1 - weightR, weightR];
+    : ina ? [0.5, 0.5] : p.weightTransferMode === 1 ? [0.5 - bias, 0.5 + bias] : [1 - weightR, weightR];
   let loaded = 0;
   for (let i = 0; i < 2; i++) {
     const b = s.blade[i];
@@ -812,7 +1067,11 @@ export function step(
     if (b.inContact) loaded++;
   }
   s.supportMode = loaded;
-  s.supportFoot = (weights[1] >= weights[0] ? FOOT.Right : FOOT.Left) as Foot;
+  // jumpDirMode: an exact tie keeps the foot that was carrying, rather than
+  // always the right, so a clockwise skater is the mirror (JPSE, #74).
+  s.supportFoot = (p.jumpDirMode >= 1
+    ? weights[1] > weights[0] ? FOOT.Right : weights[1] < weights[0] ? FOOT.Left : s.supportFoot
+    : weights[1] >= weights[0] ? FOOT.Right : FOOT.Left) as Foot;
   // The heading is the lead blade's, which points forward; the trail's points back.
   if (ina) s.supportFoot = s.inaBauer.lead;
 
@@ -823,6 +1082,11 @@ export function step(
     s.strokeFoot = (input.pushFoot === 0 || input.pushFoot === 1 ? input.pushFoot : 1 - s.strokeFoot) as Foot;
     s.strokeScale = input.pushPower === undefined ? undefined : clamp(axis(input.pushPower, 1), 0, 1);
     s.strokeKnee = input.pushKnee === undefined ? undefined : clamp(axis(input.pushKnee, 0), 0, 1);
+    // pushBack: from a stop the travel cannot say which way the push drives, so
+    // the push says (SkatingInput.pushBack). Present only on such a stroke, so
+    // every run that never asks for it keeps its digests.
+    if (input.pushBack === true && Math.abs(dot(s.vel, s.heading)) < p.dirSpeedEps) s.strokeBack = true;
+    else if (s.strokeBack !== undefined) delete s.strokeBack;
     // Legs, once per push rather than per tick: SkateSolver.cpp's own
     // S.LegPool -= 0.011f * Knee, at the moment the push begins.
     if (staminaOn) s.legs = clamp(s.legs - p.staminaLegsPerPush * pushKnee(), 0, 1);
@@ -857,6 +1121,27 @@ export function step(
   if (s.strokeTime > 0 && input.pushFoot === s.strokeFoot && input.pushKnee !== undefined && s.strokeKnee !== undefined)
     s.strokeKnee = Math.max(s.strokeKnee, clamp(axis(input.pushKnee, 0), 0, 1));
   const stroking = s.strokeTime > 0;
+  // crossPlaceMode: the blades are crossed only during a crossover's
+  // under-push, judged afresh every tick (2026-11-20). The push must be on a
+  // curve (s.crossover), by the inside foot, while the outside foot — the one
+  // that crossed over — carries more than half the load: weight transfer
+  // hands the load over gradually, so this is a share, not one-foot support
+  // (a crossover's under-push measured from 3% to 92% outside share before
+  // the outside foot carried alone). Any other push on a lean — a jump
+  // entrance's pump, a stroke onto an edge — has the pushing foot carrying,
+  // and never crosses. With weight transfer the skater must also be asking
+  // for the load on the outside foot: a push whose load is moving onto the
+  // pushing foot is a step onto it (a back push before a jump, measured
+  // 95% -> 51% outside share), not an under-push (3% -> 92%). Off the moment
+  // the push ends, the load goes back to the inside foot, a move or a jump
+  // begins, or the skater falls.
+  if (p.crossPlaceMode === 1) {
+    const inside = s.crossSide > 0 ? FOOT.Left : FOOT.Right;
+    s.crossed = alive && stroking && s.move === MOVE.None && !turning && !ina
+      && s.jump.phase === JUMP_PHASE.None && s.crossover && s.crossSide !== 0
+      && s.strokeFoot === inside && s.blade[1 - inside].weight > CROSS_OUTSIDE_SHARE
+      && (s.loadAsked === undefined || (inside === FOOT.Left ? s.loadAsked : -s.loadAsked) > 0);
+  }
 
   // ── 1c. or a turn's pivot, in place of sections 2-5 ───────────────────────
   let yawNumer = 0, yawDenom = 0, latForceTotal = 0, excessWeighted = 0;
@@ -992,7 +1277,7 @@ export function step(
       if (crossLoad > 0) {
         pushMass = bladeMass(pb, p);
         if (s.crossover) {
-          const back = dot(s.vel, s.heading) < -p.dirSpeedEps ? p.backPushScale : 1;
+          const back = strokeDir(s, p) < 0 ? p.backPushScale : 1;
           crossLat = cos(p.strokeBeta) * Math.min(p.strokePower * pushKnee() * p.mass * back * (s.strokeScale ?? 1),
             biteCapacity(pb.normalLoad, s.crossSide * p.strokeEdge, p, condAt(pb.contact)));
         }
@@ -1218,11 +1503,41 @@ export function step(
       // a weight change mid-curve on Blade Explorer, the lean ran away).
       if (slipOn) for (const b of s.blade) if (!b.inContact) b.tangent = s.heading;
     }
+    // comSwayMode: the legs push the body over the blades, and the blades
+    // take the opposite push. The push is capped at what every carrying
+    // blade's bite can still hold this tick (swayHeadroom), so the sway never
+    // skids a blade by itself; what the cap holds back, the body doesn't get,
+    // and the feet slide by that much instead.
+    let swayLat = 0;
+    if (slipOn && swaying) {
+      // The legs push no harder than the plan's own peak: a whole load
+      // change over comSwayTransferTime, minimum jerk (5.7735 * distance / T^2).
+      let want = sub(swayPlanVel(s, p), s.swayVel ?? v2(0, 0));
+      const T = p.comSwayTransferTime, maxDv = 5.7735 * 2 * p.stanceHalfWidth / (T * T) * dt, wantLen = len(want);
+      if (wantLen > maxDv) want = mul(want, maxDv / wantLen);
+      // Just inside the bite, so the slip solve's own test can't round over it.
+      const k = swayHeadroom(s, p, dt, stroking, footOn, torqueOn, mul(want, -1)) * (1 - 1e-6);
+      const push = mul(want, k);
+      s.swayVel = add(s.swayVel ?? v2(0, 0), push);
+      s.vel = sub(s.vel, push);
+      swayLat = -dot(push, perpLeft(s.heading));
+      swayDone = true;
+    }
     if (slipOn) {
       const slip = footOn ? slipSolveFeet(s, p, dt, stroking, wasSkidAll!, events, torqueOn, axis(input.carriage, 0))
         : slipSolve(s, p, dt, stroking, wasSkidAll!, events);
       // A lost carve holds nothing toward its centre; the scrape is the force.
       latForceTotal = carveLost ? slip : latForceTotal + slip;
+      // The part of that force which held the sway's push moved the body over
+      // the blades on both legs; it is not a shove at the pendulum's base, so
+      // the lean doesn't feel it. Where a blade skidded the scrape is what
+      // there was, and it stays. (An estimate: the held share is the share of
+      // the load on blades that held.)
+      if (swayLat !== 0) {
+        let held = 0;
+        for (const b of s.blade) if (b.inContact && b.regime !== REGIME.Skid) held += b.weight;
+        latForceTotal += p.mass * swayLat / dt * held;
+      }
     }
   }
 
@@ -1296,16 +1611,25 @@ export function step(
       // Skating backward, the splay mirrors across the blade's normal and the
       // push drives backward: a C-cut rather than a stroke, and with the moves
       // on a slightly weaker one (backPushScale).
-      const back = dot(s.vel, s.heading) < -p.dirSpeedEps ? -1 : 1;
+      const back = strokeDir(s, p);
+      // startPushMode: from rest a running start, blending into the cruising stroke by startPushSpeed.
+      const start = p.startPushMode === 1 ? Math.max(0, 1 - len(s.vel) / p.startPushSpeed) : 0;
+      const beta = p.strokeBeta + (p.startPushBeta - p.strokeBeta) * start;
+      // The start's extra force goes forward: its sideways reaction is held to the cruising
+      // stroke's (cos strokeBeta of the force). Measured: uncapped, a scripted novice's falls
+      // stopped answering the steadying hand on Explorer (Light 27 = Off 27); capped, the hand
+      // helps at every step again, at the same start (docs/stroke-start-2026-11-27.md).
+      const sideways = cos(beta) > 1e-9 ? cos(p.strokeBeta) / cos(beta) : Infinity;
+      const startGain = Math.min(1 + (p.startPushGain - 1) * start, Math.max(1, sideways));
       const wanted = p.strokePower * pushKnee() * p.mass * s.strokeMusicScale * (s.strokeScale ?? 1)
-        * (back < 0 && p.movesMode >= 1 ? p.backPushScale : 1);
+        * (back < 0 && p.movesMode >= 1 ? p.backPushScale : 1) * startGain;
       const force = Math.min(wanted, push.biteCapacity);
       if (s.crossover && crossLat > 0) {
         // Forward only: the inward half was centripetal, shared with the
         // carving blades in section 3, and a centripetal force does no work.
         s.vel = add(s.vel, mul(s.heading, back * (force / p.mass) * sin(p.strokeBeta) * dt));
       } else {
-        const dirv = mul(rotate(perpLeft(s.heading), outward * back * p.strokeBeta), -outward);
+        const dirv = mul(rotate(perpLeft(s.heading), outward * back * beta), -outward);
         s.vel = add(s.vel, mul(dirv, (force / p.mass) * dt));
       }
     }
@@ -1364,7 +1688,7 @@ export function step(
     // stance's load at this speed — which at a standstill is not at all, so
     // standing still is what it was.
     if (s.supportMode === 2) {
-      const copMax = g * p.stanceHalfWidth / L;
+      const copMax = g * (s.crossed ? CROSS_HALF_WIDTH : p.stanceHalfWidth) / L;
       let copError = s.balanceError;
       if (p.copCommandShare > 0) {
         const edgeCan = dot(s.vel, s.vel) * sin(pFatigue.maxTilt) / effectiveRocker(s.blade[s.supportFoot].contactS, p);
@@ -1394,13 +1718,20 @@ export function step(
   // turn the pendulum is in the travel frame, and so are they.
   const frameH = moveThisTick === MOVE.Turn || moveThisTick === MOVE.Twizzle ? turnFrame(s) : s.heading;
   const right = mul(perpLeft(frameH), -1);
+  // comSwayMode: the body goes over the blades instead of the blades sliding
+  // under it, at the sway velocity section 4 gave it (uncapped where no slip
+  // solve ran). At the plan's velocity the contacts below stay planted;
+  // whatever the cap held back, they slide.
+  if (swaying) {
+    if (!swayDone) s.swayVel = swayPlanVel(s, p);
+    s.pos = add(s.pos, mul(s.swayVel!, dt));
+  }
   let base = add(s.pos, mul(right, L * sin(s.lean)));
   // Pitched toward the toe, the boots are behind the centre of mass.
   if (pitchOn) base = add(base, mul(s.blade[s.supportFoot].tangent, -L * sin(s.pitch ?? 0)));
   for (let i = 0; i < 2; i++) {
-    const off = s.supportMode === 2 ? p.stanceHalfWidth : 0;
-    s.blade[i].contact = add(base,
-      mul(perpLeft(frameH), i === FOOT.Left ? off : -off));
+    const c = add(base, mul(perpLeft(frameH), stanceOffset(s, p, i)));
+    s.blade[i].contact = s.crossed ? add(c, mul(frameH, stanceAlong(s, p, i))) : c;
   }
   // An Ina Bauer's feet are a stride apart along the track: the lead ahead.
   if (ina) {

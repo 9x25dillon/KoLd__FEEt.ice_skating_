@@ -7,16 +7,26 @@ on:
   pull_request:
     paths:
       - "tools/ice-lab/**"
+      - "tools/video-pose/**"
+      - "tools/edgework-video/**"
+      - "tools/wireframe-parity/**"
       - "games/ice-run-godot/**"
+      - "games/ice-run-unreal/**"
       - "data/validation/**"
       - "docs/fidelity-gate.md"
+      - "README.md"
       - ".github/workflows/ice-lab-checks.yml"
   push:
     paths:
       - "tools/ice-lab/**"
+      - "tools/video-pose/**"
+      - "tools/edgework-video/**"
+      - "tools/wireframe-parity/**"
       - "games/ice-run-godot/**"
+      - "games/ice-run-unreal/**"
       - "data/validation/**"
       - "docs/fidelity-gate.md"
+      - "README.md"
       - ".github/workflows/ice-lab-checks.yml"
   workflow_dispatch:
 
@@ -37,14 +47,39 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - run: node --test test/*.test.ts
+      # Each suite prints its usual report and also writes TAP beside it, so the
+      # README's status block can be stamped from these runs without running them twice.
+      - run: >-
+          node --test
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/ice-lab.tap"
+          test/*.test.ts
       - run: node app/build.mjs
       - run: node replay/verify.ts test/fixtures/replay-v1.json
       - name: Verify the Godot engine bridge
         working-directory: .
         run: |
           node games/ice-run-godot/tools/prepare.mjs --engine-only
-          node --test games/ice-run-godot/tests/*.test.mjs
+          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/godot.tap" games/ice-run-godot/tests/*.test.mjs
+      # No Unreal on the runner: the contract and port checks run; the live smoke skips itself.
+      - name: Verify the Unreal client's bridge contract
+        working-directory: .
+        run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/unreal.tap" games/ice-run-unreal/tests/*.test.mjs
+      # No numpy on the runner: the stdlib wireframe reader twin runs; numpy-backed extraction checks skip with a reason.
+      - name: Verify the video-pose Python lane
+        working-directory: .
+        run: python3 -m unittest discover -s tools/video-pose -p "test_*.py"
+      # The edgework-video tests synthesise their fixture clips with ffmpeg and
+      # read them back with ffprobe; the runner image ships neither. Ubuntu 24.04's
+      # ffmpeg 6.1 covers the flags they use (-fps_mode, input-side -display_rotation).
+      - name: Install ffmpeg for the edgework-video lane
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+      - name: Verify the edgework-video Python lane
+        working-directory: .
+        run: python3 -m unittest discover -s tools/edgework-video/tests
       # The fidelity gate (docs/fidelity-gate.md): exit 1 on any failing sourced
       # case. The human report goes to the log; the JSON is kept as an artifact;
       # the Markdown report is regenerated over the committed one.
@@ -56,6 +91,13 @@ jobs:
       # produces, byte for byte. A stale report fails the build.
       - name: Fidelity report is current
         run: git diff --exit-code -- ../../docs/fidelity-report.md
+      # The README's status block (test counts, replay verdict, gate verdict and
+      # coverage) is generated from the runs above, by the same rule as the
+      # fidelity report: a committed block that differs by a byte fails the build.
+      - name: README status block is current
+        run: |
+          node status.mjs --logs "$RUNNER_TEMP" --write
+          git diff --exit-code -- ../../README.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:

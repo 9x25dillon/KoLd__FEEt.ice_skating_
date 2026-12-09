@@ -132,6 +132,16 @@ export interface JumpState {
   pushLift?: number;
   /** The support blade's edge code at the release tick. */
   takeoffCode: number;
+  /**
+   * jumpDirMode 1 only. The way the entry edge was turning the body as this
+   * load began (+1 counter-clockwise, -1 clockwise): what the arms' "with the
+   * jump" and "against it" are measured from. The sign of the last wind-up
+   * flick (+1 clockwise). The direction this jump turns, from its takeoff
+   * until its landing.
+   */
+  loadSense?: number;
+  windupSign?: number;
+  rotDir?: number;
   /** JUMP index, or JUMP_NONE for a hop or an unrecognised takeoff. */
   kind: number;
   /** 0 = on the required edge .. 1 = on the opposite one. */
@@ -178,6 +188,8 @@ export interface JumpResult {
   fall: boolean;
   /** The jump was wound up, and the assist flew its arms. */
   armed: boolean;
+  /** jumpDirMode 1 only: +1 the jump turned counter-clockwise, -1 clockwise. */
+  direction?: number;
   /**
    * rotationCallMode 1 only, kept apart: revolutions turned on the ice
    * through the takeoff (from where the body faced as the load began to the
@@ -231,6 +243,9 @@ export interface InaBauerState {
 export interface SpiralState {
   /** The one loaded foot, snapshotted at entry. */
   foot: Foot;
+  /** Present only with the free leg's raise in play: its highest, and seconds held at or above the hip (0.5). */
+  peakRaise?: number;
+  aboveHip?: number;
   t: number;
   fromCode: number;
   entrySpeed: number;
@@ -239,6 +254,16 @@ export interface SpiralState {
 /** A spin's basic position (data/spin-positions.json's basic_position). */
 export const SPIN_POSITION = { Upright: 0, Sit: 1, Camel: 2 } as const;
 export const SPIN_POSITION_NAME = ["upright", "sit", "camel"] as const;
+
+/**
+ * Upright variations the free leg's raise makes (data/spin-positions.json):
+ * none, the attitude (thigh at hip height, knee bent) and the standing split
+ * (I position: the free leg straight up, held by the hand).
+ */
+export const SPIN_VARIATION = { None: 0, Attitude: 1, Split: 2 } as const;
+export const SPIN_VARIATION_NAME = ["", "attitude", "standing split"] as const;
+/** Each variation's `difficult` flag in data/spin-positions.json (upright_basic, upright_attitude, upright_i_position); test/free-leg-raise.test.ts holds them to the file. */
+export const SPIN_VARIATION_DIFFICULT = [false, false, true] as const;
 
 /**
  * A spin in progress. Bible §2.5: "a continuous negotiation between speed,
@@ -261,6 +286,14 @@ export interface SpinState {
   swept: number;
   /** SPIN_POSITION now. */
   position: number;
+  /**
+   * Present only once the free leg's raise is in play: the upright
+   * variation now (SPIN_VARIATION), revolutions in it, and the bits of those
+   * held for two revolutions or more.
+   */
+  variation?: number;
+  varRevs?: number;
+  variationsHeld?: number;
   /** Bits of SPIN_POSITION held for two revolutions or more: the data's min_revolutions. */
   positionsHeld: number;
   /** Revolutions in the current position, and the most in any one. */
@@ -434,6 +467,10 @@ export interface MoveResult {
   positions: number;
   bestSegRevs: number;
   travel: number;
+  /** With the free leg's raise in play only: a spin's SPIN_VARIATION bits held two revolutions; a spiral's highest raise and seconds at or above the hip. */
+  variations?: number;
+  peakRaise?: number;
+  aboveHip?: number;
 }
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -524,6 +561,11 @@ export interface SkaterState {
    */
   crossSide: number;
   /**
+   * crossPlaceMode 1: true while the outside blade is placed past the skating
+   * blade's line during a crossover under-push. Absent when crossPlaceMode is 0.
+   */
+  crossed?: boolean;
+  /**
    * Whether push was down last tick. Strokes are level-triggered (hold it and
    * you keep stroking); standing up after a fall is edge-triggered, because a
    * button already held when the ice arrived is not a decision to get up.
@@ -540,6 +582,8 @@ export interface SkaterState {
   strokeScale?: number;
   /** The current stroke's pushKnee, when its push gave one (absent otherwise). */
   strokeKnee?: number;
+  /** The current stroke began from a stop with `pushBack`: it drives backward (absent otherwise). */
+  strokeBack?: boolean;
   /** The jump in progress, if any. sim/jump.ts owns every field. */
   jump: JumpState;
   /** The last jump that came down, as the technical panel would read it. */
@@ -589,6 +633,14 @@ export interface SkaterState {
   /** freeLegMode 1 only: the free leg's angle round the body against the hips, rad, counter-clockwise positive, and its rate. */
   freeSwing?: number;
   freeSwingRate?: number;
+  /**
+   * Present only once freeLegRaise has been asked: the free leg's raise, 0
+   * hanging .. 0.5 hip height .. 1 straight up, its rate (1/s), and the free
+   * knee's bend 0..1.
+   */
+  freeRaise?: number;
+  freeRaiseRate?: number;
+  freeKnee?: number;
   /** freeLegMode 1 only: last tick's asked swing, rad, so the hip knows how fast it is being asked to move. */
   freeSwingTarget?: number;
   /**
@@ -643,6 +695,29 @@ export interface SkaterState {
    */
   pitchAnkle?: number;
   pitchIntAccel?: number;
+  /**
+   * weightTransferMode 1 only: how far toward the right blade the legs have
+   * actually moved the body's load, as the right's share less one half
+   * (-0.5 all on the left .. 0.5 all on the right), and its rate, 1/s (the
+   * right share's rate too). Absent in the air: a landing sets it from the foot
+   * it comes down on.
+   */
+  loadBias?: number;
+  loadRate?: number;
+  /** weightTransferMode 1 only: the bias the skater is asking for, -0.5..0.5. */
+  loadAsked?: number;
+  /**
+   * comSwayMode 1 only: the minimum-jerk plan the load follows toward
+   * loadAsked — [bias, rate, accel] where it was planned from, and the seconds
+   * since. Absent in the air and whenever comSwayMode is 0.
+   */
+  loadPlan?: [number, number, number, number];
+  /**
+   * comSwayMode 1 only: m/s, world — the body's velocity over its stance, the
+   * sway the legs have built so far (capped by the blades' bite). Folded back
+   * into vel whenever the body stops swaying.
+   */
+  swayVel?: Vec2;
   /**
    * Accumulated musical credit (sim/music.ts): a turn's cusp or a jump's
    * landing that landed within `musicAccentWindow` of an accent, phrase-weighted.
@@ -780,10 +855,27 @@ export interface SkatingInput {
    */
   pushKnee?: number;
   /**
+   * With `push`, from a stop only: the push drives backward, a C-cut start
+   * (the owner, 2026-11-27: "backwards skating from a stopped position").
+   * Below `dirSpeedEps` the travel has no direction for the push to read, so
+   * this names it; once she is moving, the travel decides as it always has and
+   * this is ignored, so it cannot flip direction mid-skate. Optional; absent,
+   * a push from a stop drives forward exactly as before.
+   */
+  pushBack?: boolean;
+  /**
    * 0..1, the free leg's swing (freeLegMode): 0 behind, 1 forward and round.
    * Optional; absent the leg rests midway.
    */
   freeLeg?: number;
+  /**
+   * 0..1, how high the free leg is asked to be raised: 0 hanging, 0.5 at hip
+   * height, 1 straight up (a standing split), as far as `flexibility` lets
+   * it go. Its knee is the free leg's own (knee and kneeSplit): straight for
+   * a split or a spiral, bent for an attitude. Optional; absent, the leg is
+   * not raised and nothing about it is computed.
+   */
+  freeLegRaise?: number;
   push: boolean;
   brake: boolean;
   /**

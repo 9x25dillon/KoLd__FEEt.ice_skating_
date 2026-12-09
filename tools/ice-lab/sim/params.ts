@@ -21,6 +21,10 @@
 // they move.
 
 export interface Params {
+  /** Game-only prototype: absent/0 = legacy boards, 1 = snap inward hits.
+   * Deliberately absent from DEFAULT_PARAMS: /39 requires its exact key set.
+   * Pass explicitly to resolveRinkCollision; no shipped caller opts in. */
+  boardsSnapInbound?: number;
   // ── blade geometry ────────────────────────────────────────────────────────
   /** Longitudinal rocker radius, m. Bible: 1.8-2.4, tighter toward the front. */
   rocker: number;
@@ -242,6 +246,23 @@ export interface Params {
    * reported apart (JumpResult).
    */
   rotationCallMode: number;
+  /**
+   * Which way a jump turns (issue #74). 0: every jump turns counter-clockwise,
+   * the direction data/jump-definitions.csv is written for, and a takeoff that
+   * would turn the other way leaves with no rotation at all. 1: a jump turns
+   * the way its takeoff turns it. The entry edge's turn, read as the load
+   * begins, is what "with the jump" and "against it" mean to the arms and the
+   * wind-up; the spin the ice and the arms built decides the direction at the
+   * release; a clockwise jump is identified, landed (LBO) and linked in
+   * combination off the mirrored table. And on two feet at exactly equal
+   * weight the support foot stays the one it was, instead of always the
+   * right: without that a clockwise skater's two-foot glides were not the
+   * counter-clockwise one's mirror, and the mirrored double loop fell in its
+   * load (JPSE, 2026-11-09). Nothing is chosen in a
+   * menu: a skater can turn a clockwise quad and a counter-clockwise triple if
+   * they can skate both entrances.
+   */
+  jumpDirMode: number;
   /**
    * rev. The most of a takeoff edge's turn on the ice the call credits.
    * Authored: half, the operator's choice (2026-09-25). A measured double
@@ -492,6 +513,18 @@ export interface Params {
   staminaLegsPerDeepEdge: number;
   /** Legs lost on one jump takeoff, flat, regardless of the jump's size. */
   staminaLegsPerJump: number;
+  /**
+   * 0: a jump costs its flat takeoff price, however it lands. 1: the takeoff still
+   * pays it in full, so the flight is untouched, and touchdown settles up: half comes
+   * back, and the landing is charged for the energy the ice took, per unit mass: the
+   * fall, and whatever speed the blade could not keep. An
+   * aligned landing keeps its speed and costs less than a crossways one; a bent
+   * knee takes some of it in the muscle's stride. Off in every preset; on in the
+   * Experimental setup (game/setups.ts), by the operator's choice.
+   */
+  staminaLandingMode: number;
+  /** Legs per J/kg the landing gives up, at no knee absorption. AUTHORED, NOT MEASURED: set so a clean 3.8 m/s landing with a good knee costs about what it gave back from the takeoff. */
+  staminaLandingCost: number;
   /** 1/s while spinning with the knee at or past a sit position (`spinSitKnee`). */
   staminaLegsPerSitSpin: number;
   /** 1/s recovered while low-effort — but only when Wind clears the floor below. */
@@ -760,6 +793,16 @@ export interface Params {
   freeLegDamping: number;
   freeLegTorqueMax: number;
   /**
+   * 0..1, the highest the free leg can be raised (0.5 hip height, 1 straight
+   * up), the hip's range. data/spin-positions.json gates positions on the
+   * same scale (requires_flexibility: catch-foot 0.6, haircutter 0.75,
+   * Biellmann 0.85; the standing split 0.9). Authored: 0.6, a trained
+   * skater's arabesque a little above the hip.
+   */
+  flexibility: number;
+  /** Legs drained per second holding the free leg up at the hip's full torque (staminaMode). Authored. */
+  staminaLegsPerLegHold: number;
+  /**
    * The hip through a jump's push-off (pushOffMode). 0: the hip's PD tracks
    * the asked swing as everywhere — so as the leg nears a pose that has
    * stopped moving, its damping brakes it on the ice, and the gripping blade
@@ -883,6 +926,105 @@ export interface Params {
    * for ~5 s and halved the early dig.
    */
   pitchAnkleTau: number;
+
+  // ── the weight transfer ───────────────────────────────────────────────────
+  /**
+   * 0: each blade's share of the body's load is the weight input's, from one
+   * tick to the next — a pad's 0 / 0.5 / 1 moves the whole body from one
+   * blade to the other in 1/120 s, and the stance jumps under it (measured
+   * 2026-11-14: 100/0 to 50/50 in one tick, the left contact 12 cm sideways
+   * in the same tick). 1: the legs move the load between the blades over
+   * time. The share follows the asked one as a critically damped second-order
+   * response (no overshoot, its rate continuous), and the stance moves with
+   * it: the blade taking the load comes under the pendulum's base, the one
+   * giving it up goes out a stance's width, and it leaves the ice when its
+   * share reaches zero, not when the input changes. A pivot, a spin and an Ina
+   * Bauer still own their foot outright, and a landing comes down on the
+   * foot it lands on — those set the share at once.
+   */
+  weightTransferMode: number;
+  /**
+   * s. weightTransferMode: how long the legs take to move the whole body from
+   * one blade to the other (to within 0.5 %). AUTHORED, not measured: chosen
+   * inside the double-support times of a stride; to be measured against
+   * reference skating.
+   */
+  weightTransferTime: number;
+  /**
+   * 0: the beat's automatic crossovers (game/full-controls.ts autoCrossover)
+   * run whenever the skater is backward on a deep enough curve, except once a
+   * jump is loading (the standing knee at jumpLoadKnee, or the Load phase).
+   * 1: the standing trigger held toward a load also stops them — on one foot,
+   * not mid-push, pulled past the snap window (GESTURE_TICKS), so a hold is
+   * not a pump. The owner's option for Hand_off.md open question 2 (2026-11-18,
+   * measured in docs/beatcross-2026-11.md): a crossover puts the weight on both
+   * feet, and with weightTransferMode 1 the return takes up to
+   * weightTransferTime, so a load just after a beat can begin on two feet.
+   * Mapping only: the solver never reads it.
+   */
+  beatCrossoverHoldSuppress: number;
+  /**
+   * The boards assist (game/rink.ts; the owner, 2026-11-27: Beginner mode and
+   * the tutorial lessons only, so a learner cannot get hung up on the walls).
+   * 0: the boards as they are, a bounce or a crash. 1: no bounce and no crash;
+   * she is put back on the ice, keeps her speed along the boards, and slow
+   * against them she pushes off with her hands (BOARDS_PUSH_OFF). Game-only:
+   * the solver never reads it; it rides in Params so a replay plays it back.
+   */
+  boardsAssistMode: number;
+  /**
+   * Getting unstuck from the boards, every mode (game/rink.ts; the owner, 2026-11-27: "she doesn't
+   * get stuck on the walls anymore"). 0: as before. 1: slow against the boards (under
+   * BOARDS_PUSH_OFF), she pushes off with her hands along her blade, away from them; the bounce and
+   * the crash are unchanged (boardsAssistMode removes those, for learners only). Game-only.
+   */
+  boardsUnstickMode: number;
+  /**
+   * THE STANDING START (the owner, 2026-11-27: "so it doesn't take 3 seconds to get the skater up
+   * to momentum"). 0: a push from rest is the cruising stroke. 1: from rest a push is a running
+   * start, blending back into the cruising stroke by startPushSpeed:
+   *  - the pushing blade turns out to startPushBeta (90°, the T-start: the push straight back, all of
+   *    it forward), where the cruising stroke's strokeBeta (37°) sends only sin 37° = 0.6 forward;
+   *  - the leg pushes startPushGain times harder (a muscle is strongest slowest).
+   * Measured (docs/stroke-start-2026-11-27.md): a tap reaches 2 m/s in 1.31 s (was 3.48), RT full
+   * 3 m/s in 1.71 s (was 3.52); cruising is untouched above startPushSpeed.
+   */
+  startPushMode: number;
+  /** rad, the pushing blade's turn-out at rest. AUTHORED: 90°, the geometric limit (a push straight back). */
+  startPushBeta: number;
+  /**
+   * The push's force at rest over the cruising stroke's. AUTHORED: 2, the most the pushing blade's
+   * grip carries (biteCapacity, ~400 N): at 2 it clips 12 of 910 stroke ticks, at 5 it clips 43,
+   * so more buys almost nothing (docs/stroke-start-2026-11-27.md).
+   */
+  startPushGain: number;
+  /** m/s by which the start has blended back into the cruising stroke. AUTHORED: 3 m/s, an easy glide. */
+  startPushSpeed: number;
+  /**
+   * Crossed placement on a crossover (owner's choice, 2026-11-19). 0: contacts
+   * stay on their own sides of the body (unchanged from main). 1: during a
+   * crossover's under-push the outside blade is placed past the skating blade's
+   * line on the far side (with authored crossing clearance, no interpenetration),
+   * and the stance, centre of pressure and support signal follow it.
+   */
+  crossPlaceMode: number;
+  /**
+   * The body sways over a planted blade (2026-11-20). With weightTransferMode
+   * 1 the stance moves with the load, so at 0 a weight shift slides both
+   * blades sideways under a centre of mass that keeps its path. At 1, each
+   * tick the legs move the load, the centre of mass moves by the same amount
+   * the other way, so the blades stay where they were planted and the body
+   * goes over them. The load then follows a minimum-jerk curve over
+   * comSwayTransferTime (its acceleration starts and ends at zero, where
+   * weightTransferMode's critically damped response starts at its peak), and
+   * the push that moves the body goes into the blades: the stance takes the
+   * opposite impulse, which their bite holds or doesn't (a skid). Only with
+   * weightTransferMode 1; a share set outright (a move that owns its foot, a
+   * landing) does not sway. 0 leaves weightTransferMode exactly as it was.
+   */
+  comSwayMode: number;
+  /** s for a load change under comSwayMode 1, start to finish (minimum jerk). AUTHORED, 2026-11-20. */
+  comSwayTransferTime: number;
 
   // ── the toe pick ──────────────────────────────────────────────────────────
   /**
@@ -1037,6 +1179,7 @@ export const DEFAULT_PARAMS: Params = {
   callUnder: 0.25,
   callDowngrade: 0.5,
   rotationCallMode: 0,
+  jumpDirMode: 0,
   callTakeoffCredit: 0.5,
   callEdgeUnclear: 0.25,
   callEdgeWrong: 0.55,
@@ -1093,6 +1236,8 @@ export const DEFAULT_PARAMS: Params = {
   staminaLegsPerPush: 0.011,      // SkateSolver.cpp, taken directly
   staminaLegsPerDeepEdge: 0.015,
   staminaLegsPerJump: 0.05,
+  staminaLandingMode: 0,
+  staminaLandingCost: 0.0052,
   staminaLegsPerSitSpin: 0.03,
   staminaLegsRecover: 0.0008,
   staminaLegsRecoverWindFloor: 0.3,
@@ -1174,6 +1319,8 @@ export const DEFAULT_PARAMS: Params = {
   freeLegStiffness: 150,
   freeLegDamping: 20,
   freeLegTorqueMax: 100,
+  flexibility: 0.6,
+  staminaLegsPerLegHold: 0.02,
   freeLegSwingThroughMode: 0,
 
   armsWhipMode: 0,
@@ -1187,6 +1334,18 @@ export const DEFAULT_PARAMS: Params = {
   pitchGain: 1,
   pitchInternalMode: 0,
   pitchAnkleTau: 0.16,
+  weightTransferMode: 0,
+  weightTransferTime: 0.25,
+  beatCrossoverHoldSuppress: 0,
+  boardsAssistMode: 0,
+  boardsUnstickMode: 0,
+  startPushMode: 0,
+  startPushBeta: Math.PI / 2,
+  startPushGain: 2,
+  startPushSpeed: 3,
+  crossPlaceMode: 0,
+  comSwayMode: 0,
+  comSwayTransferTime: 0.35,
 
   toePickMode: 0,
   toePickEngage: 0.11,
@@ -1213,6 +1372,7 @@ export const SIM_DT = 1 / SIM_HZ;
  */
 export function validate(p: Params): string[] {
   const errs: string[] = [];
+  if (p.boardsSnapInbound !== undefined && p.boardsSnapInbound !== 0 && p.boardsSnapInbound !== 1) errs.push("boardsSnapInbound must be 0 or 1");
   if (p.flatHysteresis >= p.flatThreshold)
     errs.push("flatHysteresis must be below flatThreshold, or the classifier has no dead band");
   if (p.balanceKp <= p.gravity)
@@ -1256,6 +1416,9 @@ export function validate(p: Params): string[] {
     errs.push("inertiaTucked must be positive and no more than inertiaOpen");
   if (!(p.callQuarter < p.callUnder && p.callUnder < p.callDowngrade))
     errs.push("rotation call thresholds must rise q < under < downgrade");
+  if (!(p.flexibility >= 0 && p.flexibility <= 1)) errs.push("flexibility is the free leg's highest raise, 0..1");
+  if (!(p.staminaLegsPerLegHold >= 0)) errs.push("staminaLegsPerLegHold cannot be negative");
+  if (![0, 1].includes(p.jumpDirMode)) errs.push("jumpDirMode is 0 (every jump counter-clockwise) or 1 (a jump turns the way its takeoff turns it)");
   if (![0, 1].includes(p.rotationCallMode)) errs.push("rotationCallMode is 0 (the air alone) or 1 (the takeoff's turn and the air's, called at touchdown)");
   if (!(p.callTakeoffCredit >= 0 && p.callTakeoffCredit <= 0.5)) errs.push("callTakeoffCredit is 0-0.5 of a revolution");
   if (p.callEdgeUnclear >= p.callEdgeWrong)
@@ -1347,6 +1510,8 @@ export function validate(p: Params): string[] {
   if (p.staminaLegsPerPush < 0) errs.push("staminaLegsPerPush cannot be negative");
   if (p.staminaLegsPerDeepEdge < 0) errs.push("staminaLegsPerDeepEdge cannot be negative");
   if (p.staminaLegsPerJump < 0) errs.push("staminaLegsPerJump cannot be negative");
+  if (![0, 1].includes(p.staminaLandingMode)) errs.push("staminaLandingMode is 0 (a flat takeoff price) or 1 (the landing pays for the energy it loses)");
+  if (p.staminaLandingCost < 0) errs.push("staminaLandingCost cannot be negative");
   if (p.staminaLegsPerSitSpin < 0) errs.push("staminaLegsPerSitSpin cannot be negative");
   if (p.staminaLegsRecover < 0) errs.push("staminaLegsRecover cannot be negative");
   if (p.staminaLegsRecoverWindFloor < 0 || p.staminaLegsRecoverWindFloor > 1)
@@ -1384,6 +1549,18 @@ export function validate(p: Params): string[] {
   if (!(p.pitchGain > 0)) errs.push("pitchGain must be positive");
   if (![0, 1].includes(p.pitchInternalMode)) errs.push("pitchInternalMode is 0 (the ankle alone) or 1 (the arms and trunk as well)");
   if (!(p.pitchAnkleTau >= 0)) errs.push("pitchAnkleTau is a time constant in seconds, or 0 (the ankle takes the whole demand)");
+  if (![0, 1].includes(p.weightTransferMode)) errs.push("weightTransferMode is 0 (the weight input sets each blade's load at once) or 1 (the legs move the load over time)");
+  if (!(p.weightTransferTime >= 0.05 && p.weightTransferTime <= 1)) errs.push("weightTransferTime is s for a whole transfer, 0.05 to 1");
+  if (![0, 1].includes(p.boardsUnstickMode)) errs.push("boardsUnstickMode is 0 (the boards as they were) or 1 (slow against them, she pushes off)");
+  if (![0, 1].includes(p.startPushMode)) errs.push("startPushMode is 0 (a push from rest is the cruising stroke) or 1 (a running start that blends into it)");
+  if (!(p.startPushBeta > 0 && p.startPushBeta <= Math.PI / 2)) errs.push("startPushBeta is the push's turn-out at rest, in (0, pi/2]");
+  if (!(p.startPushGain >= 1 && p.startPushGain <= 5)) errs.push("startPushGain is 1 to 5 times the cruising push at rest");
+  if (!(p.startPushSpeed > 0 && p.startPushSpeed <= 10)) errs.push("startPushSpeed is the m/s by which the start becomes the cruising stroke, (0, 10]");
+  if (![0, 1].includes(p.boardsAssistMode)) errs.push("boardsAssistMode is 0 (the boards bounce, or crash above CRASH_SPEED) or 1 (the learner's boards: no crash, back on the ice, a push off when slow)");
+  if (![0, 1].includes(p.beatCrossoverHoldSuppress)) errs.push("beatCrossoverHoldSuppress is 0 (the beat's crossovers run until a jump loads) or 1 (the standing trigger held toward a load stops them)");
+  if (!(p.comSwayTransferTime >= 0.1 && p.comSwayTransferTime <= 1)) errs.push("comSwayTransferTime is s for a whole load change under comSwayMode, 0.1 to 1");
+  if (![0, 1].includes(p.comSwayMode)) errs.push("comSwayMode is 0 (the stance slides under the body in a weight shift) or 1 (the body sways over planted blades)");
+  if (![0, 1].includes(p.crossPlaceMode)) errs.push("crossPlaceMode is 0 (uncrossed stance) or 1 (crossover places the outside blade past the skating blade's line)");
   if (![0, 1].includes(p.toePickMode)) errs.push("toePickMode is 0 (the pick never trips) or 1 (a pick that bites going forward trips)");
   if (!(p.toePickEngage > 0 && p.toePickEngage < 0.5 * p.bladeLength)) errs.push("toePickEngage must lie between the blade's centre and its toe (0 .. bladeLength / 2)");
   if (!(p.toePickTripSpeed > 0)) errs.push("toePickTripSpeed must be positive");

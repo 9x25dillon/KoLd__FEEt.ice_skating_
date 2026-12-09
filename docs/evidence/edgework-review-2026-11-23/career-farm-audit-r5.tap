@@ -1,0 +1,53 @@
+TAP version 13
+# Subtest: FARM: 100 stuck repeats without spending bank exactly 1 week and 0 XP
+ok 1 - FARM: 100 stuck repeats without spending bank exactly 1 week and 0 XP
+  ---
+  duration_ms: 3.675479
+  type: 'test'
+  ...
+# Subtest: FARM: a timed-out (done, not complete, medal 0) run when stuck pays nothing
+ok 2 - FARM: a timed-out (done, not complete, medal 0) run when stuck pays nothing
+  ---
+  duration_ms: 0.337199
+  type: 'test'
+  ...
+# Subtest: FARM: a repeat of a stat-locked event (i > unlocked) pays nothing
+ok 3 - FARM: a repeat of a stat-locked event (i > unlocked) pays nothing
+  ---
+  duration_ms: 0.213038
+  type: 'test'
+  ...
+# Subtest: FARM: a practice week does not raise statCap or medalCap (no runaway unlock)
+ok 4 - FARM: a practice week does not raise statCap or medalCap (no runaway unlock)
+  ---
+  duration_ms: 0.234019
+  type: 'test'
+  ...
+# Subtest: FARM: the earn/spend grind never banks >1 and stops paying once training unlocks
+ok 5 - FARM: the earn/spend grind never banks >1 and stops paying once training unlocks
+  ---
+  duration_ms: 0.386128
+  type: 'test'
+  ...
+# Subtest: FARM: a worse medalled run (falls, medal 1) when stuck still gates at 1, no bank
+ok 6 - FARM: a worse medalled run (falls, medal 1) when stuck still gates at 1, no bank
+  ---
+  duration_ms: 0.228171
+  type: 'test'
+  ...
+# Subtest: FARM: a not-stuck career (stats adequate) with 0 weeks earns nothing from a repeat
+ok 7 - FARM: a not-stuck career (stats adequate) with 0 weeks earns nothing from a repeat
+  ---
+  duration_ms: 0.260612
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 236.856917
+FARM_EXIT:0

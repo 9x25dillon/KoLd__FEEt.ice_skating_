@@ -172,6 +172,23 @@ These are structures S2, S4 and S5 in [gate §4.2](fidelity-gate.md#42--how-the-
   - Re-pinned in the setups (old figures beside the new in each test): hockey stop scraped to 1 m/s 1.47 → 1.57 s; loop L at 7 m/s 10.51 → 10.55; backward double loop L 37.2 → 37.5; lutz block (speedSpinMode) 1.08 → 1.20; Dig Gate's dig at 1.50 → 1.70 s; caught outside edges on the pad down at tick 171 → 176
   - Fixed by: centre-of-pressure and trunk-angle traces from skaters changing lean at speed
 
+- **The custom style's journal references and nudge** (`game/journal.ts`, not Params: a career rule, not physics) — what "a lot" of each style's skating is in one run, against which a first season's record is divided into the four leanings: a 0.4 m jump, a double's turn (2 rev), L 20, 12 m/s; 5 s of spiral above the hip, 3 s of standing split; 10 s on a deep edge, 2 falls; half the legs left, a 120 s run. The nudge adds 0.25 to one style's share before the shares are re-normalised. All authored, L3. They set only how a season divides between the four: the style forged is the four styles' own multipliers blended by those shares (`styles.ts` `customStyle`), never past any of them
+  - Measured (`test/custom-style.test.ts`): a jumper's season (two landed doubles a run at 0.45 m) forges a style that leaves the loop's entrance higher than no style; a spiral skater's (six seconds above the hip, three of split) forges one whose spiral leg goes higher
+
+- **`flexibility`** — the free leg's highest raise, 0..1 (0.5 hip height, 1 straight up): the hip's range, the joint stop in `solver.ts` `freeLegRaiseTick`, on the scale data/spin-positions.json gates positions by (`requires_flexibility`: attitude 0.4, catch-foot 0.6, haircutter 0.75, Biellmann 0.85, standing split 0.9). `0.6` — a trained skater's arabesque a little above the hip. Finesse multiplies it by 1.5 at full mastery (0.9, the split), 1.25 at the choice (0.75)
+  - Level: L3 (the default and the style's multiplier); the thresholds are the data's
+  - With it, `staminaLegsPerLegHold` `0.02` per second at the hip's full torque (`freeLegTorqueMax`), L3; Endurance multiplies it by 0.75
+  - The lever: the leg's mass (`freeLegMass`) at `freeLegReach` from the hip, a third nearer with the free knee bent double; held with gravity compensated and `freeLegStiffness`/`freeLegDamping` to the raise asked. No centre-of-mass shift: the body rearranges round a raised leg, so balance is not asked
+  - The spin variations it reads (`moves.ts` `spinVariation`): the attitude at raise 0.4 with the free knee 0.5 or more; the standing split at 0.85 (0.9 less the data's 10° pose tolerance) with the knee under 0.3. Their inertia is the data's: 1.24 and 0.85, both added to the catalogue 2026-11-09 (the attitude's from the leg's segments; the split's like the Biellmann's)
+  - Measured (`test/free-leg-raise.test.ts`): Experimental, entering at 5 m/s, arms 0.2, 200 ticks in — plain upright 13.75 rad/s, attitude 11.1, the split 16.1 (flexibility 0.9 only). The spiral holds the leg at 0.6 (0.9 for Finesse) at a cost of 0.064 legs over 6 s (0.037 for Finesse: higher torque headroom, and a leg nearer vertical is a shorter lever)
+  - Model limits: a rigid lever; no hand-to-blade contact force; the raise asks nothing of balance; no control binding yet
+
+- **`jumpDirMode`** — which way a jump turns (`jump.ts` `jumpGround`/`land`, `solver.ts` support foot; issue #74). 0: every jump counter-clockwise, as data/jump-definitions.csv is written; a takeoff whose spin points the other way leaves with none. 1: the jump turns the way its takeoff turns it. The load reads the entry edge's turn (`loadSense`: its lean against its travel, the yaw rate only on a dead-flat blade), and the arms' "with" and "against" and the wind-up's commitment are measured from it; at the release the sign of the spin the ice and the arms built (bodyRate + spinCarry) is the direction, the same sum taken in that direction sets |L| (what turns against it cancels to none, never past), and a clockwise jump is identified off the mirrored table (feet swapped, edges kept), lands LBO, and links in combination only with another clockwise jump. On two feet at exactly equal weight the support foot keeps the one it was on instead of always the right. **1 in every setup** (the operator, 2026-11-09: "something you can choose by using the skates, like how you enter the jump")
+  - Level: L1 for the mirror (no chosen numbers: the counter-clockwise table reflected); the tie rule is the one choice, made by measurement
+  - Measured (`test/jpse.test.ts`, `jpse/search.ts`): the double loop's mirrored entrance takes off LBO, called Lo, L −28.3 against +28.3, 1.97 revolutions, standing. With the wobble off, all 225 points of the first JPSE grid give the same outcome in both directions, ice sheet on or off; as played, both directions land the same two entrances (#104, #113). Without the tie rule the mirrored entrance fell in its load (`LEAN EXCEEDED`), and with the load's sense read off the instant yaw rate (exactly 0 on some load ticks) 25 of 225 points differed
+  - Re-pinned, old figures beside the new in each test: takeoffs that were clamped to no rotation now turn clockwise — arms held wound against the jump L 0 → −1.05; the late dig 0 → −0.144 (with the arms 0 → −1.06); the heel dig 0 → −6.71 (the toe dig +6.52). A lutz entry with nothing to counter-rotate it now turns with its clockwise edge and is read as a clockwise toe loop (`test/speedspin.test.ts`). The tie rule moved four tutorial pass times by 0.1–0.27 s; every stage still passes
+  - Model limits: the fatigue wobble is seeded by the tick, not mirrored, so the two directions differ in its last digits as played; the sheet's row boundary sits at y = 0
+
 - **`toePickMode`** — the toe-pick trip (`solver.ts` `toePickCatch`; big_reffg.txt §3.5 and EDGE-005: s ≥ s_toe with v∥ > v_trip → trip). A loaded blade whose contact sits at least `toePickEngage` toward the toe while it travels toward its toe faster than `toePickTripSpeed` raises `FALL.ToePickTrip` with an `EVENT.ToePickCatch`. Needs `pitchMode` 1 (without the pendulum the body has no fore-aft lean to throw over the pick) and skips pivots and spins. **0 in every setup**: on in Simulation and Experimental the morning of 2026-09-24, switched off that afternoon on the operator's word after play ("not working at all", "makes pumping completely useless"). The instant ankle counter-move throws the contact onto the pick whenever a lean is changed quickly at speed — releasing a forward lean of 0.5+ within 0.1 s, or 0.75 even eased over 0.4 s, tripped (measured, 3 and 5 m/s); `pitchInternalMode` (unfinished) removed those trips in a probe
   - `toePickEngage` `0.11` m from the blade's centre — big_reffg.txt's `ToePickEngagePos`, authored there; with `bladeLength` 0.28 it is contactS 0.893, pitch 0.786 asked
   - `toePickTripSpeed` `1.5` m/s along the blade — big_reffg.txt's `ToePickTripSpeed`, authored there
@@ -1046,3 +1063,25 @@ except where noted; inert at `flowMode` 0, every preset.
 
 Fixed by, for the whole group: nothing yet, the same as hype — a fresh mechanic with no reference
 implementation or footage case behind its specific numbers, only the bible's own qualitative table.
+
+## 16 · The weight transfer
+
+`sim/solver.ts`'s `weightTransferMode` (`transferLoad`, `stanceOffset`). Inert at 0 in every preset;
+on in Simulation, Experimental and Dig Gate since 2026-11-14, by the owner's word. The 51 tests it moved
+were re-measured or re-searched. See [support-signal.md](support-signal.md).
+
+- **`weightTransferTime`** — seconds the legs take to move the whole load from one blade to the other,
+  to within 0.5 %
+  - Value: `0.25` s
+  - Used: `solver.ts`'s `transferLoad`, as the critically damped response's natural frequency
+    `7.43 / weightTransferTime`
+  - Level: **L2** — chosen, not measured
+  - Range: `[0.05, 1]` s (`validate`)
+  - Fixed by: the time from the new blade's first load to the old blade leaving the ice, measured on
+    reference stroking from the side (double-support time), at more than one speed
+
+- **The response's shape** — critically damped second order, no overshoot from rest, its rate
+  continuous; snapped to the asked share within 0.5 % (`TRANSFER_EPS`)
+  - Used: `solver.ts`'s `transferLoad`
+  - Level: **L3** — a smooth actuator, not a model of the legs; the real shape is unknown
+  - Fixed by: the same footage, the share's time course read from the hip's sideways travel

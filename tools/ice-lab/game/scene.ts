@@ -1,3 +1,6 @@
+import { StepArmBlend } from './motion/stepclips.ts';
+import type { MotionFrame } from './motion/player.ts';
+import { fallSide } from "./wear.ts";
 import { animeHead } from "./anime.ts";
 import { performancePose, SKINS } from "./appearance.ts";
 import type { Skin } from "./appearance.ts";
@@ -12,6 +15,7 @@ import { LIGHTS, LIGHT_RADIUS } from "./run.ts";
 import { SNOWFLAKES, TARGETS } from "./playground.ts";
 import type { Playground } from "./playground.ts";
 import { ROOKIE_GATES } from "./rookie.ts";
+import type { TutorialTarget } from "./tutorial.ts";
 import type { RookieCourse } from "./rookie.ts";
 import { Camera, VIEW } from "../app/camera.ts";
 import type { Ghost } from "./ghost.ts";
@@ -23,6 +27,10 @@ const GHOST_SKIN = { ...SKINS[0], bodice: "#cfeaff", highlight: "#ffffff", trim:
   sleeveShade: "#b4d6ea", skirt: "#e8f7ff", skirtShade: "#bcdcee", tights: "#a9c8de", tightsShade: "#8fb0c8", skin: "#f1f9ff", hair: "#cde4f3" } as unknown as Skin;
 
 export class SkateScene {
+  stepMotion: MotionFrame | null = null;
+  private stepArms = new StepArmBlend();
+  /** Which hip each fallen skater is on, read once as the fall begins. */
+  private fallSides = new WeakMap<object, number>();
   skin: Skin = SKINS[0];
   readonly effects = new IceEffects();
   overview = false;
@@ -30,7 +38,7 @@ export class SkateScene {
   readonly camera = new Camera();
   private map = new Camera();
   constructor() { this.camera.view = VIEW.Chase; this.camera.chaseElevation = 36; }
-  reset(s: SkaterState) { this.camera.snap(s); this.effects.reset(s); }
+  reset(s: SkaterState) { this.stepMotion = null; this.stepArms.reset(); this.camera.snap(s); this.effects.reset(s); }
   update(s: SkaterState, dt: number) { this.camera.update(s, dt); this.effects.update(s, dt); }
   /** A screen-space stick must rotate with the camera, not the spinning body. */
   worldAim(x: number, y: number) {
@@ -39,7 +47,7 @@ export class SkateScene {
   }
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, s: SkaterState, p: Params,
     trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null,
-    ghost: Ghost | null = null) {
+    ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null) {
     const scale = this.overview ? Math.max(5, Math.min(w / 67, h / 45)) : Math.min(94, Math.max(48, h / 9)) * this.zoom;
     const cam = this.overview ? this.map : this.camera;
     if(this.overview) { cam.cx=0; cam.cy=18; }
@@ -116,6 +124,13 @@ export class SkateScene {
       ctx.strokeStyle = "#458baf65"; ctx.lineWidth = 0.035; ctx.stroke();
       ctx.strokeStyle = "#ffffff99"; ctx.lineWidth = 0.012; ctx.stroke();
     }
+    // A lesson's travel targets (game/tutorial.ts): each ring is the reach its step measures; a cone to go round.
+    if (lesson) lesson.targets.forEach(t => {
+      const next = t === lesson.next, cone = t.kind === "cone";
+      ctx.beginPath(); ctx.arc(t.x, t.y, cone ? 0.35 : t.r, 0, Math.PI * 2);
+      ctx.fillStyle = cone ? "#e3934ecc" : next ? "#e8ab4433" : "#7085a740"; ctx.fill();
+      ctx.strokeStyle = cone ? "#a85a20" : next ? "#b77b28" : "#5d7390"; ctx.lineWidth = 0.08; ctx.stroke();
+    });
     if (target !== null) LIGHTS.forEach((v, i) => {
       ctx.beginPath(); ctx.arc(v.x, v.y, i === target ? LIGHT_RADIUS : 0.2, 0, Math.PI * 2);
       ctx.fillStyle = i === target ? "#e8ab4433" : "#7085a780"; ctx.fill();
@@ -198,7 +213,9 @@ export class SkateScene {
     }
     // The figure, for the player and for the ghost (game/ghost.ts) alike.
     const figure = (s: SkaterState, skin: Skin, low: boolean) => {
-      const { body: b, elbows } = performancePose(s, p, this.effects.reducedMotion);
+      const rendered = performancePose(s, p, this.effects.reducedMotion);
+      if (skin === this.skin) this.stepArms.apply(rendered, s, this.stepMotion);
+      const { body: b, elbows } = rendered;
       if (low) {
         // Pose overlay only: actual blade contacts and knee compression remain physical.
         b.shoulder = { x:b.hip.x - s.heading.x * 0.48, y:b.hip.y - s.heading.y * 0.48, z:b.hip.z + 0.05 };
@@ -209,8 +226,12 @@ export class SkateScene {
           b.hands[i] = { x:b.shoulders[i].x - s.heading.y * side * 0.45, y:b.shoulders[i].y + s.heading.x * side * 0.45, z:b.shoulder.z - 0.1 };
         }
       }
-      if (s.fallen) {
-        const flatten = (v: V3) => { v.x += s.heading.x * v.z * 0.6; v.y += s.heading.y * v.z * 0.6; v.z *= 0.12; };
+      if (!s.fallen) this.fallSides.delete(s);
+      else {
+        // Over onto one hip and outer thigh, not forward onto her front (game/wear.ts).
+        if (!this.fallSides.has(s)) this.fallSides.set(s, fallSide(s));
+        const side = this.fallSides.get(s)!;
+        const flatten = (v: V3) => { v.x -= s.heading.y * side * v.z * 0.6; v.y += s.heading.x * side * v.z * 0.6; v.z *= 0.12; };
         for (const v of [b.hip,b.shoulder,b.head,...b.hips,...b.shoulders,...b.hands,...b.knees,...elbows]) flatten(v);
       }
       const [sx,sy] = project({ ...s.pos, z: 0 });
@@ -324,8 +345,9 @@ export class SkateScene {
       ctx.lineTo(x, y + radius); ctx.lineTo(x - radius * .5, y); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-    if (target !== null || (rookie && !rookie.done)) {
-      const dest=rookie && !rookie.done ? rookie.target : LIGHTS[target!], [tx,ty]=project({...dest,z:.4});
+    const lessonDest = lesson?.next && lesson.next.kind !== "cone" ? lesson.next : null;
+    if (target !== null || (rookie && !rookie.done) || lessonDest) {
+      const dest=lessonDest ?? (rookie && !rookie.done ? rookie.target : LIGHTS[target!]), [tx,ty]=project({...dest,z:.4});
       const ax=Math.max(35,Math.min(w-35,tx)), ay=Math.max(140,Math.min(h-160,ty));
       ctx.fillStyle="#95601b";ctx.textAlign="center";ctx.font="700 13px system-ui";
       ctx.fillText(`◆ ${Math.round(Math.hypot(dest.x-s.pos.x,dest.y-s.pos.y))} m`,ax,ay);

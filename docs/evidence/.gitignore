@@ -1,0 +1,2 @@
+# Review evidence keeps its logs: the root .gitignore drops *.log everywhere else.
+!*.log

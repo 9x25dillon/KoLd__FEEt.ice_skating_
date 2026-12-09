@@ -1,0 +1,4 @@
+Stage A Python reader parity evidence (qwen-code-74d5), 2026-11-23T22:02:04Z
+Python test_reader.py: 20/20 OK; existing test_video_pose.py: 6/6 OK
+codex TS test/wireframe.test.ts: 6/6 pass (shared fixture)
+Live numeric cross-check (TS vs Python, tol 1e-9): armsSeg MATCH, pelvis MATCH (0.9900000000000001 both), degenerate-hold basis/rejected/heading MATCH => CROSS_LANGUAGE_PARITY GREEN

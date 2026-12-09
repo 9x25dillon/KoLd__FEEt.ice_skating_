@@ -68,8 +68,10 @@ must still pass, but never count toward coverage ([gate §7.2](../../docs/fideli
 
 **`requires`** — model features the case needs. Current features: `jumps`, `moves`, `three-turn`,
 `mohawk`, `bracket`, `twizzle`, `spin`, `ina-bauer`, `crossover`, `loop`, `rocker-turn`, `counter`,
-`spiral`, `choctaw`. A feature not in that list — for example `kerrigan-spiral` — makes the verdict
-*unmodelled*.
+`spiral`, `choctaw`. A feature not in that list — for example `kerrigan-spiral`, or the `speed-skate`
+blade the two long-track curve cases need — makes the verdict *unmodelled*. An unmodelled case may
+still carry its sourced `expected` and the script that attempts it, so the measurement is kept and the
+verdict changes by itself when the feature is added.
 
 **`skater`** — `null` for the reference skater (55 kg, 1.65 m), or `{ "mass_kg", "height_m" }`. Stats
 stay at the neutral 50 ([open-constants §12](../../docs/open-constants.md#12--outside-the-gate)).
@@ -77,7 +79,7 @@ stay at the neutral 50 ([open-constants §12](../../docs/open-constants.md#12--o
 **`venue`** — `null` for a simulated rink: flat, model air density. Otherwise the rink record below.
 
 **`inputs`**
-- `initial` — `speed_ms` (0–100) and `lean_rad` (±1.55).
+- `initial` — `speed_ms` (−100 to 100, negative skating backward: the replay format's own bound, `sim/replay.ts`) and `lean_rad` (±1.55).
 - `modes` — `jumpMode` (0–2) and `movesMode` (0–1). These are the only `Params` a case sets
   ([gate §3](../../docs/fidelity-gate.md#3--the-configuration-under-test)).
 - `script` — a list of segments. Each holds `input` for `seconds`, rounded to whole 120 Hz ticks.
