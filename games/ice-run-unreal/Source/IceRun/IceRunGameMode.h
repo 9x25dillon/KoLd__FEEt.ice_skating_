@@ -113,6 +113,12 @@ public:
 	const FIceFrame& Frame() const { return Latest; }
 	/** scripts/instant_replay.gd: the slow-motion highlight, its camera and its HUD state. */
 	const FIceInstantReplay& InstantReplay() const { return Replay; }
+	/** main.gd photo mode: the sim holds while a free camera orbits the skater, the HUD hidden but for a toast. */
+	bool PhotoMode() const { return bPhotoMode; }
+	/** The photo camera's place and aim (cm), from the orbit about a point 1 m over the skater. */
+	bool PhotoShot(FVector& At, FVector& Look) const;
+	/** The photo toast's line, or empty: off while a save is being captured, so it stays out of the picture. */
+	FString PhotoToast() const { return bPhotoMode && PhotoToastTime > 0.0 && PhotoPending.IsEmpty() ? PhotoToastText : FString(); }
 	/** game/podium.ts: true, with the gold block's foot (cm), while a result's podium stands on the ice. */
 	bool PodiumFocus(FVector& Centre) const
 	{
@@ -169,6 +175,18 @@ private:
 	void StopReplay();
 	/** Plays the replay's snapshot on the skater, from Tick. */
 	void StepReplay(float Dt);
+	/**
+	 * main.gd enter_photo_mode: from the pause menu of a run that can resume, not during a replay,
+	 * the podium or the kiss-and-cry. The sim stays held and the menu waits underneath; the camera
+	 * starts where it was.
+	 */
+	void EnterPhotoMode();
+	/** main.gd exit_photo_mode: back to the pause menu, which owns the HUD from there. */
+	void ExitPhotoMode();
+	/** main.gd save_photo: a PNG under Saved/Photos, named by tick and count; only on the player's press. */
+	void SavePhoto();
+	/** main.gd step_photo: orbit, tilt and zoom from the sticks; the toast's clock; the save's result. */
+	void StepPhoto(float Dt);
 	/** game/cast.ts via the catalog: a rival's look (model and costume), or null. */
 	TSharedPtr<FJsonObject> RivalLook(const FString& Name) const;
 	/** Content/Generated/skaters.json: a skeletal mesh path by folder, or empty. */
@@ -355,6 +373,21 @@ private:
 	bool bReplayRepose = false;
 	/** -IceInstantReplay=<seconds>: start the replay that far into the run, for stills. */
 	double ReplayAtSeconds = -1.0;
+	/** main.gd's photo mode: the orbit (yaw and pitch in radians, distance in metres), the toast, the saves. */
+	bool bPhotoMode = false;
+	double PhotoYaw = 0.0;
+	double PhotoPitch = .35;
+	double PhotoDist = 6.0;
+	FString PhotoToastText;
+	double PhotoToastTime = 0.0;
+	int32 PhotoSaved = 0;
+	/** A save asked for: the toast stays off the captured frame, then reports the file. */
+	FString PhotoPending;
+	double PhotoWaited = 0.0;
+	/** -IcePhotoMode=<seconds>: pause and enter photo mode that far into the run, for stills. */
+	double PhotoAtSeconds = -1.0;
+	/** Then one save this many seconds later, as a press of A would (negative: none). */
+	double PhotoSaveIn = -1.0;
 	/** The pad shakes on a landing (main.gd rumble_enabled; Settings → Controller vibration). */
 	bool bRumbleOn = true;
 	/** main.gd paddle_layout, kept here for the preferences and handed to the controller. */

@@ -20,6 +20,10 @@ struct FIceMenuPresses
 	bool bReplayExit = false;
 	/** Esc / the pad's Menu button: the pause menu. */
 	bool bPause = false;
+	/** main.gd photo mode: A or F12 saves a still. */
+	bool bPhotoSave = false;
+	/** main.gd photo mode: B, Menu or Esc go back to the pause menu. */
+	bool bPhotoExit = false;
 	// Menu navigation; the game reads these only while its menu is open.
 	bool bUp = false;
 	bool bDown = false;
@@ -53,6 +57,11 @@ public:
 	FIceMenuPresses TakeMenuPresses();
 	/** Forgets skating presses made while the menu was open, so resuming is not a push. */
 	void ClearPending();
+	/**
+	 * main.gd step_photo's inputs, held: X orbits (left stick or arrows, right is +), Y tilts (left
+	 * stick or arrows, down is +, as Godot's axis reads), Z zooms (RT or + out, LT or - in).
+	 */
+	FVector PhotoSticks() const;
 	/** G / D-pad left, as the menu walk presses it: offer the pairs partner a hand. */
 	void OfferHand() { bPairHoldPending = true; }
 

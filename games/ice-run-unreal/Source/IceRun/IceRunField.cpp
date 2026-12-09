@@ -8,7 +8,11 @@
 #include "IceSkater.h"
 #include "IceRink.h"
 #include "IceSimSpace.h"
+#include "IceShotCamera.h"
+#include "IceRunPlayerController.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "UnrealClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TextRenderActor.h"
@@ -464,4 +468,126 @@ void AIceRunGameMode::StepReplay(float Dt)
 		Skater->ApplyFrame(Snap->Frame, bFirst && bChanged);
 	}
 	bReplayRepose = false;
+}
+
+// main.gd's photo mode: the sim holds while the player orbits a free camera and saves stills, the same
+// clean frames the presentation captures make. Nothing here touches the sim.
+namespace IcePhoto
+{
+	// main.gd step_photo: radians per second of orbit and tilt, metres per second of zoom, and their limits.
+	constexpr double OrbitRate = 1.6;
+	constexpr double TiltRate = 1.1;
+	constexpr double ZoomRate = 4.0;
+	constexpr double MinDist = 2.0;
+	constexpr double MaxDist = 14.0;
+	constexpr double MinPitch = .05;
+	constexpr double MaxPitch = 1.2;
+	/** The orbit's centre over the skater's feet, metres. */
+	constexpr double TargetHeight = 1.0;
+	const TCHAR* const Controls = TEXT("PHOTO  ·  sticks / arrows orbit  ·  LT RT / - + zoom  ·  A or F12 save  ·  B or Menu back");
+}
+
+void AIceRunGameMode::EnterPhotoMode()
+{
+	FVector Podium;
+	if (bPhotoMode || !bPaused || !RunLive() || Replay.Active() || PodiumFocus(Podium) || !Skater || !ShotCamera)
+	{
+		return;
+	}
+	bPhotoMode = true;
+	if (AIceRunPlayerController* PC = Player())
+	{
+		PC->SetDisableHaptics(true);
+		PC->ClearPending();
+	}
+	// The orbit starts where the camera already is.
+	const FVector Off = (ShotCamera->GetActorLocation() - Skater->GetActorLocation()) / 100.0;
+	const double Len = FMath::Max(Off.Size(), .001);
+	PhotoDist = FMath::Clamp(Len, IcePhoto::MinDist, IcePhoto::MaxDist);
+	PhotoPitch = FMath::Clamp(FMath::Asin(FMath::Clamp(Off.Z / Len, -1.0, 1.0)), IcePhoto::MinPitch, IcePhoto::MaxPitch);
+	PhotoYaw = FMath::Atan2(Off.X, Off.Y);
+	PhotoToastText = IcePhoto::Controls;
+	PhotoToastTime = 6.0;
+	PhotoPending.Reset();
+}
+
+void AIceRunGameMode::ExitPhotoMode()
+{
+	if (!bPhotoMode)
+	{
+		return;
+	}
+	bPhotoMode = false;
+	PhotoToastTime = 0.0;
+	PhotoPending.Reset();
+	if (AIceRunPlayerController* PC = Player())
+	{
+		PC->SetDisableHaptics(false);
+		PC->ClearPending();
+	}
+	// The pause menu was under it all along (photo mode never unpauses), and owns the HUD from here.
+}
+
+void AIceRunGameMode::SavePhoto()
+{
+	if (!bPhotoMode || !PhotoPending.IsEmpty())
+	{
+		return;
+	}
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Photos")));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	PhotoPending = FPaths::Combine(Dir, FString::Printf(TEXT("photo-%d-%d.png"), Latest.State.Tick, PhotoSaved));
+	PhotoSaved++;
+	PhotoWaited = 0.0;
+	// The frame being drawn has no toast (PhotoToast is empty while a save is pending); the readback is
+	// the player's explicit action, never per frame.
+	FScreenshotRequest::RequestScreenshot(PhotoPending, true, false);
+}
+
+bool AIceRunGameMode::PhotoShot(FVector& At, FVector& Look) const
+{
+	if (!bPhotoMode || !Skater)
+	{
+		return false;
+	}
+	// Godot's (x, z) is Unreal's (X, Y), so main.gd's orbit carries over term for term.
+	Look = Skater->GetActorLocation() + FVector(0, 0, IcePhoto::TargetHeight * 100.0);
+	const double C = FMath::Cos(PhotoPitch);
+	At = Look + FVector(FMath::Sin(PhotoYaw) * C, FMath::Cos(PhotoYaw) * C, FMath::Sin(PhotoPitch)) * PhotoDist * 100.0;
+	return true;
+}
+
+void AIceRunGameMode::StepPhoto(float Dt)
+{
+	if (!bPhotoMode)
+	{
+		return;
+	}
+	if (!RunLive() || Replay.Active())
+	{
+		ExitPhotoMode();
+		return;
+	}
+	if (const AIceRunPlayerController* PC = Player())
+	{
+		const FVector Stick = PC->PhotoSticks();
+		PhotoYaw += Stick.X * Dt * IcePhoto::OrbitRate;
+		PhotoPitch = FMath::Clamp(PhotoPitch - Stick.Y * Dt * IcePhoto::TiltRate, IcePhoto::MinPitch, IcePhoto::MaxPitch);
+		PhotoDist = FMath::Clamp(PhotoDist + Stick.Z * Dt * IcePhoto::ZoomRate, IcePhoto::MinDist, IcePhoto::MaxDist);
+	}
+	if (!PhotoPending.IsEmpty())
+	{
+		// The capture happens after this frame draws; the file follows it to disk.
+		PhotoWaited += Dt;
+		const bool bWritten = !FScreenshotRequest::IsScreenshotRequested() && IFileManager::Get().FileExists(*PhotoPending);
+		if (bWritten || PhotoWaited > 3.0)
+		{
+			PhotoToastText = bWritten ? FString::Printf(TEXT("Saved %s"), *FPaths::GetCleanFilename(PhotoPending)) : FString(TEXT("Could not save the photo"));
+			UE_LOG(LogIceRun, Display, TEXT("Photo mode: %s (%s)."), *PhotoToastText, *PhotoPending);
+			PhotoToastTime = 2.5;
+			PhotoPending.Reset();
+		}
+		return;
+	}
+	PhotoToastTime = FMath::Max(0.0, PhotoToastTime - Dt);
 }

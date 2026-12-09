@@ -204,6 +204,46 @@ test("free skate's practice note is announced once, as main.gd does, in place of
   assert.equal(mode.match(/LastLandingTick = -1;\s+LastPracticeTick = -1;/g)?.length, 2);
 });
 
+test("photo mode orbits, zooms and saves as main.gd's does, from the pause menu of a live run", () => {
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const field = read('Source/IceRun/IceRunField.cpp');
+  const menus = read('Source/IceRun/IceRunMenus.cpp');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const camera = read('Source/IceRun/IceShotCamera.cpp');
+  const pc = read('Source/IceRun/IceRunPlayerController.cpp');
+  // main.gd step_photo's rates and limits, and the orbit's centre over the skater.
+  const g = main.match(/photo_yaw \+= ox \* dt \* ([\d.]+)\s+photo_pitch = clampf\(photo_pitch - oy \* dt \* ([\d.]+), ([\d.]+), ([\d.]+)\)\s+photo_dist = clampf\(photo_dist \+ zoom \* dt \* ([\d.]+), ([\d.]+), ([\d.]+)\)\s+var target := skater\.position \+ Vector3\(0, ([\d.]+), 0\)/);
+  assert.ok(g, 'main.gd step_photo moved');
+  const [orbit, tilt, minPitch, maxPitch, zoom, minDist, maxDist, height] = g.slice(1).map(Number);
+  const u = name => Number(field.match(new RegExp(`constexpr double ${name} = ([\\d.]+);`))?.[1]);
+  assert.deepEqual(
+    [u('OrbitRate'), u('TiltRate'), u('MinPitch'), u('MaxPitch'), u('ZoomRate'), u('MinDist'), u('MaxDist'), u('TargetHeight')],
+    [orbit, tilt, minPitch, maxPitch, zoom, minDist, maxDist, height]);
+  // The same orbit, term for term, with Godot's (x, z) as Unreal's (X, Y).
+  assert.match(main, /Vector3\(sin\(photo_yaw\) \* cos\(photo_pitch\), sin\(photo_pitch\), cos\(photo_yaw\) \* cos\(photo_pitch\)\) \* photo_dist/);
+  assert.match(field, /FVector\(FMath::Sin\(PhotoYaw\) \* C, FMath::Cos\(PhotoYaw\) \* C, FMath::Sin\(PhotoPitch\)\) \* PhotoDist \* 100\.0/);
+  assert.match(main, /photo_yaw = atan2\(off\.x, off\.z\)/);
+  assert.match(field, /PhotoYaw = FMath::Atan2\(Off\.X, Off\.Y\);/);
+  // The toast's words, and how long each shows.
+  const toast = main.match(/photo_toast\.text = "(PHOTO[^"]+)"/)[1];
+  assert.ok(field.includes(`TEXT("${toast}")`), 'the controls toast matches main.gd');
+  assert.match(main, /photo_toast_time = 6\.0/);
+  assert.match(field, /PhotoToastTime = 6\.0;/);
+  assert.match(main, /photo_toast_time = 2\.5/);
+  assert.match(field, /PhotoToastTime = 2\.5;/);
+  // Entered from the pause menu of a run that can resume, never over a replay, the podium or the bench.
+  assert.match(main, /Photo mode   \/   hold the ice still and frame your own shot/);
+  assert.equal(menus.match(/Line\(TEXT\("Photo mode"\)[^;]+EnterPhotoMode\(\); \}\)\);/g)?.length, 2);
+  assert.match(field, /if \(bPhotoMode \|\| !bPaused \|\| !RunLive\(\) \|\| Replay\.Active\(\) \|\| PodiumFocus\(Podium\)/);
+  // A or F12 saves; B, Menu or Esc go back; the camera follows the orbit while it is on.
+  assert.match(main, /KEY_F12: save_photo\(\)/);
+  assert.match(main, /JOY_BUTTON_B, JOY_BUTTON_START: exit_photo_mode\(\)/);
+  assert.match(pc, /Pressed\(EKeys::F12\) \|\| Pressed\(EKeys::Gamepad_FaceButton_Bottom\)\) Menu\.bPhotoSave = true;/);
+  assert.match(pc, /Pressed\(EKeys::Escape\) \|\| Pressed\(EKeys::Gamepad_FaceButton_Right\) \|\| Pressed\(EKeys::Gamepad_Special_Right\)\) Menu\.bPhotoExit = true;/);
+  assert.match(mode, /if \(bPhotoMode\)\s+\{[^}]*if \(Presses\.bPhotoExit\)/);
+  assert.match(camera, /Game->PhotoShot\(PhotoAt, PhotoLook\)/);
+});
+
 const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
 const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
 const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));
