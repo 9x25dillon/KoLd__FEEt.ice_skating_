@@ -94,6 +94,45 @@ visible as the route). Verified: headless smoke 6 markers, photo harness PHOTO_P
 12/12, bridge 116/107/0/9, Ice Lab 1246/1245/0/1todo. **Trap: a Godot-hidden CI cannot catch GDScript
 parse errors — run the opt-in harness or a headless smoke before merging Godot script changes.**
 
+## Follow-up 3, 9 Dec: photosensitivity option (uncommitted on this branch)
+
+Crowd close-up first: at 3× the seated house shows per-person skin tones, four hair colours, leg/shoe
+tones and head-tracking — the "white-dot faces" impression was a downscale artefact of full-frame
+stills. No crowd change made (verified negative).
+
+The real gap was accessibility: competition venues fire stadium flashbulbs (`crowd.gdshader` emission
+×4) and landings/celebrations flash the screen rim (`speed_fx.gdshader`), with no way to reduce them.
+Settings now has **"Flashes & flashbulbs: On/Off"** (`main.gd` settings row + `apply_flash_policy`),
+persisted as prefs `flashes`. Off zeroes `arena.flash_policy`/`broadcast.flash_policy`: the venue's
+authored flash base is kept in `arena.flash_base` so toggling mid-event restores exactly that venue's
+lighting; speed lines, vignette and vibration are untouched. Default On — no behaviour change unless
+chosen. Unreal has no equivalent yet; flagged to antigravity as an owner parity decision, not drift.
+
+Verified: `tools/polish_flashes.gd` (outside test globs) — gala base 0.55, off → crowd/celebrate/impact
+all 0, on → base restored and gate passes 1.0, settings row present: FLASH_PASS. The harness probes
+`set_screen_fx` synchronously because the game drives it every frame. Controller review 12/12 with the
+new settings row (scroll fold intact); bridge 116/107/0/9; Ice Lab 1246/1245/0/1todo; settings capture
+shows the row and its explanation without overlap.
+
+## Follow-up 4, 9 Dec: motion audit (Sept hand-off priority 2, closed with evidence)
+
+`tools/polish_motion.gd` (outside test globs) captures the decisive moments of a showcase program from
+the follow camera: takeoff (phase 1→2), apex (t>.22 s), landing (+2 ticks), spin entry+12, backward
+glide (vel·heading < -.6), spiral/Ina Bauer. Five stills in `/tmp/polish-motion/`. Reviewed at full
+frame and 3× on the landing: takeoff load, crossed-leg air position with wrapped arms, landing check
+with free leg extended and arms opening, vertical spin axis with rotation-flared skirt, and backward
+glide with no forward lean into the travel — all read as coherent skating; no joint breakdown, no
+skirt/limb clipping at broadcast framing. The flowy pass (#145/#150) is now visually verified in motion
+on current main, not just in constants.
+
+The spin element card was suspected of a unit mislabel ("13.3 r/s") from a downscaled still; at 3× it
+reads `SPEED mean 2.1 / peak 3.8 rev/s`, `CENTERING 0.08 m of travel` — correct units, misread corrected.
+Trap reinforced: audit text and glyphs only at ≥3× crops, never from a downscaled full frame.
+
+No code change from this audit. Finer motion quality (knee-depth timing, shoulder lag) needs a closer
+camera and frame sequences, not stills; left as a future lane with the skater.gd↔IceSkater.cpp parity
+coordination it would require.
+
 ## Traps found (also in Porter notes #1929, #1941)
 
 - `/tmp/edgework-godot-*.png` are shared fixed names; a concurrent capture from another tree overwrote

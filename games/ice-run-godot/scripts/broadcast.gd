@@ -55,12 +55,14 @@ func _ready() -> void:
 	add_child(screen_fx_rect)
 	move_child(screen_fx_rect,0)
 
+var flash_policy := 1.0
+
 func set_screen_fx(fx: Dictionary) -> void:
 	if screen_fx_mat == null:
 		return
 	screen_fx_mat.set_shader_parameter("speed_norm",float(fx.get("speed_norm",0.0)))
-	screen_fx_mat.set_shader_parameter("celebrate",float(fx.get("celebrate",0.0)))
-	screen_fx_mat.set_shader_parameter("impact",float(fx.get("impact",0.0)))
+	screen_fx_mat.set_shader_parameter("celebrate",float(fx.get("celebrate",0.0))*flash_policy)
+	screen_fx_mat.set_shader_parameter("impact",float(fx.get("impact",0.0))*flash_policy)
 	screen_fx_mat.set_shader_parameter("vignette",float(fx.get("vignette",0.26)))
 
 func set_replay_state(st: Dictionary) -> void:

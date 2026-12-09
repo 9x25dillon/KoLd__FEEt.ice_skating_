@@ -78,6 +78,7 @@ var last_landing_tick := -1
 var last_practice_tick := -1
 var controller_status: Label
 var rumble_enabled := true
+var flashes_enabled := true
 var paddle_layout := 0
 ## paddle_layout's last value: paddles reach the sim as buttons 18-21, its own layer (game/full-controls.ts).
 const PADDLE_LAYER := 3
@@ -309,6 +310,7 @@ func _ready() -> void:
 	get_window().focus_exited.connect(func():
 		if playing and not boot_test:
 			pause_game())
+	apply_flash_policy()
 	show_page("home")
 
 # Pre-load one local sans FontFile carrying UI arrows/bullets/symbols (→ · ● ♪ ✓)
@@ -1112,6 +1114,11 @@ func show_page(page: String) -> void:
 			rumble_enabled=not rumble_enabled
 			if not rumble_enabled: stop_all_vibration()
 			save_preferences();show_page("settings")),"settings-rumble"))
+		menu.add_child(keyed(button("Flashes & flashbulbs: "+("On" if flashes_enabled else "Off"),func():
+			flashes_enabled=not flashes_enabled
+			apply_flash_policy()
+			save_preferences();show_page("settings")),"settings-flashes"))
+		menu.add_child(paragraph("Off removes the stadium camera flashbulbs and the landing/celebration rim flashes for photosensitivity. Speed lines, vignette and vibration are unchanged.",12))
 		menu.add_child(keyed(button("Elite paddles: "+["Controller's own profile","Footwork · LB / RB / A / R3","Moves · X / B / A / Y","Game layer · feet, free leg or weight"][paddle_layout],func():paddle_layout=(paddle_layout+1)%4;save_preferences();show_page("settings")),"settings-paddles"))
 		menu.add_child(paragraph("Presets and the game layer need the Elite on its default profile, profile LEDs off: a stored profile sends the paddles as ordinary buttons, which Controller's own profile uses as they are. View changes camera; Menu pauses.",12))
 		menu.add_child(keyed(button("Display: "+("Fullscreen" if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else "Windowed")+" · F11",func():toggle_fullscreen();show_page("settings")),"settings-display"))
@@ -3339,6 +3346,7 @@ func load_preferences() -> void:
 	ghost_enabled = bool(saved.get("ghost",false))
 	music_enabled = bool(saved.get("music",true))
 	rumble_enabled = bool(saved.get("rumble",true))
+	flashes_enabled = bool(saved.get("flashes",true))
 	paddle_layout = clampi(int(saved.get("paddles",0)),0,PADDLE_LAYER)
 	var ids = saved.get("sequence",[])
 	if ids is Array and ids.size()>0 and ids.size()<=16:
@@ -3348,12 +3356,18 @@ func load_preferences() -> void:
 		if valid:
 			sequence = ids
 
+func apply_flash_policy() -> void:
+	var policy := 1.0 if flashes_enabled else 0.0
+	arena.flash_policy = policy
+	broadcast.flash_policy = policy
+	arena.refresh_flashes()
+
 func save_preferences() -> void:
 	if boot_test or screenshot_test:
 		return
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
