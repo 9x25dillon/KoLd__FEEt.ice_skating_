@@ -370,6 +370,12 @@ void AIceRunHUD::DrawHUD()
 		DrawPage(Mode, U);
 		return;
 	}
+	FVector CeremonyFocus;
+	if (Mode->PodiumFocus(CeremonyFocus))
+	{
+		// Kiss & Cry and the podium own the whole frame: no gameplay meters or balance bar over the athletes.
+		return;
+	}
 	const FIceState& S = F.State;
 	const TSharedPtr<FJsonObject>& Raw = F.Raw;
 
@@ -447,7 +453,7 @@ void AIceRunHUD::DrawHUD()
 		const int32 Count = Routine->TryGetArrayField(TEXT("sequence"), Sequence) ? Sequence->Num() : 0;
 		if (Index < Count)
 		{
-			Title = (*Sequence)[Index]->AsString();
+			Title = Mode->ElementTitle((*Sequence)[Index]->AsString());
 			Tip = Str(Routine, TEXT("how"));
 			Progress = FString::Printf(TEXT("%02d / %02d    ·    %s"), Index + 1, Count, *Str(Routine, TEXT("title")));
 			// On its music: when this element's bar comes round, and how the last one went (main.gd cue_line; shown, not scored).
@@ -516,19 +522,33 @@ void AIceRunHUD::DrawHUD()
 		Title = TEXT("Find your feet.");
 		Tip = TEXT("A fall is part of skating. ") + F.Recover;
 	}
-	const float Width = FMath::Min(Canvas->ClipX - 2 * Margin, 980.f * U);
+	const float Width = FMath::Min(Canvas->ClipX * .34f, 520.f * U);
 	const TSharedPtr<FJsonObject> Tutorial = Obj(Raw, TEXT("tutorial"));
 	if (Tutorial.IsValid() && !F.bFinished)
 	{
 		TutorialCard(Tutorial, U);
 	}
-	else
+	else if (!Title.IsEmpty() || !Tip.IsEmpty() || !Progress.IsEmpty() || !Cue.IsEmpty())
 	{
-		float BY = Canvas->ClipY - Margin - 150.f * U;
-		Line(Title, Margin, BY, Ink, 1.3f * U, Large);
-		Paragraph(Tip, Margin, BY, Width, Soft, 1.0f * U, Medium);
-		Line(Progress, Margin, BY, Champagne, .95f * U, Medium);
-		Line(Cue, Margin, BY, Ink, .95f * U, Medium);
+		// Measure first, then paint a translucent scrim so bottom-left coach/routine text stays legible over bright ice.
+		float Height = 0.f;
+		for (const bool bDraw : {false, true})
+		{
+			bMeasuring = !bDraw;
+			const float Top = bDraw ? Canvas->ClipY - Margin - 40.f * U - Height : 0.f;
+			if (bDraw)
+			{
+				Panel(Margin - 14.f * U, Top - 12.f * U, Width + 28.f * U, Height + 20.f * U, FLinearColor(.02f, .04f, .07f, .72f));
+				Panel(Margin - 14.f * U, Top - 12.f * U, Width + 28.f * U, 2.f * U, Champagne);
+			}
+			float BY = Top;
+			Line(Title, Margin, BY, Ink, 1.3f * U, Large);
+			Paragraph(Tip, Margin, BY, Width, Soft, 1.0f * U, Medium);
+			Line(Progress, Margin, BY, Champagne, .95f * U, Medium);
+			Line(Cue, Margin, BY, Ink, .95f * U, Medium);
+			Height = BY - Top;
+		}
+		bMeasuring = false;
 	}
 
 	const TSharedPtr<FJsonObject>* IntroObj = nullptr;

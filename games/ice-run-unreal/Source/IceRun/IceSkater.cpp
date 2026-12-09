@@ -1127,7 +1127,7 @@ void AIceSkater::Pose(float Dt)
 		AimBone(FName(TEXT("Hand") + Suffix), HandAt, HandAt + HandAim[I] * .1);
 	}
 	LastContacts = {Contacts[0], Contacts[1]};
-	ApplyMotion(Dt, Hip, Spine);
+	ApplyMotion(Dt, Hip, Spine, Legs);
 	SwingSkirt(Dt, Hip, Spine, Legs);
 }
 
@@ -1155,7 +1155,7 @@ namespace
 	}
 }
 
-void AIceSkater::ApplyMotion(float Dt, FVector& Hip, FVector& Spine)
+void AIceSkater::ApplyMotion(float Dt, FVector& Hip, FVector& Spine, TArray<FVector>& Legs)
 {
 	MotionWeight = FMath::Clamp(MotionWeight + (bMotionLive ? 1.0 : -1.0) * Dt * MotionRate, 0.0, 1.0);
 	if (MotionWeight <= 0.0 || !MotionPose.IsValid()) return;
@@ -1202,13 +1202,16 @@ void AIceSkater::ApplyMotion(float Dt, FVector& Hip, FVector& Spine)
 		AimBone(TEXT("Spine"), SpineAt, Neck, -Twist);
 		AimBone(TEXT("Head"), Neck, Neck + SegDir(TEXT("head"), Trunk) * .22);
 		const FVector Across = TurnAbout((PelvisRight - Trunk * FVector::DotProduct(PelvisRight, Trunk)).GetSafeNormal(), Trunk, -Twist);
+		Legs.Reset();
 		for (int32 I = 0; I < 2; ++I)
 		{
 			const FString Sfx = I == 0 ? TEXT("L") : TEXT("R");
 			const double Side = I == 0 ? -1.0 : 1.0;
 			FVector Ankle, Wrist;
-			Limb(TEXT("Thigh") + Sfx, TEXT("Shin") + Sfx, TEXT("Foot") + Sfx, Pelvis + PelvisRight * HipHalfWidth * Side,
+			const FVector HipJoint = Pelvis + PelvisRight * HipHalfWidth * Side;
+			const FVector Knee = Limb(TEXT("Thigh") + Sfx, TEXT("Shin") + Sfx, TEXT("Foot") + Sfx, HipJoint,
 				SegDir(*(TEXT("thigh") + Sfx), FVector(0, -1, 0)), Thigh, SegDir(*(TEXT("shin") + Sfx), FVector(0, -1, 0)), Shin, Ankle);
+			Legs.Append({HipJoint, Knee, Ankle});
 			AimBone(FName(TEXT("Foot") + Sfx), Ankle, Ankle + SegDir(*(TEXT("foot") + Sfx), FVector(0, -.34, -.94)) * .2);
 			const FVector Shoulder = Neck - Trunk * ShoulderRest.Y + Across * ShoulderRest.X * Side;
 			const FVector UpperDir = bBodyOnly ? Carry(SimUpper[I]) : SegDir(*(TEXT("upperArm") + Sfx), FVector(0, -1, 0));
@@ -1355,6 +1358,7 @@ void AIceSkater::SwingSkirt(float Dt, const FVector& Hip, const FVector& Spine, 
 			for (int32 I = 0; I < Count; ++I)
 			{
 				const FVector From = Pivots[I];
+				bool bLegPushed = false;
 				for (const double Reach : {.5, .75, 1.0})
 				{
 					const FVector At = FMath::Lerp(From, SkirtTips[I], Reach);
@@ -1362,15 +1366,19 @@ void AIceSkater::SwingSkirt(float Dt, const FVector& Hip, const FVector& Spine, 
 					{
 						const FVector Pushed = PushOff(At, LegsWorld[Leg], LegsWorld[Leg + 1], ThighRadius + SkirtLegClear)
 							+ PushOff(At, LegsWorld[Leg + 1], LegsWorld[Leg + 2], ShinRadius + SkirtLegClear);
-						// Cloth rides out and over a leg rather than parting round it.
-						FVector Outward = At - Centre;
-						Outward.Y = 0.0;
-						SkirtTips[I] += (Outward.GetSafeNormal() * .8 + Up * .45) * Pushed.Size() / Reach;
+						if (Pushed.SizeSquared() > 1e-8)
+						{
+							bLegPushed = true;
+							// Cloth rides out and over a leg rather than parting round it.
+							FVector Outward = At - Centre;
+							Outward.Y = 0.0;
+							SkirtTips[I] += (Outward.GetSafeNormal() * .8 + Up * .45) * Pushed.Size() / Reach;
+						}
 					}
 				}
 				FVector Hanging = LimitLength(SkirtTips[I] - From, FVector::Dist(Rests[I], From));
-				// Cloth does not stand above its own waist, however fast the spin.
-				Hanging.Y = FMath::Min(Hanging.Y, SkirtTop);
+				// Cloth does not stand above its own waist in spins; a raised/seated thigh may lift a front panel over it.
+				Hanging.Y = FMath::Min(Hanging.Y, bLegPushed ? FMath::Max(SkirtTop, 0.04) : SkirtTop);
 				SkirtTips[I] = From + Hanging;
 			}
 		}

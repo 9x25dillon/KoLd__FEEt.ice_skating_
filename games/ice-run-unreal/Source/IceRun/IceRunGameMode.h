@@ -143,6 +143,7 @@ public:
 	bool Faulted() const { return bFaulted; }
 	int32 CameraMode() const;
 	FString CameraName() const;
+	FString ElementTitle(const FString& Id) const;
 
 private:
 	void Configure();
@@ -260,7 +261,6 @@ private:
 	/** A catalog list by key, or empty. */
 	const TArray<TSharedPtr<FJsonValue>>& CatalogList(const TCHAR* Key) const;
 	TSharedPtr<FJsonObject> CareerObject() const;
-	FString ElementTitle(const FString& Id) const;
 	/** A lesson needs its setup in force first: the course and its words are that pad's (main.gd start_lesson). */
 	void StartLesson(const FString& Course, const FString& NeededSetup);
 	void StartMode(const FString& Mode, int32 Event = 0);
