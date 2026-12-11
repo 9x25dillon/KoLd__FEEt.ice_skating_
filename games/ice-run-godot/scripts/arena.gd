@@ -398,6 +398,11 @@ func _ready() -> void:
 		var up_axis: Vector3 = -dir_down
 		var right_axis: Vector3 = Vector3.FORWARD.cross(up_axis).normalized()
 		shaft.basis = Basis(right_axis,up_axis,right_axis.cross(up_axis).normalized())
+	# Nothing hung from the roof throws a shadow on the ice. Under the one shadowed key light below, the
+	# centre-hung board laid a 6.4 m grey parallelogram beside centre ice and the trusses drew long
+	# straight double lines across it. A real rink is lit by many roof fixtures, so they throw none.
+	for hung in roof.find_children("*","GeometryInstance3D",true,false):
+		(hung as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var light_setups := [[Vector3(-68,-32,0),Color("e5efff"),.65],[Vector3(-30,135,0),Color("ffe2bc"),.52],[Vector3(-48,60,0),Color("aecde9"),.34]]
 	for setup_idx in light_setups.size():
 		var setup: Array = light_setups[setup_idx]
