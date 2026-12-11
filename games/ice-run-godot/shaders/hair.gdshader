@@ -48,7 +48,10 @@ void light() {
 	// rim), and wider bands summed into a flat grey sheet over one side of the head.
 	float spec1 = pow(sqrt(max(0.0, 1.0 - th1 * th1)), 140.0) * 0.10;
 	float spec2 = pow(sqrt(max(0.0, 1.0 - th2 * th2)), 40.0) * 0.08;
-	// The primary lobe is the light's own colour, the secondary carries the hair's colour.
-	vec3 sheen = vec3(spec1) + ALBEDO * 1.6 * spec2;
+	// Both lobes carry the hair's hue; the primary is only half towards white. A white primary
+	// laid a pale grey bar over the crown and above the ear, on cards whose strands run across
+	// their UVs, where the thin band spreads over the whole card.
+	vec3 hue = ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.05);
+	vec3 sheen = mix(vec3(1.0), hue, 0.5) * spec1 * 0.5 + ALBEDO * 1.6 * spec2;
 	SPECULAR_LIGHT += sheen * sheen_strength * clamp(ndl * 2.0 + 0.4, 0.0, 1.0) * lit;
 }
