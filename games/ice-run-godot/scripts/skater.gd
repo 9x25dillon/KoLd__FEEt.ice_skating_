@@ -661,6 +661,17 @@ func apply_skates(look: Dictionary) -> void:
 	if model: recolour(model)
 
 var _hidden_cover_material: StandardMaterial3D
+# The tights over the boot are on: this model has them (not the tailored looks) and the skates
+# menu hasn't put a coloured boot on, which takes them off.
+func _wears_cover(node: MeshInstance3D) -> bool:
+	if skates_look.has("boot") and not bool(skates_look.boot.native):
+		return false
+	for i in node.mesh.get_surface_count():
+		var m := node.mesh.surface_get_material(i)
+		if m and m.resource_name == "Tights over boot":
+			return true
+	return false
+
 # Every fragment fails the scissor: the surface draws nothing and casts no shadow.
 func _hidden_cover() -> StandardMaterial3D:
 	if _hidden_cover_material == null:
@@ -690,6 +701,11 @@ func recolour(node: Node) -> int:
 			var base := node.mesh.surface_get_material(i) as BaseMaterial3D
 			var slot: String = SKIN_SLOTS.get(base.resource_name, "") if base else ""
 			var part: String = SKATE_PARTS.get(base.resource_name, "") if base else ""
+			# Under the tights over the boot the laces don't show, as in the reference photos: the
+			# cover's raised panel carries their bump, and their tips poked through its hem.
+			if part == "laces" and _wears_cover(node) and not (skates_look.has("laces") and not bool(skates_look.laces.native)):
+				node.set_surface_override_material(i, _hidden_cover())
+				continue
 			if part != "" and skates_look.has(part):
 				var want: Dictionary = skates_look[part]
 				if bool(want.native):
