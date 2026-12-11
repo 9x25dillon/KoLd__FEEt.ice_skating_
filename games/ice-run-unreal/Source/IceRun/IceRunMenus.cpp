@@ -6,6 +6,7 @@
 
 #include "IceRunGameMode.h"
 #include "IceRun.h"
+#include "IceRink.h"
 #include "IceSkater.h"
 #include "IceShotCamera.h"
 #include "IceRunPlayerController.h"
