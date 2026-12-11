@@ -403,3 +403,20 @@ test('Unreal ports the presentation-only flashes, pad overlay, commentary and so
   assert.match(sound, /EdgePhase/);
   assert.match(mode, /bRumbleOn/);
 });
+
+test('the Unreal client keeps the bridge-first native-solver handoff explicit', () => {
+  const build = read('Source/IceRun/IceRun.Build.cs');
+  const gate = read('Source/IceRun/IceNativeSolver.cpp');
+  const header = read('Source/IceRun/IceNativeSolver.h');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  assert.match(build, /native\/include/);
+  assert.match(build, /native\/reference/);
+  assert.match(header, /class FIceNativeSolver/);
+  assert.match(gate, /__has_include\("KoLdProtocol\.h"\)/);
+  assert.match(gate, /KernelAvailable/);
+  assert.match(gate, /fails closed|not available/i);
+  assert.match(mode, /FIceNativeSolver::Status\(\)/);
+  assert.match(mode, /Native solver:/);
+  // Do not silently switch the production simulation before replay parity.
+  assert.match(mode, /Bridge\.Start\(Node, Host, SaveDir, Error\)/);
+});
