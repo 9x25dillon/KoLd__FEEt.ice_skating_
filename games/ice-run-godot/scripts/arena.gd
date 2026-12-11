@@ -53,6 +53,11 @@ var crowd_fill: Array[float] = []   # each body's draw: shown when it is over 1 
 var concrete_mat: StandardMaterial3D
 var dressing: Node3D      # per-venue extras: washes, string lights, pines, stars, the Kiss & Cry, the judges
 var rink_glass: Node3D    # tempered acrylic boards glass & stanchions (hidden outdoors)
+var boards: Node3D        # the boards themselves (hidden on the frozen river, where snow is banked instead)
+var floor_slab: MeshInstance3D
+var ice_sheet: MeshInstance3D
+var key_rotation := Vector3(-68,-32,0)
+var day_sky: Sky
 var glass_material: ShaderMaterial
 var stanchion_mat: StandardMaterial3D
 var glass_corner_idx := 0
@@ -178,6 +183,8 @@ func _ready() -> void:
 	add_child(dressing)
 	rink_glass = Node3D.new()
 	add_child(rink_glass)
+	boards = Node3D.new()
+	add_child(boards)
 	glass_material = ShaderMaterial.new()
 	glass_material.shader = load("res://shaders/glass.gdshader")
 	stanchion_mat = mat(Color("8ea4b5"),.82,.22)
@@ -243,6 +250,7 @@ func _ready() -> void:
 	ice_material.set_shader_parameter("wear_map",wear_texture)
 	ice_material.set_shader_parameter("wear_strength",1.0)
 	add_child(ice)
+	ice_sheet = ice
 	var dark := mat(Color("131e2b"),.25,.6)
 	var concrete := mat(Color("273644"),0,.88)
 	concrete_mat = concrete
@@ -250,7 +258,7 @@ func _ready() -> void:
 	var rail := mat(Color("173b51"),.65,.23)
 	var strip := mat(Color("daedff"),0,.24,2.2)
 	var gold := mat(Color("bea775"),.6,.35)
-	box(Vector3(105,.5,105),Vector3(0,-.32,0),concrete)
+	floor_slab = box(Vector3(105,.5,105),Vector3(0,-.32,0),concrete)
 	var ceiling := box(Vector3(100,.4,100),Vector3(0,20,0),dark,roof)
 	# The arena's main light stands in for its fixtures, which sit under this roof.
 	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -333,7 +341,7 @@ func _ready() -> void:
 			banner_signs.append(sign_text("GRAND\nPRIX",basis*Vector3(x,13,42.6),.014,Color("d8c295"),angle+PI,hall))
 		# Board typography faces the ice.
 		for x in [-13,0,13]:
-			board_sign(sign_text("EDGEWORK" if x==0 else "THE ICE REMEMBERS",basis*Vector3(x,.63,27.8),.007,Color("294b60"),angle+PI))
+			board_sign(sign_text("EDGEWORK" if x==0 else "THE ICE REMEMBERS",basis*Vector3(x,.63,27.8),.007,Color("294b60"),angle+PI,boards))
 	var seat_mesh := BoxMesh.new()
 	seat_mesh.size = Vector3(.5,.07,.46)
 	var vertex_mat := mat(Color.WHITE,0,.85)
@@ -497,11 +505,11 @@ func wall_segment(a: Vector2, b: Vector2, board: Material, rail: Material) -> vo
 	var center := (a+b)*.5
 	var seg_len := a.distance_to(b)
 	var yaw := atan2(b.x-a.x,b.y-a.y)
-	var node := box(Vector3(.22,1.05,seg_len+.04),Vector3(center.x,.525,center.y),board)
+	var node := box(Vector3(.22,1.05,seg_len+.04),Vector3(center.x,.525,center.y),board,boards)
 	node.rotation.y = yaw
-	var top := box(Vector3(.30,.075,seg_len+.07),Vector3(center.x,1.10,center.y),rail)
+	var top := box(Vector3(.30,.075,seg_len+.07),Vector3(center.x,1.10,center.y),rail,boards)
 	top.rotation.y = yaw
-	var kick := box(Vector3(.24,.13,seg_len+.05),Vector3(center.x,.075,center.y),rail)
+	var kick := box(Vector3(.24,.13,seg_len+.05),Vector3(center.x,.075,center.y),rail,boards)
 	# The boards stand on the ice, so the ice shows them too.
 	node.layers = 1|MIRROR_LAYER
 	top.layers = 1|MIRROR_LAYER
@@ -862,7 +870,33 @@ func apply_venue(v: Dictionary) -> void:
 		add_wash(wc, k, wash.size())
 	if string_lights > 0:
 		add_string_lights(fixture_color, string_lights)
-	if outdoor:
+	# The frozen river (game/venues.ts river, stones): no boards and no slab; the sheet runs on as a
+	# river between snowy banks, under a winter noon's low sun and a sky.
+	var river: Dictionary = v.get("river",{})
+	var on_river := not river.is_empty()
+	boards.visible = not on_river
+	floor_slab.visible = not on_river
+	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river else Vector2(56,56)
+	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-21,-38,0) if on_river else key_rotation
+	if on_river:
+		if day_sky == null:
+			var sky_mat := ProceduralSkyMaterial.new()
+			sky_mat.sky_top_color = Color("4f7fb8")
+			sky_mat.sky_horizon_color = Color(str(l.get("sky","a9c1dc")))
+			sky_mat.ground_horizon_color = Color("c9d6e4")
+			sky_mat.ground_bottom_color = Color("8d9aa8")
+			sky_mat.sun_angle_max = 24.0
+			day_sky = Sky.new()
+			day_sky.sky_material = sky_mat
+		env.sky = day_sky
+		env.background_mode = Environment.BG_SKY
+		# Haze on the far banks, but a blue sky above them.
+		env.fog_sky_affect = .25
+		add_river(v.get("stones",[]))
+	else:
+		env.background_mode = Environment.BG_COLOR
+		env.fog_sky_affect = 1.0
+	if outdoor and not on_river:
 		add_pines()
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
@@ -876,6 +910,17 @@ func apply_venue(v: Dictionary) -> void:
 		ice_material.set_shader_parameter("roof_strength",0.0 if outdoor else clampf(lit*fixture_scale,.15,1.35))
 		ice_material.set_shader_parameter("fixture_tint",fixture_color)
 		ice_material.set_shader_parameter("outdoor_mode",1.0 if outdoor else 0.0)
+		ice_material.set_shader_parameter("river_mode",1.0 if on_river else 0.0)
+		ice_material.set_shader_parameter("river_depth",float(river.get("depth",1.1)))
+		ice_material.set_shader_parameter("sky_tint",Color(str(l.get("sky","a9c1dc"))))
+		# A few old skaters' arcs on the river, a warm-up's worth in a rink.
+		ice_material.set_shader_parameter("tracing_strength",.1 if on_river else 1.0)
+		var stones: Array = v.get("stones",[])
+		if not stones.is_empty():
+			var rock := boulder_shape(stones[0])
+			ice_material.set_shader_parameter("stone_centre",rock[0])
+			ice_material.set_shader_parameter("stone_radii",rock[1])
+		ice_material.set_shader_parameter("stone_on",0.0 if stones.is_empty() else 1.0)
 		ice_material.set_shader_parameter("string_light_strength",clampf(string_lights,0.0,1.5))
 		ice_material.set_shader_parameter("string_light_tint",fixture_color)
 		var wash_avg := Color(.35,.52,1.0) if wash.is_empty() else Color(wash_sum.x/float(wash.size()),wash_sum.y/float(wash.size()),wash_sum.z/float(wash.size()))
@@ -1114,3 +1159,227 @@ func add_judges() -> void:
 	judges_material.shader = load("res://shaders/crowd.gdshader")
 	node.material_override = judges_material
 	dressing.add_child(node)
+
+# ---- The frozen river (game/venues.ts "frozen-river") ----
+# The river runs along x, about 84 m between its banks, and bends away at both ends so the view down
+# it closes on a bank. shaders/ice.gdshader draws its bed from the same centreline and width.
+const RIVER_HALF := 42.0
+
+static func river_centre(x: float) -> float:
+	if x > 50.0: return .0012*(x-50.0)*(x-50.0)
+	if x < -50.0: return -.0012*(x+50.0)*(x+50.0)
+	return 0.0
+
+static func river_half(x: float) -> float:
+	return RIVER_HALF+2.5*sin(x*.031+1.3)+1.5*sin(x*.083)
+
+# A stone (sim metres) as the ellipsoid its boulder is built on: [centre, radii], world metres. It
+# stands `height` above the ice and meets the ice at radius r; below, it runs on into the bed.
+static func boulder_shape(stone: Dictionary) -> Array:
+	var height := float(stone.get("height",1.25))
+	var below := .35
+	var b := height+below
+	var a := float(stone.get("r",1.4))/sqrt(1.0-pow(below/b,2.0))
+	return [SimSpace.point(stone.x,stone.y,-below),Vector3(a,b,a)]
+
+# Ground height across the banks: the shore runs on down under the ice, then rises through snow to
+# wooded slopes 6 m and more above the river.
+static func bank_height(x: float, z: float, noise: FastNoiseLite) -> float:
+	var d := absf(z-river_centre(x))-river_half(x)
+	var rise := d*.15 if d < 0.0 else 5.5*smoothstep(0.0,22.0,d)+.05*d
+	return -.35+rise+noise.get_noise_2d(x,z)*(.3+3.0*smoothstep(0.0,30.0,maxf(d,0.0)))
+
+func add_river(stones: Array) -> void:
+	var snow := ShaderMaterial.new()
+	snow.shader = load("res://shaders/snow.gdshader")
+	var noise := FastNoiseLite.new()
+	noise.seed = 1211
+	noise.frequency = .012
+	noise.fractal_octaves = 4
+	add_banks(snow,noise)
+	var shovelled := snow.duplicate() as ShaderMaterial
+	shovelled.set_shader_parameter("earth_shows",0.0)
+	add_snowbank(shovelled)
+	add_river_pines(noise)
+	var rock := ShaderMaterial.new()
+	rock.shader = load("res://shaders/rock.gdshader")
+	for i in stones.size():
+		var shape := boulder_shape(stones[i])
+		var node := MeshInstance3D.new()
+		node.mesh = boulder_mesh(shape[1],77+i,48)
+		node.material_override = rock
+		node.position = shape[0]
+		node.rotation.y = .7+float(i)
+		# The ice mirrors it, as it mirrors the boards in a rink.
+		node.layers = 1|MIRROR_LAYER
+		dressing.add_child(node)
+	# Smaller stones along both shores, half in the snow.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1212
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for k in 46:
+		var x := rng.randf_range(-160,160)
+		var side := -1.0 if k%2 else 1.0
+		var z := river_centre(x)+side*(river_half(x)+rng.randf_range(-1.0,9.0))
+		var s := rng.randf_range(.25,1.1)
+		transforms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(s*rng.randf_range(1,1.5),s*.7,s)),Vector3(x,bank_height(x,z,noise)-s*.25,z)))
+		colors.append(Color.WHITE)
+	instances(boulder_mesh(Vector3.ONE,91,20),transforms,colors,rock,dressing)
+
+# Both banks, each a strip lofted along the river: rows at set distances from the shore, finest
+# at the waterline, so the shore follows a row and never zigzags across the grid.
+func add_banks(snow: Material, noise: FastNoiseLite) -> void:
+	var rows := [-4.0,-2.0,-1.0,-.4,0.0,.5,1.0,1.8,2.8,4.0,5.5,7.5,10.0,13.0,17.0,22.0,28.0,36.0,46.0,58.0,72.0,90.0,115.0]
+	var n := rows.size()
+	for side: float in [-1.0,1.0]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var columns := 0
+		var x := -330.0
+		while x <= 330.0:
+			for u: float in rows:
+				var z := river_centre(x)+side*(river_half(x)+u)
+				st.add_vertex(Vector3(x,bank_height(x,z,noise),z))
+			columns += 1
+			x += 3.0
+		for i in columns-1:
+			for j in n-1:
+				var a := i*n+j
+				var b := a+n
+				st.add_index(a); st.add_index(b); st.add_index(a+1)
+				st.add_index(b); st.add_index(b+1); st.add_index(a+1)
+		st.generate_normals()
+		var node := MeshInstance3D.new()
+		node.mesh = st.commit()
+		node.material_override = snow
+		dressing.add_child(node)
+
+# Where the boards would stand, the snow shovelled off the sheet: a lumpy bank, waist-low, round
+# the sheet's rounded edge. Its inner foot lies on the boards' line, where the skater stops.
+func add_snowbank(snow: Material) -> void:
+	var path: Array[Vector2] = []
+	var normals: Array[Vector2] = []
+	var corners := [Vector2(19,19),Vector2(-19,19),Vector2(-19,-19),Vector2(19,-19)]
+	for c in 4:
+		var start := float(c)*PI*.5
+		for k in 13:
+			var a := start+PI*.5*float(k)/12.0
+			normals.append(Vector2(cos(a),sin(a)))
+			path.append(corners[c]+Vector2(cos(a),sin(a))*9.0)
+		var out := Vector2(cos(start+PI*.5),sin(start+PI*.5))
+		var from: Vector2 = corners[c]+out*9.0
+		var to: Vector2 = corners[(c+1)%4]+out*9.0
+		for k in range(1,26):
+			path.append(from.lerp(to,float(k)/26.0))
+			normals.append(out)
+	var noise := FastNoiseLite.new()
+	noise.seed = 77
+	noise.frequency = .18
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var J := 10
+	var n := path.size()
+	for i in n:
+		var lump := .75+.5*(noise.get_noise_1d(float(i)*1.3)*.5+.5)
+		var width := 1.9*(.85+.3*(noise.get_noise_1d(float(i)*.7+40.0)*.5+.5))
+		for j in J+1:
+			var s := -1.0+2.0*float(j)/float(J)
+			var h := .62*lump*pow(maxf(0.0,1.0-s*s),.6)+noise.get_noise_2d(float(i)*2.0,s*3.0)*.06-.03
+			var p2: Vector2 = path[i]+normals[i]*(s*width*.5+width*.5-.35)
+			st.add_vertex(Vector3(p2.x,h,p2.y))
+	for i in n:
+		var i2 := (i+1)%n
+		for j in J:
+			var a := i*(J+1)+j
+			var b := i2*(J+1)+j
+			st.add_index(a); st.add_index(b); st.add_index(a+1)
+			st.add_index(b); st.add_index(b+1); st.add_index(a+1)
+	st.generate_normals()
+	var node := MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.material_override = snow
+	node.layers = 1|MIRROR_LAYER
+	dressing.add_child(node)
+
+func add_river_pines(noise: FastNoiseLite) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1213
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	while transforms.size() < 520:
+		var x := rng.randf_range(-320,320)
+		var side := -1.0 if rng.randf() < .5 else 1.0
+		var u := 5.0+pow(rng.randf(),1.6)*100.0
+		var z := river_centre(x)+side*(river_half(x)+u)
+		# Open ground here and there along each bank.
+		if noise.get_noise_2d(x*.6,z*.6) < -.25: continue
+		var h := rng.randf_range(8,18)*(.7 if u < 9.0 else 1.0)
+		var w := h*rng.randf_range(.30,.40)
+		transforms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(w,h,w)),Vector3(x,bank_height(x,z,noise)-.3,z)))
+		var tone := rng.randf_range(.8,1.05)
+		colors.append(Color(tone,tone,tone))
+	var tree := mat(Color.WHITE,0,.92)
+	tree.vertex_color_use_as_albedo = true
+	# pine_mesh's colours are sRGB hex; read as linear they lift the dark needles to mint.
+	tree.vertex_color_is_srgb = true
+	tree.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instances(pine_mesh(),transforms,colors,tree,dressing)
+
+# A spruce a metre tall, scaled per tree: a trunk and six drooping tiers, dark needles beneath and
+# snow lying on each tier (vertex colours, which the tree material takes).
+func pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark := Color("3a2b20")
+	ring_band(st,9,0.0,.035,.2,.02,bark,bark,0)
+	for t in 6:
+		var f := float(t)/6.0
+		var low := .1+f*.74
+		var rad := .5*(1.0-f*.8)
+		var top := low+.28-.06*f
+		var needle := Color("0a1f16").lerp(Color("15301f"),f)
+		var dusting := Color("dfe7ee").lerp(needle,.88)
+		ring_band(st,9,low-.05,rad,low+.12,rad*.5,needle,needle,t+1)
+		ring_band(st,9,low+.12,rad*.5,top,0.0,dusting,Color("e6edf3"),t+1)
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+func ring_band(st: SurfaceTool, seg: int, y0: float, r0: float, y1: float, r1: float, c0: Color, c1: Color, tier: int) -> void:
+	for k in seg:
+		var a0 := TAU*float(k)/float(seg)+float(tier)*.7
+		var a1 := TAU*float(k+1)/float(seg)+float(tier)*.7
+		var w0 := 1.0+.16*sin(float(k)*2.3+float(tier)*1.7)
+		var w1 := 1.0+.16*sin(float((k+1)%seg)*2.3+float(tier)*1.7)
+		var b0 := Vector3(cos(a0)*r0*w0,y0,sin(a0)*r0*w0)
+		var b1 := Vector3(cos(a1)*r0*w1,y0,sin(a1)*r0*w1)
+		var t0 := Vector3(cos(a0)*r1*w0,y1,sin(a0)*r1*w0)
+		var t1 := Vector3(cos(a1)*r1*w1,y1,sin(a1)*r1*w1)
+		st.set_color(c0); st.add_vertex(b0)
+		st.set_color(c1); st.add_vertex(t0)
+		st.set_color(c0); st.add_vertex(b1)
+		st.set_color(c0); st.add_vertex(b1)
+		st.set_color(c1); st.add_vertex(t0)
+		st.set_color(c1); st.add_vertex(t1)
+
+# A boulder on an ellipsoid of these radii: rounded by the river, lumpy where it split.
+func boulder_mesh(radii: Vector3, seed: int, detail: int) -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = detail
+	sphere.rings = detail/2
+	var arrays := sphere.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = seed
+	noise.frequency = .8
+	noise.fractal_octaves = 4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in index:
+		var n := verts[i].normalized()
+		st.add_vertex(n*(1.0+.14*noise.get_noise_3dv(n*1.6)+.04*noise.get_noise_3dv(n*5.0))*radii)
+	st.index()
+	st.generate_normals()
+	return st.commit()

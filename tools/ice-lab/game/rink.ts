@@ -9,6 +9,7 @@ import type { SkaterState } from "../sim/types.ts";
 import { FALL, EVENT } from "../sim/types.ts";
 import type { EdgeEvent } from "../sim/types.ts";
 import type { Params } from "../sim/params.ts";
+import type { Stone } from "./venues.ts";
 
 /** The rounded rectangle scene.ts's `ctx.roundRect(-28, -10, 56, 56, 9)` draws. */
 export const RINK = { minX: -28, maxX: 28, minY: -10, maxY: 46, corner: 9 };
@@ -91,10 +92,37 @@ function pushOffBoards(s: SkaterState, hit: RinkHit): void {
  * game reads it the same way it reads any other fall.
  */
 export function resolveRinkCollision(s: SkaterState, events: EdgeEvent[],
-  options: Partial<Pick<Params, "boardsSnapInbound" | "boardsAssistMode" | "boardsUnstickMode">> = { boardsSnapInbound: 0 }): void {
+  options: Partial<Pick<Params, "boardsSnapInbound" | "boardsAssistMode" | "boardsUnstickMode">> = { boardsSnapInbound: 0 },
+  stones: readonly Stone[] = []): void {
   if (s.fallen) return;
   const hit = rinkHit(s.pos.x, s.pos.y);
-  if (!hit) return;
+  if (hit) answerHit(s, events, hit, options);
+  // A venue's stones (game/venues.ts) answer her as the boards do: a bounce, a fall above
+  // CRASH_SPEED, the learner's slide and push-off.
+  for (const stone of stones) {
+    if (s.fallen) return;
+    const onStone = stoneHit(s.pos.x, s.pos.y, stone);
+    if (onStone) answerHit(s, events, onStone, options);
+  }
+}
+
+/** m her centre keeps from a stone's face: about half her shoulders, so she doesn't sink into the rock. AUTHORED. */
+export const STONE_BODY = 0.3;
+
+/**
+ * Inward unit normal (pointing into the stone, as rinkHit's points into the boards) and how far
+ * inside the stone's reach `x,y` is, or null while clear of it.
+ */
+export function stoneHit(x: number, y: number, stone: Stone): RinkHit | null {
+  const dx = x - stone.x, dy = y - stone.y;
+  const d = Math.hypot(dx, dy), reach = stone.r + STONE_BODY;
+  if (d >= reach) return null;
+  if (d < 1e-9) return { nx: -1, ny: 0, penetration: reach };
+  return { nx: -dx / d, ny: -dy / d, penetration: reach - d };
+}
+
+function answerHit(s: SkaterState, events: EdgeEvent[], hit: RinkHit,
+  options: Partial<Pick<Params, "boardsSnapInbound" | "boardsAssistMode" | "boardsUnstickMode">>): void {
   if (options.boardsAssistMode === 1) return assistBoards(s, hit);
   hardBoards(s, events, hit, options);
   // boardsUnstickMode: slow against the boards, she pushes off them (every mode; the bounce and
