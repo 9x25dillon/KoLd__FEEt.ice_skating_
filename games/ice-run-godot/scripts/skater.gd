@@ -336,17 +336,40 @@ func _ready() -> void:
 	breath_vapor.gravity = Vector3(0,.35,0)
 	breath_vapor.initial_velocity_min = .18
 	breath_vapor.initial_velocity_max = .42
-	breath_vapor.scale_amount_min = .028
-	breath_vapor.scale_amount_max = .068
-	var mist_mesh := SphereMesh.new()
-	mist_mesh.radius = 1
-	mist_mesh.height = 2
-	mist_mesh.radial_segments = 6
-	mist_mesh.rings = 3
+	# Each puff is a soft round sprite facing the camera, not a 6-sided sphere: those drew as
+	# hard-edged pale polygons trailing behind her. A puff spreads as it drifts, fading in and out.
+	breath_vapor.scale_amount_min = .09
+	breath_vapor.scale_amount_max = .16
+	var spread_curve := Curve.new()
+	spread_curve.add_point(Vector2(0,.35))
+	spread_curve.add_point(Vector2(1,1))
+	breath_vapor.scale_amount_curve = spread_curve
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0,.25,1])
+	fade.colors = PackedColorArray([Color(1,1,1,0),Color(1,1,1,1),Color(1,1,1,0)])
+	breath_vapor.color_ramp = fade
+	var puff := GradientTexture2D.new()
+	puff.fill = GradientTexture2D.FILL_RADIAL
+	puff.fill_from = Vector2(.5,.5)
+	puff.fill_to = Vector2(1,.5)
+	puff.width = 64
+	puff.height = 64
+	var falloff := Gradient.new()
+	falloff.offsets = PackedFloat32Array([0,.45,1])
+	falloff.colors = PackedColorArray([Color(1,1,1,1),Color(1,1,1,.45),Color(1,1,1,0)])
+	puff.gradient = falloff
+	var mist_mesh := QuadMesh.new()
+	mist_mesh.size = Vector2(1,1)
 	var mist_mat := StandardMaterial3D.new()
 	mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mist_mat.albedo_color = Color(.88,.94,1.0,.14)
+	mist_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	# Without this a billboard drops the particle's scale and every puff is a metre across.
+	mist_mat.billboard_keep_scale = true
+	mist_mat.vertex_color_use_as_albedo = true
+	mist_mat.albedo_texture = puff
+	mist_mat.albedo_color = Color(.88,.94,1.0,.12)
+	mist_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mist_mesh.material = mist_mat
 	breath_vapor.mesh = mist_mesh
 	add_child(breath_vapor)
