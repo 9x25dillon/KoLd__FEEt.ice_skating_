@@ -330,6 +330,9 @@ func _ready() -> void:
 	breath_vapor.amount = 14
 	breath_vapor.lifetime = 1.15
 	breath_vapor.emitting = false
+	# The same puffs every run, so stills and replays match.
+	breath_vapor.use_fixed_seed = true
+	breath_vapor.seed = 1
 	breath_vapor.local_coords = false
 	breath_vapor.direction = Vector3(0,.22,-1)
 	breath_vapor.spread = 28.0
@@ -1424,7 +1427,9 @@ func _process(dt: float) -> void:
 		sparkle_spray.spread = 34.0 if hard_slip else 16.0
 	if breath_vapor != null:
 		var wind_now := clampf(float(state.get("wind",1.0)),0.0,1.0)
-		var exhale := sin(Time.get_ticks_msec() * 0.00145) > .35
+		# She breathes on the sim's clock (120 ticks a second), not the computer's, so a replay
+		# or a still at a given tick breathes the same way every run. One breath about every 4.3 s.
+		var exhale := sin(float(state.get("tick",0)) / 120.0 * 1.45) > .35
 		breath_vapor.position = neck + Vector3(0,.14,-.14)
 		breath_vapor.emitting = effects_active and not ghost_mode and not air and not bool(state.fallen) and (wind_now < .92 or exhale)
 	if hero_rim != null:
