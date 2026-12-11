@@ -42,6 +42,12 @@ information. These are actual game captures, not concept art.
   athlete models draw boots, blade, laces and heel as separate materials; the first skater
   model has no laces material and the Berserker keeps his own. Stills: `docs/presentation/skates/`
   (`pose_clip.mjs --skates=<id>`, then `pose_lab.gd --view=boots`).
+- **Tights over the boot:** the competition skaters (athlete, builds, rivals) wear their skin-tone
+  tights pulled down over the white boot, heel, shaft and laces, leaving the toe box white, as
+  most women's competition photos show. It is the `Tights over boot` surface, in the leg's own
+  tone; a boot colour from Settings → Skates takes it off so the colour shows. Those models import
+  without generated LODs: the simplifier pushed the boot through the cover's 1.2 mm.
+  Still: `docs/presentation/skates/tights-over-the-boot.jpg`.
 
 ![Native game menu](../../docs/presentation/grand-prix-menu.png)
 
