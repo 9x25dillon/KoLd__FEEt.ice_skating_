@@ -637,6 +637,10 @@ void AIceRunHUD::DrawHUD()
 		Line(Mode->AnnouncementTitle(), PX + 22.f * U, AY, FLinearColor(Champagne.R, Champagne.G, Champagne.B, Fade), 1.25f * U, Large);
 		Line(Mode->AnnouncementDetail(), PX + 22.f * U, AY, FLinearColor(Ink.R, Ink.G, Ink.B, Fade), .85f * U, Medium);
 	}
+	const TSharedPtr<FJsonObject> PilotPad = Obj(Raw, TEXT("pilotPad"));
+	if (PilotPad.IsValid()) ComputerPad(PilotPad, U);
+	const TSharedPtr<FJsonObject> CommentaryCue = Obj(Raw, TEXT("commentary"));
+	if (CommentaryCue.IsValid()) Commentary(CommentaryCue, U);
 	ElementCard(Raw, U);
 	float NY = Canvas->ClipY - Margin - 20.f * U;
 	if (!Mode->Notice().IsEmpty())
@@ -747,6 +751,141 @@ void AIceRunHUD::ElementCard(const TSharedPtr<FJsonObject>& Raw, float U)
 			WX += ChipW + 6.f * U;
 		}
 	}
+}
+
+
+void AIceRunHUD::ComputerPad(const TSharedPtr<FJsonObject>& Pad, float U)
+{
+	if (!Pad.IsValid())
+	{
+		return;
+	}
+	UFont* Medium = GEngine->GetMediumFont();
+	const float Scale = .82f * U;
+	const float Width = FMath::Min(Canvas->ClipX * .30f, 420.f * U);
+	auto Wrap = [this, Medium, Scale](const FString& Text, float MaxWidth)
+	{
+		TArray<FString> Words;
+		Text.ParseIntoArray(Words, TEXT(" "), true);
+		TArray<FString> Lines;
+		FString Current;
+		for (const FString& Word : Words)
+		{
+			const FString Candidate = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+			float W = 0.f, H = 0.f;
+			Canvas->StrLen(Medium, Candidate, W, H);
+			if (!Current.IsEmpty() && W * Scale > MaxWidth)
+			{
+				if (Lines.Num() + 1 >= 2)
+				{
+					Lines.Add(Current + TEXT("…"));
+					return Lines;
+				}
+				Lines.Add(Current);
+				Current = Word;
+			}
+			else
+			{
+				Current = Candidate;
+			}
+		}
+		if (!Current.IsEmpty()) Lines.Add(Current);
+		return Lines;
+	};
+	const TArray<FString> Doing = Wrap(Str(Pad, TEXT("doing")), Width - 32.f * U);
+	TArray<FString> Used;
+	const TCHAR* const Roles[] = {TEXT("A  push · get up"), TEXT("B  three-turn"), TEXT(""), TEXT("Y  spin"), TEXT(""), TEXT(""), TEXT("LT  left knee"), TEXT("RT  right knee"), TEXT(""), TEXT(""), TEXT("L3  toe · load"), TEXT("R3")};
+	const TArray<TSharedPtr<FJsonValue>>* Buttons = nullptr;
+	if (Pad->TryGetArrayField(TEXT("buttons"), Buttons))
+	{
+		for (int32 I : {0, 1, 3, 6, 7, 10, 11})
+		{
+			if (Buttons->IsValidIndex(I) && (*Buttons)[I]->AsNumber() > .05 && Roles[I][0] != 0) Used.Add(Roles[I]);
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Axes = nullptr;
+	if (Pad->TryGetArrayField(TEXT("axes"), Axes) && Axes->IsValidIndex(0) && FMath::Abs(float((*Axes)[0]->AsNumber())) > .05)
+	{
+		Used.Insert(TEXT("Sticks  lean"), 0);
+	}
+	const FString Legend = Used.Num() == 0 ? TEXT("Hands off: the skater glides") : FString::Join(Used, TEXT("   ·   "));
+	const TArray<FString> LegendLines = Wrap(Legend, Width - 32.f * U);
+	const float Height = (72.f + (Doing.Num() + LegendLines.Num()) * 22.f) * U;
+	const float X = Canvas->ClipX - Width - 36.f * U;
+	const float Y = Canvas->ClipY - Height - 54.f * U;
+	Panel(X, Y, Width, Height, FLinearColor(.035f, .06f, .095f, .97f));
+	Panel(X, Y, Width, 4.f * U, FLinearColor(.40f, .82f, .77f, 1.f));
+	float At = Y + 18.f * U;
+	Line(TEXT("THE COMPUTER'S HANDS  ·  SIMULATION"), X + 16.f * U, At, FLinearColor(.40f, .82f, .77f, 1.f), .68f * U, Medium);
+	for (const FString& Text : Doing) Line(Text, X + 16.f * U, At, Ink, Scale, Medium);
+	At += 4.f * U;
+	for (const FString& Text : LegendLines) Line(Text, X + 16.f * U, At, Used.Num() > 0 ? Ink : Soft, .70f * U, Medium);
+}
+
+void AIceRunHUD::Commentary(const TSharedPtr<FJsonObject>& Cue, float U)
+{
+	if (!Cue.IsValid())
+	{
+		return;
+	}
+	const FString Text = Str(Cue, TEXT("text"));
+	const float Alpha = FMath::Clamp(float(Num(Cue, TEXT("alpha"), 1.0)), 0.f, 1.f);
+	if (Text.IsEmpty() || Alpha <= .02f)
+	{
+		return;
+	}
+	UFont* Medium = GEngine->GetMediumFont();
+	const float Scale = .78f * U;
+	const float SafeLeft = 412.f * U;
+	const float SafeRight = Canvas->ClipX - 230.f * U;
+	const float Width = FMath::Min(560.f * U, FMath::Max(320.f * U, SafeRight - SafeLeft));
+	auto Wrap = [this, Medium, Scale](const FString& Value, float MaxWidth)
+	{
+		TArray<FString> Words;
+		Value.ParseIntoArray(Words, TEXT(" "), true);
+		TArray<FString> Lines;
+		FString Current;
+		for (const FString& Word : Words)
+		{
+			const FString Candidate = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+			float W = 0.f, H = 0.f;
+			Canvas->StrLen(Medium, Candidate, W, H);
+			if (!Current.IsEmpty() && W * Scale > MaxWidth)
+			{
+				if (Lines.Num() + 1 >= 2)
+				{
+					Lines.Add(Current + TEXT("…"));
+					return Lines;
+				}
+				Lines.Add(Current);
+				Current = Word;
+			}
+			else
+			{
+				Current = Candidate;
+			}
+		}
+		if (!Current.IsEmpty()) Lines.Add(Current);
+		return Lines;
+	};
+	const TArray<FString> Lines = Wrap(Text, Width - 32.f * U);
+	if (Lines.Num() == 0)
+	{
+		return;
+	}
+	const FString Speaker = Str(Cue, TEXT("speakerName")).IsEmpty() ? TEXT("BOOTH") : Str(Cue, TEXT("speakerName")).ToUpper();
+	const FString Role = Str(Cue, TEXT("role")).ToUpper();
+	const FString Header = Role.IsEmpty() ? Speaker : Speaker + TEXT("  ·  ") + Role;
+	const bool bColour = Str(Cue, TEXT("speaker")) == TEXT("color");
+	const FLinearColor Accent = bColour ? FLinearColor(.49f, .77f, .85f, Alpha) : FLinearColor(Champagne.R, Champagne.G, Champagne.B, Alpha);
+	const float Height = (28.f + Lines.Num() * 17.f) * U;
+	const float X = FMath::Clamp(Canvas->ClipX * .5f - Width * .5f, SafeLeft, FMath::Max(SafeLeft, SafeRight - Width));
+	const float Y = FMath::Max(212.f * U, Canvas->ClipY * .65f - Height);
+	Panel(X, Y, Width, Height, FLinearColor(.035f, .065f, .10f, .9f * Alpha));
+	Panel(X, Y, Width, 2.f * U, Accent);
+	float At = Y + 10.f * U;
+	Line(Header, X + 16.f * U, At, Accent, .66f * U, Medium);
+	for (const FString& LineText : Lines) Line(LineText, X + 16.f * U, At, FLinearColor(Ink.R, Ink.G, Ink.B, Alpha), Scale, Medium);
 }
 
 void AIceRunHUD::Bar(float X, float Y, float W, float Fill, const FLinearColor& Color, float U)

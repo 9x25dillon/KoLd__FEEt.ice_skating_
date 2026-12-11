@@ -368,3 +368,36 @@ test("the frame's footPrep is parsed and IceSkater blends toward it at PREP_RATE
   const swingIdx = skaterCpp.indexOf('Free = H + RotY(Free - H, S.FreeSwing);');
   assert.ok(blendIdx > 0 && swingIdx > blendIdx, 'footPrep blend runs before sim freeSwing');
 });
+
+test('Unreal ports the presentation-only flashes, pad overlay, commentary and soundscape contracts', () => {
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const gdBroadcast = readFileSync(join(godot, 'scripts/broadcast.gd'), 'utf8');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const modeHeader = read('Source/IceRun/IceRunGameMode.h');
+  const menus = read('Source/IceRun/IceRunMenus.cpp');
+  const rink = read('Source/IceRun/IceRink.cpp');
+  const hud = read('Source/IceRun/IceRunHUD.cpp');
+  const soundHeader = read('Source/IceRun/IceSound.h');
+  const sound = read('Source/IceRun/IceSound.cpp');
+  assert.match(main, /flashes_enabled = bool\(saved\.get\("flashes",true\)\)/);
+  assert.match(menus, /TryGetBoolField\(TEXT\("flashes"\), bFlashesEnabled\)/);
+  assert.match(menus, /SetBoolField\(TEXT\("flashes"\), bFlashesEnabled\)/);
+  assert.match(menus, /Flashes & flashbulbs/);
+  assert.match(menus, /Speed lines, vignette and vibration are unchanged/);
+  assert.match(modeHeader, /bool FlashesEnabled\(\) const/);
+  assert.match(modeHeader, /bool bFlashesEnabled = true/);
+  assert.match(rink, /SetFlashPolicy\(double Policy\)/);
+  assert.match(rink, /TEXT\("flash_strength"\)/);
+  assert.match(hud, /pilotPad/);
+  assert.match(hud, /THE COMPUTER'S HANDS  ·  SIMULATION/);
+  assert.match(hud, /Lines\.Num\(\) \+ 1 >= 2/);
+  assert.match(hud, /SafeLeft = 412\.f \* U/);
+  assert.match(gdBroadcast, /data\.get\("commentary"\)/);
+  for (const field of ['musicDuckDb', 'anticipationHush', 'fallSilence', 'interiority', 'edgeToneGain', 'edgeToneHz', 'clothRush', 'breathGain', 'breathRateHz', 'toePickImpulse', 'clapPulse']) {
+    assert.match(mode, new RegExp(field));
+  }
+  assert.match(soundHeader, /SetSoundscape\(/);
+  assert.match(sound, /CrowdScale/);
+  assert.match(sound, /EdgePhase/);
+  assert.match(mode, /bRumbleOn/);
+});

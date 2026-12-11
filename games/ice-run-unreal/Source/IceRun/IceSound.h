@@ -26,6 +26,8 @@ public:
 	void Set(float InSpeed, float InLevel, float InScrape, bool bInLive);
 	/** Game thread: a landing. A clean one swells the crowd more. */
 	void Land(bool bClean);
+	/** Game thread: presentation-only soundscape fields from the bridge snapshot. */
+	void SetSoundscape(float InMusicDuckDb, float InHush, float InFallSilence, float InInteriority, float InEdgeGain, float InEdgeHz, float InClothRush, float InBreathGain, float InBreathHz, float InToePick, float InClapPulse);
 
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
 	virtual Audio::EAudioMixerStreamDataFormat::Type GetGeneratedPCMDataFormat() const override { return Audio::EAudioMixerStreamDataFormat::Float; }
@@ -40,6 +42,17 @@ private:
 	std::atomic<bool> bLive{false};
 	std::atomic<int32> Landings{0};
 	std::atomic<bool> bLastClean{true};
+	std::atomic<float> MusicDuckDb{0.f};
+	std::atomic<float> Hush{0.f};
+	std::atomic<float> FallSilence{0.f};
+	std::atomic<float> Interiority{0.f};
+	std::atomic<float> EdgeGain{0.f};
+	std::atomic<float> EdgeHz{520.f};
+	std::atomic<float> ClothRush{0.f};
+	std::atomic<float> BreathGain{0.f};
+	std::atomic<float> BreathHz{.35f};
+	std::atomic<float> ToePick{0.f};
+	std::atomic<float> ClapPulse{0.f};
 
 	// The audio thread's own.
 	bool bStarted = false;
@@ -49,5 +62,8 @@ private:
 	float CrowdFilter = 0.f;
 	float CrowdSwell = 0.f;
 	float LandingEnvelope = 0.f;
+	float EdgePhase = 0.f;
+	float BreathPhase = 0.f;
+	float RoomFilter = 0.f;
 	FRandomStream Noise;
 };

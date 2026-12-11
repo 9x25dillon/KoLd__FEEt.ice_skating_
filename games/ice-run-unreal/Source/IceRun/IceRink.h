@@ -56,6 +56,8 @@ public:
 	void CrowdReact(double Amount);
 	/** Each frame: where the skater is, for the audience's heads, and how roused the hall still is. */
 	void UpdateCrowd(const FVector& SkaterAt, float Dt);
+	/** Photosensitivity policy for stadium flash strength; clamped and presentation-only. */
+	void SetFlashPolicy(double Policy);
 
 	/**
 	 * tools/ice-lab/game/venues.ts: rebuild the room around the same ice for a venue from the bridge
@@ -148,6 +150,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CrowdMaterial;
 	double CrowdMood = 0.0;
+	double FlashPolicy = 1.0;
 	/** The spectator body and its M_Crowd look, kept for the judges' panel (seated the same way). */
 	UPROPERTY()
 	TObjectPtr<class UStaticMesh> CrowdBody;
