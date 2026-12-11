@@ -615,6 +615,16 @@ func apply_skates(look: Dictionary) -> void:
 	skates_look = look
 	if model: recolour(model)
 
+var _hidden_cover_material: StandardMaterial3D
+# Every fragment fails the scissor: the surface draws nothing and casts no shadow.
+func _hidden_cover() -> StandardMaterial3D:
+	if _hidden_cover_material == null:
+		_hidden_cover_material = StandardMaterial3D.new()
+		_hidden_cover_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_hidden_cover_material.alpha_scissor_threshold = .5
+		_hidden_cover_material.albedo_color = Color(1,1,1,0)
+	return _hidden_cover_material
+
 func _apply_blade_steel(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
 	var steel := base.duplicate() as BaseMaterial3D
 	steel.metallic = .94
@@ -655,6 +665,21 @@ func recolour(node: Node) -> int:
 				continue
 			if part == "blade" and base:
 				_apply_blade_steel(node, i, base)
+				continue
+			# Tights over the boot (build_athlete.py), worn on the model's own white boot. A boot
+			# colour from the skates menu takes them off so the colour shows; an atelier design
+			# tints them as it tints the legs' tights.
+			if base and base.resource_name == "Tights over boot":
+				var boot_coloured: bool = skates_look.has("boot") and not bool(skates_look.boot.native)
+				if boot_coloured:
+					node.set_surface_override_material(i, _hidden_cover())
+					continue
+				var over := base.duplicate() as BaseMaterial3D
+				if bool(skin.get("custom",false)):
+					var wanted := Color.html(str(skin.get("tights","d4a68b")))
+					var own := Color("d9b39b")
+					over.albedo_color = Color(base.albedo_color.r*minf(wanted.r/own.r,1.4),base.albedo_color.g*minf(wanted.g/own.g,1.4),base.albedo_color.b*minf(wanted.b/own.b,1.4))
+				node.set_surface_override_material(i, over)
 				continue
 			# Painted skin and hair keep their paint; the cards among them cut out by alpha.
 			if base and base.albedo_texture:

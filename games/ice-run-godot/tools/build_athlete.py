@@ -609,6 +609,26 @@ for s in range(SEGS):
 # On tailored looks the band is a leather belt.
 trim_objs.append(own_mesh('Waist band',band_v,band_f,leather if TAILORED else crystal,band_w))
 
+# ---- over-the-boot tights: their colour ----
+# Competition skaters pull skin-tone tights down over the boot (the owner's reference photos,
+# 2026-12-10), so the leg runs on unbroken to the blade. The cover is untextured: its colour is
+# the leg's own paint just above the boot, averaged in linear light, and lighter, as nylon over
+# white leather reads beige in the photos. Tailored looks keep trousers over bare boots.
+over_boot=None
+if not TAILORED:
+ import numpy as np
+ paint=next(n.image for n in tights.node_tree.nodes if n.type=='TEX_IMAGE')
+ PW,PH=paint.size;px=np.empty(PW*PH*4,dtype=np.float32);paint.pixels.foreach_get(px);px=px.reshape(PH,PW,4)
+ uvs=body.data.uv_layers.active.data
+ picks=[]
+ for poly in body.data.polygons:
+  if poly.material_index!=1 or not boot_top-.02<poly.center.z<boot_top+.1:continue
+  for li in poly.loop_indices:
+   u,v=uvs[li].uv;picks.append(px[min(PH-1,max(0,int(v*PH))),min(PW-1,max(0,int(u*PW))),:3])
+ mean=np.mean(picks,axis=0)
+ lin=[float(c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4) for c in mean]
+ over_boot=material('Tights over boot',tuple(a*.72+b*.28 for a,b in zip(lin,(.90,.88,.82))),0,.48)
+
 # ---- steel, sole and laces, built along each foot's own axis ----
 parts=[]
 for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
@@ -663,6 +683,7 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
    f.append((p+j,p+n,q+n,q+j))
  f.append(tuple(range(RING-1,-1,-1)))
  parts.append(own_mesh('Boot '+side,v,f,leather,w))
+ boot_rings=[v[i*RING:(i+1)*RING] for i in range(len(rows))];boot_obj=parts[-1]
  # A dark padded collar closes the top of the shaft around the leg.
  z,fr,bk,half=rows[-1]
  centre_s=(fr+bk)/2;reach=(fr-bk)/2
@@ -676,6 +697,85 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
    n=(j+1)%RING;p=i*RING;q=(i+1)*RING
    f.append((p+j,p+n,q+n,q+j))
  parts.append(own_mesh('Boot collar '+side,v,f,sole_mat,w))
+ if over_boot:
+  # The tights over the boot: a shell lofted on the boot's own columns, 1.2 mm proud of the
+  # leather. Its hem lies on the sole at the heel and along the sides, and climbs over the
+  # instep in front of the ball of the foot, so the toe box stays white. It stands clear of
+  # the laces where they cross the front, wraps the padded collar, and ends on the leg above.
+  ob_top=rows[-1][0];ob_lift=ankle_z-welt
+  def on_boot(z,j):
+   for i in range(len(rows)-1):
+    z0,z1=rows[i][0],rows[i+1][0]
+    if z0<=z<=z1:return boot_rings[i][j].lerp(boot_rings[i+1][j],(z-z0)/(z1-z0))
+   return (boot_rings[-1] if z>ob_top else boot_rings[0])[j].copy()
+  HEM_SOLE=welt+.004;HEM_TOE=welt+ob_lift*.62
+  toe_from,vamp=front_end-.125,front_end-.07
+  def ob_hem(s):
+   k=max(0,min(1,(s-toe_from)/(vamp-toe_from)));k=k*k*(3-2*k)
+   return HEM_SOLE+(HEM_TOE-HEM_SOLE)*k
+  starts=[]
+  for j in range(RING):
+   z=HEM_SOLE
+   while z<ob_top-.02 and z<ob_hem((on_boot(z,j)-ankle).dot(forward)):z+=.0005
+   starts.append(z)
+  K=32
+  cv,cf,cw=[],[],[]
+  for k in range(K+1):
+   zs=[s+(ob_top-s)*k/K for s in starts]
+   centre_at={}
+   for j in range(RING):
+    z=zs[j];p=on_boot(z,j)
+    key=round(z,4)
+    if key not in centre_at:
+     ring=[on_boot(z,i) for i in range(RING)]
+     centre_at[key]=sum(ring,Vector())/RING
+    out=p-centre_at[key];out.z=0
+    out=out.normalized() if out.length>1e-6 else Vector((0,0,0))
+    l=(p-ankle).dot(lateral)
+    ahead=(p-centre_at[key]).dot(forward)>0
+    # The hem tucks in to the leather, so its edge shows no gap.
+    q=p+out*(.0004 if k==0 else .0012)
+    # The laces cross at the shaft's front line across their whole 32 mm, each a straight
+    # chord climbing 13 mm, so toward their ends, and where the instep bends, they stand clear
+    # of the leather: the tights stretch flat over them, a panel 3.8 mm proud of the crossing
+    # (its 2.3 mm cord and a margin) that slopes back to the leather beyond the laces' ends.
+    # The hem rides the panel too, 2.8 mm under it, an elastic lip rather than a step down to
+    # the leather that the ambient occlusion darkens into a crease.
+    if ahead and z>rows[2][0]+.006:
+     z0=rows[2][0]+.012+max(0,math.floor((z-rows[2][0]-.012)/.0135))*.0135
+     t=max(0,min(1,(z-z0)/.013))
+     cross=front_at(z0)+(front_at(z0+.013)-front_at(z0))*t
+     tent=max(front_at(z),cross)+(.001 if k==0 else .0038)-max(0,abs(l)-.017)*.6
+     s=(q-ankle).dot(forward)
+     if s<tent:q=q+forward*(tent-s)
+    cv.append(q)
+    blend=max(0,min(1,(z-ankle_z+.01)/.1))
+    cw.append({'Foot'+side:1-blend,'Shin'+side:blend})
+  # Over the collar (1.02 of the shaft's top at its widest) and on to the leg above it.
+  z,fr,bk,half=rows[-1]
+  cs=(fr+bk)/2;reach=(fr-bk)/2
+  leg=[p.co for p in body.data.vertices if (p.co.x>0)==(sign>0) and abs(p.co.z-(ob_top+.014))<.006]
+  if leg:
+   along=[(p-ankle).dot(forward) for p in leg];across=[(p-ankle).dot(lateral) for p in leg]
+   lcs=(max(along)+min(along))/2;lreach=(max(along)-min(along))/2;lhalf=(max(across)-min(across))/2
+  else:
+   lcs,lreach,lhalf=cs,reach-.003,half-.003
+  for zz,c0,r0,h0 in ((ob_top+.003,cs,reach*1.02+.0015,half*1.02+.0015),(ob_top+.014,lcs,lreach+.0012,lhalf+.0012)):
+   for j in range(RING):
+    a=2*math.pi*j/RING
+    cv.append(at(c0+r0*math.cos(a),h0*math.sin(a),zz));cw.append({'Shin'+side:1})
+  for i in range(K+2):
+   for j in range(RING):
+    n=(j+1)%RING;p=i*RING;q=(i+1)*RING
+    cf.append((p+j,p+n,q+n,q+j))
+  cover=own_mesh('Tights over boot '+side,cv,cf,over_boot,cw)
+  # Its rings climb at a different height in each column, from that column's hem, so its own
+  # smooth normals band across the shaft: it takes the boot's, and shades as leather under cloth.
+  dt=cover.modifiers.new('Boot normals','DATA_TRANSFER');dt.object=boot_obj
+  dt.use_loop_data=True;dt.data_types_loops={'CUSTOM_NORMAL'};dt.loop_mapping='POLYINTERP_NEAREST'
+  bpy.ops.object.select_all(action='DESELECT');cover.select_set(True);bpy.context.view_layer.objects.active=cover
+  bpy.ops.object.modifier_apply(modifier=dt.name)
+  parts.append(cover)
  if TAILORED:
   # The trousers over the boot (is_trouser kept the leg's faces down to the slanted hem): every
   # trouser point inside the boot's outline, grown by an ease that deepens toward the hem, is lifted
@@ -783,6 +883,12 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
    base_i=len(v)
    u=(b-a).normalized();n=u.cross(forward).normalized()*.0011;m=u.cross(n).normalized()*.0011
    for c in (a,b):
+    if over_boot:
+     # Under the tights the laces bend at the ankle with the boot and the cloth over them, on
+     # the boot's own Foot/Shin blend: bound to one bone they would push through when it flexes.
+     lb=max(0,min(1,(c.z-ankle_z+.01)/.1))
+     v.extend([c+n,c+m,c-n,c-m]);w.extend([{'Foot'+side:1-lb,'Shin'+side:lb}]*4)
+     continue
     v.extend([c+n,c+m,c-n,c-m]);w.extend([{'Foot'+side:1} if z<ankle_z else {'Shin'+side:1}]*4)
    for j in range(4):
     p=(j+1)%4
