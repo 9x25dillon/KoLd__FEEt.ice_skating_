@@ -188,6 +188,11 @@ skin=material('Warm porcelain',(1,1,1),0,.46,SKIN)
 tights=material('Trouser wool',(.016,.017,.022),0,.62) if TAILORED else material('Skin-tone tights',(1,1,1),0,.56,SKIN)
 bodice=material('Coach jacket',(.03,.048,.072),0,.68) if COACH else material('Midnight plum satin',(.02,.032,.065),.05,.55) if MENSWEAR else material('Midnight plum satin',(.025,.09,.14),.12,.3)
 skirt_mat=material('Flowing skirt satin',(.025,.09,.14),.12,.3)
+# The sheer overskirt (skater.gd draws it with shaders/chiffon.gdshader); half see-through here,
+# so a client that takes the GLB's own materials blends it too.
+chiffon=material('Chiffon overskirt',(.025,.09,.14),0,.5)
+chiffon.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.5
+chiffon.surface_render_method='BLENDED'
 sleeve=material('Illusion sleeve',(.31,.23,.23),0,.53)
 hair=material('Espresso hair',(1,1,1),0,.42,LOOK['hair_png'] if LOOK else 'ponytail01_diffuse.png',True)
 crystal=material('Champagne crystals',(.85,.72,.48),.75,.18)
@@ -526,27 +531,32 @@ def needed_flare(s):
 panel_flare=[needed_flare(s) for s in range(SEGS)]
 for _ in range(4):panel_flare=[max(panel_flare[k],sum(panel_flare[(k+o)%SEGS] for o in range(-3,4))/7) for k in range(SEGS)]
 panel_flare=[sum(panel_flare[(k+o)%SEGS] for o in range(-3,4))/7 for k in range(SEGS)]
-# Knife pleats: each rises slowly, then folds back sharply. 144 segments make six to a pleat.
-PLEATS=24
-PLEAT_DEPTH=.012
-def knife_pleat(a):
- place=(a/(2*math.pi)*PLEATS)%1
- return PLEAT_DEPTH*(place/.8 if place<.8 else (1-place)/.2)
+# Chiffon over a lining (the owner's reference photos, 2026-12-10), in place of knife pleats:
+# the outer layer is a sheer, softly gathered overskirt whose hem falls in handkerchief points;
+# the inner one an opaque lining, plain and 2.2 cm shorter, so its edge shows through the
+# chiffon. Its own generator, seeded by the skater, so each hem differs and nothing drawn from
+# `random` after it (the crystals) moves.
+cut=random.Random(NAME)
+GATHERS=[(cut.uniform(.003,.005),n,cut.uniform(0,6.28)) for n in (17,29)]
+def gathered(a):return .008+sum(amp*math.sin(a*n+ph) for amp,n,ph in GATHERS)
+PETALS,PETAL_DROP,petal_phase=5,.045,cut.uniform(0,6.28)
+def petal(a):return PETAL_DROP*(.5+.5*math.cos(PETALS*a+petal_phase))**4
+skirt_t,skirt_layer=[],[]
 for layer,(drop,flare) in enumerate(((0,0),(-.022,.025))):
  first=len(skirt_v)
  for j in range(ROWS+1):
   t=j/ROWS
   for s in range(SEGS):
    a=2*math.pi*s/SEGS
-   # Knife pleats deepening to the hem, longer behind than in front.
+   # Longer behind than in front; the chiffon's hem falls lower again at its points.
    back=max(0,math.sin(a))
-   z=skirt_top+((hem_z-drop-.02*back)-skirt_top)*t
-   # One curve from waist to hem, as cloth hangs; pleats and drape deepen toward the hem.
-   r=waist_r[s]+.004+panel_flare[s]*t**PANEL_CURVE+(sum(amp*math.sin(a*n+ph) for amp,n,ph in drape)+knife_pleat(a))*t**1.2
-   # The inner layer hangs just inside the outer one, so the two can never cross.
-   if layer==1:r-=.003+flare*t
+   z=skirt_top+((hem_z-drop-.02*back-(petal(a) if layer==0 else 0))-skirt_top)*t
+   # One curve from waist to hem, as cloth hangs; the drape deepens toward the hem.
+   hang=waist_r[s]+.004+panel_flare[s]*t**PANEL_CURVE+sum(amp*math.sin(a*n+ph) for amp,n,ph in drape)*t**1.2
+   # The chiffon gathers outside the lining, which hangs inside it, so the two can never cross.
+   r=hang+gathered(a)*t**1.2 if layer==0 else hang-.003-flare*t
    x=math.cos(a)*r;y=math.sin(a)*r
-   skirt_v.append(Vector((x,y,z)))
+   skirt_v.append(Vector((x,y,z)));skirt_t.append(t);skirt_layer.append(layer)
    # Each vertex hangs between its two nearest panels, so the skirt stays one cloth.
    u=s/SEGS*PANELS;i=int(u)%PANELS;f=u-int(u)
    skirt_w.append({'Skirt%02d'%i:1-f,'Skirt%02d'%((i+1)%PANELS):f})
@@ -565,6 +575,14 @@ else:
   bone('Skirt%02d'%i,skirt_v[s],skirt_v[s+ROWS*SEGS],'Hips')
  bpy.ops.object.mode_set(mode='OBJECT')
  skirt=own_mesh('Skirt',skirt_v,skirt_f,skirt_mat,skirt_w)
+ # The outer layer's faces (built first) are chiffon; the lining keeps the costume's satin.
+ skirt.data.materials.append(chiffon)
+ for poly in skirt.data.polygons:
+  if skirt_layer[poly.vertices[0]]==0:poly.material_index=1
+ # The second UV, shared with the sleeves' fade (only two reach Godot): x is waist (0) to hem (1).
+ skirt.data.uv_layers.new(name='UVMap')
+ drop_uv=skirt.data.uv_layers.new(name='SleeveFade')
+ for li,loop in enumerate(skirt.data.loops):drop_uv.data[li].uv=(skirt_t[loop.vertex_index],0)
 
 # ---- crystals along the neckline, thinning down the bodice (none on the coach) ----
 gems=[]

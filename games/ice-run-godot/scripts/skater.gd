@@ -27,7 +27,7 @@ var model_path := "res://assets/generated/skater.glb"
 # catalog) recolour tools/build_skater.py's material slots by name. A model
 # without these names — the Berserker — keeps its own authored materials.
 const SKIN_SLOTS := {
-	"Midnight plum satin": "bodice", "Flowing skirt satin": "skirt", "Illusion sleeve": "sleeve",
+	"Midnight plum satin": "bodice", "Flowing skirt satin": "skirt", "Chiffon overskirt": "skirt", "Illusion sleeve": "sleeve",
 	"Champagne crystals": "trim", "Espresso hair": "hair", "Warm porcelain": "skin", "Skin-tone tights": "tights",
 }
 var skin: Dictionary = {}
@@ -730,6 +730,14 @@ func recolour(node: Node) -> int:
 					cloth.shader = load("res://shaders/sheer.gdshader")
 					cloth.set_shader_parameter("tint",worn.albedo_color)
 					node.set_surface_override_material(i,cloth)
+					count += 1
+					continue
+				# The sheer overskirt over the lining stays chiffon whatever the lining's fabric.
+				if base.resource_name == "Chiffon overskirt":
+					cloth.shader = load("res://shaders/chiffon.gdshader")
+					cloth.set_shader_parameter("tint",worn.albedo_color)
+					node.set_surface_override_material(i,cloth)
+					cloth_materials.append(cloth)
 					count += 1
 					continue
 				cloth.shader = load("res://shaders/fabric.gdshader")
