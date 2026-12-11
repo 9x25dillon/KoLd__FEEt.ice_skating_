@@ -137,6 +137,8 @@ public:
 	const FString& AnnouncementTitle() const { return AnnounceTitle; }
 	const FString& AnnouncementDetail() const { return AnnounceDetail; }
 	double AnnouncementLeft() const { return AnnounceLeft; }
+	/** Godot's photosensitivity policy: presentation flashes only; simulation and rumble are unchanged. */
+	bool FlashesEnabled() const { return bFlashesEnabled; }
 	const FString& Notice() const { return NoticeText; }
 	const FString& Setup() const { return SetupId; }
 	bool Operational() const { return bOperational; }
@@ -390,6 +392,8 @@ private:
 	double PhotoSaveIn = -1.0;
 	/** The pad shakes on a landing (main.gd rumble_enabled; Settings → Controller vibration). */
 	bool bRumbleOn = true;
+	/** Godot main.gd flashes_enabled: default on, affecting venue/celebration flashes only. */
+	bool bFlashesEnabled = true;
 	/** main.gd paddle_layout, kept here for the preferences and handed to the controller. */
 	int32 PaddleLayout = 0;
 	/**
