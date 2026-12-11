@@ -417,6 +417,7 @@ void AIceRunGameMode::LoadPreferences()
 	if (P->TryGetNumberField(TEXT("track"), V)) TrackIndex = FMath::Max(0, int32(V));
 	P->TryGetBoolField(TEXT("music"), bMusicOn);
 	P->TryGetBoolField(TEXT("rumble"), bRumbleOn);
+	P->TryGetBoolField(TEXT("flashes"), bFlashesEnabled);
 	const TSharedPtr<FJsonObject>* Profile = nullptr;
 	if (P->TryGetObjectField(TEXT("controllerProfile"), Profile))
 	{
@@ -450,6 +451,7 @@ void AIceRunGameMode::SavePreferences() const
 	P->SetNumberField(TEXT("track"), TrackIndex);
 	P->SetBoolField(TEXT("music"), bMusicOn);
 	P->SetBoolField(TEXT("rumble"), bRumbleOn);
+	P->SetBoolField(TEXT("flashes"), bFlashesEnabled);
 	if (ControllerProfile.IsValid())
 	{
 		P->SetObjectField(TEXT("controllerProfile"), ControllerProfile);
@@ -1157,6 +1159,14 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		RebuildPage();
 	};
 	P.Items.Add(Line(FString::Printf(TEXT("Controller vibration   ◀  %s  ▶"), bRumbleOn ? TEXT("On") : TEXT("Off")), TEXT(""), TEXT("The pad shakes on a landing: briefly for a clean one, harder for a fall."), [Rumble] { Rumble(); }, [Rumble](int32) { Rumble(); }));
+	auto Flashes = [this]
+	{
+		bFlashesEnabled = !bFlashesEnabled;
+		if (Rink) Rink->SetFlashPolicy(bFlashesEnabled ? 1.0 : 0.0);
+		SavePreferences();
+		RebuildPage();
+	};
+	P.Items.Add(Line(FString::Printf(TEXT("Flashes & flashbulbs   ◀  %s  ▶"), bFlashesEnabled ? TEXT("On") : TEXT("Off")), TEXT(""), TEXT("Off removes the stadium camera flashbulbs and the landing/celebration rim flashes for photosensitivity. Speed lines, vignette and vibration are unchanged."), [Flashes] { Flashes(); }, [Flashes](int32) { Flashes(); }));
 	{
 		// main.gd's Elite paddles: its four layouts, its words.
 		static const TCHAR* const Layouts[] = {TEXT("Controller's own profile"), TEXT("Footwork · LB / RB / A / R3"), TEXT("Moves · X / B / A / Y"), TEXT("Game layer · feet, free leg or weight")};

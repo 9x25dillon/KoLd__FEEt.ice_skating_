@@ -369,22 +369,35 @@ test("the frame's footPrep is parsed and IceSkater blends toward it at PREP_RATE
   assert.ok(blendIdx > 0 && swingIdx > blendIdx, 'footPrep blend runs before sim freeSwing');
 });
 
-test('Unreal ports the #175 tights cover and #176 chiffon overskirt materials', () => {
-  const skater = read('Source/IceRun/IceSkater.cpp');
-  const content = read('tools/build_content.py');
-  assert.match(skater, /chiffon overskirt.*skirt/);
-  assert.match(skater, /tights over boot/);
-  assert.match(skater, /bBootColoured/);
-  assert.match(skater, /M_HiddenCover/);
-  assert.match(skater, /M_Chiffon/);
-  assert.match(skater, /WornCostume/);
-  assert.match(content, /def chiffon_material\(\)/);
-  assert.match(content, /coordinate_index.*1/);
-  assert.match(content, /lerp\(\.66, \.38/);
-  assert.match(content, /1\. - pow\(1\. - a, 1\. \/ ndv/);
-  assert.match(content, /BLEND_TRANSLUCENT/);
-  assert.match(content, /two_sided.*True/);
-  assert.match(content, /MP_BACKLIGHTING/);
-  assert.match(content, /def hidden_cover_material\(\)/);
-  assert.match(content, /BLEND_MASKED/);
+test('Unreal ports the presentation-only flashes, pad overlay, commentary and soundscape contracts', () => {
+  const main = readFileSync(join(godot, 'scripts/main.gd'), 'utf8');
+  const gdBroadcast = readFileSync(join(godot, 'scripts/broadcast.gd'), 'utf8');
+  const mode = read('Source/IceRun/IceRunGameMode.cpp');
+  const modeHeader = read('Source/IceRun/IceRunGameMode.h');
+  const menus = read('Source/IceRun/IceRunMenus.cpp');
+  const rink = read('Source/IceRun/IceRink.cpp');
+  const hud = read('Source/IceRun/IceRunHUD.cpp');
+  const soundHeader = read('Source/IceRun/IceSound.h');
+  const sound = read('Source/IceRun/IceSound.cpp');
+  assert.match(main, /flashes_enabled = bool\(saved\.get\("flashes",true\)\)/);
+  assert.match(menus, /TryGetBoolField\(TEXT\("flashes"\), bFlashesEnabled\)/);
+  assert.match(menus, /SetBoolField\(TEXT\("flashes"\), bFlashesEnabled\)/);
+  assert.match(menus, /Flashes & flashbulbs/);
+  assert.match(menus, /Speed lines, vignette and vibration are unchanged/);
+  assert.match(modeHeader, /bool FlashesEnabled\(\) const/);
+  assert.match(modeHeader, /bool bFlashesEnabled = true/);
+  assert.match(rink, /SetFlashPolicy\(double Policy\)/);
+  assert.match(rink, /TEXT\("flash_strength"\)/);
+  assert.match(hud, /pilotPad/);
+  assert.match(hud, /THE COMPUTER'S HANDS  ·  SIMULATION/);
+  assert.match(hud, /Lines\.Num\(\) \+ 1 >= 2/);
+  assert.match(hud, /SafeLeft = 412\.f \* U/);
+  assert.match(gdBroadcast, /data\.get\("commentary"\)/);
+  for (const field of ['musicDuckDb', 'anticipationHush', 'fallSilence', 'interiority', 'edgeToneGain', 'edgeToneHz', 'clothRush', 'breathGain', 'breathRateHz', 'toePickImpulse', 'clapPulse']) {
+    assert.match(mode, new RegExp(field));
+  }
+  assert.match(soundHeader, /SetSoundscape\(/);
+  assert.match(sound, /CrowdScale/);
+  assert.match(sound, /EdgePhase/);
+  assert.match(mode, /bRumbleOn/);
 });

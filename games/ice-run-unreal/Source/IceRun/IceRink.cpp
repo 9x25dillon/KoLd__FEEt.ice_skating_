@@ -349,6 +349,15 @@ void AIceRink::CrowdReact(double Amount)
 	CrowdMood = FMath::Max(CrowdMood, Amount);
 }
 
+void AIceRink::SetFlashPolicy(double Policy)
+{
+	FlashPolicy = FMath::Clamp(Policy, 0.0, 1.0);
+	if (CrowdMaterial)
+	{
+		CrowdMaterial->SetScalarParameterValue(TEXT("flash_strength"), float(FlashPolicy));
+	}
+}
+
 void AIceRink::UpdateCrowd(const FVector& SkaterAt, float Dt)
 {
 	// arena.gd update_crowd: a reaction rises at once and takes three and a half seconds to die away.
@@ -357,6 +366,7 @@ void AIceRink::UpdateCrowd(const FVector& SkaterAt, float Dt)
 	{
 		CrowdMaterial->SetVectorParameterValue(TEXT("Skater"), FLinearColor(SkaterAt.X, SkaterAt.Y, SkaterAt.Z, 0.f));
 		CrowdMaterial->SetScalarParameterValue(TEXT("Cheer"), float(CrowdMood));
+		CrowdMaterial->SetScalarParameterValue(TEXT("flash_strength"), float(FlashPolicy));
 	}
 	// The judges watch her too, but are given no cheer (arena.gd hands them only her position).
 	if (JudgesMaterial)

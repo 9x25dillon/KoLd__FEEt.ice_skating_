@@ -39,6 +39,10 @@ private:
 	void RinkMap(const class AIceRunGameMode* Mode, const FIceFrame& F, float U);
 	/** The element card (game/elementstats.ts via the bridge): a broadcast graphic that slides in from the right after a jump, spin or step. Display only. */
 	void ElementCard(const TSharedPtr<FJsonObject>& Raw, float U);
+	/** pad_overlay.gd parity: the computer's pilot pad, drawn only when the bridge supplies pilotPad. */
+	void ComputerPad(const TSharedPtr<FJsonObject>& Pad, float U);
+	/** broadcast.gd parity: a two-person commentary lower-third in the safe centre band. */
+	void Commentary(const TSharedPtr<FJsonObject>& Cue, float U);
 	void Bar(float X, float Y, float W, float Fill, const FLinearColor& Color, float U);
 	void Stroke(const FVector2D& A, const FVector2D& B, const FLinearColor& Color, float Thickness);
 	/** True while laying a card out to measure it: Line and Paragraph only advance, Panel draws nothing. */

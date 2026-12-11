@@ -143,6 +143,7 @@ void AIceRunGameMode::StartPlay()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Rink = GetWorld()->SpawnActor<AIceRink>(Params);
+	if (Rink) Rink->SetFlashPolicy(bFlashesEnabled ? 1.0 : 0.0);
 	Skater = GetWorld()->SpawnActor<AIceSkater>(Params);
 	Partner = GetWorld()->SpawnActor<AIceSkater>(Params);
 	Partner->SetActorHiddenInGame(true);
@@ -1030,6 +1031,25 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		const float Level = bLive && S.JumpPhase != IceJumpPhase::Air && !S.bFallen ? FMath::Clamp(Speed / 12.f, 0.f, .55f) : 0.f;
 		const float Scrape = FMath::Clamp(float(S.Blade[0].LatSlipAccel + S.Blade[1].LatSlipAccel), 0.f, 4.f) * .08f;
 		IceSound->Set(Speed, Level, Scrape, bLive);
+		const TSharedPtr<FJsonObject>* Soundscape = nullptr;
+		if (Latest.Raw->TryGetObjectField(TEXT("soundscape"), Soundscape) && Soundscape->IsValid())
+		{
+			auto SoundValue = [Soundscape](const TCHAR* Key, double Fallback = 0.0)
+			{
+				double Value = Fallback;
+				return (*Soundscape)->TryGetNumberField(Key, Value) ? Value : Fallback;
+			};
+			IceSound->SetSoundscape(float(SoundValue(TEXT("musicDuckDb"))), float(SoundValue(TEXT("anticipationHush"))), float(SoundValue(TEXT("fallSilence"))), float(SoundValue(TEXT("interiority"))), float(SoundValue(TEXT("edgeToneGain"))), float(SoundValue(TEXT("edgeToneHz"), 520.0)), float(SoundValue(TEXT("clothRush"))), float(SoundValue(TEXT("breathGain"))), float(SoundValue(TEXT("breathRateHz"), .35)), float(SoundValue(TEXT("toePickImpulse"))), float(SoundValue(TEXT("clapPulse"))));
+			if (Music)
+			{
+				const float DuckDb = FMath::Clamp(float(SoundValue(TEXT("musicDuckDb"))), -10.5f, 0.f);
+				Music->SetVolumeMultiplier(FMath::Pow(10.f, DuckDb / 20.f));
+			}
+		}
+		else if (Music)
+		{
+			Music->SetVolumeMultiplier(1.f);
+		}
 	}
 	if (AIceRunPlayerController* PC = Player())
 	{
