@@ -315,6 +315,8 @@ test("photo mode orbits, zooms and saves as main.gd's does, from the pause menu 
 const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
 const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
 const built = existsSync(join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so')) && existsSync(join(godot, 'runtime/sim/solver.js'));
+const bridgePrepared = existsSync(join(godot, 'runtime/game/motion/stepclips.js'));
+const bridgeSkip = bridgePrepared ? false : 'needs the prepared bridge runtime; run games/ice-run-unreal/tools/prepare.mjs first';
 
 test('the live engine skates the first career routine in Unreal', {skip: !existsSync(editorCmd) || !built ? 'needs UE_ROOT, a built module and the prepared runtime' : false, timeout: 600_000}, () => {
   const out = execFileSync(editorCmd, [join(root, 'IceRun.uproject'), '-game', '-nullrhi', '-unattended', '-nosplash', '-nosound', '-IceSmoke', '-UseFixedTimeStep', '-FPS=60', '-stdout'], {encoding: 'utf8', maxBuffer: 256 << 20});
@@ -326,7 +328,7 @@ test('the menus walk a career round through the live engine: plan, music, skate,
   assert.match(out, /UNREAL_MENUS_PASS/);
 });
 
-test('the landing the client senses carries every field it reads', async () => {
+test('the landing the client senses carries every field it reads', {skip: bridgeSkip}, async () => {
   // SenseLanding (the thud, the crowd's swell, the rumble, CLEAN LANDING) reads the snapshot's state.landed.
   const {IceEngine} = await import('../../ice-run-godot/bridge/engine.mjs');
   const e = new IceEngine();
@@ -339,7 +341,7 @@ test('the landing the client senses carries every field it reads', async () => {
   for (const field of fields) assert.ok(Object.hasOwn(landed, field), `state.landed has no '${field}'`);
 });
 
-test('the story and the coach reach the bridge catalog and snapshot the menus read', async () => {
+test('the story and the coach reach the bridge catalog and snapshot the menus read', {skip: bridgeSkip}, async () => {
   const {IceEngine} = await import('../../ice-run-godot/bridge/engine.mjs');
   const e = new IceEngine();
   const story = e.catalog().story;
@@ -348,7 +350,7 @@ test('the story and the coach reach the bridge catalog and snapshot the menus re
   assert.ok(Array.isArray(e.snapshot().career.advice));
 });
 
-test("the frame's footPrep is parsed and IceSkater blends toward it at PREP_RATE before freeSwing", async () => {
+test("the frame's footPrep is parsed and IceSkater blends toward it at PREP_RATE before freeSwing", {skip: bridgeSkip}, async () => {
   const {IceEngine} = await import('../../ice-run-godot/bridge/engine.mjs');
   const e = new IceEngine();
   e.start({mode: 'free'});
