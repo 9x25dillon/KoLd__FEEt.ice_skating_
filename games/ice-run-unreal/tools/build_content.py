@@ -243,7 +243,7 @@ return clamp(1. - pow(1. - a, 1. / ndv), 0., .94);
 CHIFFON_WPO = """
 float hem = UV.x * UV.x;
 float phase = Time * 7. + P.x * .23 + P.z * .15;
-float flutter = sin(phase) * 1.2 * hem;
+float flutter = sin(phase) * 1.2 * hem * Motion;
 return float3(flutter, 0., flutter * .7);
 """
 
@@ -262,9 +262,10 @@ def chiffon_material():
     normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -1500, 600)
     view = mel.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -1500, 800)
     time = mel.create_material_expression(m, unreal.MaterialExpressionTime, -1500, 1000)
+    motion = parameter(m, unreal.MaterialExpressionScalarParameter, "Motion", 1.0, -1500, 1150)
     opacity = custom_node(m, "ChiffonOpacity", CHIFFON_OPACITY, [("UV", uv), ("N", normal), ("V", view)], -900, 200)
     opacity.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
-    wpo = custom_node(m, "ChiffonFlutter", CHIFFON_WPO, [("P", position), ("UV", uv), ("Time", time)], -900, 600)
+    wpo = custom_node(m, "ChiffonFlutter", CHIFFON_WPO, [("P", position), ("UV", uv), ("Time", time), ("Motion", motion)], -900, 600)
     mel.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     base = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -600, 0)
     base.set_editor_property("const_b", 1.08)
