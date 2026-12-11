@@ -5,7 +5,7 @@
 import {writeFileSync} from 'node:fs';
 import {IceEngine} from '../bridge/engine.mjs';
 import {createState} from '../runtime/sim/solver.js';
-import {NEUTRAL_INPUT} from '../runtime/sim/types.js';
+import {NEUTRAL_INPUT,EVENT_NAME} from '../runtime/sim/types.js';
 import {supportSignal} from '../runtime/sim/support.js';
 import {footPrep} from '../runtime/game/footprep.js';
 // --no-prep: frames without footPrep, so pose_lab shows the free foot as it was before it (the "before" stills).
@@ -22,6 +22,10 @@ const skatesField=skatesArg?{skates:lookOf(skatesArg)}:{};
 const e=new IceEngine();
 // --stone: on the frozen river (game/venues.ts), strokes straight at its boulder and a glide into it.
 const stoneArg=process.argv.includes('--stone');
+// --setup=<id>: a game/setups.ts setup, as the player picks it; any setup ends Beginner mode, and with
+// it the learner's boards (Params.boardsAssistMode), except Full Repertoire.
+const setupArg=process.argv.find(a=>a.startsWith('--setup='))?.slice(8);
+if(setupArg)e.configure({setup:setupArg});
 e.start({mode:'free',...(stoneArg?{venue:'frozen-river'}:{})});
 // --transfer: the legs move the load between the blades over time (weightTransferMode 1).
 if(process.argv.includes('--transfer'))e.params={...e.params,weightTransferMode:1};
@@ -67,8 +71,10 @@ if(stoneArg){
  const gap=f=>Math.hypot(f.state.pos.x-stone.x,f.state.pos.y-stone.y)-stone.r;
  const hitAt=frames.findIndex(f=>gap(f)<0.32);
  writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,hitAt,frames}));
- console.log(JSON.stringify({ticks:frames.length,marks,hitAt,closest:Math.min(...frames.map(gap)),speedAtHit:hitAt<0?null:Math.hypot(frames[hitAt].state.vel.x,frames[hitAt].state.vel.y),
-  fallen:frames.filter(f=>f.state.fallen).length,events:e.events.slice(before).map(v=>v.type??v.kind??v).slice(0,8)}));
+ const fallAt=frames.findIndex(f=>f.state.fallen);
+ console.log(JSON.stringify({ticks:frames.length,marks,setup:setupArg??null,boardsAssistMode:e.params.boardsAssistMode,hitAt,fallAt,closest:Math.min(...frames.map(gap)),
+  speedAtHit:hitAt<0?null:Math.hypot(frames[hitAt-1].state.vel.x,frames[hitAt-1].state.vel.y),
+  fallen:frames.filter(f=>f.state.fallen).length,events:e.events.slice(before).map(v=>EVENT_NAME[v.type]??v.type).filter(n=>!n.startsWith('EDGE')).slice(0,8)}));
  process.exit(0);
 }
 // --footwork: forward crossovers round a counter-clockwise curve, then a left forward outside three-turn,
