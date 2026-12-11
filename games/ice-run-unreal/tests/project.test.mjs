@@ -368,3 +368,23 @@ test("the frame's footPrep is parsed and IceSkater blends toward it at PREP_RATE
   const swingIdx = skaterCpp.indexOf('Free = H + RotY(Free - H, S.FreeSwing);');
   assert.ok(blendIdx > 0 && swingIdx > blendIdx, 'footPrep blend runs before sim freeSwing');
 });
+
+test('Unreal ports the #175 tights cover and #176 chiffon overskirt materials', () => {
+  const skater = read('Source/IceRun/IceSkater.cpp');
+  const content = read('tools/build_content.py');
+  assert.match(skater, /chiffon overskirt.*skirt/);
+  assert.match(skater, /tights over boot/);
+  assert.match(skater, /bBootColoured/);
+  assert.match(skater, /M_HiddenCover/);
+  assert.match(skater, /M_Chiffon/);
+  assert.match(skater, /WornCostume/);
+  assert.match(content, /def chiffon_material\(\)/);
+  assert.match(content, /coordinate_index.*1/);
+  assert.match(content, /lerp\(\.66, \.38/);
+  assert.match(content, /1\. - pow\(1\. - a, 1\. \/ ndv/);
+  assert.match(content, /BLEND_TRANSLUCENT/);
+  assert.match(content, /two_sided.*True/);
+  assert.match(content, /MP_BACKLIGHTING/);
+  assert.match(content, /def hidden_cover_material\(\)/);
+  assert.match(content, /BLEND_MASKED/);
+});

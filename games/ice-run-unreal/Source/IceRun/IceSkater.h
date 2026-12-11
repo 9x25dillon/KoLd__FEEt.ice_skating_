@@ -127,6 +127,9 @@ private:
 	double FrameAge = 0.0;
 	bool bInitialized = false;
 	bool bHasModel = false;
+	/** The latest costume is reapplied when the skate choice changes the boot-cover visibility. */
+	TSharedPtr<FJsonObject> WornCostume;
+	bool bBootColoured = false;
 	/** The model's own colour and surface of each skate material, read before the first repaint (slot -> colour, roughness, metallic). */
 	TMap<int32, TTuple<FLinearColor, float, float>> NativeSkates;
 
