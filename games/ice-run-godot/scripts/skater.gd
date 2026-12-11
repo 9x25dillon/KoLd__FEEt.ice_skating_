@@ -729,8 +729,8 @@ func recolour(node: Node) -> int:
 				continue
 			# Tights over the boot (build_athlete.py), worn on the model's own white boot. A boot
 			# colour from the skates menu takes them off so the colour shows; an atelier design
-			# tints them as it tints the legs' tights.
-			if base and base.resource_name == "Tights over boot":
+			# tints them as it tints the legs' tights. Over the collar they are the legs' own tone.
+			if base and base.resource_name in ["Tights over boot", "Tights over collar"]:
 				var boot_coloured: bool = skates_look.has("boot") and not bool(skates_look.boot.native)
 				if boot_coloured:
 					node.set_surface_override_material(i, _hidden_cover())
