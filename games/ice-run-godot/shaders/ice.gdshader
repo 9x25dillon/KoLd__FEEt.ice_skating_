@@ -11,6 +11,11 @@ uniform float string_light_strength = 0.0;
 uniform vec3 string_light_tint : source_color = vec3(1.0,.84,.60);
 uniform float wash_strength = 0.0;
 uniform vec3 wash_tint : source_color = vec3(.35,.52,1.0);
+// What the ice mirrors where the live view has nothing: the dark stands, glass and roof indoors,
+// the night sky outdoors. At a glance the sheet is mostly mirror, so far ice takes this colour.
+uniform vec3 surround_tint : source_color = vec3(.09,.13,.19);
+// Warm-up tracings: other skaters' blade arcs, left in the sheet before the skate. 0 is clean ice.
+uniform float tracing_strength = 1.0;
 varying vec3 world;
 void vertex() { world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -59,6 +64,21 @@ void fragment() {
  float scuff=smoothstep(.45,.85,worn);
  base=mix(base,vec3(.88,.93,.96),scuff*.055);
  base*=1.0-scuff*.022;
+ // Warm-up tracings: other skaters' blade arcs, white where the edge frosted the sheet. Two arcs
+ // per 7 m cell, 2.5 to 8 m radius, each a part-circle that tapers in and out like a real edge.
+ float traced=0.0;
+ vec2 cell=floor(p/7.0);
+ for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) for(int k=0;k<2;k++){
+  vec2 c=cell+vec2(float(i),float(j))+float(k)*31.7;
+  vec2 d=p-(cell+vec2(float(i),float(j))+vec2(hash(c),hash(c+4.3)))*7.0;
+  float ring=abs(length(d)-(2.5+hash(c+9.1)*5.5));
+  float span=1.0+hash(c+2.7)*2.4;
+  float along=mod(atan(d.y,d.x)-hash(c+6.5)*6.2832,6.2832);
+  float on=smoothstep(0.0,.3,along)*(1.0-smoothstep(span-.3,span,along))*(.45+.55*hash(c+1.9));
+  traced=max(traced,(1.0-smoothstep(.006,.012+pixel*.5,ring))*on*min(1.0,.04/pixel));
+ }
+ traced*=tracing_strength;
+ base=mix(base,vec3(1.0),traced*.85);
  // Ice is a dielectric, n = 1.31: F0 .018, nearly nothing from above, a mirror
  // at a glance. The arena has rows of fixtures, not a sun, so its lights take no
  // direct highlight here; the ice shows the reflected roof grid instead, found
@@ -91,14 +111,22 @@ void fragment() {
  vec2 wear_uv=clamp((p+vec2(28.0))/56.0,vec2(0.0),vec2(1.0));
  float skate_wear=texture(wear_map,wear_uv).r*wear_strength;
  float frost_sparkle=step(.965,hash(floor(p*190.0)))*skate_wear*.22;
- float total_scuff=clamp(scuff+skate_wear*.95,0.0,1.0);
+ float total_scuff=clamp(scuff+skate_wear*.95+traced*.6,0.0,1.0);
  float mirrored=clamp(fresnel*(1.05-total_scuff*.36)+.035,0.0,.44)*mirror_strength*held.a*(1.0-skate_wear*.55);
- vec3 clean_albedo=min(base+grooming*.022-scratches*.068+grain*.01,vec3(.97))*.82;
+ // Where the live mirror holds nothing (it shows only the skater and the boards), the ice still
+ // mirrors the dark stands and roof at a glance: the darker band toward the boards in every photo.
+ vec3 surround=mix(surround_tint,vec3(.05,.08,.16),outdoor_mode);
+ // Only at a real glance (past about 75 degrees): nearer ice stays the lit white sheet. Only solid
+ // things in the live mirror (skater, boards) stand in for it; the glass (alpha .42 at most) is
+ // see-through, and its glints left pale discs on the ice.
+ float glance=smoothstep(.1,.45,fresnel)*.5*(1.0-smoothstep(.45,.9,held.a)*mirror_strength)*(1.0-skate_wear*.55)*(1.0-traced*.5);
+ // A freshly resurfaced sheet photographs near white and neutral, not pale blue.
+ vec3 clean_albedo=min(base*vec3(1.08,1.0,.97)+grooming*.022-scratches*.068+grain*.01,vec3(.98))*.94;
  vec3 worn_albedo=mix(clean_albedo,vec3(.88,.93,.96),skate_wear*.44)+vec3(frost_sparkle);
- ALBEDO=worn_albedo*(1.0-mirrored);
- EMISSION=roof_reflect*(1.0-skate_wear*.35)+wash_reflect+rim_lights+night_sky+vec3(micro*.65)+held.rgb*mirrored;
+ ALBEDO=worn_albedo*(1.0-mirrored)*(1.0-glance);
+ EMISSION=roof_reflect*(1.0-skate_wear*.35)+wash_reflect+rim_lights+night_sky+vec3(micro*.65)+held.rgb*mirrored+surround*glance;
  METALLIC=0.0;
- ROUGHNESS=clamp(.115+(1.0-wet_band)*.045+cloud*.05+scratches*.1+scuff*.075+skate_wear*.34,0.06,.78);
+ ROUGHNESS=clamp(.115+(1.0-wet_band)*.045+cloud*.05+scratches*.1+scuff*.075+skate_wear*.34+traced*.25,0.06,.78);
  SPECULAR=.36*(1.0-skate_wear*.42);
  NORMAL_MAP=vec3(.5+(noise(p*24.0)-.5)*(.026+skate_wear*.06),.5+(grain-.5)*(.022+skate_wear*.07),1.0);
  NORMAL_MAP_DEPTH=.16+skate_wear*.24;
