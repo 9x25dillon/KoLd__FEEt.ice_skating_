@@ -154,9 +154,9 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1259 tests: 1258 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 120 tests: 111 pass, 0 fail, 9 skipped |
-| Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 18 tests: 16 pass, 0 fail, 2 skipped |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1265 tests: 1264 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 124 tests: 115 pass, 0 fail, 9 skipped |
+| Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 19 tests: 17 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 44 cases: 17 pass, 0 fail, 25 unsourced, 2 unmodelled |
 | Fidelity gate ([§6.3](docs/fidelity-gate.md#63--the-gate-is-met)) | | **not met** |
@@ -168,7 +168,7 @@ Fidelity coverage, external passing cases per class (three are needed in each):
 | 0 / 3 | 0 / 3 | 0 / 3 | 1 / 3 | 10 / 3 | 0 / 3 | 0 / 3 |
 
 External evidence: 11 sourced cases measured outside the project, 11 passing, 0 failing.
-Content against corpus: 38 costumes, 6 venues and 12 skate presets (56) to 11 passing external cases.
+Content against corpus: 38 costumes, 7 venues and 12 skate presets (57) to 11 passing external cases.
 
 Tests recorded as failing and left failing (`todo`: they print on every run and do not close the build):
 - Ice Lab suite: the review's floor figures hold on every steady case
