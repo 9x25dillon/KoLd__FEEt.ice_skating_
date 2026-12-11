@@ -254,6 +254,9 @@ Its dress, sleeves and boots are cut from its own body surface. The crowd is one
 mesh, instanced (`tools/build_spectator.py`, `shaders/crowd.gdshader`). `skater.gd` reads each model's
 proportions from its skeleton, so the three older models still work. Its skirt is sixteen panels on
 springs, stepped in `swing_skirt`: they swing with the body, flare in a spin and are pushed aside by the legs.
+It is two layers on those panels: a sheer chiffon overskirt (`Chiffon overskirt`, `shaders/chiffon.gdshader`),
+gathered, with a handkerchief hem that differs per skater, over a plain opaque lining 2.2 cm shorter in the
+costume's fabric, so the lining's edge and the legs show through (`docs/presentation/chiffon-skirt.jpg`).
 It is not cloth simulation, and nothing reads it back into the solver. A spin's finish is authored on top of the sim: the free leg extends, and the arm on the shoulder leading the spin opens first, the other a quarter-turn behind. Painted skin keeps its paint, so a
 costume's skin tone does not apply to the athlete.
 
