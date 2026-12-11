@@ -5,6 +5,8 @@ render_mode cull_disabled, depth_prepass_alpha;
 uniform sampler2D hair_tex : source_color, filter_linear_mipmap;
 uniform vec3 tint : source_color = vec3(0.45, 0.34, 0.28);
 uniform float sheen_strength = 0.55;
+varying vec3 strand_t1;
+varying vec3 strand_t2;
 
 void fragment() {
 	vec4 tex = texture(hair_tex, UV);
@@ -14,23 +16,39 @@ void fragment() {
 	vec3 n = normalize(NORMAL);
 	vec3 v = normalize(VIEW);
 	vec3 t = normalize(BINORMAL);
-	// Overhead arena key light direction in view space for primary anisotropic ribbon highlight.
-	vec3 l = normalize((VIEW_MATRIX * vec4(0.18, 0.94, 0.28, 0.0)).xyz);
-	vec3 h = normalize(l + v);
+	// Each card's strands lean a little differently, so the sheen breaks into strands, not a stripe.
 	float strand_shift = (fract(sin(floor(UV.x * 260.0) * 127.1) * 43758.5453) - 0.5) * 0.14;
-	vec3 t1 = normalize(t + n * (0.12 + strand_shift));
-	vec3 t2 = normalize(t + n * (-0.18 + strand_shift));
-	float sin_th1 = sqrt(max(0.0, 1.0 - dot(t1, h) * dot(t1, h)));
-	float sin_th2 = sqrt(max(0.0, 1.0 - dot(t2, h) * dot(t2, h)));
-	float spec1 = pow(sin_th1, 46.0) * 0.42;
-	float spec2 = pow(sin_th2, 16.0) * 0.28;
+	strand_t1 = normalize(t + n * (0.12 + strand_shift));
+	strand_t2 = normalize(t + n * (-0.18 + strand_shift));
+	// A faint backlit halo only at the silhouette.
 	float rim = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 3.4);
-	vec3 anisotropic = (vec3(0.95, 0.97, 1.0) * spec1 + (base * 1.45 + vec3(0.14, 0.10, 0.07)) * spec2) * sheen_strength;
-	vec3 rim_glow = (base + vec3(0.24, 0.20, 0.18)) * rim * 0.22;
 	ALBEDO = base;
-	EMISSION = anisotropic + rim_glow;
-	ROUGHNESS = 0.36;
-	METALLIC = 0.04;
-	SPECULAR = 0.48;
+	EMISSION = (base + vec3(0.10, 0.08, 0.07)) * rim * 0.10;
+	// Broad and weak: the default point highlight from the close hero rim light drew a hot
+	// white glint on the crown. The strand sheen below does the hair's highlights.
+	ROUGHNESS = 0.62;
+	METALLIC = 0.0;
+	SPECULAR = 0.18;
 	ALPHA = alpha;
+}
+
+// Kajiya-Kay per light: the sheen used to be emission, lit from a fixed overhead direction, so it
+// glowed in shade too and turned dark hair silver-grey. Now every real light makes its own band,
+// and the hair is only as bright as the light that reaches it.
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	// Light scatters through hair, so the terminator wraps past 90 degrees.
+	float wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
+	vec3 lit = LIGHT_COLOR * ATTENUATION;
+	DIFFUSE_LIGHT += wrap * lit / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float th1 = dot(strand_t1, h);
+	float th2 = dot(strand_t2, h);
+	// Narrow and weak per light: about thirty lights reach her (roof rows, keys, follow spot,
+	// rim), and wider bands summed into a flat grey sheet over one side of the head.
+	float spec1 = pow(sqrt(max(0.0, 1.0 - th1 * th1)), 140.0) * 0.10;
+	float spec2 = pow(sqrt(max(0.0, 1.0 - th2 * th2)), 40.0) * 0.08;
+	// The primary lobe is the light's own colour, the secondary carries the hair's colour.
+	vec3 sheen = vec3(spec1) + ALBEDO * 1.6 * spec2;
+	SPECULAR_LIGHT += sheen * sheen_strength * clamp(ndl * 2.0 + 0.4, 0.0, 1.0) * lit;
 }
