@@ -731,6 +731,17 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
   def ob_hem(s):
    k=max(0,min(1,(s-toe_from)/(vamp-toe_from)));k=k*k*(3-2*k)
    return HEM_SOLE+(HEM_TOE-HEM_SOLE)*k
+  # The leather itself, to measure the cover's clearance against. Its faces are wound one way
+  # throughout; which way is read once from how they face the boot's middle.
+  # (v and f hold the collar by now: the boot is read back from its own mesh.)
+  # Its triangles as exported, so the folds along the quads' diagonals are the rendered ones.
+  leather_at=[p.co.copy() for p in boot_obj.data.vertices]
+  boot_obj.data.calc_loop_triangles()
+  boot_bvh=BVHTree.FromPolygons(leather_at,[tuple(t.vertices) for t in boot_obj.data.loop_triangles])
+  boot_mid=sum(leather_at,Vector())/len(leather_at)
+  facing=sum((boot_bvh.find_nearest(c)[1] or Vector()).dot(c-boot_mid) for c in leather_at[::7])
+  outward=1 if facing>=0 else -1
+  cleared=[]
   starts=[]
   for j in range(RING):
    z=HEM_SOLE
@@ -765,7 +776,25 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
      cross=front_at(z0)+(front_at(z0+.013)-front_at(z0))*t
      tent=max(front_at(z),cross)+(.001 if k==0 else .0038)-max(0,abs(l)-.017)*.6
      s=(q-ankle).dot(forward)
-     if s<tent:q=q+forward*(tent-s)
+     if s<tent:
+      # Out from the leather, as far as the leather faces forward. Straight forward slid the
+      # hem along the near-flat top of the forefoot instead of lifting it, by the panel's
+      # 13.5 mm sawtooth, and the hem's edge zigzagged over the vamp. Laces lie flat there.
+      hit,nrm,_,_=boot_bvh.find_nearest(q)
+      lift_dir=nrm*outward if hit is not None else forward
+      q=q+lift_dir*(tent-s)*max(0,lift_dir.dot(forward))
+    # Clear of the leather along its own normal. The push above is sideways, which gives no
+    # clearance on top of the forefoot, where the leather lies nearly flat, and the straight
+    # interpolation between the boot's rows dips under its curve there: the leather broke
+    # through the cover in ragged patches over the toe box.
+    # (Not off the sole's cap: a hem point by the sole would be pushed down into the ice.)
+    hit,nrm,_,_=boot_bvh.find_nearest(q)
+    if hit is not None and nrm.z*outward>-.7:
+     nrm=nrm*outward
+     want=.0004 if k==0 else .0012
+     gap=(q-hit).dot(nrm)
+     if gap<want:
+      q=q+nrm*(want-gap);cleared.append(want-gap)
     cv.append(q)
     blend=max(0,min(1,(z-ankle_z+.01)/.1))
     cw.append({'Foot'+side:1-blend,'Shin'+side:blend})
@@ -786,7 +815,40 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
    for j in range(RING):
     n=(j+1)%RING;p=i*RING;q=(i+1)*RING
     cf.append((p+j,p+n,q+n,q+j))
+  print('COVER %s: %d of %d points lifted clear of the leather, by up to %.1f mm'%(side,len(cleared),len(cv),1000*max(cleared,default=0)))
   cover=own_mesh('Tights over boot '+side,cv,cf,over_boot,cw)
+  # Between its points too: the cover's flat faces chord across the toe box's curve, and the
+  # leather's quads fold along their diagonals, so the leather can rise through a face whose
+  # corners all stand clear. Each face's middle and edge midpoints must clear it by 0.4 mm;
+  # a face that falls short lifts its corners by the shortfall, until none does.
+  on_leather=(K+1)*RING
+  def sample_lifts():
+   cover.data.calc_loop_triangles()
+   co=cover.data.vertices
+   lift={}
+   for t in cover.data.loop_triangles:
+    # Only the rings on the boot: the last two step in over the collar on to the leg, which
+    # can be narrower than the shaft, and would read as centimetres under the leather.
+    if max(t.vertices)>=on_leather:continue
+    a,b,c=(co[i].co for i in t.vertices)
+    for p in ((a+b+c)/3,(a+b)/2,(b+c)/2,(c+a)/2):
+     hit,nrm,_,_=boot_bvh.find_nearest(p)
+     if hit is None or nrm.z*outward<=-.7:continue
+     short=.0004-(p-hit).dot(nrm*outward)
+     if short>0:
+      for i in t.vertices:lift[i]=max(lift.get(i,0),short)
+   return lift
+  first=None
+  for _ in range(6):
+   lift=sample_lifts()
+   if first is None:first=(len(lift),1000*max(lift.values(),default=0))
+   if not lift:break
+   for i,d in lift.items():
+    p=cover.data.vertices[i].co
+    hit,nrm,_,_=boot_bvh.find_nearest(p)
+    if hit is not None:cover.data.vertices[i].co=p+nrm*outward*d
+  left=sample_lifts()
+  print('COVER %s: faces short of the leather on %d corners, by up to %.1f mm; after lifting, %d corners, up to %.2f mm'%(side,first[0],first[1],len(left),1000*max(left.values(),default=0)))
   # Its rings climb at a different height in each column, from that column's hem, so its own
   # smooth normals band across the shaft: it takes the boot's, and shades as leather under cloth.
   dt=cover.modifiers.new('Boot normals','DATA_TRANSFER');dt.object=boot_obj
