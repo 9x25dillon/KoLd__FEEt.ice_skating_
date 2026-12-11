@@ -234,6 +234,78 @@ def custom_node(material, name, code, inputs, x, y):
     return node
 
 
+CHIFFON_OPACITY = """
+float a = lerp(.66, .38, smoothstep(.15, 1., UV.x));
+float ndv = clamp(abs(dot(normalize(N), normalize(V))), .12, 1.);
+return clamp(1. - pow(1. - a, 1. / ndv), 0., .94);
+"""
+
+CHIFFON_WPO = """
+float hem = UV.x * UV.x;
+float phase = Time * 7. + P.x * .23 + P.z * .15;
+float flutter = sin(phase) * 1.2 * hem * Motion;
+return float3(flutter, 0., flutter * .7);
+"""
+
+
+def chiffon_material():
+    """The Godot chiffon.gdshader: a two-sided, backlit overskirt over the opaque lining.
+    UV1.x is the waist-to-hem coordinate baked by the main branch's model builder."""
+    m = new_material("M_Chiffon")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    tint = parameter(m, unreal.MaterialExpressionVectorParameter, "Tint", unreal.LinearColor(.05, .12, .19, 1), -1500, 0)
+    uv = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -1500, 200)
+    uv.set_editor_property("coordinate_index", 1)
+    position = mel.create_material_expression(m, unreal.MaterialExpressionAbsoluteWorldPosition, -1500, 400)
+    normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -1500, 600)
+    view = mel.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -1500, 800)
+    time = mel.create_material_expression(m, unreal.MaterialExpressionTime, -1500, 1000)
+    motion = parameter(m, unreal.MaterialExpressionScalarParameter, "Motion", 1.0, -1500, 1150)
+    opacity = custom_node(m, "ChiffonOpacity", CHIFFON_OPACITY, [("UV", uv), ("N", normal), ("V", view)], -900, 200)
+    opacity.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    wpo = custom_node(m, "ChiffonFlutter", CHIFFON_WPO, [("P", position), ("UV", uv), ("Time", time), ("Motion", motion)], -900, 600)
+    mel.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    base = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -600, 0)
+    base.set_editor_property("const_b", 1.08)
+    mel.connect_material_expressions(tint, "", base, "A")
+    mel.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(opacity, "", unreal.MaterialProperty.MP_OPACITY)
+    rough = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -600, 300)
+    rough.set_editor_property("r", .62)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    spec = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -600, 400)
+    spec.set_editor_property("r", .28)
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    back = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, 700)
+    back.set_editor_property("const_b", .55)
+    mel.connect_material_expressions(tint, "", back, "A")
+    backlight = mel.create_material_expression(m, unreal.MaterialExpressionAdd, -50, 700)
+    bias = parameter(m, unreal.MaterialExpressionVectorParameter, "BackLightBias", unreal.LinearColor(.04, .04, .04, 1), -300, 850)
+    mel.connect_material_expressions(back, "", backlight, "A")
+    mel.connect_material_expressions(bias, "", backlight, "B")
+    mel.connect_material_property(backlight, "", unreal.MaterialProperty.MP_BACKLIGHTING)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
+def hidden_cover_material():
+    """An explicit masked zero-opacity material for a coloured boot's removed tights cover."""
+    m = new_material("M_HiddenCover")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    m.set_editor_property("opacity_mask_clip_value", .5)
+    zero = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 0)
+    zero.set_editor_property("r", 0.0)
+    mel.connect_material_property(zero, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
 def crowd_material():
     """The audience (Source/IceRun/IceRink's crowd): crowd.gdshader as two HLSL nodes on instanced spectators.
     Custom data per person: the coat (0-2), the skin (3-5), their own timing (6). The game sets Skater
@@ -418,6 +490,8 @@ def main():
     log("skaters from " + GLB_DIR)
     surface_material()
     ice_material()
+    chiffon_material()
+    hidden_cover_material()
     crowd_material()
     eye_material()
     # The audience: one seated spectator (the Godot arena's), instanced by Source/IceRun/IceRink.

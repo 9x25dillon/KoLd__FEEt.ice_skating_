@@ -126,6 +126,12 @@ namespace
 
 	/** Godot's SimSpace.direction: a sim vector in Godot's world frame. */
 	FVector GodotDirection(double X, double Y) { return FVector(X, 0.0, -Y); }
+
+	UMaterialInterface* GeneratedMaterial(const TCHAR* Name)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Generated/Materials/%s.%s"), Name, Name);
+		return LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
 }
 
 AIceSkater::AIceSkater()
@@ -192,13 +198,14 @@ bool AIceSkater::LoadModel(const FString& ObjectPath)
 
 int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 {
+	WornCostume = Skin;
 	if (!Skin.IsValid() || !bHasModel)
 	{
 		return 0;
 	}
 	// skater.gd SKIN_SLOTS, by the material names the .glb carries (Interchange keeps them, '_' for ' ').
 	static const TMap<FString, FString> Slots = {
-		{TEXT("midnight plum satin"), TEXT("bodice")}, {TEXT("flowing skirt satin"), TEXT("skirt")}, {TEXT("illusion sleeve"), TEXT("sleeve")},
+		{TEXT("midnight plum satin"), TEXT("bodice")}, {TEXT("flowing skirt satin"), TEXT("skirt")}, {TEXT("chiffon overskirt"), TEXT("skirt")}, {TEXT("illusion sleeve"), TEXT("sleeve")},
 		{TEXT("champagne crystals"), TEXT("trim")}, {TEXT("espresso hair"), TEXT("hair")}, {TEXT("warm porcelain"), TEXT("skin")}, {TEXT("skin-tone tights"), TEXT("tights")}};
 	auto Colour = [&Skin](const TCHAR* Key, const TCHAR* Fallback)
 	{
@@ -213,9 +220,45 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 	Skin->TryGetBoolField(TEXT("custom"), bCustom);
 	int32 Worn = 0;
 	const TArray<FName> Names = Body->GetMaterialSlotNames();
+	const USkeletalMesh* Mesh = Cast<USkeletalMesh>(Body->GetSkinnedAsset());
 	for (int32 I = 0; I < Names.Num(); ++I)
 	{
-		const FString* Slot = Slots.Find(Names[I].ToString().Replace(TEXT("_"), TEXT(" ")).ToLower());
+		const FString MaterialName = Names[I].ToString().Replace(TEXT("_"), TEXT(" ")).ToLower();
+		const bool bCostumeSurface = Slots.Contains(MaterialName) || MaterialName == TEXT("tights over boot");
+		if (bCostumeSurface && Mesh && Mesh->GetMaterials().IsValidIndex(I))
+		{
+			// A costume can switch from chiffon to satin, or from a hidden cover back to native.
+			// Always start from the imported surface rather than the previous dynamic instance.
+			Body->SetMaterial(I, Mesh->GetMaterials()[I].MaterialInterface);
+		}
+		if (MaterialName == TEXT("tights over boot"))
+		{
+			if (bBootColoured)
+			{
+				if (UMaterialInterface* Hidden = GeneratedMaterial(TEXT("M_HiddenCover")))
+				{
+					Body->SetMaterial(I, Hidden);
+				}
+				continue;
+			}
+			UMaterialInstanceDynamic* Cover = Body->CreateDynamicMaterialInstance(I);
+			if (!Cover)
+			{
+				continue;
+			}
+			if (bCustom)
+			{
+				const FLinearColor Wanted = Colour(TEXT("tights"), TEXT("d4a68b"));
+				const FLinearColor Own = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("d9b39b")));
+				FLinearColor Base = FLinearColor::White;
+				Cover->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColorFactor")), Base);
+				const FLinearColor Ratio(FMath::Min(Wanted.R / Own.R, 1.4f), FMath::Min(Wanted.G / Own.G, 1.4f), FMath::Min(Wanted.B / Own.B, 1.4f));
+				Cover->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor(Base.R * Ratio.R, Base.G * Ratio.G, Base.B * Ratio.B, Base.A));
+			}
+			++Worn;
+			continue;
+		}
+		const FString* Slot = Slots.Find(MaterialName);
 		if (!Slot)
 		{
 			continue;
@@ -241,6 +284,22 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 				Factor = FLinearColor(FMath::Min(Wanted.R / Own.R, 1.4f), FMath::Min(Wanted.G / Own.G, 1.4f), FMath::Min(Wanted.B / Own.B, 1.4f));
 			}
 		}
+		if (MaterialName == TEXT("chiffon overskirt"))
+		{
+			if (UMaterialInterface* Chiffon = GeneratedMaterial(TEXT("M_Chiffon")))
+			{
+				M = UMaterialInstanceDynamic::Create(Chiffon, this);
+				M->SetVectorParameterValue(TEXT("Tint"), Colour(TEXT("skirt"), TEXT("ffffff")));
+				M->SetScalarParameterValue(TEXT("Motion"), 1.f);
+				Body->SetMaterial(I, M);
+			}
+			else
+			{
+				M->SetVectorParameterValue(TEXT("BaseColorFactor"), Colour(TEXT("skirt"), TEXT("ffffff")));
+			}
+			++Worn;
+			continue;
+		}
 		else
 		{
 			Factor = Colour(**Slot, TEXT("ffffff"));
@@ -256,6 +315,14 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 	if (!Look.IsValid() || !bHasModel)
 	{
 		return 0;
+	}
+	bBootColoured = false;
+	const TSharedPtr<FJsonObject>* Boot = nullptr;
+	if (Look->TryGetObjectField(TEXT("boot"), Boot) && *Boot)
+	{
+		bool bNative = false;
+		(*Boot)->TryGetBoolField(TEXT("native"), bNative);
+		bBootColoured = !bNative;
 	}
 	// skater.gd SKATE_PARTS, by the same material names.
 	static const TMap<FString, FString> Parts = {
@@ -299,6 +366,11 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNative ? Own.Get<1>() : float(Roughness));
 		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNative ? Own.Get<2>() : float(Metallic));
 		++Worn;
+	}
+	// skater.gd recolour() sees both choices together; a skate change must update the cover too.
+	if (WornCostume.IsValid())
+	{
+		ApplyCostume(WornCostume);
 	}
 	return Worn;
 }
@@ -1527,6 +1599,12 @@ int32 AIceSkater::ForeignMaterials() const
 				continue;
 			}
 			Worn = Made->Parent;
+		}
+		// These generated presentation materials intentionally do not inherit the imported glTF
+		// instance, but they are still the model's own costume surfaces, not a leaked prior model.
+		if (Worn == GeneratedMaterial(TEXT("M_Chiffon")) || Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
+		{
+			continue;
 		}
 		Count += Worn != Own[I].MaterialInterface ? 1 : 0;
 	}
