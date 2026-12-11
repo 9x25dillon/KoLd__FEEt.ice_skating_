@@ -238,6 +238,50 @@ func track_fall(dt: float, to_body: Basis) -> void:
 	var sim_left: Vector3 = to_body*SimSpace.direction(-float(state.heading.y),float(state.heading.x))
 	fall_side = signf(sim_left.x)*toward_left
 
+# One grain of snow or light for the ice particles: a soft round sprite that faces the camera.
+# Low-poly spheres drew as hard-edged white cubes and hexagons, centimetres across.
+# core: how much of the radius stays solid before the edge falls off (0 = all falloff).
+static func soft_grain(color: Color, core: float, glow: float = 0.0) -> QuadMesh:
+	var falloff := Gradient.new()
+	falloff.offsets = PackedFloat32Array([0, core, 1])
+	falloff.colors = PackedColorArray([Color(1,1,1,1), Color(1,1,1,.8), Color(1,1,1,0)])
+	var dot := GradientTexture2D.new()
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(.5,.5)
+	dot.fill_to = Vector2(1,.5)
+	dot.width = 32
+	dot.height = 32
+	dot.gradient = falloff
+	var grain_mat := StandardMaterial3D.new()
+	grain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	grain_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	# Without this a billboard drops the particle's scale and every grain is a metre across.
+	grain_mat.billboard_keep_scale = true
+	grain_mat.vertex_color_use_as_albedo = true
+	grain_mat.albedo_texture = dot
+	grain_mat.albedo_color = color
+	grain_mat.roughness = .8
+	grain_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Snow powder scatters light through itself and stays bright; a lit flat sprite turned
+	# grey wherever it faced away from the lights, so snow grains take no shading.
+	if glow <= 0.0:
+		grain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		grain_mat.emission_enabled = true
+		grain_mat.emission = Color(color.r,color.g,color.b)
+		grain_mat.emission_energy_multiplier = glow
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1,1)
+	quad.material = grain_mat
+	return quad
+
+# Grains thin out over their life instead of vanishing at full strength.
+static func fade_out() -> Gradient:
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0, .55, 1])
+	fade.colors = PackedColorArray([Color(1,1,1,1), Color(1,1,1,.75), Color(1,1,1,0)])
+	return fade
+
 func _ready() -> void:
 	load_model(model_path)
 	contact_shadow = MeshInstance3D.new()
@@ -251,7 +295,8 @@ func _ready() -> void:
 	add_child(contact_shadow)
 	for i in 2:
 		var spray := CPUParticles3D.new()
-		spray.amount = 45
+		# Powder, not chips: many small soft grains that thin out as they fly.
+		spray.amount = 110
 		spray.lifetime = .48
 		spray.emitting = false
 		spray.local_coords = false
@@ -260,18 +305,10 @@ func _ready() -> void:
 		spray.gravity = Vector3(0,-4,0)
 		spray.initial_velocity_min = .5
 		spray.initial_velocity_max = 1.8
-		spray.scale_amount_min = .008
-		spray.scale_amount_max = .021
-		var snow := SphereMesh.new()
-		snow.radius = 1
-		snow.height = 2
-		snow.radial_segments = 4
-		snow.rings = 2
-		var snow_mat := StandardMaterial3D.new()
-		snow_mat.albedo_color = Color("dfebef")
-		snow_mat.roughness = .7
-		snow.material = snow_mat
-		spray.mesh = snow
+		spray.scale_amount_min = .009
+		spray.scale_amount_max = .022
+		spray.color_ramp = fade_out()
+		spray.mesh = soft_grain(Color(.88,.93,.95,.85),.25)
 		add_child(spray)
 		sprays.append(spray)
 	landing_burst = CPUParticles3D.new()
@@ -287,17 +324,9 @@ func _ready() -> void:
 	landing_burst.initial_velocity_min = .65
 	landing_burst.initial_velocity_max = 2.4
 	landing_burst.scale_amount_min = .010
-	landing_burst.scale_amount_max = .026
-	var burst_snow := SphereMesh.new()
-	burst_snow.radius = 1
-	burst_snow.height = 2
-	burst_snow.radial_segments = 4
-	burst_snow.rings = 2
-	var burst_mat := StandardMaterial3D.new()
-	burst_mat.albedo_color = Color("e8f3f7")
-	burst_mat.roughness = .65
-	burst_snow.material = burst_mat
-	landing_burst.mesh = burst_snow
+	landing_burst.scale_amount_max = .024
+	landing_burst.color_ramp = fade_out()
+	landing_burst.mesh = soft_grain(Color(.91,.95,.97,.9),.25)
 	add_child(landing_burst)
 	sparkle_spray = CPUParticles3D.new()
 	sparkle_spray.amount = 48
@@ -311,19 +340,9 @@ func _ready() -> void:
 	sparkle_spray.initial_velocity_max = 3.4
 	sparkle_spray.scale_amount_min = .005
 	sparkle_spray.scale_amount_max = .016
-	var spark_mesh := SphereMesh.new()
-	spark_mesh.radius = 1
-	spark_mesh.height = 2
-	spark_mesh.radial_segments = 4
-	spark_mesh.rings = 2
-	var spark_mat := StandardMaterial3D.new()
-	spark_mat.albedo_color = Color("f2fbff")
-	spark_mat.roughness = .18
-	spark_mat.emission_enabled = true
-	spark_mat.emission = Color("d8f0ff")
-	spark_mat.emission_energy_multiplier = 1.45
-	spark_mesh.material = spark_mat
-	sparkle_spray.mesh = spark_mesh
+	# Glints: a bright pin-point with a soft halo, not a lit white cube.
+	sparkle_spray.color_ramp = fade_out()
+	sparkle_spray.mesh = soft_grain(Color(.85,.94,1.0,1.0),.08,1.45)
 	add_child(sparkle_spray)
 	# Cold-air breath mist drifting gently from the skater's face when exerted in the chilled arena.
 	breath_vapor = CPUParticles3D.new()
