@@ -20,7 +20,9 @@ const player=motionArg?new MotionPlayer(styleArg,{bpm:120,beatsPerBar:4,offset:0
 const skatesArg=process.argv.find(a=>a.startsWith('--skates='))?.slice(9);
 const skatesField=skatesArg?{skates:lookOf(skatesArg)}:{};
 const e=new IceEngine();
-e.start({mode:'free'});
+// --stone: on the frozen river (game/venues.ts), strokes straight at its boulder and a glide into it.
+const stoneArg=process.argv.includes('--stone');
+e.start({mode:'free',...(stoneArg?{venue:'frozen-river'}:{})});
 // --transfer: the legs move the load between the blades over time (weightTransferMode 1).
 if(process.argv.includes('--transfer'))e.params={...e.params,weightTransferMode:1};
 // --cross-place: crossover places the outside blade past the skating blade's line (crossPlaceMode 1).
@@ -53,6 +55,20 @@ if(process.argv.includes('--strokes')){
  const s=e.state;
  writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,frames}));
  console.log(JSON.stringify({ticks:frames.length,marks,fallen:frames.filter(f=>f.state.fallen).length,speed:Math.hypot(s.vel.x,s.vel.y)}));
+ process.exit(0);
+}
+if(stoneArg){
+ const stone=e.stones[0];
+ e.state.pos={x:stone.x-15,y:stone.y};
+ run('two-foot glide',60,()=>({lean:0,weight:.5,knee:.4}));
+ for(let k=0;k<3;k++){const foot=k%2,other=1-foot;run(`push off the ${foot?'right':'left'}`,72,i=>({lean:0,weight:i<24?.5:other,knee:.55,push:i===0,pushFoot:foot}));}
+ const before=e.events.length;
+ run('glide into the stone',360,()=>({lean:0,weight:.5,knee:.4}));
+ const gap=f=>Math.hypot(f.state.pos.x-stone.x,f.state.pos.y-stone.y)-stone.r;
+ const hitAt=frames.findIndex(f=>gap(f)<0.32);
+ writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,hitAt,frames}));
+ console.log(JSON.stringify({ticks:frames.length,marks,hitAt,closest:Math.min(...frames.map(gap)),speedAtHit:hitAt<0?null:Math.hypot(frames[hitAt].state.vel.x,frames[hitAt].state.vel.y),
+  fallen:frames.filter(f=>f.state.fallen).length,events:e.events.slice(before).map(v=>v.type??v.kind??v).slice(0,8)}));
  process.exit(0);
 }
 // --footwork: forward crossovers round a counter-clockwise curve, then a left forward outside three-turn,

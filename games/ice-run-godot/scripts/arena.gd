@@ -1338,7 +1338,8 @@ func pine_mesh() -> ArrayMesh:
 		var low := .1+f*.74
 		var rad := .5*(1.0-f*.8)
 		var top := low+.28-.06*f
-		var needle := Color("0a1f16").lerp(Color("15301f"),f)
+		# Spruce greens, saturated: a warm noon sun through AgX greys a dull dark green to khaki.
+		var needle := Color("04281a").lerp(Color("0c3a22"),f)
 		var dusting := Color("dfe7ee").lerp(needle,.88)
 		ring_band(st,9,low-.05,rad,low+.12,rad*.5,needle,needle,t+1)
 		ring_band(st,9,low+.12,rad*.5,top,0.0,dusting,Color("e6edf3"),t+1)

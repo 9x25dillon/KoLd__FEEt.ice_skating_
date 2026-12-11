@@ -240,15 +240,22 @@ void fragment() {
    float ang=atan(rel.y,rel.x);
    float s=ang*9.0/6.2832;
    float id=floor(s);
-   float spoke=abs(fract(s)-(.2+.6*hash(vec2(id,3.0)))+(noise(rel*2.0)-.5)*.05)*6.2832/9.0*length(rel);
-   radial=(1.0-smoothstep(0.0,.01+pixel*.4,spoke))*(1.0-smoothstep(.5,2.2+2.0*hash(vec2(id,8.0)),from_edge))*step(0.0,from_edge);
-   stone_drift=1.0-smoothstep(.05,.45+.35*noise(vec2(ang*2.0,1.0)),from_edge);
+   // Wandering, hairline, each dying out at its own length, and some never ran at all.
+   float wander=(noise(rel*1.1+id)-.5)*.5/max(length(rel),.5)+(noise(rel*4.0)-.5)*.04;
+   float spoke=abs(fract(s+wander)-(.2+.6*hash(vec2(id,3.0))))*6.2832/9.0*length(rel);
+   float reach=1.2+2.6*hash(vec2(id,8.0));
+   radial=(1.0-smoothstep(0.0,.005+pixel*.3,spoke))*pow(clamp(1.0-from_edge/reach,0.0,1.0),1.5)
+    *step(0.0,from_edge)*step(.3,hash(vec2(id,5.0)));
+   // Snow banked against the rock by the wind: deep on one side, ragged, scoured to ice in places.
+   float lee=.5+.5*cos(ang-2.2);
+   float bank=.12+.5*lee*noise(vec2(ang*3.0,2.0))+.25*noise(rel*2.6);
+   stone_drift=(1.0-smoothstep(bank*.4,bank,from_edge))*smoothstep(.25,.55,noise(rel*5.0)+.35*(1.0-smoothstep(0.0,.25,from_edge)));
   }
   // Snow lies on the river past the shovelled sheet, scoured back to black ice in patches.
   float cleared=1.0-smoothstep(8.9,9.6,rink_sdf);
   float drift=noise(p*.25)*.6+noise(p*1.3)*.4;
   float snow_cover=max((1.0-cleared)*smoothstep(.17,.28,drift),stone_drift*cleared);
-  vec3 ice_col=under+vec3(.80,.86,.90)*(bubbles*.55+crack*.6+radial*.7);
+  vec3 ice_col=under+vec3(.80,.86,.90)*(bubbles*.55+crack*.6+radial*.4);
   // Skating frosts black ice white: her blade work, a few old arcs, the worn patches.
   float frost=clamp(skate_wear*.7+traced*.75+scuff*.04,0.0,1.0)*cleared;
   ice_col=mix(ice_col,vec3(.84,.89,.92),frost);
