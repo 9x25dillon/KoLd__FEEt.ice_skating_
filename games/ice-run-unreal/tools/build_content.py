@@ -1106,13 +1106,393 @@ def ice_material():
     mel.connect_material_expressions(add_b, "", add_c, "A")
     mel.connect_material_expressions(traced_rough, "", add_c, "B")
 
-    specular = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -250, 250)
-    specular.set_editor_property("r", .23)
+    # The rink's colour, roughness and glow pass through ICE_NATURAL, which takes over on natural ice
+    # (and holds the rink's specular, .23).
+    natural = natural_ice(m, wp, albedo, add_c, surround_emissive, traced)
+    mel.connect_material_property(natural, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(natural, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(natural, "Spec", unreal.MaterialProperty.MP_SPECULAR)
+    mel.connect_material_property(natural, "Emit", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
 
-    mel.connect_material_property(albedo, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(add_c, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+# games/ice-run-godot/shaders/ice.gdshader's natural ice (river_mode), as the Glacial Tarn lane
+# carries it (~/ew/ew-glacial-tarn): clear black ice over a stony bed river_depth below, up to four
+# granite boulders (arena.gd boulder_shape) standing up through it, the tarn's methane columns and
+# bubble guide rings, old cracks, spokes split round each stone, and snow past the shovelled sheet.
+# Worked in Godot's own frame (x, up, z) in metres, so every number is the shader's: Unreal's
+# world (X, Y, Z) cm is Godot's (x, z, y) m (Source/IceRun/IceSimSpace.h). Off the river the
+# rink's own colour, roughness and glow pass straight through. Not ported: the live mirror (Lumen
+# reflects instead) and the skate-wear map (the Unreal sheet has none yet), so both count as zero.
+ICE_NATURAL = """
+struct FNatural
+{
+    float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+    float noise(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    float river_centre(float x) { return x > 50. ? .0012 * (x - 50.) * (x - 50.) : (x < -50. ? -.0012 * (x + 50.) * (x + 50.) : 0.); }
+    float river_half(float x) { return 42. + 2.5 * sin(x * .031 + 1.3) + 1.5 * sin(x * .083); }
+    float bed_y(float2 q, float depth, float tarn)
+    {
+        float across = tarn > .5 ? length(q * float2(.82, 1.)) / 58. : abs(q.y - river_centre(q.x)) / river_half(q.x);
+        float d = depth * clamp(1. - across * across * .9, .12, 1.) * (.8 + .4 * noise(q * .09));
+        return -d + (noise(q * .8) - .5) * .07;
+    }
+    float4 pebbles(float2 q)
+    {
+        float2 c = floor(q);
+        float d1 = 9., d2 = 9.;
+        float2 id = c;
+        for (int i = -1; i <= 1; ++i)
+        for (int j = -1; j <= 1; ++j)
+        {
+            float2 g = c + float2(float(i), float(j));
+            float2 r = g + float2(hash(g), hash(g + 17.3)) * .85 + .075 - q;
+            float d = dot(r, r);
+            if (d < d1) { d2 = d1; d1 = d; id = g; } else if (d < d2) { d2 = d; }
+        }
+        return float4(id, sqrt(d1), sqrt(d2) - sqrt(d1));
+    }
+    float3 stone_tone(float h)
+    {
+        return h < .25 ? float3(.36, .35, .33) : (h < .45 ? float3(.34, .28, .21) : (h < .62 ? float3(.44, .38, .28) : (h < .82 ? float3(.24, .25, .25) : float3(.52, .50, .46))));
+    }
+    float4 stones_of(float2 q, float share, float seed)
+    {
+        float4 c = pebbles(q);
+        float size = .27 + .15 * hash(c.xy + seed);
+        float here = step(1. - share, hash(c.xy + seed + 5.1));
+        float on = (1. - smoothstep(size - .06, size + .015, c.z)) * here;
+        float dome = on * sqrt(max(0., 1. - c.z * c.z / (size * size)));
+        float shadow = (1. - smoothstep(size, size + .14, c.z)) * (1. - on) * here;
+        return float4(on, dome, hash(c.xy + seed + 9.), shadow);
+    }
+    float3 river_bed(float2 q, float pixel)
+    {
+        float3 col = float3(.31, .27, .21) * (.82 + .36 * noise(q * 17.)) * (.9 + .2 * hash(floor(q * 60.)));
+        float4 a = stones_of(q * 7., .72, 1.7);
+        col *= 1. - .25 * a.w;
+        col = lerp(col, stone_tone(a.z) * (.42 + .45 * a.y) * (.8 + .3 * noise(q * 40.)), a.x);
+        float4 b = stones_of(q * 2.2, .3, 4.4);
+        col *= 1. - .4 * b.w;
+        col = lerp(col, stone_tone(frac(b.z * 7.3)) * (.4 + .5 * b.y) * (.8 + .3 * noise(q * 25.)), b.x);
+        col = lerp(col, float3(.30, .27, .21), smoothstep(.04, .2, pixel));
+        float weed = smoothstep(.68, .8, noise(q * .5 + 3.));
+        col = lerp(col, float3(.12, .15, .08) * (.7 + .6 * noise(q * 12.)), weed * .45);
+        return col * .85;
+    }
+};
+FNatural F;
+Emit = RinkEmit;
+Rough = RinkRough;
+Spec = .23;
+if (RiverMode < .5) return RinkAlbedo;
+float3 world = float3(WP.x, WP.z, WP.y) * .01;
+float3 cam = float3(Cam.x, Cam.z, Cam.y) * .01;
+float2 p = world.xz;
+float2 sq = abs(p) - 19.;
+float rink_sdf = length(max(sq, 0.)) + min(max(sq.x, sq.y), 0.);
+float pixel = max(fwidth(p.x) + fwidth(p.y), 1e-4);
+float3 to_eye = normalize(cam - world);
+float fresnel = .018 + .982 * pow(1. - saturate(to_eye.y), 5.);
+float worn = F.noise(p * .55 + 11.) * .6 + F.noise(p * 2.3) * .4;
+float scuff = smoothstep(.45, .85, worn);
+// Through the ice and the water under it, refracted (n 1.31).
+float3 down = refract(-to_eye, float3(0., 1., 0.), 1. / 1.31);
+float dy = max(-down.y, .3);
+float t = RiverDepth / dy;
+for (int i = 0; i < 4; ++i) { float3 h = world + down * t; t = max(0., -F.bed_y(h.xz, RiverDepth, TarnMode)) / dy; }
+float3 bed_at = world + down * t;
+float3 seen = F.river_bed(bed_at.xz, pixel * (1. + t * .3));
+// The boulders' bulk below the ice, wet and darker, lit from above (up to four).
+float3 SC[4] = {S0, S1, S2, S3};
+float3 SR[4] = {R0, R1, R2, R3};
+int stones = int(StoneCount + .5);
+for (int si = 0; si < 4; ++si)
+{
+    if (si >= stones) break;
+    float3 sc = SC[si], sr = max(SR[si], float3(.01, .01, .01));
+    float3 o = (world - sc) / sr, d = down / sr;
+    float qa = dot(d, d), qb = 2. * dot(o, d), qc = dot(o, o) - 1., disc = qb * qb - 4. * qa * qc;
+    if (disc > 0.)
+    {
+        float ts = (-qb - sqrt(disc)) / (2. * qa);
+        if (ts > 0. && ts < t)
+        {
+            float3 hp = world + down * ts;
+            float3 n = normalize((o + d * ts) / sr);
+            float g = F.noise(hp.xz * 3. + hp.y * 2. + float(si) * 3.1) * .6 + F.noise(hp.xz * 11. - hp.y * 5.) * .4;
+            float3 dark_rock = lerp(float3(.16, .16, .15), float3(.13, .15, .18), TarnMode);
+            float3 lit_rock = lerp(float3(.32, .31, .29), float3(.28, .31, .35), TarnMode);
+            seen = lerp(dark_rock, lit_rock, g) * (.5 + .5 * max(n.y, 0.));
+            t = ts;
+        }
+    }
+}
+// River water takes the red first -> silt-teal; the deep tarn absorbs into alpine teal-indigo.
+float3 absorb = lerp(float3(.6, .24, .17), float3(.84, .36, .16), TarnMode);
+float3 deep_col = lerp(float3(.018, .048, .055), float3(.012, .038, .078), TarnMode);
+float3 T = exp(-absorb * t);
+float3 under = seen * T + deep_col * (1. - T);
+// Frozen into the ice: strings of small bubbles at three depths.
+float bubbles = 0.;
+for (int k = 0; k < 3; ++k)
+{
+    float2 pb = p + down.xz * ((.02 + float(k) * .06) / dy);
+    float2 cell = floor(pb * 45.);
+    float dens = smoothstep(.5, .85, F.noise(pb * .7 + float(k) * 5.));
+    float r = length(frac(pb * 45.) - float2(F.hash(cell + 3.), F.hash(cell + 7.)) * .6 - .2);
+    bubbles += step(1. - .25 * dens, F.hash(cell + float(k) * 13.1)) * (1. - smoothstep(.05, .16, r)) * (.6 - .15 * float(k));
+}
+bubbles *= min(1., .012 / pixel);
+// The tarn's stacked methane columns, frozen at staggered depths.
+float methane = 0.;
+if (TarnMode > .5)
+{
+    for (int k = 0; k < 5; ++k)
+    {
+        float depth = .03 + float(k) * .075;
+        float2 pm = p + down.xz * (depth / dy);
+        float2 mc = floor(pm * 2.2);
+        float col_on = step(.62, F.hash(mc + 19.3));
+        float2 drift = float2(F.hash(mc + float(k) * 4.1) - .5, F.hash(mc + float(k) * 9.7) - .5) * .14;
+        float2 centre = float2(F.hash(mc + 1.7), F.hash(mc + 6.3)) * .62 + .19 + drift;
+        float disc_r = (.055 + .085 * F.hash(mc + float(k) * 2.9 + 2.1)) * (1. - .11 * float(k));
+        float dm = length(frac(pm * 2.2) - centre);
+        methane = max(methane, (1. - smoothstep(disc_r * .65, disc_r, dm)) * col_on * (.78 - .12 * float(k)));
+    }
+    methane *= min(1., .05 / pixel);
+}
+// Bubble guide rings beneath the glass (x, z, radius); the next one glows.
+float3 RG[4] = {G0, G1, G2, G3};
+int rings = int(RingCount + .5);
+float ring_bubbles = 0., ring_active = 0.;
+for (int bi = 0; bi < 4; ++bi)
+{
+    if (bi >= rings) break;
+    for (int k = 0; k < 3; ++k)
+    {
+        float depth = .035 + float(k) * .07;
+        float2 pr = p + down.xz * (depth / dy);
+        float dist = abs(length(pr - RG[bi].xy) - RG[bi].z);
+        if (dist < .52)
+        {
+            float band = 1. - smoothstep(.04, .38, dist);
+            float2 rc = floor(pr * 9.5);
+            float2 rpos = float2(F.hash(rc + float(k) * 3.7), F.hash(rc + float(k) * 7.9)) * .55 + .225;
+            float rr = .16 + .16 * F.hash(rc + float(k) * 5.3 + 1.1);
+            float disc = 1. - smoothstep(rr * .55, rr, length(frac(pr * 9.5) - rpos));
+            float fine = smoothstep(.45, .88, F.noise(pr * 18. + float(k) * 4.)) * (1. - smoothstep(.02, .18, dist));
+            float layer = (disc * .82 + fine * .42) * band * (.9 - .2 * float(k));
+            if (layer > ring_bubbles) { ring_bubbles = layer; ring_active = abs(float(bi) - RingNext) < .5 ? 1. : 0.; }
+        }
+    }
+}
+float2 pc = p + down.xz * (.06 / dy);
+float4 cr = F.pebbles((pc + (float2(F.noise(pc * 1.3), F.noise(pc * 1.3 + 9.)) - .5) * .9) * .3);
+float crack = (1. - smoothstep(0., .006 + pixel * .25, cr.w * 3.33)) * step(.72, F.hash(cr.xy + 11.)) * min(1., .03 / pixel) * .4;
+// Round every boulder: the ice split in spokes where it froze against the rock, and snow drifted in.
+float radial = 0., stone_drift = 0.;
+for (int si = 0; si < 4; ++si)
+{
+    if (si >= stones) break;
+    float3 sc = SC[si], sr = max(SR[si], float3(.01, .01, .01));
+    float r_ice = sr.x * sqrt(max(0., 1. - pow(sc.y / sr.y, 2.)));
+    float2 rel = p - sc.xz;
+    float from_edge = length(rel) - r_ice;
+    float ang = atan2(rel.y, rel.x);
+    float s = ang * 9. / 6.2832;
+    float id = floor(s) + float(si) * 13.;
+    float wander = (F.noise(rel * 1.1 + id) - .5) * .5 / max(length(rel), .5) + (F.noise(rel * 4.) - .5) * .04;
+    float spoke = abs(frac(s + wander) - (.2 + .6 * F.hash(float2(id, 3.)))) * 6.2832 / 9. * length(rel);
+    float reach = 1.2 + 2.6 * F.hash(float2(id, 8.));
+    radial = max(radial, (1. - smoothstep(0., .005 + pixel * .3, spoke)) * pow(saturate(1. - from_edge / reach), 1.5) * step(0., from_edge) * step(.3, F.hash(float2(id, 5.))));
+    float lee = .5 + .5 * cos(ang - 2.2);
+    float bank = .12 + .5 * lee * F.noise(float2(ang * 3. + float(si), 2.)) + .25 * F.noise(rel * 2.6);
+    stone_drift = max(stone_drift, (1. - smoothstep(bank * .4, bank, from_edge)) * smoothstep(.25, .55, F.noise(rel * 5.) + .35 * (1. - smoothstep(0., .25, from_edge))));
+}
+// Snow past the shovelled sheet: wind-scoured on the river, a continuous mantle on the tarn.
+float cleared = 1. - smoothstep(8.9, 9.6, rink_sdf);
+float drift = F.noise(p * .25) * .6 + F.noise(p * 1.3) * .4;
+float outer_snow = lerp(smoothstep(.17, .28, drift), smoothstep(.02, .11, drift), TarnMode);
+float snow_cover = max((1. - cleared) * outer_snow, stone_drift * cleared);
+float3 ring_tint = lerp(float3(.78, .89, .95), float3(1., .91, .74), ring_active * .55);
+float3 ice_col = under + float3(.80, .86, .90) * (bubbles * .55 + crack * .6 + radial * .4) + float3(.78, .88, .94) * (methane * .52) + ring_tint * (ring_bubbles * .72);
+// Skating frosts black ice white: a few old arcs, the worn patches.
+float frost = saturate(Traced * .75 + scuff * .04) * cleared;
+ice_col = lerp(ice_col, float3(.84, .89, .92), frost);
+float3 snow_col = lerp(float3(.86, .89, .94), float3(.92, .88, .84), TarnMode * .35) * (.93 + .07 * F.noise(p * 3.));
+float clear_ice = 1. - snow_cover;
+// Black ice is a mirror: the sky at every angle.
+float sky_ref = fresnel * lerp(.85, .92, TarnMode) * (1. - frost * .6) * clear_ice;
+Emit = (SkyTint * sky_ref * 1.1 + ring_tint * (ring_bubbles * ring_active * .26 * clear_ice)) * SkyGlow;
+Rough = lerp(clamp(.05 + frost * .4 + scuff * .05, 0., .7), .9, snow_cover);
+Spec = lerp(.5, .3, snow_cover);
+return lerp(ice_col * (1. - sky_ref), snow_col, snow_cover);
+"""
+
+# shaders/rock.gdshader: granite, triplanar from world position, in Godot's frame (y up, metres).
+ROCK_SURFACE = """
+struct FRock
+{
+    float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+    float noise(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    float tri(float3 p, float3 w) { return noise(p.yz) * w.x + noise(p.xz) * w.y + noise(p.xy) * w.z; }
+};
+FRock F;
+float3 wpos = float3(WP.x, WP.z, WP.y) * .01;
+float3 wnorm = normalize(float3(N.x, N.z, N.y));
+float3 w = pow(abs(wnorm), 4.);
+w /= w.x + w.y + w.z;
+float g = F.tri(wpos * 2.6, w) * .5 + F.tri(wpos * 9., w) * .3 + F.tri(wpos * 31., w) * .2;
+float3 col = lerp(float3(.25, .245, .24), float3(.47, .455, .43), g);
+col = lerp(col, float3(.08, .08, .09), step(.8, F.tri(wpos * 70., w)) * .55);
+col = lerp(col, float3(.70, .67, .62), step(.86, F.tri(wpos * 55. + 3., w)) * .45);
+float lichen = smoothstep(.58, .68, F.tri(wpos * 1.1 + 7., w)) * smoothstep(.15, .5, wpos.y);
+col = lerp(col, lerp(float3(.42, .44, .33), float3(.50, .36, .20), step(.6, F.tri(wpos * 4., w))), lichen * .6);
+float snow = smoothstep(.5, .78, wnorm.y + (F.tri(wpos * 3.5, w) - .5) * .35) * smoothstep(.1, .4, wpos.y);
+float rime = (1. - smoothstep(0., .22, wpos.y + (F.tri(wpos * 6., w) - .5) * .12)) * .75;
+Rough = lerp(.84, .9, snow);
+return lerp(col, float3(.86, .89, .93), max(snow, rime));
+"""
+
+# shaders/snow.gdshader: wind-packed snow, earth through it on steep banks, a few glinting crystals.
+SNOW_SURFACE = """
+struct FSnow
+{
+    float hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+    float noise(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+};
+FSnow F;
+float3 wpos = float3(WP.x, WP.z, WP.y) * .01;
+float2 p = wpos.xz;
+float n = F.noise(p * .7) * .6 + F.noise(p * 3.1) * .3 + F.noise(p * 13.) * .1;
+float up = abs(normalize(N).z);
+float bare = (1. - smoothstep(.62, .8, up + (n - .5) * .22)) * EarthShows;
+float ripple = pow(abs(sin(p.x * 1.7 + p.y * .6 + F.noise(p * .3) * 4.)), 6.);
+float3 col = float3(.86, .89, .94) * (.93 + .07 * n) * (1. - ripple * .04);
+col = lerp(col, float3(.17, .15, .13) * (.7 + .6 * F.noise(p * 5.)), bare);
+float3 cam = float3(Cam.x, Cam.z, Cam.y) * .01;
+float3 to_eye = normalize(cam - wpos);
+float pixel = max(fwidth(p.x) + fwidth(p.y), 1e-4);
+float glint = step(.996, F.hash(floor(p * 70.) + floor(to_eye.xz * 9.))) * (1. - bare) * min(1., .02 / pixel);
+Rough = lerp(.74, .95, bare);
+Emit = float3(glint, glint, glint) * .9 * Glow;
+return col;
+"""
+
+
+def outputs(node, named):
+    """A Custom node's extra outputs: [(name, CustomMaterialOutputType)]."""
+    extra = []
+    for name, kind in named:
+        entry = unreal.CustomOutput()
+        entry.set_editor_property("output_name", name)
+        entry.set_editor_property("output_type", kind)
+        extra.append(entry)
+    node.set_editor_property("additional_outputs", extra)
+    return node
+
+
+def natural_ice(m, wp, albedo, rough, emit, traced):
+    """ICE_NATURAL on M_Ice: its parameters (IceRink.cpp sets them per venue) and its node, fed the
+    rink's own colour, roughness and glow, which it hands back unchanged off the river."""
+    names = ["RiverMode", "TarnMode", "RiverDepth", "StoneCount", "RingCount", "RingNext", "SkyGlow"]
+    defaults = [0.0, 0.0, 1.1, 0.0, 0.0, -1.0, 1.0]
+    scalars = [(n, parameter(m, unreal.MaterialExpressionScalarParameter, n, d, -1600, 2000 + 80 * i)) for i, (n, d) in enumerate(zip(names, defaults))]
+    vectors = []
+    for i in range(4):
+        vectors.append(("S%d" % i, parameter(m, unreal.MaterialExpressionVectorParameter, "Stone%d" % i, unreal.LinearColor(0, -.35, 0, 0), -1900, 2000 + 80 * i)))
+        vectors.append(("R%d" % i, parameter(m, unreal.MaterialExpressionVectorParameter, "StoneRadii%d" % i, unreal.LinearColor(1, 1, 1, 0), -1900, 2400 + 80 * i)))
+        vectors.append(("G%d" % i, parameter(m, unreal.MaterialExpressionVectorParameter, "Ring%d" % i, unreal.LinearColor(0, 0, 0, 0), -1900, 2800 + 80 * i)))
+    sky = parameter(m, unreal.MaterialExpressionVectorParameter, "SkyTint", unreal.LinearColor(.66, .76, .86, 1), -1600, 2600)
+    cam = mel.create_material_expression(m, unreal.MaterialExpressionCameraPositionWS, -1600, 2700)
+    pins = [("WP", wp), ("Cam", cam), ("RinkAlbedo", albedo), ("RinkRough", rough), ("RinkEmit", emit), ("Traced", traced), ("SkyTint", sky)] + scalars + vectors
+    node = custom_node(m, "IceNatural", ICE_NATURAL, pins, -100, 600)
+    outputs(node, [("Emit", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Spec", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
+    return node
+
+
+def rock_material():
+    """The boulders and shore stones (Source/IceRun/IceRink's natural ice): rock.gdshader."""
+    m = new_material("M_Rock")
+    wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -900, 0)
+    normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 150)
+    node = outputs(custom_node(m, "RockSurface", ROCK_SURFACE, [("WP", wp), ("N", normal)], -500, 0), [("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
+    specular = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 250)
+    specular.set_editor_property("r", .35)
+    mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(node, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
-    mel.connect_material_property(surround_emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
+def snow_material():
+    """The banks, the basin and the shovelled bank round the sheet: snow.gdshader. EarthShows 0 is
+    shovelled snow, all snow however steep; Glow scales the crystals' glints to the scene's light."""
+    m = new_material("M_Snow")
+    m.set_editor_property("two_sided", True)
+    earth = parameter(m, unreal.MaterialExpressionScalarParameter, "EarthShows", 1.0, -900, 300)
+    glow = parameter(m, unreal.MaterialExpressionScalarParameter, "Glow", 1.0, -900, 400)
+    wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -900, 0)
+    normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 150)
+    cam = mel.create_material_expression(m, unreal.MaterialExpressionCameraPositionWS, -900, 500)
+    node = custom_node(m, "SnowSurface", SNOW_SURFACE, [("WP", wp), ("N", normal), ("Cam", cam), ("EarthShows", earth), ("Glow", glow)], -500, 0)
+    outputs(node, [("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Emit", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
+    specular = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 250)
+    specular.set_editor_property("r", .32)
+    mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(node, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(node, "Emit", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
+def sky_material():
+    """The day sky over natural ice: a dome whose vertex colours are Godot's ProceduralSkyMaterial
+    bands (IceRink.cpp works them), unlit, Glow bringing them up to the scene's light."""
+    m = new_material("M_Sky")
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    glow = parameter(m, unreal.MaterialExpressionScalarParameter, "Glow", 1.0, -600, 200)
+    colour = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -600, 0)
+    lit = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, 0)
+    mel.connect_material_expressions(colour, "", lit, "A")
+    mel.connect_material_expressions(glow, "", lit, "B")
+    mel.connect_material_property(lit, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
+def tinted_material():
+    """Vertex colours, lit: the spruces (arena.gd pine_mesh) and the tarn's ridges, both two-sided."""
+    m = new_material("M_Tinted")
+    m.set_editor_property("two_sided", True)
+    colour = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -600, 0)
+    rough = parameter(m, unreal.MaterialExpressionScalarParameter, "Roughness", .92, -600, 200)
+    mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.recompile_material(m)
     assets.save_loaded_asset(m)
     return m
@@ -1157,6 +1537,10 @@ def main():
     log("skaters from " + GLB_DIR)
     surface_material()
     ice_material()
+    rock_material()
+    snow_material()
+    sky_material()
+    tinted_material()
     chiffon_material()
     fabric_material()
     sheer_material()
