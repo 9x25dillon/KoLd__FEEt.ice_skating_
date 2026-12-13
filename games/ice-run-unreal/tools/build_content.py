@@ -234,6 +234,15 @@ def custom_node(material, name, code, inputs, x, y):
     return node
 
 
+def scalar_custom_node(material, name, code, inputs, x, y):
+    """An HLSL node returning one float. The Vulkan SM6 translator rejects a float3 Multiply fed by a
+    ComponentMask of a float2 Custom output ("Arithmetic between types float3 and float2 are undefined"),
+    so values that scale a colour come from their own float1 node, with no mask."""
+    node = custom_node(material, name, code, inputs, x, y)
+    node.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    return node
+
+
 CHIFFON_OPACITY = """
 float a = lerp(.66, .38, smoothstep(.15, 1., UV.x));
 float ndv = clamp(abs(dot(normalize(N), normalize(V))), .12, 1.);
@@ -774,6 +783,8 @@ float emit = glint * .35 + top_bevel * .26 * Sheen;
 float alpha = clamp(.042 + fresnel * .24 + top_bevel * .22 + glint * .08, .04, .42);
 return float2(emit, alpha);
 """
+GLASS_EMIT = GLASS_EMIT_ALPHA.replace("return float2(emit, alpha);", "return emit;")
+GLASS_ALPHA = GLASS_EMIT_ALPHA.replace("return float2(emit, alpha);", "return alpha;")
 
 RIBBON_LED_COLOR = """
 float speed = .16 + Hype * .34 + Celebrate * .48;
@@ -859,6 +870,8 @@ float glint = pow(grain, 14.) * ridge * .22;
 float alpha = edge_fade * .62 * (groove * .95 + ridge * .85);
 return float2(alpha, glint);
 """
+TRACE_ALPHA = TRACE_ALPHA_GLINT.replace("return float2(alpha, glint);", "return alpha;")
+TRACE_GLINT = TRACE_ALPHA_GLINT.replace("return float2(alpha, glint);", "return glint;")
 
 
 def glass_material():
@@ -873,14 +886,8 @@ def glass_material():
     view = mel.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -1200, 640)
 
     albedo = custom_node(m, "GlassAlbedo", GLASS_SURFACE, [("Tint", tint), ("Sheen", sheen), ("UV", uv), ("N", normal), ("V", view)], -700, 0)
-    ea = custom_node(m, "GlassEmitAlpha", GLASS_EMIT_ALPHA, [("Sheen", sheen), ("UV", uv), ("N", normal), ("V", view)], -700, 360)
-    ea.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT2)
-    emit_scale = mel.create_material_expression(m, unreal.MaterialExpressionComponentMask, -400, 260)
-    emit_scale.set_editor_property("r", True)
-    mel.connect_material_expressions(ea, "", emit_scale, "")
-    alpha = mel.create_material_expression(m, unreal.MaterialExpressionComponentMask, -400, 400)
-    alpha.set_editor_property("g", True)
-    mel.connect_material_expressions(ea, "", alpha, "")
+    emit_scale = scalar_custom_node(m, "GlassEmit", GLASS_EMIT, [("Sheen", sheen), ("UV", uv), ("N", normal), ("V", view)], -700, 360)
+    alpha = scalar_custom_node(m, "GlassAlpha", GLASS_ALPHA, [("Sheen", sheen), ("UV", uv), ("N", normal), ("V", view)], -700, 560)
     emit_tint = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -400, 120)
     emit_tint.set_editor_property("constant", unreal.LinearColor(.76, .88, .98, 1.0))
     emissive = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -200, 180)
@@ -1011,14 +1018,8 @@ def trace_material():
     wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1100, 180)
 
     albedo = custom_node(m, "TraceAlbedo", TRACE_ALBEDO, [("UV", uv), ("WP", wp)], -650, 0)
-    ag = custom_node(m, "TraceAlphaGlint", TRACE_ALPHA_GLINT, [("UV", uv), ("WP", wp)], -650, 260)
-    ag.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT2)
-    alpha = mel.create_material_expression(m, unreal.MaterialExpressionComponentMask, -350, 200)
-    alpha.set_editor_property("r", True)
-    mel.connect_material_expressions(ag, "", alpha, "")
-    glint_scale = mel.create_material_expression(m, unreal.MaterialExpressionComponentMask, -350, 340)
-    glint_scale.set_editor_property("g", True)
-    mel.connect_material_expressions(ag, "", glint_scale, "")
+    alpha = scalar_custom_node(m, "TraceAlpha", TRACE_ALPHA, [("UV", uv), ("WP", wp)], -650, 260)
+    glint_scale = scalar_custom_node(m, "TraceGlint", TRACE_GLINT, [("UV", uv), ("WP", wp)], -650, 420)
     glint_tint = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -350, 480)
     glint_tint.set_editor_property("constant", unreal.LinearColor(.78, .89, .96, 1.0))
     emissive = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -150, 380)
