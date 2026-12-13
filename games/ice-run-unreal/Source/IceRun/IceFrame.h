@@ -71,6 +71,7 @@ struct FIceLanded
 	bool bValid = false;
 	int32 Tick = -1;
 	int32 Revolutions = 0;
+	double Height = 0.0;
 	double LandingQuality = 0.7;
 	double Direction = 1.0;
 	bool bTwoFoot = false;
@@ -99,6 +100,7 @@ struct FIceState
 	int32 SupportFoot = 0;
 	int32 Move = IceMove::None;
 	int32 Tick = 0;
+	double Wind = 1.0;
 	bool bFallen = false;
 	int32 JumpPhase = IceJumpPhase::None;
 	double JumpZ = 0.0;

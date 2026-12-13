@@ -83,6 +83,9 @@ public:
 	TObjectPtr<UProceduralMeshComponent> Boards;
 
 	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UProceduralMeshComponent> RinkGlass;
+
+	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProceduralMeshComponent> Grooves;
 
 	UPROPERTY(VisibleAnywhere)
@@ -132,6 +135,15 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> ConcreteMaterial;
 
 	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SheetMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RibbonMaterial;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> JumbotronMaterial;
+
+	UPROPERTY()
 	TObjectPtr<UMaterialInterface> SurfaceBase;
 
 	UPROPERTY()
@@ -150,6 +162,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CrowdMaterial;
 	double CrowdMood = 0.0;
+	double CelebratePulse = 0.0;
 	double FlashPolicy = 1.0;
 	/** The spectator body and its M_Crowd look, kept for the judges' panel (seated the same way). */
 	UPROPERTY()
@@ -187,6 +200,7 @@ private:
 	TArray<FVector> GrooveVertices;
 	TArray<int32> GrooveTriangles;
 	TArray<FVector> GrooveNormals;
+	TArray<FVector2D> GrooveUVs;
 	int32 GrooveSection = 0;
 	int32 SectionSegments = 0;
 	int32 Traces = 0;

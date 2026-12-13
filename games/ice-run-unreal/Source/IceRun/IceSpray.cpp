@@ -37,6 +37,25 @@ void UIceSpray::Feed(int32 Blade, const FVector& At, const FVector& Direction, f
 	bOn[Blade] = bThrowing;
 }
 
+void UIceSpray::Burst(const FVector& At, float Impact, bool bHeavy)
+{
+	const float Scale = FMath::Max(.25f, Impact);
+	const int32 Count = bHeavy ? BurstHeavyCount : FMath::Clamp(int32(38.f * Scale), 26, 52);
+	const float MinSpeed = .55f * Scale;
+	const float MaxSpeed = (bHeavy ? 2.4f : 1.85f) * Scale;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		FFlake F;
+		F.At = At;
+		F.Velocity = Random.VRandCone(FVector::UpVector, FMath::DegreesToRadians(BurstSpreadDegrees)) * Random.FRandRange(MinSpeed, MaxSpeed) * IceSimSpace::CmPerM;
+		F.Radius = Random.FRandRange(BurstSmallestRadius, BurstLargestRadius);
+		F.MaxAge = BurstLifetime;
+		F.Grav = BurstGravity;
+		F.Blade = -1;
+		Flakes.Add(F);
+	}
+}
+
 void UIceSpray::Clear()
 {
 	Flakes.Reset();
@@ -55,8 +74,8 @@ void UIceSpray::Step(float Dt)
 		if (Base)
 		{
 			UMaterialInstanceDynamic* Snow = UMaterialInstanceDynamic::Create(Base, this);
-			Snow->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("dfebef"))));
-			Snow->SetScalarParameterValue(TEXT("Roughness"), .7f);
+			Snow->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor(224, 237, 242)));
+			Snow->SetScalarParameterValue(TEXT("Roughness"), .8f);
 			SetMaterial(0, Snow);
 		}
 	}
@@ -64,7 +83,10 @@ void UIceSpray::Step(float Dt)
 	int32 Alive[2] = {0, 0};
 	for (const FFlake& F : Flakes)
 	{
-		++Alive[F.Blade];
+		if (F.Blade >= 0 && F.Blade < 2)
+		{
+			++Alive[F.Blade];
+		}
 	}
 	for (int32 B = 0; B < 2; ++B)
 	{
@@ -94,7 +116,7 @@ void UIceSpray::Step(float Dt)
 	{
 		FFlake& F = Flakes[I];
 		F.Age += Dt;
-		if (F.Age >= Lifetime)
+		if (F.Age >= F.MaxAge)
 		{
 			Flakes.RemoveAtSwap(I);
 			continue;
@@ -103,7 +125,7 @@ void UIceSpray::Step(float Dt)
 		{
 			continue;
 		}
-		F.Velocity.Z -= Gravity * IceSimSpace::CmPerM * Dt;
+		F.Velocity.Z -= F.Grav * IceSimSpace::CmPerM * Dt;
 		F.At += F.Velocity * Dt;
 		// The ice's top is the sim's zero: a flake comes to rest on it.
 		const float Rest = F.Radius * IceSimSpace::CmPerM;
@@ -114,11 +136,16 @@ void UIceSpray::Step(float Dt)
 			F.bSettled = true;
 		}
 	}
-	// The engine's sphere is 100 cm across: a flake of radius r metres is scaled 2r.
+	// The engine's sphere is 100 cm across: a grain of radius r metres is scaled 2r and thins out
+	// over its life (skater.gd fade_out: 1 -> .75 at 55% life -> 0 at end) instead of popping out.
 	Drawn.Reset(Flakes.Num());
 	for (const FFlake& F : Flakes)
 	{
-		Drawn.Add(FTransform(FQuat::Identity, F.At, FVector(F.Radius * 2.f)));
+		const float Life = FMath::Clamp(F.Age / F.MaxAge, 0.f, 1.f);
+		const float Fade = Life < FadeMid
+			? FMath::Lerp(1.f, FadeMidScale, Life / FadeMid)
+			: FMath::Lerp(FadeMidScale, 0.f, (Life - FadeMid) / (1.f - FadeMid));
+		Drawn.Add(FTransform(FQuat::Identity, F.At, FVector(F.Radius * 2.f * Fade)));
 	}
 	const int32 Have = GetInstanceCount();
 	if (Have > Drawn.Num())

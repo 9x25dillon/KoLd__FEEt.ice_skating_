@@ -6,7 +6,10 @@
 #include "IceSkater.generated.h"
 
 class UIceSpray;
+class UIceSparkle;
+class UIceBreath;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
 
 class UPoseableMeshComponent;
 class UStaticMeshComponent;
@@ -71,6 +74,22 @@ public:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UIceSpray> Spray;
 
+	/** Hard-carve and slip ice glints (skater.gd's sparkle_spray). */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UIceSparkle> Sparkle;
+
+	/** Cold-air breath vapour (skater.gd's breath_vapor, #180/#184). */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UIceBreath> Breath;
+
+	/** Cool ice-blue dual-lobe contact shadow under the boots (skater.gd contact_shadow). */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> ContactShadow;
+
+	/** Warm champagne rim/kick light separating hair, shoulders & pleats from dark stands (skater.gd hero_rim). */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UPointLightComponent> HeroRim;
+
 public:
 	/** skater.gd effects_active: the snow flies only while a run is being skated, not under a menu. */
 	void SetEffects(bool bOn) { bEffects = bOn; }
@@ -127,9 +146,16 @@ private:
 	double FrameAge = 0.0;
 	bool bInitialized = false;
 	bool bHasModel = false;
+	FString CurrentModelPath;
 	/** The latest costume is reapplied when the skate choice changes the boot-cover visibility. */
 	TSharedPtr<FJsonObject> WornCostume;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> ClothMaterials;
 	bool bBootColoured = false;
+	bool bLacesColoured = false;
+	bool bContactShadowDressed = false;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> ContactShadowMat;
 	/** The model's own colour and surface of each skate material, read before the first repaint (slot -> colour, roughness, metallic). */
 	TMap<int32, TTuple<FLinearColor, float, float>> NativeSkates;
 
@@ -191,6 +217,8 @@ private:
 	double SpinExitPower = 0.0;
 	double ArmOpen[2] = {1.0, 1.0};
 	int32 CheckoutLandedTick = -1;
+	int32 LastBurstLandedTick = -1;
+	bool bWasFallenBurst = false;
 	double LandingExitLeft = 0.0;
 	double LandingExitPower = 0.0;
 	int32 LandingFoot = 1;

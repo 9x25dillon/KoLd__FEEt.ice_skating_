@@ -404,6 +404,194 @@ test('Unreal ports the presentation-only flashes, pad overlay, commentary and so
   assert.match(mode, /bRumbleOn/);
 });
 
+test('Unreal matches Godot fine powder blade spray (#186), hair roughness (#182/#183), and keeps ApplyCostume tint order', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const hairShader = readFileSync(join(godot, 'shaders/hair.gdshader'), 'utf8');
+  const sprayH = read('Source/IceRun/IceSpray.h');
+  const sprayCpp = read('Source/IceRun/IceSpray.cpp');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+
+  const sprayNum = name => Number(sprayH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(sprayNum('Amount'), Number(gd.match(/spray\.amount = (\d+)/)[1]), 'spray amount');
+  assert.equal(sprayNum('Lifetime'), Number(gd.match(/spray\.lifetime = ([\d.]+)/)[1]), 'spray lifetime');
+  assert.equal(sprayNum('SpreadDegrees'), Number(gd.match(/spray\.spread = ([\d.]+)/)[1]), 'spray spread');
+  assert.equal(sprayNum('Gravity'), Math.abs(Number(gd.match(/spray\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'spray gravity');
+  assert.equal(sprayNum('SlowestThrow'), Number(gd.match(/spray\.initial_velocity_min = ([\d.]+)/)[1]), 'spray min velocity');
+  assert.equal(sprayNum('SmallestRadius'), Number(gd.match(/spray\.scale_amount_min = ([\d.]+)/)[1]), 'spray min scale');
+  assert.equal(sprayNum('LargestRadius'), Number(gd.match(/spray\.scale_amount_max = ([\d.]+)/)[1]), 'spray max scale');
+  assert.match(gd, /fade\.offsets = PackedFloat32Array\(\[0, \.55, 1\]\)/);
+  assert.equal(sprayNum('FadeMid'), .55, 'fade_out midpoint');
+  assert.equal(sprayNum('FadeMidScale'), .75, 'fade_out mid scale');
+  assert.match(sprayCpp, /SetScalarParameterValue\(TEXT\("Roughness"\), \.8f\)/, 'powder roughness matches soft_grain');
+  assert.match(sprayCpp, /F\.Radius \* 2\.f \* Fade/, 'spray grains thin out over lifetime');
+
+  // Hair roughness matches shaders/hair.gdshader (#182/#183) and chiffon overskirt runs before
+  // hair/skin/tights so its branch never clobbers Factor.
+  const gdHairRough = Number(hairShader.match(/ROUGHNESS = ([\d.]+);/)[1]);
+  const applyCostume = skaterCpp.slice(skaterCpp.indexOf('int32 AIceSkater::ApplyCostume'), skaterCpp.indexOf('int32 AIceSkater::ApplySkates'));
+  const chiffonIdx = applyCostume.indexOf('MaterialName == TEXT("chiffon overskirt")');
+  const hairIdx = applyCostume.indexOf('*Slot == TEXT("hair")');
+  const skinIdx = applyCostume.indexOf('*Slot == TEXT("skin") || *Slot == TEXT("tights")');
+  assert.ok(chiffonIdx > 0 && hairIdx > chiffonIdx && skinIdx > hairIdx, 'chiffon overskirt handled before hair/skin/tights chain');
+  assert.equal(Number(applyCostume.slice(hairIdx, skinIdx).match(/SetScalarParameterValue\(TEXT\("RoughnessFactor"\), ([\d.]+)f\)/)[1]), gdHairRough, 'hair roughness parity');
+});
+
+test('Unreal matches Godot cold-air breath vapour (#180/#184): soft puffs on sim clock with fixed seed', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const breathH = read('Source/IceRun/IceBreath.h');
+  const breathCpp = read('Source/IceRun/IceBreath.cpp');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+  const contentPy = read('tools/build_content.py');
+
+  const breathNum = name => Number(breathH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(breathNum('Amount'), Number(gd.match(/breath_vapor\.amount = (\d+)/)[1]), 'breath amount');
+  assert.equal(breathNum('Lifetime'), Number(gd.match(/breath_vapor\.lifetime = ([\d.]+)/)[1]), 'breath lifetime');
+  assert.equal(breathNum('FixedSeed'), Number(gd.match(/breath_vapor\.seed = (\d+)/)[1]), 'breath fixed seed');
+  assert.equal(breathNum('SpreadDegrees'), Number(gd.match(/breath_vapor\.spread = ([\d.]+)/)[1]), 'breath spread');
+  assert.equal(breathNum('Buoyancy'), Number(gd.match(/breath_vapor\.gravity = Vector3\(0,([\d.]+),0\)/)[1]), 'breath buoyancy');
+  assert.equal(breathNum('SlowestDrift'), Number(gd.match(/breath_vapor\.initial_velocity_min = ([\d.]+)/)[1]), 'breath min velocity');
+  assert.equal(breathNum('FastestDrift'), Number(gd.match(/breath_vapor\.initial_velocity_max = ([\d.]+)/)[1]), 'breath max velocity');
+  assert.equal(breathNum('SmallestSize'), Number(gd.match(/breath_vapor\.scale_amount_min = ([\d.]+)/)[1]), 'breath min size');
+  assert.equal(breathNum('LargestSize'), Number(gd.match(/breath_vapor\.scale_amount_max = ([\d.]+)/)[1]), 'breath max size');
+  assert.equal(breathNum('SpreadStart'), Number(gd.match(/spread_curve\.add_point\(Vector2\(0,([\d.]+)\)\)/)[1]), 'breath spread start');
+  assert.equal(breathNum('FadePeak'), Number(gd.match(/fade\.offsets = PackedFloat32Array\(\[0,([\d.]+),1\]\)/)[1]), 'breath fade peak');
+  assert.equal(breathNum('BaseOpacity'), Number(gd.match(/mist_mat\.albedo_color = Color\(\.88,\.94,1\.0,([\d.]+)\)/)[1]), 'breath opacity');
+
+  // Sim-clock exhale timing (120 ticks/s, 1.45 rad/s, > 0.35), wind threshold (< 0.92), mouth offset and direction.
+  assert.match(frameCpp, /State\.Wind = Number\(S, TEXT\("wind"\), 1\.0\);/, 'IceFrame parses state.wind');
+  assert.match(gd, /sin\(float\(state\.get\("tick",0\)\) \/ 120\.0 \* 1\.45\) > \.35/);
+  assert.match(skaterCpp, /FMath::Sin\(double\(S\.Tick\) \/ 120\.0 \* 1\.45\) > \.35/, 'exhale follows sim tick');
+  assert.match(skaterCpp, /WindNow < \.92 \|\| bExhale/, 'breath wind threshold');
+  assert.match(skaterCpp, /Neck \+ FVector\(0\.0, \.14, -\.14\)/, 'breath mouth placement');
+  assert.match(skaterCpp, /DirFromBody\(FVector\(0\.0, \.22, -1\.0\)\)/, 'breath exhale direction');
+  assert.match(breathCpp, /Random\.Initialize\(FixedSeed\)/, 'deterministic seed reset');
+  assert.match(contentPy, /def breath_material\(\):/, 'M_Breath generated in build_content.py');
+  assert.match(contentPy, /new_material\("M_Breath"\)/, 'M_Breath asset name');
+});
+
+test('Unreal matches Godot whiter ice, warm-up tracings, glancing surround reflection (#179) and shadow-free roof (#178)', () => {
+  const iceShader = readFileSync(join(godot, 'shaders/ice.gdshader'), 'utf8');
+  const contentPy = read('tools/build_content.py');
+  const rinkCpp = read('Source/IceRun/IceRink.cpp');
+
+  // Whiter near-neutral albedo lift, 7 m cell / 2.5-8 m warm-up tracings, and glancing surround tint.
+  assert.match(iceShader, /vec3\(1\.08,1\.0,\.97\)/);
+  assert.match(contentPy, /float3\(1\.08, 1\.0, \.97\)/, 'M_Ice neutral white lift');
+  assert.match(contentPy, /\* \.94;/, 'M_Ice clean albedo scale');
+  assert.match(contentPy, /floor\(p \/ 7\.\)/, 'M_Ice 7 m tracing cells');
+  assert.match(contentPy, /2\.5 \+ h2 \* 5\.5/, 'M_Ice 2.5-8 m arc radii');
+  assert.match(contentPy, /"TracingStrength"/, 'M_Ice TracingStrength parameter');
+  assert.match(contentPy, /"OutdoorMode"/, 'M_Ice OutdoorMode parameter');
+  assert.match(contentPy, /"SurroundTint"/, 'M_Ice SurroundTint parameter');
+  assert.match(contentPy, /traced_rough\.set_editor_property\("const_b", \.25\)/, 'M_Ice tracing roughness lift');
+  assert.match(rinkCpp, /SheetMaterial->SetScalarParameterValue\(TEXT\("OutdoorMode"\), bOutdoor \? 1\.f : 0\.f\);/, 'ApplyVenue toggles OutdoorMode on sheet');
+  // Every roof/truss/fixture box passes bShadow = false (#178).
+  const roofAdds = [...rinkCpp.matchAll(/RoofParts\.Add\(Box\([^;]+\)\);/g)].map(m => m[0]);
+  assert.ok(roofAdds.length >= 5, 'roof parts registered');
+  for (const call of roofAdds) {
+    assert.match(call, /,\s*false\)\);$/, `roof part must not cast shadow: ${call}`);
+  }
+});
+
+test('Unreal matches Godot landing/fall snow burst (trigger_ice_burst) and hero rim light', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const sprayH = read('Source/IceRun/IceSpray.h');
+  const sprayCpp = read('Source/IceRun/IceSpray.cpp');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+
+  const sprayNum = name => Number(sprayH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(sprayNum('BurstLifetime'), Number(gd.match(/landing_burst\.lifetime = ([\d.]+)/)[1]), 'burst lifetime');
+  assert.equal(sprayNum('BurstSpreadDegrees'), Number(gd.match(/landing_burst\.spread = ([\d.]+)/)[1]), 'burst spread');
+  assert.equal(sprayNum('BurstGravity'), Math.abs(Number(gd.match(/landing_burst\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'burst gravity');
+  assert.equal(sprayNum('BurstSmallestRadius'), Number(gd.match(/landing_burst\.scale_amount_min = ([\d.]+)/)[1]), 'burst min scale');
+  assert.equal(sprayNum('BurstLargestRadius'), Number(gd.match(/landing_burst\.scale_amount_max = ([\d.]+)/)[1]), 'burst max scale');
+  assert.equal(sprayNum('BurstHeavyCount'), Number(gd.match(/landing_burst\.amount = (\d+) if heavy/)[1]), 'heavy burst count');
+
+  assert.match(frameCpp, /Landed\.Height = Number\(O, TEXT\("height"\)\);/, 'IceFrame parses landed.height');
+  assert.match(sprayCpp, /void UIceSpray::Burst\(/, 'UIceSpray exposes Burst');
+  assert.match(skaterCpp, /Spray->Burst\(/, 'AIceSkater triggers landing/fall bursts');
+  assert.match(skaterCpp, /HeroRim->SetRelativeLocation\(IceSimSpace::FromBody\(FVector\(0\.0, 2\.05, 1\.15\)\)\);/, 'HeroRim position matches skater.gd');
+  assert.match(skaterCpp, /FColor::FromHex\(TEXT\("fff0da"\)\)/, 'HeroRim warm champagne colour');
+  assert.match(skaterCpp, /HeroRim->SetAttenuationRadius\(440\.f\);/, 'HeroRim 4.4 m range');
+  assert.match(skaterCpp, /HeroRim->SetCastShadows\(false\);/, 'HeroRim casts no shadow');
+});
+
+test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, crystal trim, and hidden laces under tights', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const contactShader = readFileSync(join(godot, 'shaders/contact.gdshader'), 'utf8');
+  const sparkleH = read('Source/IceRun/IceSparkle.h');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  const contentPy = read('tools/build_content.py');
+
+  const sparkleNum = name => Number(sparkleH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(sparkleNum('Amount'), Number(gd.match(/sparkle_spray\.amount = (\d+)/)[1]), 'sparkle amount');
+  assert.equal(sparkleNum('Lifetime'), Number(gd.match(/sparkle_spray\.lifetime = ([\d.]+)/)[1]), 'sparkle lifetime');
+  assert.equal(sparkleNum('Gravity'), Math.abs(Number(gd.match(/sparkle_spray\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'sparkle gravity');
+  assert.equal(sparkleNum('SlowestThrow'), Number(gd.match(/sparkle_spray\.initial_velocity_min = ([\d.]+)/)[1]), 'sparkle min velocity');
+  assert.equal(sparkleNum('SmallestRadius'), Number(gd.match(/sparkle_spray\.scale_amount_min = ([\d.]+)/)[1]), 'sparkle min scale');
+  assert.equal(sparkleNum('LargestRadius'), Number(gd.match(/sparkle_spray\.scale_amount_max = ([\d.]+)/)[1]), 'sparkle max scale');
+  assert.equal(sparkleNum('SlipSpreadDegrees'), 34, 'hard slip spread');
+  assert.equal(sparkleNum('CarveSpreadDegrees'), 16, 'hard carve spread');
+  assert.match(skaterCpp, /Sparkle->Feed\(/, 'AIceSkater feeds sparkle glints');
+
+  // Dual-lobe cool ice-blue contact shadow matches contact.gdshader + skater.gd height fade.
+  assert.match(contactShader, /vec3\(\.05,\.14,\.23\)/);
+  assert.match(contentPy, /def contact_shadow_material\(\):/, 'M_ContactShadow generated');
+  assert.match(contentPy, /unreal\.LinearColor\(\.05, \.14, \.23, 1\.0\)/, 'M_ContactShadow cool ice-blue');
+  assert.match(skaterCpp, /ContactShadow->SetRelativeLocation\(FVector\(0\.0, 0\.0, 2\.2 - Position\.Z\)\);/, 'contact shadow stays on ice');
+  assert.match(skaterCpp, /ContactShadow->SetRelativeScale3D\(FVector\(\.8 \* \(1\.0 \+ HeightM \* \.3\)\)\);/, 'contact shadow spreads with jump height');
+
+  // Polished steel blades (0.94/0.11), champagne crystal trim (0.55/0.22), and hidden native laces under tights over boot.
+  assert.match(skaterCpp, /MetallicFactor"\), \.94f\)/, 'blade steel metallic');
+  assert.match(skaterCpp, /RoughnessFactor"\), \.11f\)/, 'blade steel roughness');
+  assert.match(skaterCpp, /MetallicFactor"\), \.55f\)/, 'crystal trim metallic');
+  assert.match(skaterCpp, /RoughnessFactor"\), \.22f\)/, 'crystal trim roughness');
+  assert.match(skaterCpp, /MaterialName == TEXT\("boot laces"\) && bHasTightsCover && !bBootColoured && !bLacesColoured/, 'native laces hidden under tights over boot');
+});
+
+test('Unreal ports fabric.gdshader (5 Atelier fabrics + AB crystals + skirt flutter), sheer.gdshader, and live cloth Motion', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const contentPy = read('tools/build_content.py');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+
+  assert.match(contentPy, /def fabric_material\(\):/, 'M_Fabric generated');
+  assert.match(contentPy, /new_material\("M_Fabric"\)/, 'M_Fabric asset name');
+  assert.match(contentPy, /def sheer_material\(\):/, 'M_Sheer generated');
+  assert.match(contentPy, /new_material\("M_Sheer"\)/, 'M_Sheer asset name');
+  assert.match(gd, /const FABRICS := \["satin","velvet","lycra","mesh","sequin"\]/);
+  assert.match(skaterCpp, /TEXT\("satin"\), TEXT\("velvet"\), TEXT\("lycra"\), TEXT\("mesh"\), TEXT\("sequin"\)/, 'same Atelier FABRICS order');
+  assert.match(skaterCpp, /GeneratedMaterial\(TEXT\("M_Fabric"\)\)/, 'ApplyCostume binds M_Fabric');
+  assert.match(skaterCpp, /GeneratedMaterial\(TEXT\("M_Sheer"\)\)/, 'ApplyCostume binds M_Sheer for athlete sleeves');
+  assert.match(skaterCpp, /CrystalDensity \* \.6 : CrystalDensity \* CrystalDensity/, 'same bodice/sleeve/skirt crystal density ratios');
+  assert.match(skaterCpp, /S\.Vel\.Size\(\) \* \.12 \+ FMath::Abs\(S\.YawRate\) \* \.08/, 'cloth Motion driven by speed and yawRate');
+  assert.match(skaterCpp, /Cloth->SetScalarParameterValue\(TEXT\("Motion"\), ClothMotion\);/, 'updates ClothMaterials Motion every frame');
+  const foreign = skaterCpp.slice(skaterCpp.indexOf('int32 AIceSkater::ForeignMaterials'));
+  assert.match(foreign, /M_Fabric/, 'ForeignMaterials allows M_Fabric');
+  assert.match(foreign, /M_Sheer/, 'ForeignMaterials allows M_Sheer');
+});
+
+test('Unreal ports arena broadcast & atmosphere shaders: M_Glass, M_RibbonLED, M_Jumbotron, M_VolumetricBeam, M_Trace', () => {
+  const contentPy = read('tools/build_content.py');
+  const rinkCpp = read('Source/IceRun/IceRink.cpp');
+  const rinkH = read('Source/IceRun/IceRink.h');
+
+  for (const fn of ['glass_material', 'ribbon_led_material', 'jumbotron_material', 'volumetric_beam_material', 'trace_material']) {
+    assert.match(contentPy, new RegExp(`def ${fn}\\(\\):`), `build_content.py defines ${fn}`);
+  }
+  for (const mat of ['M_Glass', 'M_RibbonLED', 'M_Jumbotron', 'M_VolumetricBeam', 'M_Trace']) {
+    assert.match(contentPy, new RegExp(`new_material\\("${mat}"\\)`), `build_content.py creates ${mat}`);
+    assert.match(rinkCpp, new RegExp(mat), `IceRink.cpp loads ${mat}`);
+  }
+  assert.match(rinkH, /TObjectPtr<UProceduralMeshComponent> RinkGlass;/, 'IceRink declares RinkGlass');
+  assert.match(rinkH, /TArray<FVector2D> GrooveUVs;/, 'IceRink carries GrooveUVs for M_Trace');
+  assert.match(rinkCpp, /RibbonMaterial->SetScalarParameterValue\(TEXT\("Hype"\)/, 'RibbonLED driven by live Hype');
+  assert.match(rinkCpp, /RibbonMaterial->SetScalarParameterValue\(TEXT\("Celebrate"\)/, 'RibbonLED driven by live Celebrate');
+  assert.match(rinkCpp, /JumbotronMaterial->SetScalarParameterValue\(TEXT\("Hype"\)/, 'Jumbotron driven by live Hype');
+  assert.match(rinkCpp, /JumbotronMaterial->SetScalarParameterValue\(TEXT\("Celebrate"\)/, 'Jumbotron driven by live Celebrate');
+});
+
 test('the Unreal client keeps the bridge-first native-solver handoff explicit', () => {
   const build = read('Source/IceRun/IceRun.Build.cs');
   const gate = read('Source/IceRun/IceNativeSolver.cpp');
