@@ -116,6 +116,16 @@ void AIceRink::BeginPlay()
 	UMaterialInterface* Ice = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_Ice.M_Ice"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	SurfaceBase = Generated ? Generated : LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	IceBase = Ice ? Ice : SurfaceBase.Get();
+	// Natural ice (IceRinkNatural.cpp): its rock, snow, sky and tinted spruces; the plain surface stands in.
+	auto Generic = [this](const TCHAR* Path) -> UMaterialInterface*
+	{
+		UMaterialInterface* Found = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Found ? Found : SurfaceBase.Get();
+	};
+	RockBase = Generic(TEXT("/Game/Generated/Materials/M_Rock.M_Rock"));
+	SnowBase = Generic(TEXT("/Game/Generated/Materials/M_Snow.M_Snow"));
+	SkyBase = Generic(TEXT("/Game/Generated/Materials/M_Sky.M_Sky"));
+	TintedBase = Generic(TEXT("/Game/Generated/Materials/M_Tinted.M_Tinted"));
 	if (!Generated || !Ice)
 	{
 		UE_LOG(LogIceRun, Warning, TEXT("Generated materials are missing: run games/ice-run-unreal/tools/prepare.mjs. Plain engine material instead."));
@@ -253,7 +263,7 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 	UMaterialInterface* JumbotronBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_Jumbotron.M_Jumbotron"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	JumbotronMaterial = JumbotronBase ? UMaterialInstanceDynamic::Create(JumbotronBase, this) : nullptr;
 	const FVector Floor = Middle - FVector(0, 0, 1.0);
-	Box(FVector(10500, 10500, 50), Floor - FVector(0, 0, 26), 0, Concrete);
+	FloorSlab = Box(FVector(10500, 10500, 50), Floor - FVector(0, 0, 26), 0, Concrete);
 	RoofParts.Add(Box(FVector(10000, 10000, 40), Middle + FVector(0, 0, 2000), 0, Dark, false));
 	for (int32 Side = 0; Side < 4; ++Side)
 	{
@@ -499,7 +509,7 @@ void AIceRink::Lights()
 	// arena.gd's soft directional fill, no shadows; Lumen carries the bounce its other two stood in for.
 	UDirectionalLightComponent* Fill = NewObject<UDirectionalLightComponent>(this);
 	Fill->SetupAttachment(RootComponent);
-	Fill->SetWorldRotation(FRotator(-68, 32, 0));
+	Fill->SetWorldRotation(HallKeyRotation);
 	Fill->SetIntensity(80.f);
 	Fill->SetLightColor(Hex(TEXT("e5efff")));
 	Fill->SetCastShadows(false);
@@ -752,6 +762,7 @@ void AIceRink::SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next)
 				LessonMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), I == Next ? TargetGlow : DimGlow);
 			}
 			LessonNext = Next;
+			UpdateBubbleRings();
 		}
 		return;
 	}
@@ -777,6 +788,8 @@ void AIceRink::SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next)
 		const FVector Centre = IceSimSpace::Point(T.X, T.Y) + FVector(0, 0, .7);
 		// The ring is the reach the step measures: inside it counts.
 		const double Outer = FMath::Max(T.R, bCone ? 0.6 : T.R) * IceSimSpace::CmPerM;
+		// On natural ice a bubble target is frozen into the ice (M_Ice's rings), not laid on it.
+		if (bNaturalIce && T.Kind == TEXT("bubble")) continue;
 		Ring(Lesson, I, Centre, Outer - 14.0, Outer, Glow);
 		if (bCone && Cone)
 		{
@@ -791,6 +804,7 @@ void AIceRink::SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next)
 			LessonParts.Add(Mesh);
 		}
 	}
+	UpdateBubbleRings();
 }
 
 void AIceRink::PointArrow(const FVector& Skater, const TOptional<FVector2D>& Aim)
@@ -1214,6 +1228,8 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	{
 		SeatJudges();
 	}
+	// The frozen river and the tarn (venues.ts river, tarn, stones): natural ice, or the rink back.
+	SetNaturalIce(Venue, L);
 	const FVector Middle = HallMiddle;
 	UMaterialInstanceDynamic* Cloth = Surface(Hex(TEXT("173b51")), .6f, .1f);
 	if (!bOutdoor)
@@ -1246,7 +1262,8 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 		}
 	}
 
-	if (bOutdoor)
+	// arena.gd: string lights, the ring of pines and the stars belong to the outdoor rink, not natural ice.
+	if (bOutdoor && !bNaturalIce)
 	{
 		// Posts round the boards, warm bulbs strung between them sagging a little, and pools of light.
 		const FLinearColor Bulb = Col(TEXT("fixtureColor"), TEXT("ffd9a0"));

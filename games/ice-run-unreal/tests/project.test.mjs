@@ -608,3 +608,121 @@ test('the Unreal client keeps the bridge-first native-solver handoff explicit', 
   // Do not silently switch the production simulation before replay parity.
   assert.match(mode, /Bridge\.Start\(Node, Host, SaveDir, Error\)/);
 });
+
+// Natural ice: venues.ts river / tarn / stones, after arena.gd add_river (and the Glacial Tarn
+// lane's add_tarn) and ice.gdshader's river_mode, ported as IceRinkNatural.cpp and M_Ice's ICE_NATURAL.
+const naturalSources = () => {
+  const arena = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const shader = readFileSync(join(godot, 'shaders/ice.gdshader'), 'utf8');
+  const cpp = read('Source/IceRun/IceRinkNatural.cpp');
+  const py = read('tools/build_content.py');
+  const start = py.indexOf('ICE_NATURAL = """');
+  assert.ok(start >= 0, 'build_content.py has ICE_NATURAL');
+  const hlsl = py.slice(start, py.indexOf('"""', start + 20));
+  // A GDScript/GLSL function or block, braces or indentation.
+  const braced = (text, head) => {
+    const i = text.indexOf(head);
+    assert.ok(i >= 0, `missing: ${head}`);
+    let depth = 0;
+    for (let k = text.indexOf('{', i); k < text.length; ++k) {
+      if (text[k] === '{') ++depth;
+      if (text[k] === '}' && --depth === 0) return text.slice(i, k + 1);
+    }
+    throw Error(`unclosed: ${head}`);
+  };
+  const indented = (text, head) => {
+    const i = text.indexOf(head);
+    assert.ok(i >= 0, `missing: ${head}`);
+    const rest = text.slice(i).split('\n');
+    const body = [rest[0]];
+    for (const line of rest.slice(1)) { if (line && !/^\s/.test(line)) break; body.push(line); }
+    return body.join('\n');
+  };
+  const numbers = text => [...text.replace(/\/\/[^\n]*|#[^\n]*/g, '').matchAll(/(?<![\w.])(\d+\.\d*|\.\d+|\d+)(?![\w.])/g)].map(m => Number(m[1]));
+  return {arena, shader, cpp, py, hlsl, braced, indented, numbers, tarn: arena.includes('func add_tarn(')};
+};
+
+test('M_Ice natural ice is ice.gdshader river_mode, number for number', () => {
+  const {shader, hlsl, braced, numbers} = naturalSources();
+  const river = ['float river_centre', 'float river_half', 'float bed_y', 'vec4 pebbles', 'vec3 stone_tone', 'vec4 stones_of', 'vec3 river_bed', 'if(river_mode>.5){'].map(h => braced(shader, h)).join('\n');
+  const ported = new Set(numbers(hlsl));
+  // Not ported: the normal map's ripple (noise(p*24)), as the rink's own; and main's bed floor (.1),
+  // which the tarn lane's shader raises to .12 for river and tarn alike.
+  const allowed = new Set([24, ...(shader.includes('tarn_mode') ? [] : [.1])]);
+  const missing = [...new Set(numbers(river))].filter(n => !ported.has(n) && !allowed.has(n));
+  assert.deepEqual(missing, [], `ICE_NATURAL lacks ice.gdshader's ${missing.join(', ')}`);
+  // The ice, the water and the stones work in Godot's own frame: Unreal's (X, Y, Z) cm is Godot's (x, z, y) m.
+  assert.match(hlsl, /float3 world = float3\(WP\.x, WP\.z, WP\.y\) \* \.01;/);
+  assert.match(hlsl, /refract\(-to_eye, float3\(0\., 1\., 0\.\), 1\. \/ 1\.31\)/);
+  // Up to four stones and four bubble rings, as the tarn lane's arrays: every parameter IceRinkNatural
+  // sets is one build_content.py makes.
+  const {cpp, py} = naturalSources();
+  const set = [...cpp.matchAll(/Set(?:Scalar|Vector)ParameterValue\((?:FName\(\*FString::Printf\()?TEXT\("([^"]+)"\)/g)].map(m => m[1]);
+  assert.ok(set.length >= 12, `IceRinkNatural sets ${set.length} parameters`);
+  for (const name of set) assert.ok(py.includes(`"${name}"`), `build_content.py makes ${name}`);
+  assert.match(hlsl, /float3 SC\[4\] = \{S0, S1, S2, S3\};/);
+  assert.match(hlsl, /float3 RG\[4\] = \{G0, G1, G2, G3\};/);
+  if (shader.includes('stone_count')) assert.match(shader, /uniform vec3 stone_centres\[4\];/);
+  // Off natural ice the rink passes straight through.
+  assert.match(hlsl, /if \(RiverMode < \.5\) return RinkAlbedo;/);
+});
+
+test('Unreal dresses natural ice as arena.gd add_river: the river, its banks, stones, woods and sun', () => {
+  const {arena, cpp, py, indented, numbers} = naturalSources();
+  const num = (text, re) => Number(text.match(re)[1]);
+  assert.equal(num(cpp, /RiverHalfWidth = ([\d.]+);/), num(arena, /const RIVER_HALF := ([\d.]+)/));
+  // river_centre and river_half: the same bends, the same widths.
+  assert.deepEqual(numbers(cpp.match(/double RiverCentre\(double X\)[\s\S]*?\n\t\}/)[0]), numbers(indented(arena, 'static func river_centre(')));
+  assert.deepEqual(numbers(cpp.match(/double RiverHalf\(double X\) \{[^\n]*/)[0]), numbers(indented(arena, 'static func river_half(')));
+  // boulder_shape: the stone runs on .35 m below the ice; venues.ts may leave out r 1.4 and height 1.25.
+  const shape = indented(arena, 'static func boulder_shape(');
+  assert.equal(num(cpp, /StoneBelow = ([\d.]+);/), num(shape, /var below := ([\d.]+)/));
+  assert.equal(num(cpp, /StoneHeight = ([\d.]+);/), num(shape, /get\("height",([\d.]+)\)/));
+  assert.equal(num(cpp, /StoneRadius = ([\d.]+);/), num(shape, /get\("r",([\d.]+)\)/));
+  // bank_height and the banks' rows; the river's pines and shore stones; the long sheet.
+  // (the C++ ternaries test the other way round, so as multisets; its noise's .012 and 4 octaves are add_river's)
+  const sorted = list => [...list].sort((a, b) => a - b);
+  assert.deepEqual(sorted(numbers(cpp.match(/double BankHeight\([\s\S]*?\n\t\}/)[0]).filter(n => n !== 4 && n !== .012)), sorted(numbers(indented(arena, 'static func bank_height('))));
+  assert.match(indented(arena, 'func add_river('), /noise\.frequency = \.012\n\tnoise\.fractal_octaves = 4/);
+  const rows = text => text.match(/\[(-4\.0, ?-2\.0[^\]]*)\]/)[1].split(',').map(Number);
+  assert.deepEqual(rows(cpp.replace(/\{(-4\.0, -2\.0[^}]*)\}/, '[$1]')), rows(arena));
+  assert.equal(num(cpp, /while \(Planted < (\d+)\)\n\t\t\{\n\t\t\tconst double X = Woods/), num(arena, /while transforms\.size\(\) < (\d+):\n\t\tvar x := rng\.randf_range\(-320/));
+  assert.equal(num(cpp, /for \(int32 K = 0; K < (\d+); \+\+K\)\n\t\t\{\n\t\t\tconst double X = Shore/), num(arena, /for k in (\d+):\n\t\tvar x := rng\.randf_range\(-160/));
+  const plane = arena.match(/Vector2\((\d+),(\d+)\) if on_river/);
+  assert.deepEqual([num(cpp, /SheetLength = ([\d.]+);/), num(cpp, /SheetWidth = ([\d.]+);/)], [Number(plane[1]), Number(plane[2])]);
+  // The low winter sun, the warm-up arcs left on the river, and the day sky's bands.
+  const sun = arena.match(/Vector3\((-?\d+),(-?\d+),0\) if on_river/) ?? arena.match(/else \(Vector3\((-?\d+),(-?\d+),0\) if on_river/);
+  assert.deepEqual(cpp.match(/RiverSun\[2\] = \{([^}]+)\}/)[1].split(',').map(Number), [Number(sun[1]), Number(sun[2])]);
+  assert.equal(num(cpp, /RiverTracings = ([\d.]+);/), num(arena, /[,(]\s*(\.\d+) if on_river else 1\.0/));
+  for (const hex of ['4f7fb8', 'c9d6e4', '8d9aa8']) assert.ok(arena.includes(`Color("${hex}")`) && cpp.includes(`"${hex}"`), hex);
+  // No boards, no slab, no outdoor rink's string lights on natural ice; the free run may choose it.
+  const rink = read('Source/IceRun/IceRink.cpp');
+  assert.match(rink, /SetNaturalIce\(Venue, L\);/);
+  assert.match(rink, /if \(bOutdoor && !bNaturalIce\)/);
+  assert.match(cpp, /Boards->SetVisibility\(!bRiver\);/);
+  assert.match(cpp, /FloorSlab->SetVisibility\(!bRiver\);/);
+  assert.match(read('Source/IceRun/IceRunGameMode.cpp'), /RunMode == TEXT\("free"\) && !FreeVenue\.IsEmpty\(\)\)\n\t\{\n\t\tOptions->SetStringField\(TEXT\("venue"\), FreeVenue\);/);
+  for (const material of ['rock_material()', 'snow_material()', 'sky_material()', 'tinted_material()']) assert.ok(py.includes(`\n    ${material}\n`), material);
+  // Presentation only: nothing here reaches the sim.
+  assert.doesNotMatch(cpp, /Bridge|FIceState|Send\(/);
+});
+
+test('Unreal dresses the Glacial Tarn as add_tarn: shore, basin, ridges, golden sun, erratics', {skip: !naturalSources().tarn && 'the Glacial Tarn lane (add_tarn) has not landed in this tree'}, () => {
+  const {arena, shader, cpp, hlsl, indented, numbers} = naturalSources();
+  assert.deepEqual(numbers(cpp.match(/double TarnShoreRadius\(double A\)[\s\S]*?\n\t\}/)[0]), numbers(indented(arena, 'static func tarn_shore_radius(')));
+  const sorted = list => [...list].sort((a, b) => a - b);
+  assert.deepEqual(sorted(numbers(cpp.match(/double TarnHeight\([\s\S]*?\n\t\}/)[0]).filter(n => n !== 4 && n !== .011)), sorted(numbers(indented(arena, 'static func tarn_height('))));
+  const ridges = indented(arena, 'func add_alpine_ridges(');
+  const crest = s => numbers(s.match(/(?:var ridge := |const double Ridge = )([^\n]*)/)[1]);
+  assert.deepEqual(crest(cpp), crest(ridges));
+  for (const hex of ['2b3545', '505868', 'f0c296', '62718a', '1f355c', '9b887a', '3a424d']) assert.ok(arena.includes(`Color("${hex}")`) && cpp.includes(`"${hex}"`), hex);
+  const sun = arena.match(/Vector3\((-?\d+),(-?\d+),0\) if is_tarn/);
+  assert.deepEqual(cpp.match(/TarnSun\[2\] = \{([^}]+)\}/)[1].split(',').map(Number), [Number(sun[1]), Number(sun[2])]);
+  assert.equal(Number(cpp.match(/TarnTracings = ([\d.]+);/)[1]), Number(arena.match(/(\.\d+) if is_tarn else \(\.\d+ if on_river/)[1]));
+  assert.equal(Number(cpp.match(/while \(Planted < (\d+)\)\n\t\t\{\n\t\t\tconst double A = Woods/)[1]), Number(arena.match(/while transforms\.size\(\) < (\d+):\n\t\tvar ang := rng\.randf\(\) \* TAU\n\t\tvar u := 6\.0/)[1]));
+  // The tarn's water, rock and snow in the ice, as the lane's ice.gdshader.
+  for (const v of ['.84,.36,.16', '.012,.038,.078', '.13,.15,.18', '.28,.31,.35', '.92,.88,.84']) {
+    assert.ok(shader.replace(/\s/g, '').includes(v), `ice.gdshader ${v}`);
+    assert.ok(hlsl.replace(/\s/g, '').includes(v.split(',').map(n => String(Number(n)).replace(/^0\./, '.')).join(',')), `ICE_NATURAL ${v}`);
+  }
+});

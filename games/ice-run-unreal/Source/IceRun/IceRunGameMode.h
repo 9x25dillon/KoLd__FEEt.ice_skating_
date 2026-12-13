@@ -311,6 +311,8 @@ private:
 	int32 EventIndex = 0;
 	/** A lesson's course: "trust" (game/tutorial.ts) or a setup's own (game/padcourse.ts). */
 	FString Course = TEXT("trust");
+	/** Free skating's own ice (the bridge's options.venue, e.g. frozen-river): -IceVenue=. Empty is the mode's venue. */
+	FString FreeVenue;
 	/** The steadying hand (game/steady.ts): empty follows the setup's default, else off / light / firm. */
 	FString SteadyChoice;
 	/** game/motion/dance.ts: the style whose arms dress a run, empty for none (presentation only). */

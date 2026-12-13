@@ -194,6 +194,27 @@ private:
 	void Ring(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Centre, double Inner, double Outer, UMaterialInterface* Material);
 	FTimerHandle SkyTimer;
 
+	// ── natural ice (IceRinkNatural.cpp: venues.ts river, tarn, stones; arena.gd add_river, add_tarn) ──
+	/** The river or the tarn: no boards and no slab, the long sheet, its stones, banks, woods and sky. Undone off them. */
+	void SetNaturalIce(const TSharedPtr<FJsonObject>& Venue, const TSharedPtr<FJsonObject>& Light);
+	/** The lesson's bubble targets as rings frozen in natural ice (M_Ice's Ring0-3), the next one glowing. */
+	void UpdateBubbleRings();
+	/** A procedural mesh that belongs to the current venue and goes when it changes. */
+	UProceduralMeshComponent* DressMesh(UMaterialInterface* Material, bool bShadow = true);
+	bool bNaturalIce = false;
+	/** The hall's key light (Lights()), and where it goes back to off natural ice. */
+	FRotator HallKeyRotation = FRotator(-68, 32, 0);
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> FloorSlab;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> RockBase;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> SnowBase;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> SkyBase;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> TintedBase;
+
 	// The groove mesh is cut into sections so each frame rewrites only the newest.
 	static constexpr int32 SegmentsPerSection = 2048;
 	static constexpr int32 MaxSections = 9;
