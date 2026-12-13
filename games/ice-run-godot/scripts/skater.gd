@@ -90,6 +90,39 @@ var spin_sign := 1.0
 var spin_exit_left := 0.0
 var spin_exit_power := 0.0
 var arm_open: Array[float] = [1.0,1.0]
+# Named spin and flight shapes (2026-12-13), posed from what the sim's state already says:
+# spin.position, spin.inertia, |yawRate|, knee, freeRaise/freeKnee (sim/moves.ts spinVariation),
+# jump.inertia and armStyle. Presentation only: each is a 0..1 weight, eased, and nothing reads it back.
+#   upright, arms open at speed      -> layback: hips forward, back arched, head dropped, leg hooked behind
+#   layback + the sim's attitude     -> haircutter catch-foot: the free-side hand holds the hooked blade
+#   pulled in out of a catch-foot,
+#   or the free leg raised past 0.85 -> Biellmann: the blade overhead in both hands
+#   sit, compact and deep            -> cannonball; compact and shallower -> pancake; arms open -> broken leg
+#   flight                           -> ankles crossed; settled part-open carriage -> Tano (Shared) or Rippon (Expression)
+# The shapes keep to the inertia the sim gives them: the open layback and broken leg where it is high,
+# the compact cannonball and Biellmann where it is low, arms overhead (near the axis) only part-open.
+const SPIN_INERTIA_SCALE: Array[float] = [1.0,1.25,2.2] # sim/moves.ts SPIN_INERTIA_SCALE
+const SPIN_VARIATION_SCALE: Array[float] = [1.0,1.24,.85] # sim/moves.ts SPIN_VARIATION_SCALE
+const SPIN_SIT_KNEE := .6 # sim/params.ts spinSitKnee
+const SPLIT_RAISE := .85 # sim/moves.ts SPLIT_RAISE
+const SHAPE_RATE := 6.0
+# Seconds a catch-foot is remembered: pulling in within it lifts the held blade overhead.
+const CATCH_MEMORY := 1.5
+# jump.inertia moving slower than this (per second) is a carriage held, not a pull-in under way.
+const AIR_SETTLED := 1.5
+var layback_w := 0.0
+var catch_w := 0.0
+var biellmann_w := 0.0
+var catch_held := 0.0
+var cannonball_w := 0.0
+var pancake_w := 0.0
+var broken_w := 0.0
+var cross_w := 0.0
+var tano_w := 0.0
+var rippon_w := 0.0
+var air_inertia_last := -1.0
+var air_tick_last := -1
+var air_settled := 0.0
 # How a clean jump landing finishes (the check-out / run-out). Presentation only.
 const LANDING_EXIT := 1.45
 # The check-out's own record of the last landing it answered. #142's snow burst keeps last_landed_tick;
@@ -951,6 +984,84 @@ func follow_spin(dt: float, upright: bool, air: bool) -> void:
 	var behind := clampf(SPIN_ARM_TURN/maxf(spin_rate,.1),.04,.35)
 	arm_open[1-leading] = lerpf(arm_open[1-leading],arm_open[leading],1.0-exp(-dt/behind))
 
+# The named shapes' weights for this frame (see SPIN_INERTIA_SCALE above). IceSkater.cpp FollowShapes mirrors it.
+func follow_shapes(dt: float, upright: bool, sit: bool, air: bool, coming_down: bool) -> void:
+	var spin: Dictionary = state.spin
+	var rate := absf(float(state.yawRate))
+	var pos := clampi(int(spin.get("position",0)),0,2)
+	var variation := clampi(int(spin.get("variation",0) if spin.get("variation") != null else 0),0,2)
+	# How open the arms are, with the position's and the variation's own share of the inertia taken out.
+	var scale := SPIN_INERTIA_SCALE[pos]*SPIN_VARIATION_SCALE[variation]
+	var open := clampf((float(spin.get("inertia",0))/scale-INERTIA_TUCKED)/(INERTIA_OPEN-INERTIA_TUCKED),0,1)
+	var raise_v = state.get("freeRaise")
+	var raised := 1.0 if raise_v != null and float(raise_v)>=SPLIT_RAISE else 0.0
+	var expression := clampf(arm_style,0,1)
+	var lay := 0.0
+	var catching := 0.0
+	var biel := 0.0
+	if upright:
+		var fast := smoothstep(3.0,7.0,rate)
+		var attitude := 1.0 if variation==1 else 0.0
+		lay = maxf(smoothstep(.45,.85,open)*expression,attitude)*fast
+		# Only a leg the sim has raised and bent (its attitude) is held: an open spin pulled in
+		# without one stays the scratch spin.
+		catching = lay*attitude
+		var pulled := 1.0-smoothstep(.2,.45,open)
+		if catching>.5 or (biellmann_w>.5 and pulled>.5):
+			catch_held = 1.0
+		else:
+			catch_held = maxf(0.0,catch_held-dt/CATCH_MEMORY)
+		biel = maxf(pulled*catch_held,raised)
+		lay *= 1.0-biel
+		catching *= 1.0-biel
+	else:
+		catch_held = 0.0
+	var cannon := 0.0
+	var pancake := 0.0
+	var broken := 0.0
+	if sit:
+		var depth := clampf((float(state.knee)-SPIN_SIT_KNEE)/(1.0-SPIN_SIT_KNEE),0,1)
+		var compact := 1.0-smoothstep(.15,.5,open)
+		cannon = compact*smoothstep(.35,.75,depth)
+		pancake = compact-cannon
+		broken = smoothstep(.55,.9,open)
+	var cross := 0.0
+	var tano := 0.0
+	var rippon := 0.0
+	if air:
+		# The jump's inertia settles where the carriage holds it; a pull-in under way is not a pose.
+		var inertia := float(state.jump.inertia)
+		var tick := int(state.get("tick",0))
+		# Frames can repeat a tick; the reading only moves on with the sim's clock.
+		if air_tick_last<0:
+			air_settled = 0.0
+		elif tick>air_tick_last:
+			var moving := absf(inertia-air_inertia_last)/(float(tick-air_tick_last)/120.0)
+			air_settled = 1.0 if moving<AIR_SETTLED else 0.0
+		if tick!=air_tick_last:
+			air_inertia_last = inertia
+			air_tick_last = tick
+		var open_j := clampf((inertia-INERTIA_TUCKED)/(INERTIA_OPEN-INERTIA_TUCKED),0,1)
+		var overhead := air_settled*smoothstep(.06,.2,open_j)*(0.0 if coming_down else 1.0)
+		# game/armfocus.ts styles: Function 0 tucks, Shared 0.5 a Tano, Expression 1 a Rippon.
+		tano = overhead*smoothstep(.25,.45,expression)
+		rippon = tano*smoothstep(.85,1.0,expression)
+		tano -= rippon
+		cross = 0.0 if coming_down else 1.0
+	else:
+		air_tick_last = -1
+	var blend := 1.0-exp(-SHAPE_RATE*dt)
+	layback_w = lerpf(layback_w,lay,blend)
+	catch_w = lerpf(catch_w,catching,blend)
+	biellmann_w = lerpf(biellmann_w,biel,blend)
+	cannonball_w = lerpf(cannonball_w,cannon,blend)
+	pancake_w = lerpf(pancake_w,pancake,blend)
+	broken_w = lerpf(broken_w,broken,blend)
+	var blend_air := 1.0-exp(-SHAPE_RATE*2.0*dt)
+	cross_w = lerpf(cross_w,cross,blend_air)
+	tano_w = lerpf(tano_w,tano,blend_air)
+	rippon_w = lerpf(rippon_w,rippon,blend_air)
+
 # Analytical critically-damped 2nd-order spring: smooth C1 flow with zero overshoot.
 func spring_step(pos: Vector3, vel: Vector3, target: Vector3, omega: float, dt: float) -> Array:
 	var w := maxf(omega,0.1)
@@ -1098,6 +1209,7 @@ func _process(dt: float) -> void:
 	var finish := exit_amount()
 	follow_landing(dt,air,spinning)
 	var checkout := checkout_amount()
+	follow_shapes(dt,upright_spin,sit,air,coming_down)
 	# The body hangs along the solver's own pendulum, contact to centre of mass,
 	# which already holds its lean and its fore-aft pitch.
 	var com := Vector3(0,float(state.comZ),0)
@@ -1123,6 +1235,44 @@ func _process(dt: float) -> void:
 		spine = hip+Vector3(0,.13,-.12)
 		neck = spine+Vector3(0,.29,-.13)
 		head = neck+Vector3(0,.12,0)
+	# The named shapes (follow_shapes) over the basic positions.
+	if layback_w>.001:
+		# Layback: hips forward over the blade, the back arched, the head dropped back.
+		# Holding the blade (haircutter), the arch goes deeper toward it.
+		var held := clampf(catch_w/maxf(layback_w,.001),0,1)
+		# The pelvis stays near upright (the skirt hangs from it); the arch is in the back above it.
+		var l_hip := settled_hip+Vector3(0,-.02,-.04)
+		var l_spine := l_hip+Vector3(0,1,.10).normalized()*hips_length
+		var l_neck := l_spine+Vector3(0,.50-.12*held,.86+.08*held).normalized()*spine_length
+		var l_head := l_neck+Vector3(0,-.12,.20)
+		hip = hip.lerp(l_hip,layback_w)
+		spine = spine.lerp(l_spine,layback_w)
+		neck = neck.lerp(l_neck,layback_w)
+		head = head.lerp(l_head,layback_w)
+	if biellmann_w>.001:
+		# Biellmann: tall over the blade, the chest open and the back a little arched under the raised leg.
+		var b_hip := settled_hip+Vector3(0,0,-.03)
+		var b_spine := b_hip+Vector3(0,1,-.06).normalized()*hips_length
+		var b_neck := b_spine+Vector3(0,1,.18).normalized()*spine_length
+		hip = hip.lerp(b_hip,biellmann_w)
+		spine = spine.lerp(b_spine,biellmann_w)
+		neck = neck.lerp(b_neck,biellmann_w)
+		head = head.lerp(b_neck+Vector3(0,.10,-.04),biellmann_w)
+	if sit and cannonball_w+pancake_w+broken_w>.001:
+		# Cannonball: folded down onto the thighs. Pancake: taller, the free ankle across the skating knee.
+		# Broken leg: as tall as a sit, the free leg folded out to the side.
+		for shape in [[cannonball_w,.45,Vector3(0,.10,-.15),Vector3(0,.12,-.29),Vector3(0,.08,-.08)],
+				[pancake_w,.52,Vector3(0,.15,-.07),Vector3(0,.31,-.06),Vector3(0,.12,0)],
+				[broken_w,.50,Vector3(0,.14,-.09),Vector3(0,.30,-.09),Vector3(0,.12,0)]]:
+			var w: float = shape[0]
+			if w<=.001: continue
+			var s_hip := Vector3(hip.x,shape[1],hip.z)
+			var s_spine: Vector3 = s_hip+shape[2]
+			var s_neck: Vector3 = s_spine+shape[3]
+			hip = hip.lerp(s_hip,w)
+			spine = spine.lerp(s_spine,w)
+			neck = neck.lerp(s_neck,w)
+			head = head.lerp(s_neck+shape[4],w)
 	if pose_low:
 		# The closing pose (2026-11-12, the owner: the old sunk, tipped-back crouch was "off putting"):
 		# a finish, not a sit. Up out of the sim's deep cantilever knee to a soft one, the trunk tall
@@ -1260,6 +1410,22 @@ func _process(dt: float) -> void:
 		# Spinning, the free foot draws in to cross the skating knee as the arms do.
 		if upright_spin:
 			free = free.lerp(Vector3(-side*.02,.36,-.09),1.0-(arm_open[0]+arm_open[1])*.5)
+		var shaping := (spinning or finish>0.0) and i!=spin_foot
+		if shaping:
+			var kept := 1.0-finish
+			# Layback: hooked behind at hip height. Catch-foot: the blade lifted toward the head.
+			# Biellmann: overhead behind it. Cannonball: straight ahead. Pancake: across the skating
+			# knee. Broken leg: folded out to the side, the shin back.
+			free = free.lerp(Vector3(side*.36,.76,.30),layback_w*kept)
+			free = free.lerp(Vector3(side*.10,1.25,.36),catch_w*kept)
+			free = free.lerp(Vector3(side*.03,1.60,.30),biellmann_w*kept)
+			free = free.lerp(Vector3(side*.05,.24,-.66),cannonball_w)
+			free = free.lerp(Vector3(-side*.06,.64,-.36),pancake_w)
+			free = free.lerp(Vector3(side*.34,.30,.16),broken_w)
+		if air and not coming_down and cross_w>.001:
+			# Flight: the ankles cross, the free foot over in front of the landing one.
+			var landing_leg := i==int(state.supportFoot)
+			free = free.lerp(Vector3(side*.015,.22,.02) if landing_leg else Vector3(-side*.05,.26,-.05),cross_w)
 		# Clean jump landing check-out: sweep the free leg long and proud behind the landing hip.
 		if checkout>0.0 and i!=landing_foot and not on_ice:
 			var check_line := Vector3(side*.14+(base.x/support if grounded else 0.0),.34+.11*landing_exit_power,.62)
@@ -1307,6 +1473,15 @@ func _process(dt: float) -> void:
 		if camel: free_pole = Vector3(side*.35,-.35,-.85).normalized()
 		elif sit: free_pole = Vector3(side*.18,.45,-.88).normalized()
 		elif upright_spin: free_pole = Vector3(side*.22,0,-.97).normalized()
+		if shaping:
+			# Where each shape's free knee points.
+			var kept := 1.0-finish
+			free_pole = free_pole.lerp(Vector3(side*.8,-.3,.5).normalized(),layback_w*kept)
+			free_pole = free_pole.lerp(Vector3(side*.5,-.7,.5).normalized(),catch_w*kept)
+			free_pole = free_pole.lerp(Vector3(side*.2,0,1).normalized(),biellmann_w*kept)
+			free_pole = free_pole.lerp(Vector3(side*.1,.95,-.3).normalized(),cannonball_w)
+			free_pole = free_pole.lerp(Vector3(side*.95,.2,-.2).normalized(),pancake_w)
+			free_pole = free_pole.lerp(Vector3(side*.45,.1,-.88).normalized(),broken_w).normalized()
 		var pole := free_pole.lerp(skating_pole,planting)
 		if under: pole = Vector3(fall_side,.1,-.6)
 		elif bool(state.fallen): pole = Vector3(-fall_side*.1,1,-.4)
@@ -1384,6 +1559,34 @@ func _process(dt: float) -> void:
 		elif sit:
 			elbow = Vector3(side*.10,-.05,-.24)
 			hand = Vector3(side*.08,-.09,-.46)
+		if spinning or finish>0.0:
+			# A finish lets go of the shape at once: its own arm order (follow_spin) governs the exit.
+			var kept := 1.0-finish
+			# Layback: open and lifted with the arch.
+			elbow = elbow.lerp(Vector3(side*.22,.10,.08),layback_w*kept)
+			hand = hand.lerp(Vector3(side*.34,.30,.16),layback_w*kept)
+			# Catch-foot: the free side's hand back to the hooked blade, the other arm curved overhead.
+			if i!=spin_foot:
+				elbow = elbow.lerp(Vector3(side*.16,.02,.20),catch_w*kept)
+				hand = hand.lerp(Vector3(side*.08,0,.46),catch_w*kept)
+			else:
+				elbow = elbow.lerp(Vector3(side*.12,.26,.04),catch_w*kept)
+				hand = hand.lerp(Vector3(side*.02,.48,.10),catch_w*kept)
+			# Biellmann: both hands overhead at the blade behind the head.
+			elbow = elbow.lerp(Vector3(side*.12,.26,.10),biellmann_w*kept)
+			hand = hand.lerp(Vector3(side*.02,.50,.22),biellmann_w*kept)
+			# Cannonball: hands down to the free shin. Pancake: open over the crossed leg. Broken leg: wide.
+			elbow = elbow.lerp(Vector3(side*.08,-.14,-.22),cannonball_w)
+			hand = hand.lerp(Vector3(side*.03,-.32,-.42),cannonball_w)
+			elbow = elbow.lerp(Vector3(side*.22,-.02,-.16),pancake_w)
+			hand = hand.lerp(Vector3(side*.40,.02,-.26),pancake_w)
+			elbow = elbow.lerp(Vector3(side*.28,0,-.04),broken_w)
+			hand = hand.lerp(Vector3(side*.52,.04,-.08),broken_w)
+		if air and not coming_down and tano_w+rippon_w>.001:
+			# Tano: the arm across from the landing leg goes overhead. Rippon: both.
+			var up_arm := rippon_w+(tano_w if i!=int(state.supportFoot) else 0.0)
+			elbow = elbow.lerp(Vector3(side*.10,.26,.02),up_arm)
+			hand = hand.lerp(Vector3(side*.01,.50,0),up_arm)
 		if pose_low:
 			# Fourth en haut: one arm curved overhead, the other open to the side and a little forward.
 			if side > 0:

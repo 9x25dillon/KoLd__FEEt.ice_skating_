@@ -92,6 +92,8 @@ private:
 	void Pose(float Dt);
 	void TrackFall(float Dt);
 	void FollowSpin(float Dt, bool bUpright, bool bAir);
+	/** skater.gd follow_shapes: the named spin and flight shapes' weights for this frame. */
+	void FollowShapes(float Dt, bool bUpright, bool bSit, bool bAir, bool bComingDown);
 	double ExitProgress() const;
 	double ExitAmount() const;
 	void FollowLanding(float Dt, bool bAir, bool bSpinning);
@@ -190,6 +192,23 @@ private:
 	double SpinExitLeft = 0.0;
 	double SpinExitPower = 0.0;
 	double ArmOpen[2] = {1.0, 1.0};
+	// skater.gd's named shapes (2026-12-13): layback, catch-foot, Biellmann, cannonball, pancake,
+	// broken leg, crossed ankles, Tano, Rippon. Presentation only; FollowShapes sets them.
+	double FreeRaise = -1.0;
+	int32 SpinVariation = 0;
+	double LaybackW = 0.0;
+	double CatchW = 0.0;
+	double BiellmannW = 0.0;
+	double CatchHeld = 0.0;
+	double CannonballW = 0.0;
+	double PancakeW = 0.0;
+	double BrokenW = 0.0;
+	double CrossW = 0.0;
+	double TanoW = 0.0;
+	double RipponW = 0.0;
+	double AirInertiaLast = -1.0;
+	int32 AirTickLast = -1;
+	double AirSettled = 0.0;
 	int32 CheckoutLandedTick = -1;
 	double LandingExitLeft = 0.0;
 	double LandingExitPower = 0.0;
