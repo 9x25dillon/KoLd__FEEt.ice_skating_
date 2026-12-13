@@ -68,12 +68,23 @@ if(stoneArg){
  for(let k=0;k<3;k++){const foot=k%2,other=1-foot;run(`push off the ${foot?'right':'left'}`,72,i=>({lean:0,weight:i<24?.5:other,knee:.55,push:i===0,pushFoot:foot}));}
  const before=e.events.length;
  run('glide into the stone',360,()=>({lean:0,weight:.5,knee:.4}));
+ // Then she gets up and skates away. Down (Simulation), a fresh press of push stands her where she fell,
+ // still facing the stone (solver.ts §0); Beginner has already stopped her on her feet at its face.
+ const downAtStone=e.state.fallen;
+ if(downAtStone)run('get up',60,i=>({lean:0,weight:.5,knee:.4,push:i===0}));
+ const awayFrom=frames.length;
+ // Strokes on a gentle right-hand edge (eased in over two strokes; more lean from near rest puts her
+ // down again) carry her round the stone's south side and off.
+ for(let k=0;k<4;k++){const foot=k%2,other=1-foot;run(`skate away, push off the ${foot?'right':'left'}`,72,i=>({lean:-.16*Math.min(1,(k*72+i)/144),weight:i<24?.5:other,knee:.55,push:i===0,pushFoot:foot}));}
+ run('glide away',120,()=>({lean:-.1,weight:.5,knee:.4}));
  const gap=f=>Math.hypot(f.state.pos.x-stone.x,f.state.pos.y-stone.y)-stone.r;
  const hitAt=frames.findIndex(f=>gap(f)<0.32);
+ const away=frames.slice(awayFrom);
  writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,hitAt,frames}));
  const fallAt=frames.findIndex(f=>f.state.fallen);
  console.log(JSON.stringify({ticks:frames.length,marks,setup:setupArg??null,boardsAssistMode:e.params.boardsAssistMode,hitAt,fallAt,closest:Math.min(...frames.map(gap)),
   speedAtHit:hitAt<0?null:Math.hypot(frames[hitAt-1].state.vel.x,frames[hitAt-1].state.vel.y),
+  gotUp:downAtStone?!frames[awayFrom-1].state.fallen:null,fallenAway:away.filter(f=>f.state.fallen).length,awayGap:+gap(frames.at(-1)).toFixed(2),
   fallen:frames.filter(f=>f.state.fallen).length,events:e.events.slice(before).map(v=>EVENT_NAME[v.type]??v.type).filter(n=>!n.startsWith('EDGE')).slice(0,8)}));
  process.exit(0);
 }
