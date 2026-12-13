@@ -4,8 +4,10 @@ An Unreal Engine 5.8 presentation of the same Ice Lab engine the browser and God
 It is a client of `games/ice-run-godot/bridge/host.mjs`: one local Node process runs the solver
 at 120 ticks per second, and Unreal sends it the pad and keyboard and draws what comes back.
 The renderer never writes physics, so a run here is the same run, tick for tick, as in the
-other two games. A native C++ port of the solver is a separate, later track, verified against
-recorded replays.
+other two games. A native C++ port of the solver is a separate track, verified against recorded
+replays. The Unreal module exposes its capability and build identity, but remains bridge-first
+until the native kernel is linked and its replay parity gate passes; startup logs the status rather
+than silently changing the simulation source.
 
 This follows the owner's choice of 3 November 2026 ("bridge-first is fine") under D2 in
 [`docs/open-decisions.md`](../../docs/open-decisions.md) (Unreal Engine 5.4+). It carries the
