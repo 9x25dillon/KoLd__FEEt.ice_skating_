@@ -608,3 +608,97 @@ test('the Unreal client keeps the bridge-first native-solver handoff explicit', 
   // Do not silently switch the production simulation before replay parity.
   assert.match(mode, /Bridge\.Start\(Node, Host, SaveDir, Error\)/);
 });
+
+// skater.gd's named spin and flight shapes (layback, catch-foot, Biellmann, cannonball, pancake,
+// broken leg, crossed ankles, Tano, Rippon) and IceSkater's port of them, compared number for number.
+const shapeSources = () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceSkater.cpp');
+  const between = (text, from, to) => {
+    const start = text.indexOf(from);
+    assert.ok(start >= 0, `missing: ${from}`);
+    const end = text.indexOf(to, start + from.length);
+    assert.ok(end > start, `missing after ${from}: ${to}`);
+    return text.slice(start, end);
+  };
+  return {gd, cpp, between};
+};
+// One vector's components, written the same way in either language: side -> s, numbers as numbers.
+const component = c => c.replace(/\s+/g, '').replace(/\bSide\b|\bside\b/g, 's').replace(/\d*\.\d+|\d+/g, m => String(Number(m)));
+const vectors = (text, ctor) => [...text.matchAll(new RegExp(`\\b${ctor}\\(([^()]*)\\)`, 'g'))]
+  .map(m => m[1].split(',').map(component))
+  .filter(v => v.length === 3 && v.every(c => /^-?(s\*)?[\d.]+$/.test(c)))
+  .map(v => v.join(','));
+
+test('Unreal follows skater.gd follow_shapes: the same drivers, thresholds and sim constants', () => {
+  const {gd, cpp, between} = shapeSources();
+  const gdShapes = between(gd, 'func follow_shapes(', '\nfunc spring_step(');
+  const cppShapes = between(cpp, 'void AIceSkater::FollowShapes(', '\ndouble AIceSkater::CheckoutProgress(');
+  // Every band the weights are read through, in order.
+  const bands = (text, fn) => [...text.matchAll(new RegExp(`${fn}\\(\\s*([-\\d.]+)\\s*,\\s*([-\\d.]+)\\s*,`, 'g'))].map(m => `${Number(m[1])}..${Number(m[2])}`);
+  const gdBands = bands(gdShapes, 'smoothstep');
+  assert.ok(gdBands.length >= 9, `follow_shapes reads ${gdBands.length} bands`);
+  assert.deepEqual(bands(cppShapes, 'Smooth'), gdBands);
+  // What drives them: the sim's spin, knee, raise, variation, jump inertia and the arm focus.
+  for (const field of ['"position"', '"inertia"', '"variation"', 'state.knee', 'state.jump.inertia', 'arm_style', 'state.yawRate']) assert.ok(gdShapes.includes(field), `follow_shapes reads ${field}`);
+  assert.match(gd, /state\.get\("freeRaise"\)/);
+  for (const field of ['State.SpinInertia', 'State.Knee', 'State.JumpInertia', 'ArmStyle', 'State.YawRate', 'SpinVariation', 'FreeRaise']) assert.ok(cppShapes.includes(field), `FollowShapes reads ${field}`);
+  assert.match(cpp, /TryGetNumberField\(TEXT\("freeRaise"\), Raise\)/);
+  assert.match(cpp, /TryGetNumberField\(TEXT\("variation"\), Variation\)/);
+  // Presentation only: neither writes the sim's state.
+  assert.doesNotMatch(gdShapes, /\bstate(\.\w+)+\s*=[^=]/);
+  assert.doesNotMatch(cppShapes, /\bState\.\w+\s*=[^=]/);
+  // The sim's own numbers, transcribed in both clients.
+  const moves = readFileSync(join(root, '../../tools/ice-lab/sim/moves.ts'), 'utf8');
+  const params = readFileSync(join(root, '../../tools/ice-lab/sim/params.ts'), 'utf8');
+  const list = (text, re) => text.match(re)[1].split(',').map(Number);
+  assert.deepEqual(list(gd, /SPIN_INERTIA_SCALE: Array\[float\] = \[([^\]]+)\]/), list(moves, /SPIN_INERTIA_SCALE = \[([^\]]+)\]/));
+  assert.deepEqual(list(cpp, /SpinInertiaScale\[3\] = \{([^}]+)\}/), list(moves, /SPIN_INERTIA_SCALE = \[([^\]]+)\]/));
+  assert.deepEqual(list(gd, /SPIN_VARIATION_SCALE: Array\[float\] = \[([^\]]+)\]/), list(moves, /SPIN_VARIATION_SCALE = \[([^\]]+)\]/));
+  assert.deepEqual(list(cpp, /SpinVariationScale\[3\] = \{([^}]+)\}/), list(moves, /SPIN_VARIATION_SCALE = \[([^\]]+)\]/));
+  const split = Number(moves.match(/SPLIT_RAISE = ([\d.]+)/)[1]);
+  assert.equal(Number(gd.match(/const SPLIT_RAISE := ([\d.]+)/)[1]), split);
+  assert.equal(Number(cpp.match(/constexpr double SplitRaise = ([\d.]+)/)[1]), split);
+  const sitKnee = Number(params.match(/spinSitKnee: ([\d.]+)/)[1]);
+  assert.equal(Number(gd.match(/const SPIN_SIT_KNEE := ([\d.]+)/)[1]), sitKnee);
+  assert.equal(Number(cpp.match(/constexpr double SpinSitKnee = ([\d.]+)/)[1]), sitKnee);
+  for (const [g, c] of [['SHAPE_RATE', 'ShapeRate'], ['CATCH_MEMORY', 'CatchMemory'], ['AIR_SETTLED', 'AirSettledRate']]) {
+    assert.equal(Number(cpp.match(new RegExp(`constexpr double ${c} = ([\\d.]+)`))[1]), Number(gd.match(new RegExp(`const ${g} := ([\\d.]+)`))[1]), g);
+  }
+});
+
+test('Unreal poses the named shapes as skater.gd does: every target, knee and weight', () => {
+  const {gd, cpp, between} = shapeSources();
+  // Each limb target and the weight it is blended by, finish-fade (kept) included.
+  const pascal = name => name.replace(/(^|_)([a-z])/g, (_, __, ch) => ch.toUpperCase());
+  const gdTargets = [...gd.matchAll(/\.lerp\(Vector3\(([^()]*)\)(?:\.normalized\(\))?,\s*([a-z_]+_w|up_arm)(\*kept)?\)/g)]
+    .map(m => `${m[1].split(',').map(component).join(',')}@${pascal(m[2])}${m[3] ? '*Kept' : ''}`).sort();
+  const cppTargets = [...cpp.matchAll(/Lerp\(\w+, FVector\(([^()]*)\)(?:\.GetSafeNormal\(\))?, (\w+W|UpArm)( \* Kept)?\)/g)]
+    .map(m => `${m[1].split(',').map(component).join(',')}@${m[2]}${m[3] ? '*Kept' : ''}`).sort();
+  // 16 arm (elbow and hand), 6 free-foot and 6 knee targets.
+  assert.ok(gdTargets.length >= 28, `skater.gd blends ${gdTargets.length} shape targets`);
+  assert.deepEqual(cppTargets, gdTargets);
+  // The crossed ankles: the landing foot under the hip, the free one over in front of it.
+  assert.match(gd, /Vector3\(side\*\.015,\.22,\.02\) if landing_leg else Vector3\(-side\*\.05,\.26,-\.05\),cross_w/);
+  assert.match(cpp, /bLandingLeg \? FVector\(Side \* \.015, \.22, \.02\) : FVector\(-Side \* \.05, \.26, -\.05\), CrossW/);
+  // Tano: the arm across from the landing leg; Rippon: both.
+  assert.match(gd, /var up_arm := rippon_w\+\(tano_w if i!=int\(state\.supportFoot\) else 0\.0\)/);
+  assert.match(cpp, /const double UpArm = RipponW \+ \(I != S\.SupportFoot \? TanoW : 0\.0\);/);
+  // The trunk's shapes, vector for vector and in order: layback, Biellmann, then the three sits.
+  const gdTrunk = between(gd, '# The named shapes (follow_shapes) over the basic positions.', '\tif pose_low:');
+  const cppTrunk = between(cpp, "// skater.gd's named shapes (FollowShapes) over the basic positions.", '\tif (bPoseLow)');
+  const gdTrunkVectors = vectors(gdTrunk, 'Vector3');
+  assert.ok(gdTrunkVectors.length >= 15, `the trunk's shapes hold ${gdTrunkVectors.length} vectors`);
+  assert.deepEqual(vectors(cppTrunk, 'FVector'), gdTrunkVectors);
+  for (const [g, c] of [['[cannonball_w,.45', '{CannonballW, .45'], ['[pancake_w,.52', '{PancakeW, .52'], ['[broken_w,.50', '{BrokenW, .50']]) {
+    assert.ok(gdTrunk.includes(g), g);
+    assert.ok(cppTrunk.includes(c), c);
+  }
+});
+
+test('the skirt flares by the spin in both clients: radius x rate squared x SKIRT_FLARE', () => {
+  const {gd, cpp} = shapeSources();
+  assert.match(gd, /radius\*spin_rate\*spin_rate\*SKIRT_FLARE/);
+  assert.match(cpp, /Radius \* SpinRateNow \* SpinRateNow \* SkirtFlare/);
+  assert.equal(Number(cpp.match(/constexpr double SkirtFlare = ([\d.]+)/)[1]), Number(gd.match(/const SKIRT_FLARE := ([\d.]+)/)[1]));
+});

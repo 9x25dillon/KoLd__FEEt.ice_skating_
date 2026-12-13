@@ -38,6 +38,15 @@ namespace
 	constexpr double FallRollTo = .62;
 	constexpr double InertiaTucked = .95;
 	constexpr double InertiaOpen = 4.0;
+	// skater.gd's named shapes: sim/moves.ts SPIN_INERTIA_SCALE and SPIN_VARIATION_SCALE,
+	// sim/params.ts spinSitKnee, sim/moves.ts SPLIT_RAISE; the rates are presentation.
+	constexpr double SpinInertiaScale[3] = {1.0, 1.25, 2.2};
+	constexpr double SpinVariationScale[3] = {1.0, 1.24, .85};
+	constexpr double SpinSitKnee = .6;
+	constexpr double SplitRaise = .85;
+	constexpr double ShapeRate = 6.0;
+	constexpr double CatchMemory = 1.5;
+	constexpr double AirSettledRate = 1.5;
 	constexpr double ArmRate = 14.0;
 	constexpr double FootRate = 16.0;
 	constexpr double PrepRate = 10.0;
@@ -577,6 +586,21 @@ void AIceSkater::ApplyFrame(const FIceFrame& Frame, bool bSnap)
 	}
 	bPoseLow = Frame.bLow;
 	ArmStyle = Frame.ArmStyle;
+	// sim/solver.ts freeLegRaiseTick and sim/moves.ts spinVariation, read where FIceState does not carry them.
+	FreeRaise = -1.0;
+	SpinVariation = 0;
+	const TSharedPtr<FJsonObject>* RawState = nullptr;
+	if (Frame.Raw.IsValid() && Frame.Raw->TryGetObjectField(TEXT("state"), RawState) && RawState->IsValid())
+	{
+		double Raise = 0.0;
+		if ((*RawState)->TryGetNumberField(TEXT("freeRaise"), Raise)) FreeRaise = Raise;
+		const TSharedPtr<FJsonObject>* RawSpin = nullptr;
+		double Variation = 0.0;
+		if ((*RawState)->TryGetObjectField(TEXT("spin"), RawSpin) && RawSpin->IsValid() && (*RawSpin)->TryGetNumberField(TEXT("variation"), Variation))
+		{
+			SpinVariation = FMath::Clamp(int32(Variation), 0, 2);
+		}
+	}
 	FrameAge = 0.0;
 	if (bSnap || !bInitialized)
 	{
@@ -793,6 +817,94 @@ void AIceSkater::FollowSpin(float Dt, bool bUpright, bool bAir)
 	ArmOpen[1 - Leading] = FMath::Lerp(ArmOpen[1 - Leading], ArmOpen[Leading], 1.0 - FMath::Exp(-Dt / Behind));
 }
 
+void AIceSkater::FollowShapes(float Dt, bool bUpright, bool bSit, bool bAir, bool bComingDown)
+{
+	// skater.gd follow_shapes, line for line. Each shape keeps to the inertia the sim gives it.
+	const double Rate = FMath::Abs(State.YawRate);
+	const int32 Position = FMath::Clamp(State.SpinPosition, 0, 2);
+	const double Scale = SpinInertiaScale[Position] * SpinVariationScale[SpinVariation];
+	const double Open = FMath::Clamp((State.SpinInertia / Scale - InertiaTucked) / (InertiaOpen - InertiaTucked), 0.0, 1.0);
+	const double Raised = FreeRaise >= SplitRaise ? 1.0 : 0.0;
+	const double Expression = FMath::Clamp(ArmStyle, 0.0, 1.0);
+	double Lay = 0.0, Catching = 0.0, Biel = 0.0;
+	if (bUpright)
+	{
+		const double Fast = Smooth(3.0, 7.0, Rate);
+		const double Attitude = SpinVariation == 1 ? 1.0 : 0.0;
+		Lay = FMath::Max(Smooth(.45, .85, Open) * Expression, Attitude) * Fast;
+		// Only a leg the sim has raised and bent (its attitude) is held.
+		Catching = Lay * Attitude;
+		const double Pulled = 1.0 - Smooth(.2, .45, Open);
+		if (Catching > .5 || (BiellmannW > .5 && Pulled > .5))
+		{
+			CatchHeld = 1.0;
+		}
+		else
+		{
+			CatchHeld = FMath::Max(0.0, CatchHeld - Dt / CatchMemory);
+		}
+		Biel = FMath::Max(Pulled * CatchHeld, Raised);
+		Lay *= 1.0 - Biel;
+		Catching *= 1.0 - Biel;
+	}
+	else
+	{
+		CatchHeld = 0.0;
+	}
+	double Cannon = 0.0, Pancake = 0.0, Broken = 0.0;
+	if (bSit)
+	{
+		const double Depth = FMath::Clamp((State.Knee - SpinSitKnee) / (1.0 - SpinSitKnee), 0.0, 1.0);
+		const double Compact = 1.0 - Smooth(.15, .5, Open);
+		Cannon = Compact * Smooth(.35, .75, Depth);
+		Pancake = Compact - Cannon;
+		Broken = Smooth(.55, .9, Open);
+	}
+	double Cross = 0.0, Tano = 0.0, Rippon = 0.0;
+	if (bAir)
+	{
+		// The jump's inertia settles where the carriage holds it; a pull-in under way is not a pose.
+		const double Inertia = State.JumpInertia;
+		const int32 Tick = State.Tick;
+		if (AirTickLast < 0)
+		{
+			AirSettled = 0.0;
+		}
+		else if (Tick > AirTickLast)
+		{
+			const double Moving = FMath::Abs(Inertia - AirInertiaLast) / (double(Tick - AirTickLast) / 120.0);
+			AirSettled = Moving < AirSettledRate ? 1.0 : 0.0;
+		}
+		if (Tick != AirTickLast)
+		{
+			AirInertiaLast = Inertia;
+			AirTickLast = Tick;
+		}
+		const double OpenJ = FMath::Clamp((Inertia - InertiaTucked) / (InertiaOpen - InertiaTucked), 0.0, 1.0);
+		const double Overhead = AirSettled * Smooth(.06, .2, OpenJ) * (bComingDown ? 0.0 : 1.0);
+		// game/armfocus.ts styles: Function 0 tucks, Shared 0.5 a Tano, Expression 1 a Rippon.
+		Tano = Overhead * Smooth(.25, .45, Expression);
+		Rippon = Tano * Smooth(.85, 1.0, Expression);
+		Tano -= Rippon;
+		Cross = bComingDown ? 0.0 : 1.0;
+	}
+	else
+	{
+		AirTickLast = -1;
+	}
+	const double Blend = Ease(ShapeRate, Dt);
+	LaybackW = FMath::Lerp(LaybackW, Lay, Blend);
+	CatchW = FMath::Lerp(CatchW, Catching, Blend);
+	BiellmannW = FMath::Lerp(BiellmannW, Biel, Blend);
+	CannonballW = FMath::Lerp(CannonballW, Cannon, Blend);
+	PancakeW = FMath::Lerp(PancakeW, Pancake, Blend);
+	BrokenW = FMath::Lerp(BrokenW, Broken, Blend);
+	const double BlendAir = Ease(ShapeRate * 2.0, Dt);
+	CrossW = FMath::Lerp(CrossW, Cross, BlendAir);
+	TanoW = FMath::Lerp(TanoW, Tano, BlendAir);
+	RipponW = FMath::Lerp(RipponW, Rippon, BlendAir);
+}
+
 double AIceSkater::CheckoutProgress() const
 {
 	return 1.0 - LandingExitLeft / LandingExit;
@@ -927,6 +1039,7 @@ void AIceSkater::Pose(float Dt)
 	const double Finish = ExitAmount();
 	FollowLanding(Dt, bAir, bSpinning);
 	const double Checkout = CheckoutAmount();
+	FollowShapes(Dt, bUprightSpin, bSit, bAir, bComingDown);
 	// The body hangs along the solver's own pendulum, contact to centre of mass,
 	// which already holds its lean and its fore-aft pitch.
 	const FVector Com(0.0, S.ComZ, 0.0);
@@ -955,6 +1068,53 @@ void AIceSkater::Pose(float Dt)
 		Spine = Hip + FVector(0.0, .13, -.12);
 		Neck = Spine + FVector(0.0, .29, -.13);
 		Head = Neck + FVector(0.0, .12, 0.0);
+	}
+	// skater.gd's named shapes (FollowShapes) over the basic positions.
+	if (LaybackW > .001)
+	{
+		// Layback: the pelvis near upright (the skirt hangs from it), the back arched above it,
+		// the head dropped back; holding the blade (haircutter), the arch goes deeper toward it.
+		const double Held = FMath::Clamp(CatchW / FMath::Max(LaybackW, .001), 0.0, 1.0);
+		const FVector LHip = SettledHip + FVector(0.0, -.02, -.04);
+		const FVector LSpine = LHip + FVector(0.0, 1.0, .10).GetSafeNormal() * HipsLength;
+		const FVector LNeck = LSpine + FVector(0.0, .50 - .12 * Held, .86 + .08 * Held).GetSafeNormal() * SpineLength;
+		Hip = FMath::Lerp(Hip, LHip, LaybackW);
+		Spine = FMath::Lerp(Spine, LSpine, LaybackW);
+		Neck = FMath::Lerp(Neck, LNeck, LaybackW);
+		Head = FMath::Lerp(Head, LNeck + FVector(0.0, -.12, .20), LaybackW);
+	}
+	if (BiellmannW > .001)
+	{
+		// Biellmann: tall over the blade, the chest open and the back a little arched under the raised leg.
+		const FVector BHip = SettledHip + FVector(0.0, 0.0, -.03);
+		const FVector BSpine = BHip + FVector(0.0, 1.0, -.06).GetSafeNormal() * HipsLength;
+		const FVector BNeck = BSpine + FVector(0.0, 1.0, .18).GetSafeNormal() * SpineLength;
+		Hip = FMath::Lerp(Hip, BHip, BiellmannW);
+		Spine = FMath::Lerp(Spine, BSpine, BiellmannW);
+		Neck = FMath::Lerp(Neck, BNeck, BiellmannW);
+		Head = FMath::Lerp(Head, BNeck + FVector(0.0, .10, -.04), BiellmannW);
+	}
+	if (bSit && CannonballW + PancakeW + BrokenW > .001)
+	{
+		// Cannonball: folded down onto the thighs. Pancake: taller, the free ankle across the skating knee.
+		// Broken leg: as tall as a sit, the free leg folded out to the side.
+		struct FSitShape { double W; double HipY; FVector Spine; FVector Neck; FVector Head; };
+		const FSitShape Shapes[3] = {
+			{CannonballW, .45, FVector(0.0, .10, -.15), FVector(0.0, .12, -.29), FVector(0.0, .08, -.08)},
+			{PancakeW, .52, FVector(0.0, .15, -.07), FVector(0.0, .31, -.06), FVector(0.0, .12, 0.0)},
+			{BrokenW, .50, FVector(0.0, .14, -.09), FVector(0.0, .30, -.09), FVector(0.0, .12, 0.0)},
+		};
+		for (const FSitShape& Shape : Shapes)
+		{
+			if (Shape.W <= .001) continue;
+			const FVector SHip(Hip.X, Shape.HipY, Hip.Z);
+			const FVector SSpine = SHip + Shape.Spine;
+			const FVector SNeck = SSpine + Shape.Neck;
+			Hip = FMath::Lerp(Hip, SHip, Shape.W);
+			Spine = FMath::Lerp(Spine, SSpine, Shape.W);
+			Neck = FMath::Lerp(Neck, SNeck, Shape.W);
+			Head = FMath::Lerp(Head, SNeck + Shape.Head, Shape.W);
+		}
 	}
 	if (bPoseLow)
 	{
@@ -1125,6 +1285,27 @@ void AIceSkater::Pose(float Dt)
 		{
 			Free = FMath::Lerp(Free, FVector(-Side * .02, .36, -.09), 1.0 - (ArmOpen[0] + ArmOpen[1]) * .5);
 		}
+		// skater.gd's named shapes. A finish lets go of the upright ones at once: its own order governs the exit.
+		const bool bShaping = (bSpinning || Finish > 0.0) && I != SpinFoot;
+		const double Kept = 1.0 - Finish;
+		if (bShaping)
+		{
+			// Layback: hooked behind at hip height. Catch-foot: the blade lifted toward the head.
+			// Biellmann: overhead behind it. Cannonball: straight ahead. Pancake: across the skating
+			// knee. Broken leg: folded out to the side, the shin back.
+			Free = FMath::Lerp(Free, FVector(Side * .36, .76, .30), LaybackW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .10, 1.25, .36), CatchW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .03, 1.60, .30), BiellmannW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .05, .24, -.66), CannonballW);
+			Free = FMath::Lerp(Free, FVector(-Side * .06, .64, -.36), PancakeW);
+			Free = FMath::Lerp(Free, FVector(Side * .34, .30, .16), BrokenW);
+		}
+		if (bAir && !bComingDown && CrossW > .001)
+		{
+			// Flight: the ankles cross, the free foot over in front of the landing one.
+			const bool bLandingLeg = I == S.SupportFoot;
+			Free = FMath::Lerp(Free, bLandingLeg ? FVector(Side * .015, .22, .02) : FVector(-Side * .05, .26, -.05), CrossW);
+		}
 		// Clean jump landing check-out: sweep the free leg long and proud behind the landing hip.
 		if (Checkout > 0.0 && I != LandingFoot && !bOnIce)
 		{
@@ -1185,6 +1366,16 @@ void AIceSkater::Pose(float Dt)
 		else if (bUprightSpin)
 		{
 			FreePole = FVector(Side * .22, 0.0, -.97).GetSafeNormal();
+		}
+		if (bShaping)
+		{
+			// Where each shape's free knee points.
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .8, -.3, .5).GetSafeNormal(), LaybackW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .5, -.7, .5).GetSafeNormal(), CatchW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .2, 0.0, 1.0).GetSafeNormal(), BiellmannW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .1, .95, -.3).GetSafeNormal(), CannonballW);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .95, .2, -.2).GetSafeNormal(), PancakeW);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .45, .1, -.88).GetSafeNormal(), BrokenW).GetSafeNormal();
 		}
 		FVector Pole = FMath::Lerp(FreePole, SkatingPole, Planting);
 		if (bUnder)
@@ -1284,6 +1475,40 @@ void AIceSkater::Pose(float Dt)
 		{
 			Elbow = FVector(Side * .10, -.05, -.24);
 			Hand = FVector(Side * .08, -.09, -.46);
+		}
+		if (bSpinning || Finish > 0.0)
+		{
+			// Layback: open and lifted with the arch.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .22, .10, .08), LaybackW * Kept);
+			Hand = FMath::Lerp(Hand, FVector(Side * .34, .30, .16), LaybackW * Kept);
+			// Catch-foot: the free side's hand back to the hooked blade, the other arm curved overhead.
+			if (I != SpinFoot)
+			{
+				Elbow = FMath::Lerp(Elbow, FVector(Side * .16, .02, .20), CatchW * Kept);
+				Hand = FMath::Lerp(Hand, FVector(Side * .08, 0.0, .46), CatchW * Kept);
+			}
+			else
+			{
+				Elbow = FMath::Lerp(Elbow, FVector(Side * .12, .26, .04), CatchW * Kept);
+				Hand = FMath::Lerp(Hand, FVector(Side * .02, .48, .10), CatchW * Kept);
+			}
+			// Biellmann: both hands overhead at the blade behind the head.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .12, .26, .10), BiellmannW * Kept);
+			Hand = FMath::Lerp(Hand, FVector(Side * .02, .50, .22), BiellmannW * Kept);
+			// Cannonball: hands down to the free shin. Pancake: open over the crossed leg. Broken leg: wide.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .08, -.14, -.22), CannonballW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .03, -.32, -.42), CannonballW);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .22, -.02, -.16), PancakeW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .40, .02, -.26), PancakeW);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .28, 0.0, -.04), BrokenW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .52, .04, -.08), BrokenW);
+		}
+		if (bAir && !bComingDown && TanoW + RipponW > .001)
+		{
+			// Tano: the arm across from the landing leg goes overhead. Rippon: both.
+			const double UpArm = RipponW + (I != S.SupportFoot ? TanoW : 0.0);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .10, .26, .02), UpArm);
+			Hand = FMath::Lerp(Hand, FVector(Side * .01, .50, 0.0), UpArm);
 		}
 		if (bPoseLow)
 		{
