@@ -2,11 +2,12 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { DEFAULT_VENUE, EVENT_VENUE, MODE_VENUE, VENUES, venueById, venueFor } from "../game/venues.ts";
 import { CAREER_EVENTS } from "../game/career.ts";
+import { RINK } from "../game/rink.ts";
 
 const HEX = /^[0-9a-f]{6}$/;
 
-test("six venues, unique ids, every field in range", () => {
-  assert.equal(VENUES.length, 6);
+test("seven venues, unique ids, every field in range", () => {
+  assert.equal(VENUES.length, 7);
   assert.equal(new Set(VENUES.map(v => v.id)).size, VENUES.length);
   for (const v of VENUES) {
     assert.ok(v.name && v.description, `${v.id} is named and described`);
@@ -43,7 +44,21 @@ test("the set the brief asked for: dawn practice, club, Grand Prix, championship
   assert.ok(lit.night.outdoor && lit.night.light.fixtures === 0 && lit.night.light.stringLights > 0, "no roof, no roof lights, bulbs");
   assert.equal(lit.night.crowd, 0, "no stands outdoors, so nobody seated");
   assert.ok(lit.gala.light.wash.length >= 2 && lit.gala.light.ambientScale < 0.5, "a dark room and a coloured wash");
-  assert.equal(VENUES.filter(v => v.outdoor).length, 1);
+  // The lakeside rink at night, and the frozen river (owner, 2026-12-11).
+  assert.equal(VENUES.filter(v => v.outdoor).length, 2);
+});
+
+test("the frozen river: outdoors by day, clear ice over a bed, one boulder on the sheet and clear of the boards", () => {
+  const river = venueById("frozen-river")!;
+  assert.ok(river.outdoor && river.lighting === "day" && river.crowd === 0 && !river.judges);
+  assert.ok(river.river && river.river.depth > 0.3 && river.river.depth < 3, "a wadeable river, seen through");
+  assert.equal(river.stones?.length, 1);
+  const s = river.stones![0];
+  assert.ok(s.r > 0.5 && s.height > 0.5, "a boulder, not a pebble");
+  // Room to skate all the way round it: at least 4 m of ice between the stone and every board.
+  assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4);
+  for (const v of VENUES) if (v.id !== "frozen-river") assert.equal(v.stones, undefined, `${v.id} has no stones`);
+  assert.equal(venueFor("free").id, "outdoor-night", "free skating still opens on the lakeside rink; the river is chosen");
 });
 
 test("every career event, and every arcade round through it, has a venue that exists", () => {

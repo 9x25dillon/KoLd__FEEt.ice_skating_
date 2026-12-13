@@ -70,6 +70,9 @@ func _initialize() -> void:
 		camera.far = 170
 		root.add_child(camera)
 		camera.make_current()
+		# --venue=<file.json>: one entry of game/venues.ts VENUES, as the bridge's catalog sends it.
+		if args.has("venue"):
+			arena.apply_venue.call_deferred(JSON.parse_string(FileAccess.get_file_as_string(args.venue)))
 		diagnose.call_deferred()
 		for tick in str(args.get("ticks","")).split(",",false): shots.append(int(tick))
 
@@ -190,6 +193,13 @@ func frame_camera(s: Dictionary) -> void:
 		camera.position = between+outward*float(args.get("near",.22))
 		camera.fov = 28
 		camera.look_at(between)
+	elif view == "at":
+		# --eye=x,y,z --target=x,y,z [--fov=n]: any fixed shot, world metres.
+		var e := str(args.get("eye","0,2,10")).split_floats(",")
+		var t := str(args.get("target","0,0,0")).split_floats(",")
+		camera.position = Vector3(e[0],e[1],e[2])
+		camera.fov = float(args.get("fov",45))
+		camera.look_at(Vector3(t[0],t[1],t[2]))
 	elif view == "stands":
 		camera.position = Vector3(-4,1.6,25)
 		camera.fov = 40

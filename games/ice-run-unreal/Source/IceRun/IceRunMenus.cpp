@@ -5,8 +5,8 @@
 // saved by host.mjs. The story is game/story.ts's, sent in the catalog.
 
 #include "IceRunGameMode.h"
-#include "IceRun.h"
 #include "IceRink.h"
+#include "IceRun.h"
 #include "IceSkater.h"
 #include "IceShotCamera.h"
 #include "IceRunPlayerController.h"

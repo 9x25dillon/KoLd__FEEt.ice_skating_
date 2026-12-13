@@ -35,6 +35,8 @@ export const VENUE_ACOUSTICS: Readonly<Record<string, VenueAcoustics>> = {
   "grand-prix": { id: "grand-prix", reverbTailSec: 2.6, reverbWet: 0.36, crowdCapacity: 0.86, homeWarmth: 0.35 },
   championship: { id: "championship", reverbTailSec: 3.8, reverbWet: 0.44, crowdCapacity: 0.97, homeWarmth: 0.55 },
   "outdoor-night": { id: "outdoor-night", reverbTailSec: 0.25, reverbWet: 0.06, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // Open air between two wooded banks: a short, faint echo off the trees.
+  "frozen-river": { id: "frozen-river", reverbTailSec: 0.4, reverbWet: 0.08, crowdCapacity: 0.0, homeWarmth: 0.0 },
   gala: { id: "gala", reverbTailSec: 2.9, reverbWet: 0.4, crowdCapacity: 0.9, homeWarmth: 0.65 },
 };
 

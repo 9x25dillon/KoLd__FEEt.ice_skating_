@@ -646,6 +646,9 @@ if not TAILORED:
  mean=np.mean(picks,axis=0)
  lin=[float(c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4) for c in mean]
  over_boot=material('Tights over boot',tuple(a*.72+b*.28 for a,b in zip(lin,(.90,.88,.82))),0,.48)
+ # Past the leather's top edge, over the padded collar and on to the leg, nothing white shows
+ # through: the tights are their own tone there, or the lighter tone runs on up the leg as a cuff.
+ over_collar=material('Tights over collar',tuple(lin),0,.48)
 
 # ---- steel, sole and laces, built along each foot's own axis ----
 parts=[]
@@ -807,16 +810,33 @@ for side,flip,sign in (('L',lambda v:v,1),('R',mirror,-1)):
    lcs=(max(along)+min(along))/2;lreach=(max(along)-min(along))/2;lhalf=(max(across)-min(across))/2
   else:
    lcs,lreach,lhalf=cs,reach-.003,half-.003
-  for zz,c0,r0,h0 in ((ob_top+.003,cs,reach*1.02+.0015,half*1.02+.0015),(ob_top+.014,lcs,lreach+.0012,lhalf+.0012)):
-   for j in range(RING):
-    a=2*math.pi*j/RING
-    cv.append(at(c0+r0*math.cos(a),h0*math.sin(a),zz));cw.append({'Shin'+side:1})
+  for j in range(RING):
+   a=2*math.pi*j/RING
+   cv.append(at(cs+(reach*1.02+.0015)*math.cos(a),(half*1.02+.0015)*math.sin(a),ob_top+.003));cw.append({'Shin'+side:1})
+  # The top ring tucks 1.5 mm into the leg, column by column, so the leg closes its edge. An oval
+  # sized from the leg's extremes stood 11 mm off the shin and sank 2.5 mm into the calf: the
+  # cover ended as an open tube in front and a step behind. Even 1.2 mm off the leg left a slit
+  # that showed the shaft's white inside, the leg's skin being cut away within the boot.
+  body.data.calc_loop_triangles()
+  leg_bvh=BVHTree.FromPolygons([p.co for p in body.data.vertices],[tuple(t.vertices) for t in body.data.loop_triangles])
+  zz=ob_top+.014
+  mid=sum(leg,Vector())/len(leg) if leg else at(lcs,0,zz)
+  mid=Vector((mid.x,mid.y,zz))
+  for j in range(RING):
+   a=2*math.pi*j/RING
+   oval=at(lcs+(lreach+.0012)*math.cos(a),(lhalf+.0012)*math.sin(a),zz)
+   d=forward*math.cos(a)+lateral*math.sin(a)
+   hit,nrm,_,_=leg_bvh.ray_cast(mid,d,.08)
+   cv.append(hit-d*.0015/max(.3,abs(d.dot(nrm))) if hit is not None else oval);cw.append({'Shin'+side:1})
   for i in range(K+2):
    for j in range(RING):
     n=(j+1)%RING;p=i*RING;q=(i+1)*RING
     cf.append((p+j,p+n,q+n,q+j))
   print('COVER %s: %d of %d points lifted clear of the leather, by up to %.1f mm'%(side,len(cleared),len(cv),1000*max(cleared,default=0)))
   cover=own_mesh('Tights over boot '+side,cv,cf,over_boot,cw)
+  cover.data.materials.append(over_collar)
+  for poly in cover.data.polygons:
+   if poly.index>=(K+1)*RING:poly.material_index=1
   # Between its points too: the cover's flat faces chord across the toe box's curve, and the
   # leather's quads fold along their diagonals, so the leather can rise through a face whose
   # corners all stand clear. Each face's middle and edge midpoints must clear it by 0.4 mm;

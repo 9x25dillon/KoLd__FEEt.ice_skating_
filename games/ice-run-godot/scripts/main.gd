@@ -1769,6 +1769,8 @@ func show_mode_page(page: String) -> void:
 	elif page == "exhibition":
 		clear_menu("Exhibition & Free skate","A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or quiet ice with nothing on it but you.")
 		menu.add_child(button("Free skate   /   Quiet ice",func():start_game("free"),true))
+		# game/venues.ts "frozen-river": clear ice over a stony bed, and a boulder to skate around.
+		menu.add_child(button("Free skate   /   Frozen river",func():start_game("free",0,false,{"venue":"frozen-river"})))
 		menu.add_child(HSeparator.new())
 		menu.add_child(label("Exhibition",21))
 		show_pickers("The gala's own")
@@ -3071,7 +3073,12 @@ func capture() -> void:
 		ui.visible = false        # a clean still: no HUD
 		playing = false           # and the skater held where she is, still gliding upright
 		venue_hold = true
+		# --capture-only=<venue id> takes just that one.
+		var only := ""
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--capture-only="): only = arg.get_slice("=",1)
 		for v in catalog.get("venues",[]):
+			if only != "" and str(v.id) != only: continue
 			arena.apply_venue(v)
 			for view in [1,3]:
 				camera_mode = view

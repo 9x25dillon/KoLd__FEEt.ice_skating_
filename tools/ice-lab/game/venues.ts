@@ -1,8 +1,10 @@
 // game/venues.ts — where you skate: a catalogue of rinks, each its own room around the same ice.
 //
-// PRESENTATION ONLY. Every venue stands around the same physical sheet (game/rink.ts RINK)
-// and nothing here reaches sim/: the ice, the boards and the solver are identical in all
-// of them. What changes is the room — how many people are in the seats, what the banners
+// PRESENTATION, BUT FOR STONES. Every venue stands around the same physical sheet (game/rink.ts
+// RINK) and nothing here reaches sim/: the ice, the boards and the solver are identical in all
+// of them. The one physical thing a venue may carry is a stone standing up through its ice
+// (Venue.stones), which game/rink.ts answers between ticks just as it answers the boards.
+// What changes is the room — how many people are in the seats, what the banners
 // say, whether there is a roof, and how it is lit.
 //
 // EVERY NUMBER BELOW IS AUTHORED. Crowd fractions, colours and light levels are art
@@ -16,7 +18,7 @@
 
 import { CAREER_EVENTS } from "./career.ts";
 
-export type Lighting = "dawn" | "club" | "arena" | "broadcast" | "night" | "gala";
+export type Lighting = "dawn" | "club" | "arena" | "broadcast" | "night" | "gala" | "day";
 
 /** How a venue is lit. Colours are "rrggbb" hex. Scales multiply the Grand Prix arena's levels. AUTHORED. */
 export interface VenueLight {
@@ -41,6 +43,16 @@ export interface VenueLight {
   stringLights: number;
 }
 
+/** A boulder standing up through the ice, in sim metres (game/rink.ts RINK's frame). AUTHORED. */
+export interface Stone {
+  x: number;
+  y: number;
+  /** Its radius where it meets the ice. */
+  r: number;
+  /** How far it stands above the ice. */
+  height: number;
+}
+
 export interface Venue {
   id: string;
   name: string;
@@ -61,6 +73,10 @@ export interface Venue {
   /** The judges' panel sits rinkside at centre ice: where a panel scores the skating. The gala has none (nobody is judging). AUTHORED. */
   judges: boolean;
   light: VenueLight;
+  /** Stones standing up through the ice: she skates around them, or into them (game/rink.ts). */
+  stones?: readonly Stone[];
+  /** A frozen river: clear ice over a stony bed this many metres below the surface. */
+  river?: { depth: number };
 }
 
 export const VENUES: readonly Venue[] = [
@@ -100,6 +116,17 @@ export const VENUES: readonly Venue[] = [
     crowd: 0, banner: "", fascia: "LAKESIDE WINTER RINK", lighting: "night", outdoor: true, kissAndCry: false, judges: false,
     light: { sky: "060a14", ambient: "6a7ea8", ambientScale: 0.55, fog: "1a2438", fogScale: 0.5, key: "b9c8ff", keyScale: 0.45,
       fixtures: 0, fixtureColor: "ffd9a0", fixtureScale: 0, exposure: 1.05, wash: [], stringLights: 1 },
+  },
+  {
+    // A clearing shovelled on a river's black ice, snow banked where the boards would be. AUTHORED,
+    // like every venue: the depth, the stone's place and size, the winter-noon light.
+    id: "frozen-river", name: "Frozen river",
+    description: "A sheet shovelled clear on a frozen river: ice so clear you see the stones on the bed, and a boulder to skate around.",
+    crowd: 0, banner: "", fascia: "", lighting: "day", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "a9c1dc", ambient: "c9d8ea", ambientScale: 1.7, fog: "c3d1e0", fogScale: 0.18, key: "fff0dc", keyScale: 2.6,
+      fixtures: 0, fixtureColor: "fff4e6", fixtureScale: 0, exposure: 1.0, wash: [], stringLights: 0 },
+    stones: [{ x: 11, y: 27, r: 1.4, height: 1.25 }],
+    river: { depth: 1.1 },
   },
   {
     id: "gala", name: "Exhibition gala",

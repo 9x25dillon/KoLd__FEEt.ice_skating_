@@ -6,6 +6,7 @@
 #include "IceRunHUD.h"
 #include "IceRunPlayerController.h"
 #include "IceSound.h"
+#include "IceNativeSolver.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
@@ -58,6 +59,11 @@ FString AIceRunGameMode::CameraName() const
 void AIceRunGameMode::StartPlay()
 {
 	Super::StartPlay();
+	const FIceNativeSolver::FStatus NativeStatus = FIceNativeSolver::Status();
+	UE_LOG(LogIceRun, Log, TEXT("Native solver: %s (%s, %s)"),
+		NativeStatus.bAvailable ? TEXT("available") : TEXT("not available"),
+		*NativeStatus.Implementation,
+		*NativeStatus.Reason);
 	const TCHAR* Line = FCommandLine::Get();
 	bSmoke = FParse::Param(Line, TEXT("IceSmoke"));
 	bMenuTest = FParse::Param(Line, TEXT("IceMenuTest"));

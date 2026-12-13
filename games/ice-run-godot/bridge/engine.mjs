@@ -116,7 +116,11 @@ export class IceEngine {
   this.course=course;
   this.mode=mode;this.event=index;
   // game/venues.ts: the room this run is skated in. Presentation only; the sheet is the same everywhere.
-  this.venue=venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
+  // Free skating may choose its ice (the frozen river); every other mode skates its own venue.
+  if(options.venue!==undefined&&options.venue!==null&&(mode!=='free'||!venueById(options.venue)))throw Error('Unknown venue for free skating');
+  this.venue=mode==='free'&&options.venue?options.venue:venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
+  // The venue's stones stand on the ice: game/rink.ts answers them with the boards.
+  this.stones=venueById(this.venue)?.stones??[];
   // A showcase is the computer's run: the pilot skates Simulation (game/pilot.ts), whatever the player's setup.
   const base=mode==='showcase'?setupParams('simulation'):this.setup?setupParams(this.setup,this.assistance):this.beginner?BEGINNER_PARAMS:GAME_PARAMS;
   this.state=createState(this.params=who?characterParams(base,who):applyProfile(base,mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]),4.5);
@@ -386,7 +390,7 @@ export class IceEngine {
    if(this.intro){this.intro.tick(SIM_DT,(c.hardware?.buttons?.[0]??0)>.5||c.push);if(this.intro.done)this.intro=null;continue;}
    if(this.player) {
     this.player.advance();this.state=this.player.state;this.params=this.player.params;this.events=this.player.events;
-    resolveRinkCollision(this.state,this.events,this.params);
+    resolveRinkCollision(this.state,this.events,this.params,this.stones);
     if(this.pairs&&this.player.input){
      const recorded=this.pairPlayback[this.player.index-1];
      this.pairs.tick(this.state,this.player.input,recorded.actions);
@@ -427,7 +431,7 @@ export class IceEngine {
   if(!this.unrecorded)this.recorder.capture(input,this.params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
-  resolveRinkCollision(this.state,events,this.params);this.events.push(...events);
+  resolveRinkCollision(this.state,events,this.params,this.stones);this.events.push(...events);
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
