@@ -599,10 +599,15 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 	MarkerJumps.Reset();
 	Markers->ClearAllMeshSections();
 	Target = -1;
-	const bool bGates = Mode == TEXT("rookie");
+	const bool bRookie = Mode == TEXT("rookie");
+	const bool bCircuit = Mode == TEXT("circuit");
+	const bool bAurora = Mode == TEXT("aurora");
+	const bool bGates = bRookie || bCircuit || bAurora;
+	CourseKind = bRookie ? 1 : bCircuit ? 2 : bAurora ? 3 : 0;
 	bMarkerGates = bGates;
+	const TCHAR* FieldKey = bRookie ? TEXT("gates") : bCircuit ? TEXT("circuitNodes") : bAurora ? TEXT("auroraGates") : TEXT("lights");
 	const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
-	if (!Catalog.IsValid() || !(bGates || Mode == TEXT("timed")) || !Catalog->TryGetArrayField(bGates ? TEXT("gates") : TEXT("lights"), Points))
+	if (!Catalog.IsValid() || !(bGates || Mode == TEXT("timed")) || !Catalog->TryGetArrayField(FieldKey, Points))
 	{
 		return;
 	}
@@ -614,16 +619,22 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 		const double X = P->GetNumberField(TEXT("x")), Y = P->GetNumberField(TEXT("y"));
 		bool bJump = false;
 		P->TryGetBoolField(TEXT("jump"), bJump);
+		FString NodeKind;
+		if (bCircuit && P->TryGetStringField(TEXT("kind"), NodeKind) && NodeKind == TEXT("jump"))
+		{
+			bJump = true;
+		}
 		MarkerCentres.Add(IceSimSpace::Point(X, Y) + FVector(0, 0, MarkerLift));
 		MarkerJumps.Add(bGates && bJump);
 		LayMarker(I, 1.0, 0.0, true);
-		// arena.gd set_course: blue rings to carve, amber to jump; UpdateCourse lights the next one.
-		UMaterialInstanceDynamic* Glow = Surface(Hex(!bGates ? CourseLight : bJump ? JumpGate : CarveGate), .4f, .1f, DimGlow);
+		// arena.gd set_course: blue rings to carve, amber to jump, electric cyan on Silicon Bus, emerald-violet on Aurora Drift.
+		const TCHAR* BaseHex = !bGates ? CourseLight : bJump ? JumpGate : bCircuit ? TEXT("3ef2ff") : bAurora ? TEXT("a898ff") : CarveGate;
+		UMaterialInstanceDynamic* Glow = Surface(Hex(BaseHex), .4f, .1f, DimGlow);
 		Markers->SetMaterial(I, Glow);
 		MarkerMaterials.Add(Glow);
 		// The light course shows only its next light (arena.gd update_course).
 		Markers->SetMeshSectionVisible(I, bGates);
-		if (!bGates || !Cone)
+		if (!bRookie || !Cone)
 		{
 			continue;
 		}
@@ -721,9 +732,23 @@ void AIceRink::UpdateCourse(int32 Index, double Seconds)
 		}
 		if (bChanged)
 		{
-			const TCHAR* Base = MarkerJumps[I] ? JumpGate : CarveGate;
-			MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), bActive ? Hex(Base) : Darkened(Base, bCleared ? ClearedDark : AheadDark));
-			MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow : DimGlow);
+			if (CourseKind == 2)
+			{
+				const TCHAR* Base = MarkerJumps[I] ? JumpGate : TEXT("3ef2ff");
+				MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), bCleared ? Hex(TEXT("f0c250")) : bActive ? Hex(Base) : Darkened(Base, AheadDark));
+				MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow * 1.15f : bCleared ? DimGlow * 1.4f : DimGlow);
+			}
+			else if (CourseKind == 3)
+			{
+				MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), bCleared ? Hex(TEXT("5bf2c8")) : bActive ? Hex(TEXT("74ffe4")) : Hex(TEXT("a898ff")));
+				MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow * 1.25f : bCleared ? DimGlow * 1.35f : DimGlow);
+			}
+			else
+			{
+				const TCHAR* Base = MarkerJumps[I] ? JumpGate : CarveGate;
+				MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), bActive ? Hex(Base) : Darkened(Base, bCleared ? ClearedDark : AheadDark));
+				MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow : DimGlow);
+			}
 		}
 	}
 }
@@ -1230,6 +1255,7 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	}
 	// The frozen river and the tarn (venues.ts river, tarn, stones): natural ice, or the rink back.
 	SetNaturalIce(Venue, L);
+	SetSpecialVenue(Venue, L);
 	const FVector Middle = HallMiddle;
 	UMaterialInstanceDynamic* Cloth = Surface(Hex(TEXT("173b51")), .6f, .1f);
 	if (!bOutdoor)

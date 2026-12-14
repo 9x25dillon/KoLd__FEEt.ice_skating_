@@ -27,6 +27,8 @@ private:
 	void TutorialCard(const TSharedPtr<FJsonObject>& Tutorial, float U);
 	void PauseMenu(const class AIceRunGameMode* Mode, float U);
 	void DrawPage(const class AIceRunGameMode* Mode, float U);
+	/** result_reveal.gd parity: skippable Kiss & Cry lower-third score reveal synced to the reaction clock. */
+	void ResultReveal(const class AIceRunGameMode* Mode, float U);
 	/** broadcast.gd draw_replay_hud: the letterbox, the replay bug with its angle, the highlight's title, the keys and the scrubber. */
 	void DrawReplay(const class AIceRunGameMode* Mode, float U);
 	/** The music page's program on its bars; Focused is the cue under the list's focus, or out of range. */

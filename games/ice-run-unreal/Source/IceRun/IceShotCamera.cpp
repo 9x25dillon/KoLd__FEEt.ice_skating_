@@ -159,6 +159,22 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 		return;
 	}
+	FVector Kiss;
+	double KissProgress = 0.0;
+	if (Game && Game->KissCryShot(Kiss, KissProgress))
+	{
+		// scripts/kiss_cry.gd frame_camera: quiet two-shot push-in leaving the lower third clear for marks.
+		// Never targets the hidden rink actor; Godot's (x, y up, z toward camera) maps to Kiss + (X, Z, Y) * M.
+		const double U = KissProgress * KissProgress * (3.0 - 2.0 * KissProgress);
+		const FVector Desired = Kiss + FVector(FMath::Lerp(.28, .08, U) * M, FMath::Lerp(4.6, 4.15, U) * M, 1.38 * M);
+		const FVector Look = Kiss + FVector(0, 0, .95 * M);
+		const FVector At = bPlaced ? FMath::Lerp(GetActorLocation(), Desired, Ease(4.0, Dt)) : Desired;
+		bPlaced = true;
+		Fov = FMath::Lerp(Fov, 36.0, Ease(3.5, Dt));
+		SetActorLocationAndRotation(At, (Look - At).Rotation());
+		GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
+		return;
+	}
 	FVector Podium;
 	if (Game && Game->PodiumFocus(Podium))
 	{

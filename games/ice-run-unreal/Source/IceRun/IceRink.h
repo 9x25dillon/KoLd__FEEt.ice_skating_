@@ -58,6 +58,8 @@ public:
 	void UpdateCrowd(const FVector& SkaterAt, float Dt);
 	/** Photosensitivity policy for stadium flash strength; clamped and presentation-only. */
 	void SetFlashPolicy(double Policy);
+	/** Per-frame animation for Silicon Bus Voltage Overload traces and Alaskan Aurora Borealis curtains. */
+	void UpdateSpecialVenue(double Elapsed, double ChargeNorm, bool bOverload);
 
 	/**
 	 * tools/ice-lab/game/venues.ts: rebuild the room around the same ice for a venue from the bridge
@@ -183,6 +185,7 @@ private:
 	TArray<FVector> MarkerCentres;
 	TArray<bool> MarkerJumps;
 	bool bMarkerGates = false;
+	int32 CourseKind = 0;
 	int32 Target = -1;
 	/** Lays course marker Section's flat ring at Scale, Lift cm above where SetCourse put it. */
 	void LayMarker(int32 Section, double Scale, double Lift, bool bCreate);
@@ -197,11 +200,23 @@ private:
 	// ── natural ice (IceRinkNatural.cpp: venues.ts river, tarn, stones; arena.gd add_river, add_tarn) ──
 	/** The river or the tarn: no boards and no slab, the long sheet, its stones, banks, woods and sky. Undone off them. */
 	void SetNaturalIce(const TSharedPtr<FJsonObject>& Venue, const TSharedPtr<FJsonObject>& Light);
+	/** Special outdoor/thematic venues (IceRinkSpecialVenues.cpp): Water Treatment Works, Silicon Bus, Glacier Fjord, Alaskan Aurora Night Lake. */
+	void SetSpecialVenue(const TSharedPtr<FJsonObject>& Venue, const TSharedPtr<FJsonObject>& Light);
+	void BuildAuroraCurtains(double Phase);
 	/** The lesson's bubble targets as rings frozen in natural ice (M_Ice's Ring0-3), the next one glowing. */
 	void UpdateBubbleRings();
 	/** A procedural mesh that belongs to the current venue and goes when it changes. */
 	UProceduralMeshComponent* DressMesh(UMaterialInterface* Material, bool bShadow = true);
 	bool bNaturalIce = false;
+	bool bSpecialVenue = false;
+	bool bAuroraActive = false;
+	bool bCircuitActive = false;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> CircuitCyanMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> CircuitGoldMat;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> AuroraCurtainMesh;
 	/** The hall's key light (Lights()), and where it goes back to off natural ice. */
 	FRotator HallKeyRotation = FRotator(-68, 32, 0);
 	UPROPERTY()

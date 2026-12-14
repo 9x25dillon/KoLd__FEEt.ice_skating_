@@ -16,8 +16,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TextRenderActor.h"
+#include "Engine/PointLight.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Paths.h"
@@ -128,6 +130,70 @@ void AIceRunGameMode::PresentWarmup(bool bSnap)
 	}
 }
 
+void AIceRunGameMode::PresentCompanion(bool bSnap)
+{
+	if (!CompanionSkater)
+	{
+		return;
+	}
+	const bool bCeremony = bKissRunning || PodiumSkaters.Num() > 0 || Replay.Active();
+	const TSharedPtr<FJsonObject>* AuroraObj = nullptr;
+	const TSharedPtr<FJsonObject>* AuroraCompFrame = nullptr;
+	const bool bHasAurora = !bCeremony && Latest.Raw.IsValid()
+		&& Latest.Raw->TryGetObjectField(TEXT("aurora"), AuroraObj) && AuroraObj->IsValid()
+		&& (*AuroraObj)->TryGetObjectField(TEXT("companionFrame"), AuroraCompFrame) && AuroraCompFrame->IsValid();
+
+	const TSharedPtr<FJsonObject>* GhostObj = nullptr;
+	const bool bHasGhost = !bCeremony && !bHasAurora && Latest.Raw.IsValid()
+		&& Latest.Raw->TryGetObjectField(TEXT("ghost"), GhostObj) && GhostObj->IsValid();
+
+	if (!bHasAurora && !bHasGhost)
+	{
+		CompanionSkater->SetActorHiddenInGame(true);
+		return;
+	}
+
+	if (!CompanionSkater->HasModel())
+	{
+		const FString Path = OwnSkaterAsset();
+		if (!Path.IsEmpty())
+		{
+			CompanionSkater->LoadModel(Path);
+		}
+	}
+	const int32 DesiredKind = bHasAurora ? 1 : 2;
+	if (CompanionKind != DesiredKind)
+	{
+		CompanionKind = DesiredKind;
+		TSharedRef<FJsonObject> Holo = MakeShared<FJsonObject>();
+		if (bHasAurora)
+		{
+			Holo->SetStringField(TEXT("dress"), TEXT("26dec8"));
+			Holo->SetStringField(TEXT("skirt"), TEXT("5cf5e2"));
+			Holo->SetStringField(TEXT("trim"), TEXT("c8b8ff"));
+			Holo->SetStringField(TEXT("tights"), TEXT("173a4f"));
+			Holo->SetStringField(TEXT("hair"), TEXT("b6f6ff"));
+		}
+		else
+		{
+			Holo->SetStringField(TEXT("dress"), TEXT("8ad2e8"));
+			Holo->SetStringField(TEXT("skirt"), TEXT("bfeaf7"));
+			Holo->SetStringField(TEXT("trim"), TEXT("f2fbff"));
+			Holo->SetStringField(TEXT("tights"), TEXT("5b879c"));
+			Holo->SetStringField(TEXT("hair"), TEXT("d9f3fc"));
+		}
+		CompanionSkater->ApplyCostume(Holo);
+	}
+	CompanionSkater->SetEffects(false);
+	CompanionSkater->SetActorHiddenInGame(false);
+	const FIceFrame Theirs = FIceFrame::Parse(bHasAurora ? *AuroraCompFrame : *GhostObj);
+	if (Theirs.bValid)
+	{
+		CompanionSkater->SetLift(0.0);
+		CompanionSkater->ApplyFrame(Theirs, bSnap);
+	}
+}
+
 void AIceRunGameMode::BuildPodium()
 {
 	const TSharedPtr<FJsonObject>* Result = nullptr;
@@ -141,9 +207,129 @@ void AIceRunGameMode::BuildPodiumFrom(const TArray<TSharedPtr<FJsonValue>>& InRo
 	const TArray<TSharedPtr<FJsonValue>>* Rows = &InRows;
 	bPodiumBuilt = true;
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Sph = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	auto Mat = [this, Plain](const FLinearColor& Col, float Rough = .4f, float Metal = 0.f, float Emissive = 0.f) -> UMaterialInterface*
+	{
+		if (Rink)
+		{
+			if (UMaterialInstanceDynamic* M = Rink->Surface(Col, Rough, Metal, Emissive)) return M;
+		}
+		return Plain;
+	};
+	auto SpawnShape = [this, &Params, Plain](UStaticMesh* Mesh, const FVector& Scale, const FVector& At, UMaterialInterface* Material, const FLinearColor& FallbackCol, const FRotator& Rot = FRotator::ZeroRotator)
+	{
+		if (!Mesh) return;
+		AStaticMeshActor* A = GetWorld()->SpawnActor<AStaticMeshActor>(Params);
+		if (!A) return;
+		A->SetMobility(EComponentMobility::Movable);
+		UStaticMeshComponent* C = A->GetStaticMeshComponent();
+		C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		A->SetActorScale3D(Scale);
+		A->SetActorLocationAndRotation(At, Rot);
+		if (Material && Material != Plain)
+		{
+			C->SetMaterial(0, Material);
+		}
+		else if (Plain)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Plain, A);
+			M->SetVectorParameterValue(TEXT("Color"), FallbackCol);
+			C->SetMaterial(0, M);
+		}
+		PodiumBlocks.Add(A);
+	};
+
+	const FLinearColor CarpetCol = FLinearColor::FromSRGBColor(FColor(0x15, 0x20, 0x33));
+	const FLinearColor SlateCol = FLinearColor::FromSRGBColor(FColor(0x1c, 0x26, 0x36));
+	const FLinearColor PearlCol = FLinearColor::FromSRGBColor(FColor(0xee, 0xf2, 0xf7));
+	const FLinearColor BrassCol = FLinearColor::FromSRGBColor(FColor(0xd8, 0xb2, 0x5a));
+	const FLinearColor FoliageCol = FLinearColor::FromSRGBColor(FColor(0x17, 0x44, 0x30));
+	UMaterialInterface* CarpetMat = Mat(CarpetCol, .86f, .05f);
+	UMaterialInterface* SlateMat = Mat(SlateCol, .36f, .28f);
+	UMaterialInterface* PearlMat = Mat(PearlCol, .28f, .06f);
+	UMaterialInterface* BrassMat = Mat(BrassCol, .22f, .88f);
+	UMaterialInterface* FoliageMat = Mat(FoliageCol, .74f, 0.f);
+
+	bool bFoundCentre = false;
+	for (const TSharedPtr<FJsonValue>& V : *Rows)
+	{
+		const TSharedPtr<FJsonObject> Row = V->AsObject();
+		const FIceFrame Theirs = FIceFrame::Parse(Row);
+		if (Theirs.bValid && int32(Row->GetNumberField(TEXT("place"))) == 1)
+		{
+			PodiumCentre = IceSimSpace::Point(Theirs.State.Pos.X, Theirs.State.Pos.Y);
+			bFoundCentre = true;
+			break;
+		}
+	}
+	const auto PLocal = [this](double X, double YUp, double ZCam)
+	{
+		return PodiumCentre + FVector(X, ZCam, YUp) * IceSimSpace::CmPerM;
+	};
+	if (bFoundCentre)
+	{
+		// 1. Ceremonial stage carpet runner & brushed-gold edge trim flush at ice level (scripts/podium.gd).
+		SpawnShape(Cube, FVector(4.35, 1.85, .028), PLocal(0.0, -.014, 0.0), CarpetMat, CarpetCol);
+		SpawnShape(Cube, FVector(4.42, .045, .016), PLocal(0.0, .004, .92), BrassMat, BrassCol);
+		SpawnShape(Cube, FVector(4.42, .045, .016), PLocal(0.0, .004, -.92), BrassMat, BrassCol);
+		SpawnShape(Cube, FVector(.045, 1.88, .016), PLocal(-2.19, .004, 0.0), BrassMat, BrassCol);
+		SpawnShape(Cube, FVector(.045, 1.88, .016), PLocal(2.19, .004, 0.0), BrassMat, BrassCol);
+
+		// 3. Flanking ceremonial floral stanchions framing the medalists.
+		const FLinearColor Blooms[] = {
+			FLinearColor::FromSRGBColor(FColor(0xf5, 0xe9, 0xdc)),
+			FLinearColor::FromSRGBColor(FColor(0xe8, 0xb9, 0x54)),
+			FLinearColor::FromSRGBColor(FColor(0xe4, 0x5a, 0x78)),
+			FLinearColor::FromSRGBColor(FColor(0xff, 0xf5, 0xea)),
+		};
+		for (const double Sgn : {-1.0, 1.0})
+		{
+			const double SX = Sgn * 1.88, SZ = -.06;
+			SpawnShape(Cyl, FVector(.40, .40, .04), PLocal(SX, .02, SZ), BrassMat, BrassCol);
+			SpawnShape(Cyl, FVector(.28, .28, .42), PLocal(SX, .23, SZ), SlateMat, SlateCol);
+			SpawnShape(Cyl, FVector(.36, .36, .035), PLocal(SX, .455, SZ), BrassMat, BrassCol);
+			for (int32 K = 0; K < 7; ++K)
+			{
+				const double Ang = UE_DOUBLE_TWO_PI * double(K) / 7.0;
+				const double ROff = K > 0 ? .085 : 0.0;
+				const double YOff = .56 + (K == 0 ? .04 : double(K % 2) * .02);
+				const FLinearColor& BC = Blooms[K % UE_ARRAY_COUNT(Blooms)];
+				SpawnShape(Sph, FVector(.084), PLocal(SX + FMath::Cos(Ang) * ROff, YOff, SZ + FMath::Sin(Ang) * ROff), Mat(BC, .55f, 0.f), BC);
+				if (K > 0)
+				{
+					SpawnShape(Sph, FVector(.072), PLocal(SX + FMath::Cos(Ang + .4) * .11, .51, SZ + FMath::Sin(Ang + .4) * .11), FoliageMat, FoliageCol);
+				}
+			}
+		}
+
+		// 4. Ceremonial hero three-point lighting.
+		auto AddPodiumLight = [this, &Params](const FVector& At, const FLinearColor& Col, float Candelas, float RadiusCm)
+		{
+			if (APointLight* L = GetWorld()->SpawnActor<APointLight>(Params))
+			{
+				L->SetMobility(EComponentMobility::Movable);
+				L->SetActorLocation(At);
+				UPointLightComponent* LC = L->PointLightComponent;
+				LC->SetIntensityUnits(ELightUnits::Candelas);
+				LC->SetIntensity(Candelas);
+				LC->SetLightColor(Col);
+				LC->SetAttenuationRadius(RadiusCm);
+				LC->SetCastShadows(false);
+				PodiumBlocks.Add(L);
+			}
+		};
+		AddPodiumLight(PLocal(0.0, 3.2, 2.4), FLinearColor::FromSRGBColor(FColor(0xff, 0xf6, 0xe8)), 1450.f, 850.f);
+		AddPodiumLight(PLocal(2.1, 2.1, -1.1), FLinearColor::FromSRGBColor(FColor(0xff, 0xe0, 0xa8)), 780.f, 600.f);
+		AddPodiumLight(PLocal(-2.1, 2.1, -1.1), FLinearColor::FromSRGBColor(FColor(0xa8, 0xdc, 0xff)), 780.f, 600.f);
+	}
+
+	static const TCHAR* const MedalLabels[] = {TEXT("GOLD"), TEXT("SILVER"), TEXT("BRONZE")};
 	for (const TSharedPtr<FJsonValue>& V : *Rows)
 	{
 		const TSharedPtr<FJsonObject> Row = V->AsObject();
@@ -155,26 +341,49 @@ void AIceRunGameMode::BuildPodiumFrom(const TArray<TSharedPtr<FJsonValue>>& InRo
 		Row->TryGetBoolField(TEXT("you"), bYou);
 		const FVector Foot = IceSimSpace::Point(Theirs.State.Pos.X, Theirs.State.Pos.Y);
 		if (Place == 1) PodiumCentre = Foot;
-		// The block: white, with a band of the place's colour round its top (scripts/podium.gd).
-		for (int32 Part = 0; Part < 2 && Cube; ++Part)
+		const int32 Idx = FMath::Clamp(Place - 1, 0, 2);
+		const FLinearColor MedalCol = FLinearColor::FromSRGBColor(Place == 1 ? FColor(0xd8, 0xb2, 0x5a) : (Place == 2 ? FColor(0xc4, 0xcc, 0xd4) : FColor(0xb9, 0x82, 0x50)));
+		UMaterialInterface* MetalMat = Mat(MedalCol, .24f, .82f);
+		UMaterialInterface* HaloMat = Mat(MedalCol, .2f, .05f, 380.f);
+
+		// Architectural medal riser (standing height preserved verbatim at Height).
+		SpawnShape(Cube, FVector(.98, .78, .05), Foot + FVector(0, 0, .025 * IceSimSpace::CmPerM), SlateMat, SlateCol);
+		SpawnShape(Cube, FVector(.90, .70, Height), Foot + FVector(0, 0, Height * .5 * IceSimSpace::CmPerM), PearlMat, PearlCol);
+		SpawnShape(Cube, FVector(.93, .73, .048), Foot + FVector(0, 0, (Height - .028) * IceSimSpace::CmPerM), MetalMat, PlaceColours[Idx]);
+		SpawnShape(Cube, FVector(.915, .715, .016), Foot + FVector(0, 0, (Height - .062) * IceSimSpace::CmPerM), HaloMat, PlaceColours[Idx]);
+
+		const double PlaqueH = FMath::Min(Height * .62, .26);
+		const double PlaqueY = Height * .44;
+		SpawnShape(Cube, FVector(.46, .018, PlaqueH), Foot + FVector(0, .352 * IceSimSpace::CmPerM, PlaqueY * IceSimSpace::CmPerM), SlateMat, SlateCol);
+		SpawnShape(Cube, FVector(.48, .022, .014), Foot + FVector(0, .352 * IceSimSpace::CmPerM, (PlaqueY + PlaqueH * .5) * IceSimSpace::CmPerM), MetalMat, PlaceColours[Idx]);
+		SpawnShape(Cube, FVector(.48, .022, .014), Foot + FVector(0, .352 * IceSimSpace::CmPerM, (PlaqueY - PlaqueH * .5) * IceSimSpace::CmPerM), MetalMat, PlaceColours[Idx]);
+
+		if (ATextRenderActor* NumAct = GetWorld()->SpawnActor<ATextRenderActor>(Params))
 		{
-			AStaticMeshActor* Block = GetWorld()->SpawnActor<AStaticMeshActor>(Params);
-			if (!Block) continue;
-			Block->SetMobility(EComponentMobility::Movable);
-			UStaticMeshComponent* C = Block->GetStaticMeshComponent();
-			C->SetStaticMesh(Cube);
-			const double Tall = Part == 0 ? Height : .05;
-			// The engine's cube is a metre a side: 0.9 m along the sheet, 0.7 m deep; the band a little proud.
-			Block->SetActorScale3D(Part == 0 ? FVector(.9, .7, Tall) : FVector(.92, .72, Tall));
-			Block->SetActorLocation(Foot + FVector(0, 0, (Part == 0 ? Height * .5 : Height - .03) * IceSimSpace::CmPerM));
-			if (Plain)
-			{
-				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Plain, Block);
-				M->SetVectorParameterValue(TEXT("Color"), Part == 0 ? FLinearColor(FColor(0xf2, 0xf4, 0xf6)) : PlaceColours[FMath::Clamp(Place - 1, 0, 2)]);
-				C->SetMaterial(0, M);
-			}
-			PodiumBlocks.Add(Block);
+			UTextRenderComponent* T = NumAct->GetTextRender();
+			T->SetText(FText::FromString(FString::FromInt(Place)));
+			T->SetWorldSize(17.f);
+			T->SetHorizontalAlignment(EHTA_Center);
+			T->SetVerticalAlignment(EVRTA_TextCenter);
+			T->SetTextRenderColor(MedalCol.ToFColor(true));
+			NumAct->SetActorLocationAndRotation(Foot + FVector(0, .368 * IceSimSpace::CmPerM, (PlaqueY + .018) * IceSimSpace::CmPerM), FRotator(0, 90, 0));
+			PodiumBlocks.Add(NumAct);
 		}
+		if (Height >= .30)
+		{
+			if (ATextRenderActor* CapAct = GetWorld()->SpawnActor<ATextRenderActor>(Params))
+			{
+				UTextRenderComponent* T = CapAct->GetTextRender();
+				T->SetText(FText::FromString(MedalLabels[Idx]));
+				T->SetWorldSize(5.2f);
+				T->SetHorizontalAlignment(EHTA_Center);
+				T->SetVerticalAlignment(EVRTA_TextCenter);
+				T->SetTextRenderColor(FColor(0xdc, 0xe6, 0xf0));
+				CapAct->SetActorLocationAndRotation(Foot + FVector(0, .368 * IceSimSpace::CmPerM, (PlaqueY - PlaqueH * .32) * IceSimSpace::CmPerM), FRotator(0, 90, 0));
+				PodiumBlocks.Add(CapAct);
+			}
+		}
+
 		FString Name = Row->GetStringField(TEXT("name"));
 		AIceSkater* S = SpawnFieldSkater(Name, bYou);
 		if (!S) continue;
@@ -259,34 +468,119 @@ void AIceRunGameMode::BuildKissCry(const TSharedPtr<FJsonObject>& KissCry)
 		}
 	}
 	if (KissSequence[0].Num() == 0) return;
+	KissTotal = 0.0;
+	for (const TPair<FString, double>& Step : KissSequence[0])
+	{
+		KissTotal += FMath::Max(0.0, Step.Value);
+	}
+	KissTrackWait = 0.0;
 	KissCentre = IceSimSpace::Point(Bench.State.Pos.X, Bench.State.Pos.Y);
 	const auto Local = [this](double X, double Y, double Z) { return KissCentre + FVector(X, Z, Y) * IceSimSpace::CmPerM; };
 
-	// The bench, padded and dark, under their pelvises; the board behind it with its name.
+	// Olympic Kiss & Cry set (scripts/kiss_cry.gd parity): carpeted dais, tufted velvet bench,
+	// champagne-gold sponsor backdrop with louvers & glowing ice pylons, floral bouquet & tissue box
+	// plinth, angled LIVE SCORES broadcast monitor, and warm/cool/rim three-point broadcast lighting.
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Sph = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	const struct { FVector Size, At; FColor Colour; } Boxes[] = {
-		{FVector(1.7, .5, .42), Local(0, .21, -.14), FColor(0x1f, 0x2a, 0x3a)},
-		{FVector(2.8, .06, 1.6), Local(0, .8, -.75), FColor(0x2b, 0x3d, 0x5c)},
-	};
-	for (const auto& B : Boxes)
+
+	auto Mat = [this, Plain](const FLinearColor& Col, float Rough = .5f, float Metal = 0.f, float Emissive = 0.f) -> UMaterialInterface*
 	{
-		AStaticMeshActor* Prop = Cube ? GetWorld()->SpawnActor<AStaticMeshActor>(Params) : nullptr;
-		if (!Prop) continue;
+		if (Rink)
+		{
+			if (UMaterialInstanceDynamic* M = Rink->Surface(Col, Rough, Metal, Emissive)) return M;
+		}
+		return Plain;
+	};
+	auto SpawnProp = [this, &Params, Plain](UStaticMesh* Mesh, const FVector& GodotSize, const FVector& At, UMaterialInterface* Material, const FLinearColor& FallbackCol, const FRotator& Rot = FRotator::ZeroRotator)
+	{
+		if (!Mesh) return;
+		AStaticMeshActor* Prop = GetWorld()->SpawnActor<AStaticMeshActor>(Params);
+		if (!Prop) return;
 		Prop->SetMobility(EComponentMobility::Movable);
-		Prop->GetStaticMeshComponent()->SetStaticMesh(Cube);
-		// The engine's cube is a metre a side.
-		Prop->SetActorScale3D(B.Size);
-		Prop->SetActorLocation(B.At);
-		if (Plain)
+		UStaticMeshComponent* C = Prop->GetStaticMeshComponent();
+		C->SetStaticMesh(Mesh);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Prop->SetActorScale3D(FVector(GodotSize.X, GodotSize.Z, GodotSize.Y));
+		Prop->SetActorLocationAndRotation(At, Rot);
+		if (Material && Material != Plain)
+		{
+			C->SetMaterial(0, Material);
+		}
+		else if (Plain)
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Plain, Prop);
-			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(B.Colour));
-			Prop->GetStaticMeshComponent()->SetMaterial(0, M);
+			M->SetVectorParameterValue(TEXT("Color"), FallbackCol);
+			C->SetMaterial(0, M);
 		}
 		KissProps.Add(Prop);
+	};
+
+	const FLinearColor CarpetCol = FLinearColor::FromSRGBColor(FColor(0x16, 0x20, 0x30));
+	const FLinearColor VelvetCol = FLinearColor::FromSRGBColor(FColor(0x1d, 0x2a, 0x3f));
+	const FLinearColor VelvetDarkCol = FLinearColor::FromSRGBColor(FColor(0x14, 0x1d, 0x2c));
+	const FLinearColor NavyWallCol = FLinearColor::FromSRGBColor(FColor(0x22, 0x33, 0x52));
+	const FLinearColor SlateCol = FLinearColor::FromSRGBColor(FColor(0x1a, 0x22, 0x2f));
+	const FLinearColor BrassCol = FLinearColor::FromSRGBColor(FColor(0xcf, 0xb0, 0x72));
+	const FLinearColor GlassPylonCol = FLinearColor::FromSRGBColor(FColor(0x9a, 0xd8, 0xff));
+	const FLinearColor WarmRailCol = FLinearColor::FromSRGBColor(FColor(0xff, 0xe2, 0xb2));
+	const FLinearColor ScreenGlowCol = FLinearColor::FromSRGBColor(FColor(0x66, 0xd4, 0xf2));
+	const FLinearColor FoliageCol = FLinearColor::FromSRGBColor(FColor(0x18, 0x46, 0x32));
+
+	UMaterialInterface* Carpet = Mat(CarpetCol, .88f, .04f);
+	UMaterialInterface* Velvet = Mat(VelvetCol, .78f, .05f);
+	UMaterialInterface* VelvetDark = Mat(VelvetDarkCol, .82f, .06f);
+	UMaterialInterface* NavyWall = Mat(NavyWallCol, .46f, .08f);
+	UMaterialInterface* Slate = Mat(SlateCol, .42f, .25f);
+	UMaterialInterface* Brass = Mat(BrassCol, .24f, .86f);
+	UMaterialInterface* GlassPylon = Mat(GlassPylonCol, .18f, .12f, 420.f);
+	UMaterialInterface* WarmRail = Mat(WarmRailCol, .25f, .05f, 480.f);
+	UMaterialInterface* ScreenGlow = Mat(ScreenGlowCol, .20f, .05f, 440.f);
+	UMaterialInterface* Foliage = Mat(FoliageCol, .72f, 0.f);
+
+	// 1. Ceremonial carpeted dais flush under feet (top at y = 0.0 so seated height is untouched).
+	SpawnProp(Cube, FVector(3.6, .03, 1.7), Local(0.0, -.015, -.15), Carpet, CarpetCol);
+	SpawnProp(Cube, FVector(3.66, .016, .04), Local(0.0, .004, .70), Brass, BrassCol);
+	SpawnProp(Cube, FVector(3.66, .016, .04), Local(0.0, .004, -1.00), Brass, BrassCol);
+	SpawnProp(Cube, FVector(.04, .016, 1.72), Local(-1.81, .004, -.15), Brass, BrassCol);
+	SpawnProp(Cube, FVector(.04, .016, 1.72), Local(1.81, .004, -.15), Brass, BrassCol);
+
+	// 2. Plush tufted velvet championship bench (seat top stays at y = 0.42, z = -0.14).
+	SpawnProp(Cube, FVector(1.74, .14, .52), Local(0.0, .35, -.14), Velvet, VelvetCol);
+	SpawnProp(Cube, FVector(1.70, .06, .48), Local(0.0, .25, -.14), VelvetDark, VelvetDarkCol);
+	SpawnProp(Cube, FVector(1.66, .03, .44), Local(0.0, .21, -.14), Brass, BrassCol);
+	SpawnProp(Cube, FVector(1.52, .025, .04), Local(0.0, .05, .07), WarmRail, WarmRailCol);
+	SpawnProp(Cube, FVector(1.78, .54, .12), Local(0.0, .65, -.42), Velvet, VelvetCol);
+	SpawnProp(Cube, FVector(1.80, .035, .14), Local(0.0, .935, -.42), Brass, BrassCol);
+	for (int32 Tuft = 0; Tuft < 5; ++Tuft)
+	{
+		const double TX = (double(Tuft) - 2.0) * .32;
+		SpawnProp(Cube, FVector(.018, .46, .02), Local(TX, .65, -.355), VelvetDark, VelvetDarkCol);
+	}
+	for (const double Sgn : {-1.0, 1.0})
+	{
+		SpawnProp(Cube, FVector(.14, .42, .56), Local(Sgn * .93, .44, -.16), Velvet, VelvetCol);
+		SpawnProp(Cube, FVector(.16, .03, .58), Local(Sgn * .93, .66, -.16), Brass, BrassCol);
+		SpawnProp(Cyl, FVector(.052, .22, .052), Local(Sgn * .80, .11, .06), Brass, BrassCol);
+		SpawnProp(Cyl, FVector(.052, .22, .052), Local(Sgn * .80, .11, -.34), Brass, BrassCol);
+	}
+
+	// 3. Championship sponsor backdrop with champagne-gold frame, horizontal louvers & glowing ice pylons.
+	SpawnProp(Cube, FVector(3.32, 1.92, .07), Local(0.0, .96, -.78), NavyWall, NavyWallCol);
+	SpawnProp(Cube, FVector(3.42, .06, .11), Local(0.0, 1.94, -.77), Brass, BrassCol);
+	SpawnProp(Cube, FVector(3.42, .06, .11), Local(0.0, .03, -.77), Brass, BrassCol);
+	for (int32 Rib = 0; Rib < 4; ++Rib)
+	{
+		SpawnProp(Cube, FVector(3.16, .014, .02), Local(0.0, .34 + double(Rib) * .34, -.735), Slate, SlateCol);
+	}
+	for (const double Sgn : {-1.0, 1.0})
+	{
+		SpawnProp(Cube, FVector(.14, 1.96, .14), Local(Sgn * 1.72, .98, -.76), Slate, SlateCol);
+		SpawnProp(Cube, FVector(.045, 1.82, .045), Local(Sgn * 1.67, .98, -.69), GlassPylon, GlassPylonCol);
+		SpawnProp(Cube, FVector(.18, .05, .18), Local(Sgn * 1.72, 1.98, -.76), Brass, BrassCol);
 	}
 	if (ATextRenderActor* Title = GetWorld()->SpawnActor<ATextRenderActor>(Params))
 	{
@@ -295,11 +589,90 @@ void AIceRunGameMode::BuildKissCry(const TSharedPtr<FJsonObject>& KissCry)
 		T->SetWorldSize(31.f);
 		T->SetHorizontalAlignment(EHTA_Center);
 		T->SetVerticalAlignment(EVRTA_TextCenter);
-		T->SetTextRenderColor(FColor(0xe9, 0xee, 0xf6));
+		T->SetTextRenderColor(FColor(0xf2, 0xf5, 0xfa));
 		// A text render reads along its +X; yaw 90 turns it to the camera (+Y).
-		Title->SetActorLocationAndRotation(Local(0, 1.35, -.715), FRotator(0, 90, 0));
+		Title->SetActorLocationAndRotation(Local(0, 1.56, -.735), FRotator(0, 90, 0));
 		KissProps.Add(Title);
 	}
+	if (ATextRenderActor* Sub = GetWorld()->SpawnActor<ATextRenderActor>(Params))
+	{
+		UTextRenderComponent* T = Sub->GetTextRender();
+		T->SetText(FText::FromString(TEXT("EDGEWORK  ·  CHAMPIONSHIP")));
+		T->SetWorldSize(12.f);
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetTextRenderColor(FColor(0xd9, 0xbc, 0x84));
+		Sub->SetActorLocationAndRotation(Local(0, 1.32, -.735), FRotator(0, 90, 0));
+		KissProps.Add(Sub);
+	}
+
+	// 4. Left acrylic plinth: championship floral bouquet & skater's tissue box.
+	const double BX = -1.32, BZ = -.10;
+	SpawnProp(Cyl, FVector(.40, .56, .40), Local(BX, .28, BZ), Slate, SlateCol);
+	SpawnProp(Cyl, FVector(.43, .03, .43), Local(BX, .565, BZ), Brass, BrassCol);
+	SpawnProp(Cyl, FVector(.43, .03, .43), Local(BX, .015, BZ), Brass, BrassCol);
+	SpawnProp(Cyl, FVector(.17, .18, .17), Local(BX - .04, .67, BZ - .02), Brass, BrassCol);
+	const FLinearColor BloomCols[] = {
+		FLinearColor::FromSRGBColor(FColor(0xe6, 0x56, 0x78)),
+		FLinearColor::FromSRGBColor(FColor(0xf5, 0xe9, 0xdc)),
+		FLinearColor::FromSRGBColor(FColor(0xe8, 0xb9, 0x54)),
+		FLinearColor::FromSRGBColor(FColor(0xd9, 0x4c, 0x6c)),
+		FLinearColor::FromSRGBColor(FColor(0xff, 0xf4, 0xea)),
+	};
+	for (int32 B = 0; B < 9; ++B)
+	{
+		const double Ang = UE_DOUBLE_TWO_PI * double(B) / 9.0;
+		const double ROff = B > 0 ? .095 : 0.0;
+		const double YOff = .80 + (B == 0 ? .045 : double(B % 3) * .02);
+		const FLinearColor& BC = BloomCols[B % UE_ARRAY_COUNT(BloomCols)];
+		SpawnProp(Sph, FVector(.088), Local(BX - .04 + FMath::Cos(Ang) * ROff, YOff, BZ - .02 + FMath::Sin(Ang) * ROff), Mat(BC, .55f, 0.f), BC);
+		if (B > 0)
+		{
+			SpawnProp(Sph, FVector(.076), Local(BX - .04 + FMath::Cos(Ang + .35) * (ROff * 1.15), .74, BZ - .02 + FMath::Sin(Ang + .35) * (ROff * 1.15)), Foliage, FoliageCol);
+		}
+	}
+	SpawnProp(Cube, FVector(.14, .08, .11), Local(BX + .09, .62, BZ + .07), Velvet, VelvetCol);
+	SpawnProp(Cube, FVector(.145, .015, .115), Local(BX + .09, .665, BZ + .07), Brass, BrassCol);
+
+	// 5. Right angled live-scores broadcast monitor stand.
+	const double MX = 1.32, MZ = .02;
+	const FRotator MonYaw(0, 26.0, 0);
+	SpawnProp(Cyl, FVector(.36, .04, .36), Local(MX, .02, MZ), Brass, BrassCol);
+	SpawnProp(Cyl, FVector(.06, .72, .06), Local(MX, .38, MZ), Slate, SlateCol);
+	SpawnProp(Cube, FVector(.54, .34, .035), Local(MX, .78, MZ + .02), Slate, SlateCol, MonYaw);
+	SpawnProp(Cube, FVector(.56, .02, .04), Local(MX, .955, MZ + .02), Brass, BrassCol, MonYaw);
+	SpawnProp(Cube, FVector(.48, .28, .008), Local(MX - .008, .78, MZ + .038), ScreenGlow, ScreenGlowCol, MonYaw);
+	if (ATextRenderActor* Live = GetWorld()->SpawnActor<ATextRenderActor>(Params))
+	{
+		UTextRenderComponent* T = Live->GetTextRender();
+		T->SetText(FText::FromString(TEXT("LIVE SCORES")));
+		T->SetWorldSize(6.5f);
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetTextRenderColor(FColor(0x0a, 0x18, 0x24));
+		Live->SetActorLocationAndRotation(Local(MX - .015, .78, MZ + .048), FRotator(0, 116.0, 0));
+		KissProps.Add(Live);
+	}
+
+	// 6. Warm three-point broadcast lighting rig so skater & coach Mara sparkle on camera.
+	auto AddBenchLight = [this, &Params](const FVector& At, const FLinearColor& Col, float Candelas, float RadiusCm)
+	{
+		if (APointLight* L = GetWorld()->SpawnActor<APointLight>(Params))
+		{
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetActorLocation(At);
+			UPointLightComponent* LC = L->PointLightComponent;
+			LC->SetIntensityUnits(ELightUnits::Candelas);
+			LC->SetIntensity(Candelas);
+			LC->SetLightColor(Col);
+			LC->SetAttenuationRadius(RadiusCm);
+			LC->SetCastShadows(false);
+			KissProps.Add(L);
+		}
+	};
+	AddBenchLight(Local(-1.55, 2.45, 1.65), FLinearColor::FromSRGBColor(FColor(0xff, 0xf3, 0xe0)), 1100.f, 650.f);
+	AddBenchLight(Local(1.55, 2.45, 1.65), FLinearColor::FromSRGBColor(FColor(0xee, 0xf6, 0xff)), 820.f, 650.f);
+	AddBenchLight(Local(0.0, 1.75, -.58), FLinearColor::FromSRGBColor(FColor(0xa6, 0xdc, 0xff)), 560.f, 420.f);
 
 	// You, in your own model and costume, and Mara beside you, each in the bridge's settled state.
 	AIceSkater* You = SpawnFieldSkater(TEXT("You"), true);
@@ -350,9 +723,81 @@ void AIceRunGameMode::BuildKissCry(const TSharedPtr<FJsonObject>& KissCry)
 	UE_LOG(LogIceRun, Log, TEXT("Kiss & Cry: %d clips for you%s."), KissSequence[0].Num(), Mara ? TEXT(", Mara beside you") : TEXT(", no coach model"));
 }
 
+double AIceRunGameMode::KissCryMarksAt() const
+{
+	double Wait = 0.0;
+	for (const TPair<FString, double>& Step : KissSequence[0])
+	{
+		if (Step.Key != TEXT("kc.wait")) break;
+		Wait += FMath::Max(0.0, Step.Value);
+	}
+	return Wait;
+}
+
+FString AIceRunGameMode::AthleteDisplayName() const
+{
+	const TSharedPtr<FJsonObject>* Result = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Standings = nullptr;
+	if (Latest.Raw.IsValid() && Latest.Raw->TryGetObjectField(TEXT("result"), Result) && Result->IsValid() && (*Result)->TryGetArrayField(TEXT("standings"), Standings))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Standings)
+		{
+			const TSharedPtr<FJsonObject> Row = V.IsValid() ? V->AsObject() : nullptr;
+			bool bYou = false;
+			FString Name;
+			if (Row.IsValid() && Row->TryGetBoolField(TEXT("you"), bYou) && bYou && Row->TryGetStringField(TEXT("name"), Name) && !Name.IsEmpty())
+			{
+				return Name;
+			}
+		}
+	}
+	const TSharedPtr<FJsonObject>* Career = nullptr;
+	const TSharedPtr<FJsonObject>* Created = nullptr;
+	FString CreatedName;
+	if (Latest.Raw.IsValid() && Latest.Raw->TryGetObjectField(TEXT("career"), Career) && Career->IsValid()
+		&& (*Career)->TryGetObjectField(TEXT("created"), Created) && Created->IsValid()
+		&& (*Created)->TryGetStringField(TEXT("name"), CreatedName) && !CreatedName.IsEmpty())
+	{
+		return CreatedName;
+	}
+	return TEXT("Athlete");
+}
+
+void AIceRunGameMode::FinishResultReveal()
+{
+	if (!bKissRunning && !bResultReveal) return;
+	bResultReveal = false;
+	ClearKissCry();
+	bKissDone = true;
+	BuildPodium();
+	OpenMenu(TEXT("result"));
+}
+
 void AIceRunGameMode::StepKissCry(float Dt)
 {
 	if (!bKissRunning) return;
+	// scripts/kiss_cry.gd: start poses and marks together once baked clips arrive, with a 2 s grace limit.
+	if (KissClock == 0.0 && KissTrackWait < 2.0)
+	{
+		bool bTracksReady = true;
+		for (int32 Who = 0; Who < 2 && bTracksReady; ++Who)
+		{
+			if (!KissCrew.IsValidIndex(Who) || !KissCrew[Who]) continue;
+			for (const TPair<FString, double>& Step : KissSequence[Who])
+			{
+				if (!KissTracks.Contains(Step.Key))
+				{
+					bTracksReady = false;
+					break;
+				}
+			}
+		}
+		if (!bTracksReady)
+		{
+			KissTrackWait += FMath::Max(0.0, double(Dt));
+			return;
+		}
+	}
 	KissClock += Dt;
 	bool bActive = false;
 	for (int32 Who = 0; Who < 2; ++Who)
@@ -374,10 +819,16 @@ void AIceRunGameMode::StepKissCry(float Dt)
 		}
 	}
 	if (bActive) return;
+	const bool bOpenResultsAfter = bResultReveal;
+	bResultReveal = false;
 	// Off the bench, onto the podium.
 	ClearKissCry();
 	bKissDone = true;
 	BuildPodium();
+	if (bOpenResultsAfter)
+	{
+		OpenMenu(TEXT("result"));
+	}
 }
 
 void AIceRunGameMode::ClearKissCry()
@@ -391,6 +842,8 @@ void AIceRunGameMode::ClearKissCry()
 	KissPlaying[0] = KissPlaying[1] = -1;
 	KissTracks.Empty();
 	KissClock = 0.0;
+	KissTotal = 0.0;
+	KissTrackWait = 0.0;
 	if (bKissRunning && Skater) Skater->SetActorHiddenInGame(false);
 	bKissRunning = false;
 }
@@ -426,6 +879,7 @@ bool AIceRunGameMode::StartReplay()
 	HideAll(PodiumBlocks, true);
 	HideAll(KissCrew, true);
 	HideAll(KissProps, true);
+	if (CompanionSkater) CompanionSkater->SetActorHiddenInGame(true);
 	bReplayRepose = true;
 	UE_LOG(LogIceRun, Display, TEXT("Instant replay: %s / %s."), *Replay.Title(), *Replay.Detail());
 	return true;

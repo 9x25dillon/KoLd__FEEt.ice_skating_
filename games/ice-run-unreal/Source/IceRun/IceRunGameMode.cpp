@@ -26,7 +26,7 @@ namespace
 {
 	/** The setups in the order Tab steps through them; "" is the original schemes with the coach. */
 	const TCHAR* const Setups[] = {TEXT("explorer"), TEXT("simulation"), TEXT("experimental"), TEXT("diggate"), TEXT("repertoire"), TEXT("")};
-	const TCHAR* const Modes[] = {TEXT("free"), TEXT("lesson"), TEXT("career"), TEXT("rookie"), TEXT("timed")};
+	const TCHAR* const Modes[] = {TEXT("free"), TEXT("lesson"), TEXT("career"), TEXT("rookie"), TEXT("timed"), TEXT("circuit"), TEXT("aurora")};
 
 	/** The career smoke's stage limit, in sim seconds: the event runs 75. */
 	constexpr double SmokeLimit = 100.0;
@@ -154,6 +154,8 @@ void AIceRunGameMode::StartPlay()
 	Skater = GetWorld()->SpawnActor<AIceSkater>(Params);
 	Partner = GetWorld()->SpawnActor<AIceSkater>(Params);
 	Partner->SetActorHiddenInGame(true);
+	CompanionSkater = GetWorld()->SpawnActor<AIceSkater>(Params);
+	if (CompanionSkater) CompanionSkater->SetActorHiddenInGame(true);
 	ShotCamera = GetWorld()->SpawnActor<AIceShotCamera>(Params);
 	Music = NewObject<UAudioComponent>(this);
 	Music->bAutoActivate = false;
@@ -337,6 +339,10 @@ void AIceRunGameMode::StartRun()
 	{
 		Options->SetStringField(TEXT("venue"), FreeVenue);
 	}
+	if (RunMode == TEXT("aurora"))
+	{
+		Options->SetNumberField(TEXT("auroraReference"), AuroraRefIndex);
+	}
 	if (RunMode == TEXT("composer"))
 	{
 		TArray<TSharedPtr<FJsonValue>> Ids;
@@ -364,6 +370,7 @@ void AIceRunGameMode::StartRun()
 	ClearPodium();
 	ClearKissCry();
 	bKissDone = false;
+	bResultReveal = false;
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetObjectField(TEXT("options"), Options);
 	bPlaying = false;
@@ -402,6 +409,16 @@ void AIceRunGameMode::StartLesson(const FString& LessonCourse, const FString& Ne
 	}
 	RunMode = TEXT("lesson");
 	Course = LessonCourse;
+	StartRun();
+	CloseMenu();
+}
+
+void AIceRunGameMode::StartFreeVenue(const FString& VenueId)
+{
+	RunExtra.Reset();
+	FreeVenue = VenueId;
+	RunMode = TEXT("free");
+	EventIndex = 0;
 	StartRun();
 	CloseMenu();
 }
@@ -487,6 +504,7 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 		}
 	}
 	PresentWarmup(bSnap);
+	PresentCompanion(bSnap);
 	Rink->AddTraces(Latest.Trace, Skater->LiftedBlade());
 	// A lesson's travel targets (game/tutorial.ts), the next one glowing, and an arrow on the ice toward it.
 	TArray<FIceTarget> Targets;
@@ -516,10 +534,12 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	Rink->SetTutorialTargets(Targets, Next);
 	// No arrow at a cone: the point is to go round it, not at it.
 	const bool bPoint = Targets.IsValidIndex(Next) && Targets[Next].Kind != TEXT("cone") && !Latest.bFinished;
-	Rink->PointArrow(Skater->GetActorLocation(), bPoint ? TOptional<FVector2D>(FVector2D(Targets[Next].X, Targets[Next].Y)) : TOptional<FVector2D>());
-	// The course's next marker glows and breathes: the rookie's gate, the light course's light (arena.gd update_course).
+	TOptional<FVector2D> ArrowAim = bPoint ? TOptional<FVector2D>(FVector2D(Targets[Next].X, Targets[Next].Y)) : TOptional<FVector2D>();
+	// The course's next marker glows and breathes: the rookie's gate, the light course's light, Silicon Bus nodes, or Aurora star gates.
 	const TSharedPtr<FJsonObject>* Progress = nullptr;
 	const double Seconds = GetWorld()->GetRealTimeSeconds();
+	double CircuitChargeNorm = .25;
+	bool bCircuitOverload = false;
 	if (Latest.Mode == TEXT("rookie") && Latest.Raw->TryGetObjectField(TEXT("rookie"), Progress))
 	{
 		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
@@ -528,6 +548,34 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	{
 		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("collected"))), Seconds);
 	}
+	else if (Latest.Mode == TEXT("circuit") && Latest.Raw->TryGetObjectField(TEXT("circuit"), Progress) && Progress->IsValid())
+	{
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
+		double Charge = 25.0;
+		(*Progress)->TryGetNumberField(TEXT("charge"), Charge);
+		CircuitChargeNorm = FMath::Clamp(Charge / 100.0, 0.0, 1.0);
+		(*Progress)->TryGetBoolField(TEXT("overloaded"), bCircuitOverload);
+		bool bCircuitDone = false;
+		(*Progress)->TryGetBoolField(TEXT("done"), bCircuitDone);
+		const TSharedPtr<FJsonObject>* CTarget = nullptr;
+		if (!bCircuitDone && !ArrowAim.IsSet() && (*Progress)->TryGetObjectField(TEXT("target"), CTarget) && CTarget->IsValid())
+		{
+			ArrowAim = FVector2D((*CTarget)->GetNumberField(TEXT("x")), (*CTarget)->GetNumberField(TEXT("y")));
+		}
+	}
+	else if (Latest.Mode == TEXT("aurora") && Latest.Raw->TryGetObjectField(TEXT("aurora"), Progress) && Progress->IsValid())
+	{
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
+		bool bAuroraDone = false;
+		(*Progress)->TryGetBoolField(TEXT("done"), bAuroraDone);
+		const TSharedPtr<FJsonObject>* ATarget = nullptr;
+		if (!bAuroraDone && !ArrowAim.IsSet() && (*Progress)->TryGetObjectField(TEXT("target"), ATarget) && ATarget->IsValid())
+		{
+			ArrowAim = FVector2D((*ATarget)->GetNumberField(TEXT("x")), (*ATarget)->GetNumberField(TEXT("y")));
+		}
+	}
+	Rink->PointArrow(Skater->GetActorLocation(), ArrowAim);
+	Rink->UpdateSpecialVenue(Seconds, CircuitChargeNorm, bCircuitOverload);
 }
 
 void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
@@ -741,6 +789,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			{
 				BuildPodium();
 			}
+			bResultReveal = bKissRunning && !bSmoke && !bMenuTest && ShotTimes.Num() == 0;
 			// The program is over: the music lets go.
 			if (Music && Music->IsPlaying())
 			{
@@ -753,6 +802,25 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		FString Path;
 		Reply.Data->TryGetStringField(TEXT("path"), Path);
 		NoticeText = FString::Printf(TEXT("Replay saved: %s"), *Path);
+	}
+	else if (Reply.Op == TEXT("poster"))
+	{
+		FString Path;
+		Reply.Data->TryGetStringField(TEXT("path"), Path);
+		NoticeText = FString::Printf(TEXT("The Line poster (.svg) saved: %s"), *Path);
+		if (bPaused)
+		{
+			PageNotice = NoticeText;
+			RebuildPage();
+		}
+	}
+	else if (Reply.Op == TEXT("ghost") || Reply.Op == TEXT("commentary") || Reply.Op == TEXT("auroraReference"))
+	{
+		Present(FIceFrame::Parse(Reply.Data), false);
+		if (bPaused)
+		{
+			RebuildPage();
+		}
 	}
 	else if (Reply.Op == TEXT("replay"))
 	{
@@ -950,6 +1018,14 @@ void AIceRunGameMode::HandleMenus()
 		}
 		return;
 	}
+	if (bResultReveal && bKissRunning)
+	{
+		if (Presses.bAccept || Presses.bBack || Presses.bPause || Presses.bReplayExit)
+		{
+			FinishResultReveal();
+		}
+		return;
+	}
 	if (Presses.bPause)
 	{
 		OpenMenu();
@@ -1052,6 +1128,34 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 				return (*Soundscape)->TryGetNumberField(Key, Value) ? Value : Fallback;
 			};
 			IceSound->SetSoundscape(float(SoundValue(TEXT("musicDuckDb"))), float(SoundValue(TEXT("anticipationHush"))), float(SoundValue(TEXT("fallSilence"))), float(SoundValue(TEXT("interiority"))), float(SoundValue(TEXT("edgeToneGain"))), float(SoundValue(TEXT("edgeToneHz"), 520.0)), float(SoundValue(TEXT("clothRush"))), float(SoundValue(TEXT("breathGain"))), float(SoundValue(TEXT("breathRateHz"), .35)), float(SoundValue(TEXT("toePickImpulse"))), float(SoundValue(TEXT("clapPulse"))));
+			double ReverbWet = .12, ReverbTail = .4;
+			const TSharedPtr<FJsonObject>* Acoustics = nullptr;
+			if ((*Soundscape)->TryGetObjectField(TEXT("acoustics"), Acoustics) && Acoustics->IsValid())
+			{
+				(*Acoustics)->TryGetNumberField(TEXT("reverbWet"), ReverbWet);
+				(*Acoustics)->TryGetNumberField(TEXT("reverbTailSec"), ReverbTail);
+			}
+			FString VenueStr;
+			Latest.Raw->TryGetStringField(TEXT("venue"), VenueStr);
+			const int32 VKind = VenueStr == TEXT("frozen-river") ? 1
+				: VenueStr == TEXT("alpine-tarn") ? 2
+				: VenueStr == TEXT("glacier-fjord") ? 3
+				: VenueStr == TEXT("aurora-lake") ? 4
+				: VenueStr == TEXT("silicon-bus") ? 5 : 0;
+			double ChargeVal = 25.0;
+			bool bOverloadNow = false;
+			const TSharedPtr<FJsonObject>* CircuitObj = nullptr;
+			if (Latest.Raw->TryGetObjectField(TEXT("circuit"), CircuitObj) && CircuitObj->IsValid())
+			{
+				(*CircuitObj)->TryGetNumberField(TEXT("charge"), ChargeVal);
+				(*CircuitObj)->TryGetBoolField(TEXT("overloaded"), bOverloadNow);
+			}
+			const double ChargeNorm = FMath::Clamp(ChargeVal / 100.0, 0.0, 1.0);
+			IceSound->SetStudioMix(float(SoundValue(TEXT("skidGain"))), float(ReverbWet), float(ReverbTail), VKind, float(ChargeNorm));
+			if (Rink && GetWorld())
+			{
+				Rink->UpdateSpecialVenue(GetWorld()->GetRealTimeSeconds(), ChargeNorm, bOverloadNow);
+			}
 			if (Music)
 			{
 				const float DuckDb = FMath::Clamp(float(SoundValue(TEXT("musicDuckDb"))), -10.5f, 0.f);
@@ -1084,7 +1188,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		bMusicPaused = bHold;
 		Music->SetPaused(bHold);
 	}
-	if (Latest.bValid && Latest.bFinished && !bPaused && !Replay.Active() && !bSmoke && ShotTimes.Num() == 0)
+	if (Latest.bValid && Latest.bFinished && !bPaused && !Replay.Active() && (!bKissRunning || bMenuTest) && !bSmoke && ShotTimes.Num() == 0)
 	{
 		// The result stays on the ice a moment, then the menu offers what is next.
 		FinishedFor = FinishedFor < 0.0 ? 0.0 : FinishedFor + DeltaSeconds;
