@@ -9,19 +9,31 @@ import { join, extname, dirname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "build");
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".csv": "text/csv" };
+const TYPES = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".csv": "text/csv",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+};
 const port = Number(process.env.PORT ?? 8123);
-const entry = process.env.ICE_ENTRY === "/game/" ? "/game/" : "/app/";
+const entry = process.env.ICE_ENTRY === "/game/" || process.env.ICE_ENTRY === "/showcase/"
+  ? process.env.ICE_ENTRY
+  : "/app/";
 
 createServer(async (req, res) => {
   const rel = normalize(decodeURIComponent((req.url ?? "/").split("?")[0]));
 
-  // REDIRECT rather than serve the page at "/". The page is at build/app/, and
-  // its own script tag is `./lab.js` — served at the root, that resolves to
-  // /lab.js and 404s, so the rink comes up blank with no error anywhere the
-  // user can see. Redirecting keeps every relative path in the page honest:
-  // ./lab.js -> /app/lab.js, and lab.js's own ../sim/params.js -> /sim/params.js.
-  if (rel === "/" || rel === "/app" || rel === "/game") {
+  // REDIRECT rather than serve the page at "/". Each entry lives in its own
+  // directory (`/showcase/`, `/game/`, `/app/`) so `./main.js` and `../sim/*`
+  // resolve honestly without 404s.
+  if (rel === "/" || rel === "/app" || rel === "/game" || rel === "/showcase") {
     res.writeHead(302, { location: rel === "/" ? entry : `${rel}/` }).end();
     return;
   }

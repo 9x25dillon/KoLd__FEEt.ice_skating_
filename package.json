@@ -5,6 +5,7 @@
   "engines": { "node": ">=24.19.0" },
   "scripts": {
     "start": "bash games/ice-run-godot/run.sh",
+    "start:showcase": "node showcase.mjs",
     "start:browser": "node play.mjs",
     "start:unreal": "bash games/ice-run-unreal/run.sh",
     "build:native": "node games/ice-run-godot/tools/export.mjs",
