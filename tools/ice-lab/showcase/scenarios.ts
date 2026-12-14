@@ -11,7 +11,7 @@ import { createState, step } from "../sim/solver.ts";
 import { IceGrid } from "../sim/ice.ts";
 import { supportSignal } from "../sim/support.ts";
 import {
-  EDGE, MOVE, MOVE_NAME, REGIME, REGIME_NAME, NEUTRAL_INPUT,
+  EDGE, FALL, MOVE, MOVE_NAME, REGIME, REGIME_NAME, NEUTRAL_INPUT,
   codeSide, codeToString,
 } from "../sim/types.ts";
 import type { EdgeEvent, SkaterState, SkatingInput } from "../sim/types.ts";
@@ -204,7 +204,8 @@ export class ShowcaseRunner {
     this.scenario = scenarioById(initial);
     this.mode = this.scenario.defaultMode;
     this.playSetup = this.scenario.playSetup;
-    this.ice = new IceGrid();
+    // A placeholder until reset() sizes it to the scenario's params; IceGrid needs the rink's size.
+    this.ice = new IceGrid(PRESETS.responsive.rinkHalfLength, PRESETS.responsive.rinkHalfWidth);
     this.recorder = new ElementRecorder();
     this.spinTracker = new SpinLevelTracker();
     this.tables = null;
@@ -239,7 +240,7 @@ export class ShowcaseRunner {
     this.scenario = scenarioById(id);
     this.mode = mode ?? this.scenario.defaultMode;
     this.params = this.buildParams();
-    this.ice = new IceGrid();
+    this.ice = new IceGrid(this.params.rinkHalfLength, this.params.rinkHalfWidth);
     this.state = createState(this.params, this.startSpeed(), 0);
     // Place the skater cleanly inside the rink (centre ice is (0, 18), heading +x)
     // and shift both initial blade contacts with pos so tick 0->1 never draws a jump line.
@@ -330,7 +331,10 @@ export class ShowcaseRunner {
     step(this.state, input, this.params, SIM_DT, events, this.ice);
     let boardHit = false;
     if (this.mode === "play") {
-      boardHit = resolveRinkCollision(this.state, this.params) === "fall";
+      // As game/main.ts does: the boards answer through events and the state, not a return value.
+      const wasUp = !this.state.fallen;
+      resolveRinkCollision(this.state, events, this.params);
+      boardHit = wasUp && this.state.fallReason === FALL.Collision;
     }
 
     // Track spin level while spinning.
