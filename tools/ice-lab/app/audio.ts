@@ -45,6 +45,10 @@ export class EdgeAudio {
   private tone: OscillatorNode | null = null;
   private toneGain: GainNode | null = null;
   private skid: GainNode | null = null;
+  private chatterFilter: BiquadFilterNode | null = null;
+  private chatterGain: GainNode | null = null;
+  private chatterLfo: OscillatorNode | null = null;
+  private chatterDepth: GainNode | null = null;
 
   /** Call from a key or pointer handler. Idempotent. */
   unlock(): void {
@@ -81,6 +85,22 @@ export class EdgeAudio {
     hp.type = "highpass"; hp.frequency.value = 1200;
     this.skid = ctx.createGain(); this.skid.gain.value = 0;
     this.loop(1.3).connect(hp).connect(this.skid).connect(this.master);
+
+    // Pre-skid blade chatter: amplitude-modulated ice-chip grit warning just before the edge breaks loose.
+    this.chatterFilter = ctx.createBiquadFilter();
+    this.chatterFilter.type = "bandpass";
+    this.chatterFilter.frequency.value = 1900;
+    this.chatterFilter.Q.value = 3.0;
+    this.chatterGain = ctx.createGain();
+    this.chatterGain.gain.value = 0;
+    this.chatterLfo = ctx.createOscillator();
+    this.chatterLfo.type = "sine";
+    this.chatterLfo.frequency.value = 30;
+    this.chatterDepth = ctx.createGain();
+    this.chatterDepth.gain.value = 0;
+    this.chatterLfo.connect(this.chatterDepth).connect(this.chatterGain.gain);
+    this.chatterLfo.start();
+    this.loop(0.35).connect(this.chatterFilter).connect(this.chatterGain).connect(this.master);
   }
 
   private loop(offset: number): AudioBufferSourceNode {
@@ -115,6 +135,20 @@ export class EdgeAudio {
 
     const slip = Math.max(s.blade[0].latSlipAccel, s.blade[1].latSlipAccel);
     this.skid.gain.setTargetAtTime(0.12 * Math.min(1, slip / 5), t, TC);
+
+    // Pre-skid blade chatter emerges between 68% and 98% of blade bite capacity so the player hears edge slip approaching.
+    if (this.chatterFilter && this.chatterGain && this.chatterLfo && this.chatterDepth) {
+      const demand = Math.max(
+        s.blade[0].inContact ? s.blade[0].demandRatio : 0,
+        s.blade[1].inContact ? s.blade[1].demandRatio : 0,
+      );
+      const preSkid = !s.fallen ? smooth(0.68, 0.98, demand) * moving : 0;
+      const chatter = Math.max(preSkid, skidding ? Math.min(1, 0.5 + slip / 5) * moving : 0);
+      this.chatterFilter.frequency.setTargetAtTime(1600 + 1000 * chatter + 40 * speed, t, TC);
+      this.chatterLfo.frequency.setTargetAtTime(24 + 16 * chatter, t, TC);
+      this.chatterGain.gain.setTargetAtTime(0.085 * chatter, t, TC);
+      this.chatterDepth.gain.setTargetAtTime(0.065 * chatter, t, TC);
+    }
     void p;
   }
 
