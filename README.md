@@ -71,7 +71,7 @@ is no motion capture.
 | **Rookie course** and **Ice Run** | Eight gates to learn a line; a 90-second course of lights. |
 | **The Silicon Bus** | Skate as an electrical charge across a live macro circuit board: collect bus charge across capacitor rings, copper pads and inductors to drive the traces into Voltage Overload. |
 | **School Figures** and **Glacial Tarn** | Classic figure-eight and serpentine tracing lessons, plus outdoor tarn drills around granite erratics and methane-bubble guide rings. |
-| **Aurora Night** *(browser)* | Night-ice free skate in the browser edition with a hologram companion, star gates, reference library and live SVG line-poster export. |
+| **Aurora Night** | Alaskan Aurora Borealis night-lake drift (browser and Unreal 5.8) with a hologram companion, star gates, reference pose-pass library and live SVG line-poster export. |
 
 ### The career
 
@@ -106,12 +106,14 @@ is no motion capture.
   with spin rate, spin poses in both Godot and Unreal, eyes that reach a target before the head, and blinking.
   **41 costume presets** in collections, **12 skate presets** (boots, blades, laces, heels), and an atelier for
   your own designs.
-- **Ten venues** around the same sheet of ice: a practice rink at dawn, a riverside club, a lakeside rink at
+- **Twelve venues** around the same sheet of ice: a practice rink at dawn, a riverside club, a lakeside rink at
   night, Nationals Coliseum, the exhibition gala, Northlight Arena, **Frozen River** (with live stone collision),
   **The Glacial Tarn** (alpine peaks, black ice, fractures and methane-bubble rings), **Water Treatment Works**
-  (dusk settling basin with catwalk piers and aerator) and **The Silicon Bus** (macro PCB arena with
-  voltage-reactive copper traces). The venue changes the room (and obstacle layouts where enabled), never the
-  carving physics.
+  (dusk settling basin with catwalk piers and aerator), **The Silicon Bus** (macro PCB arena with
+  voltage-reactive copper traces), **The Glacier Fjord** (640×300 m clear refractive sea-ice fjord with calving
+  glacier wall, granite cliffs and blue icebergs) and **Alaskan Aurora Borealis Night Lake** (animated 3D aurora
+  sky curtains, snow-capped Alaskan peaks and boreal spruce shoreline). The venue changes the room (and obstacle
+  layouts where enabled), never the carving physics.
 - **Motion library**: 418 clips (108 falls, 81 expressions, 68 spins, 60 transitions, 29 ceremony clips such as
   bows and the podium, 24 leg lines, 20 idles, 19 footwork steps, 9 recoveries) and 18 dance styles, played over the
   solver's body.
@@ -164,7 +166,7 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1316 tests: 1315 pass, 0 fail, 1 todo |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1317 tests: 1316 pass, 0 fail, 1 todo |
 | Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 140 tests: 129 pass, 0 fail, 11 skipped |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 33 tests: 31 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
@@ -178,7 +180,7 @@ Fidelity coverage, external passing cases per class (three are needed in each):
 | 0 / 3 | 0 / 3 | 0 / 3 | 1 / 3 | 10 / 3 | 0 / 3 | 0 / 3 |
 
 External evidence: 11 sourced cases measured outside the project, 11 passing, 0 failing.
-Content against corpus: 41 costumes, 10 venues and 12 skate presets (63) to 11 passing external cases.
+Content against corpus: 41 costumes, 12 venues and 12 skate presets (65) to 11 passing external cases.
 
 Tests recorded as failing and left failing (`todo`: they print on every run and do not close the build):
 - Ice Lab suite: the review's floor figures hold on every steady case
