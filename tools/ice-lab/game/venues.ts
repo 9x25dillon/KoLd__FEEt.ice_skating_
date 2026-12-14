@@ -81,6 +81,10 @@ export interface Venue {
   river?: { depth: number };
   /** Deep alpine tarn: teal-indigo water, stacked methane bubble columns, and golden-hour mountain ridges. */
   tarn?: boolean;
+  /** Arctic tidewater glacier fjord: calving blue-ice glacier wall, sheer granite fjord cliffs, and blue icebergs. */
+  fjord?: boolean;
+  /** Alaskan aurora borealis night lake: shimmering emerald-and-violet northern lights over midnight black lake ice. */
+  aurora?: boolean;
   /** A water treatment works: the sheet is a frozen settling basin between concrete walls, with the plant around it. */
   works?: true;
   /** A printed circuit board arena: FR-4 emerald solder mask, ENIG gold traces, and IC/capacitor obstacles. */
@@ -192,6 +196,29 @@ export const VENUES: readonly Venue[] = [
     ],
     circuit: true,
   },
+  {
+    // Arctic tidewater glacier fjord: clear sea-ice before a calving sapphire glacier wall, flanked by sheer granite cliffs. AUTHORED.
+    id: "glacier-fjord", name: "The Glacier Fjord",
+    description: "Black sea-ice inside an Arctic tidewater fjord: a towering calving blue-ice glacier wall ahead, sheer granite cliffs, and three sculpted icebergs to carve around.",
+    crowd: 0, banner: "", fascia: "", lighting: "day", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "78a6cc", ambient: "94c4e2", ambientScale: 1.55, fog: "9ebfd8", fogScale: 0.24, key: "fff4e2", keyScale: 2.45,
+      fixtures: 0, fixtureColor: "dff4ff", fixtureScale: 0, exposure: 1.0, wash: [], stringLights: 0 },
+    stones: [
+      { x: -11.5, y: 20, r: 1.55, height: 2.3 },
+      { x: 11.5, y: 22, r: 1.45, height: 1.95 },
+      { x: -1.5, y: 36, r: 1.3, height: 2.6 },
+    ],
+    fjord: true,
+  },
+  {
+    // Frozen Alaskan boreal lake at midnight beneath shimmering emerald, teal, and violet curtains of the Aurora Borealis. AUTHORED.
+    id: "aurora-lake", name: "Alaskan Aurora Borealis Night Lake",
+    description: "Midnight black-glass ice on a frozen Alaskan boreal lake: ribbons of emerald and violet aurora borealis dancing overhead, snow-dusted peaks, spruce shoreline, and star reflections.",
+    crowd: 0, banner: "", fascia: "", lighting: "night", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "040915", ambient: "4c8fa8", ambientScale: 0.72, fog: "0a1b2d", fogScale: 0.32, key: "9ce8ff", keyScale: 0.75,
+      fixtures: 0, fixtureColor: "5bf2c8", fixtureScale: 0, exposure: 1.08, wash: ["3df5c4", "8a7cff"], stringLights: 0 },
+    aurora: true,
+  },
 ];
 
 export const DEFAULT_VENUE = "grand-prix";
@@ -225,6 +252,7 @@ export const MODE_VENUE: Readonly<Record<string, string>> = {
   showcase: "gala",
   pairs: "grand-prix",
   circuit: "silicon-bus",
+  aurora: "aurora-lake",
 };
 
 /**
