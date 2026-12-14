@@ -4,6 +4,7 @@ const Arena = preload("res://scripts/arena.gd")
 const Skater = preload("res://scripts/skater.gd")
 const Podium = preload("res://scripts/podium.gd")
 const KissCry = preload("res://scripts/kiss_cry.gd")
+const ResultReveal = preload("res://scripts/result_reveal.gd")
 const SimSpace = preload("res://scripts/sim_space.gd")
 const Shot = preload("res://scripts/shot.gd")
 const DirectorCam = preload("res://scripts/director_cam.gd")
@@ -28,6 +29,7 @@ var podium: Node3D
 # scripts/kiss_cry.gd: the bench after a career program, before the podium (game/kisscry.ts).
 var kiss_cry: Node3D
 var kiss_cry_done := false
+var result_reveal: Control
 # game/warmup.ts: the event's field on the ice before a career program, by name.
 var warmup_skaters := {}
 var partner: Node3D
@@ -541,6 +543,9 @@ func build_ui() -> void:
 	menu_material.shader = load("res://shaders/menu.gdshader")
 	overlay.material = menu_material
 	root.add_child(overlay)
+	result_reveal = ResultReveal.new()
+	root.add_child(result_reveal)
+	result_reveal.continue_requested.connect(finish_result_reveal)
 	var layout := MarginContainer.new()
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layout.add_theme_constant_override("margin_left",70)
@@ -769,6 +774,9 @@ func _has_open_file_dialog(node: Node = self) -> bool:
 	return false
 
 func show_page(page: String) -> void:
+	if page != "result" and result_reveal:
+		result_reveal.clear()
+		notice.show()
 	# The demonstration's controller belongs to the ice, never over a menu.
 	if pad_overlay: pad_overlay.update_pad(null)
 	if page != "result" and podium and podium.visible:
@@ -1233,6 +1241,7 @@ func show_page(page: String) -> void:
 				for id in kiss_cry.present(CHARACTERS[character].path,current_skin(),frame.result.kissAndCry):
 					link.send("motionTrack",{"options":{"id":id}})
 				skater.visible = false
+			begin_result_reveal()
 		else:
 			present_podium()
 		# game/story.ts: the chapter's ending for a career run, and the season's after the championship.
@@ -1274,6 +1283,35 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Skate again",func():start_game(active_mode,event_index)))
 		menu.add_child(button("Save performance replay",func():link.send("export")))
 		menu.add_child(button("Return to the rink menu",func():show_page("home")))
+
+func begin_result_reveal() -> void:
+	overlay.hide()
+	stop_all_vibration()
+	clear_pending_inputs()
+	director.skip_intro()
+	partner.hide()
+	coach_box.hide()
+	hud_time.hide()
+	ribbon.hide()
+	notice.hide()
+	if not result_reveal.visible:
+		var athlete_name := "Your career skater"
+		var who: Variant = frame.get("who")
+		if who is Dictionary and not str(who.get("name", "")).is_empty():
+			athlete_name = str(who.name)
+		result_reveal.begin(frame.result, athlete_name)
+	result_reveal.update_clock(kiss_cry.clock, kiss_cry.marks_at())
+
+func finish_result_reveal() -> void:
+	if not result_reveal.visible:
+		return
+	result_reveal.clear()
+	kiss_cry.clear()
+	kiss_cry_done = true
+	skater.visible = true
+	notice.show()
+	clear_pending_inputs()
+	show_page("result")
 
 ## A place, a name and a number, one row each; your own row in gold.
 func show_table(rows: Array, column: String) -> void:
@@ -1968,6 +2006,8 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	event_index = index
 	playing = false
 	instant_replay.clear()
+	result_reveal.clear()
+	notice.show()
 	podium.clear()
 	kiss_cry.clear()
 	kiss_cry_done = false
@@ -2569,6 +2609,8 @@ func update_hud() -> void:
 		coach_tip.text = "A fall is part of skating. "+str(frame.get("recover","Tap Space / A to get up."))
 
 func toggle_instant_replay() -> void:
+	if result_reveal.visible:
+		return
 	if instant_replay.active:
 		var back := instant_replay.stop()
 		var restored = back.get("frame")
@@ -2753,6 +2795,21 @@ func navigate_back() -> void:
 		show_page("home")
 
 func _input(event: InputEvent) -> void:
+	# Consume the press before the results button exists, preventing an accidental second selection.
+	if result_reveal != null and result_reveal.visible:
+		if event is InputEventKey:
+			if event.pressed and not event.echo:
+				if event.physical_keycode == KEY_F11:
+					toggle_fullscreen()
+				elif event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
+					finish_result_reveal()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START]:
+				finish_result_reveal()
+			get_viewport().set_input_as_handled()
+			return
 	if photo_mode and event is InputEventKey and event.pressed:
 		match event.keycode:
 			KEY_F12: save_photo()
@@ -2857,9 +2914,14 @@ func _process(dt: float) -> void:
 	presentation_clock += dt
 	# The kiss-and-cry has run its sequence: off the bench, onto the podium.
 	if kiss_cry.finished:
-		kiss_cry.clear()
-		kiss_cry_done = true
-		present_podium()
+		if result_reveal.visible:
+			finish_result_reveal()
+		else:
+			kiss_cry.clear()
+			kiss_cry_done = true
+			present_podium()
+	if result_reveal.visible:
+		result_reveal.update_clock(kiss_cry.clock, kiss_cry.marks_at())
 	if instant_replay.active:
 		var r_state := instant_replay.step(dt,skater,camera)
 		broadcast.set_replay_state(r_state)
@@ -2879,16 +2941,13 @@ func _process(dt: float) -> void:
 		if ghost_skater != null and ghost_skater.visible and ghost_label != null and ghost_label.visible:
 			ghost_label.position = ghost_skater.position + Vector3(0.0, 2.22, 0.0)
 		fill_audio()
-		if coach_box: coach_box.visible = not overlay.visible
-		hud_time.visible = not overlay.visible
+		if coach_box: coach_box.visible = not overlay.visible and not result_reveal.visible
+		hud_time.visible = not overlay.visible and not result_reveal.visible
 	if boot_test:
 		test_seconds += dt
 		if not frame.is_empty() and frame.finished and test_stage == 0:
 			test_stage = 1
 			if frame.routine != null and int(frame.routine.index)==3:
-				if not await smoke_protocol_ui():
-					get_tree().quit(1)
-					return
 				print("GODOT_SMOKE_PASS: live Ice Lab completed the three-element career routine; traces=",arena.trace_count)
 				# scripts/kiss_cry.gd: the bench first, its sequence played through, then the podium.
 				if not kiss_cry.running or not kiss_cry.visible or skater.visible:
@@ -2911,6 +2970,10 @@ func _process(dt: float) -> void:
 					get_tree().quit(1)
 					return
 				print("GODOT_PODIUM_PASS: ",", ".join(podium.places.map(func(p): return "%d %s (%s)" % [p.place,p.name,str(p.model).get_file()])))
+				# The full protocol becomes interactive after the bench sequence.
+				if not await smoke_protocol_ui():
+					get_tree().quit(1)
+					return
 				# Second stage: the same live engine, in pairs mode.
 				test_stage = 2
 				test_seconds = 0.0
@@ -3263,6 +3326,14 @@ func update_carve_haptics(dt: float) -> void:
 		Input.start_joy_vibration(joy,carve_weak,skid_strong,.095)
 
 func update_camera(dt: float) -> void:
+	if kiss_cry.visible:
+		camera.cull_mask = 3
+		var focus: Vector3 = kiss_cry.frame_camera(camera)
+		director.reset(camera.position, focus, camera.fov)
+		broadcast.set_screen_fx({"speed_norm":0.0,"celebrate":0.0,"impact":0.0,"vignette":.16})
+		arena.update_mirror(camera)
+		arena.update_crowd(kiss_cry.global_position, dt)
+		return
 	camera.cull_mask = 1 if camera_mode==2 and not overlay.visible else 3
 	var s: Dictionary = frame.state
 	var velocity := SimSpace.direction(s.vel.x,s.vel.y)

@@ -23,6 +23,26 @@ var coach_playing := -1
 var total := 0.0
 var running := false
 var finished := false
+var track_wait := 0.0
+const TRACK_WAIT_LIMIT := 2.0
+
+# Read the wait from the authored sequence, so marks and reactions share one clock.
+func marks_at() -> float:
+	var wait := 0.0
+	for clip in sequence:
+		if str(clip.get("clip", "")) != "kc.wait":
+			break
+		wait += maxf(0.0, float(clip.get("seconds", 0.0)))
+	return wait
+
+# A quiet two-shot leaves the lower third clear for marks. Never targets the hidden rink actor.
+func frame_camera(camera: Camera3D) -> Vector3:
+	var u := smoothstep(0.0, maxf(total, .001), clock)
+	var focus := to_global(Vector3(0.0, .95, 0.0))
+	camera.global_position = to_global(Vector3(lerpf(.28, .08, u), 1.38, lerpf(4.6, 4.15, u)))
+	camera.fov = 36.0
+	camera.look_at(focus, Vector3.UP)
+	return focus
 
 func _mat(color: Color, metallic := 0.0, roughness := 0.5, emission := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -245,6 +265,15 @@ func play_track(track: Dictionary) -> void:
 func _process(dt: float) -> void:
 	if not running:
 		return
+	# Start poses and marks together once the baked clips arrive. A missing reply must not trap
+	# the player at the bench: after this short grace period, the presentation still completes.
+	if clock == 0.0 and track_wait < TRACK_WAIT_LIMIT:
+		var tracks_ready := sequence.all(func(x): return tracks.has(str(x.clip)))
+		if coach != null:
+			tracks_ready = tracks_ready and coach_sequence.all(func(x): return tracks.has(str(x.clip)))
+		if not tracks_ready:
+			track_wait += maxf(0.0, dt)
+			return
 	clock += dt
 	var at := 0.0
 	var active := false
@@ -281,6 +310,7 @@ func clear() -> void:
 	coach_sequence = []
 	tracks.clear()
 	clock = 0.0
+	track_wait = 0.0
 	playing = -1
 	coach_playing = -1
 	running = false
