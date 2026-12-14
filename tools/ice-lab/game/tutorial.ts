@@ -91,8 +91,8 @@ export interface StepMemory {
 }
 const freshMemory = (): StepMemory => ({ pushes: 0, stroking: false, armed: false, scraped: false, wind: 0, quiet: 0, wound: false, landedBase: null, landed: false, sides: 0, reached: 0, swept: 0, bearing: null, legs: 1 });
 
-/** A place on the ice a step asks for: a marker to reach, a cone to round, a checkpoint to pass; r in metres. */
-export interface TutorialTarget { x: number; y: number; r: number; kind: "marker" | "cone" | "checkpoint" }
+/** A place on the ice a step asks for: a marker to reach, a cone to round, a checkpoint to pass, or a frozen bubble ring; r in metres. */
+export interface TutorialTarget { x: number; y: number; r: number; kind: "marker" | "cone" | "checkpoint" | "bubble" }
 
 /**
  * Where a step puts the skater for each try: m/s along her heading (negative:
@@ -160,10 +160,10 @@ export const RETRY_S = 1;
 export const ENTRY_SPENT = 0.6, ENTRY_LONGEST = 12;
 
 export const speed = (s: SkaterState) => Math.hypot(s.vel.x, s.vel.y);
-const backward = (s: SkaterState) => s.vel.x * s.heading.x + s.vel.y * s.heading.y < -0.5;
-const onIce = (s: SkaterState) => !s.fallen && s.jump.phase !== JUMP_PHASE.Air;
+export const backward = (s: SkaterState) => s.vel.x * s.heading.x + s.vel.y * s.heading.y < -0.5;
+export const onIce = (s: SkaterState) => !s.fallen && s.jump.phase !== JUMP_PHASE.Air;
 export const settled = (s: SkaterState) => !s.fallen && s.jump.phase === JUMP_PHASE.None && s.move === MOVE.None;
-const skidding = (s: SkaterState) => s.blade.some(b => b.inContact && b.regime === REGIME.Skid);
+export const skidding = (s: SkaterState) => s.blade.some(b => b.inContact && b.regime === REGIME.Skid);
 /** Setups whose stops come from the feet: the pad has no brake there, so a brake is not a scrape. */
 const feetSetup = (setup: Setup | null) => setup === "simulation" || setup === "experimental" || setup === "diggate";
 const exp = (c: HowContext) => c.setup === "experimental" || c.setup === "diggate";
@@ -201,7 +201,7 @@ const CENTRE = { x: (RINK.minX + RINK.maxX) / 2, y: (RINK.minY + RINK.maxY) / 2 
 export const CHECKPOINTS = [{ x: 16, y: CENTRE.y - 16 }, { x: 16, y: CENTRE.y + 16 }, { x: -16, y: CENTRE.y + 16 }, { x: -16, y: CENTRE.y - 16 }];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** m inside game/rink.ts's boards (negative: past them): its rounded rectangle as a distance field. */
 export function insideBoards(x: number, y: number): number {
   const { minX, maxX, minY, maxY, corner } = RINK;

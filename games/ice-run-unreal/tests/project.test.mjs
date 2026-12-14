@@ -404,6 +404,194 @@ test('Unreal ports the presentation-only flashes, pad overlay, commentary and so
   assert.match(mode, /bRumbleOn/);
 });
 
+test('Unreal matches Godot fine powder blade spray (#186), hair roughness (#182/#183), and keeps ApplyCostume tint order', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const hairShader = readFileSync(join(godot, 'shaders/hair.gdshader'), 'utf8');
+  const sprayH = read('Source/IceRun/IceSpray.h');
+  const sprayCpp = read('Source/IceRun/IceSpray.cpp');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+
+  const sprayNum = name => Number(sprayH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(sprayNum('Amount'), Number(gd.match(/spray\.amount = (\d+)/)[1]), 'spray amount');
+  assert.equal(sprayNum('Lifetime'), Number(gd.match(/spray\.lifetime = ([\d.]+)/)[1]), 'spray lifetime');
+  assert.equal(sprayNum('SpreadDegrees'), Number(gd.match(/spray\.spread = ([\d.]+)/)[1]), 'spray spread');
+  assert.equal(sprayNum('Gravity'), Math.abs(Number(gd.match(/spray\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'spray gravity');
+  assert.equal(sprayNum('SlowestThrow'), Number(gd.match(/spray\.initial_velocity_min = ([\d.]+)/)[1]), 'spray min velocity');
+  assert.equal(sprayNum('SmallestRadius'), Number(gd.match(/spray\.scale_amount_min = ([\d.]+)/)[1]), 'spray min scale');
+  assert.equal(sprayNum('LargestRadius'), Number(gd.match(/spray\.scale_amount_max = ([\d.]+)/)[1]), 'spray max scale');
+  assert.match(gd, /fade\.offsets = PackedFloat32Array\(\[0, \.55, 1\]\)/);
+  assert.equal(sprayNum('FadeMid'), .55, 'fade_out midpoint');
+  assert.equal(sprayNum('FadeMidScale'), .75, 'fade_out mid scale');
+  assert.match(sprayCpp, /SetScalarParameterValue\(TEXT\("Roughness"\), \.8f\)/, 'powder roughness matches soft_grain');
+  assert.match(sprayCpp, /F\.Radius \* 2\.f \* Fade/, 'spray grains thin out over lifetime');
+
+  // Hair roughness matches shaders/hair.gdshader (#182/#183) and chiffon overskirt runs before
+  // hair/skin/tights so its branch never clobbers Factor.
+  const gdHairRough = Number(hairShader.match(/ROUGHNESS = ([\d.]+);/)[1]);
+  const applyCostume = skaterCpp.slice(skaterCpp.indexOf('int32 AIceSkater::ApplyCostume'), skaterCpp.indexOf('int32 AIceSkater::ApplySkates'));
+  const chiffonIdx = applyCostume.indexOf('MaterialName == TEXT("chiffon overskirt")');
+  const hairIdx = applyCostume.indexOf('*Slot == TEXT("hair")');
+  const skinIdx = applyCostume.indexOf('*Slot == TEXT("skin") || *Slot == TEXT("tights")');
+  assert.ok(chiffonIdx > 0 && hairIdx > chiffonIdx && skinIdx > hairIdx, 'chiffon overskirt handled before hair/skin/tights chain');
+  assert.equal(Number(applyCostume.slice(hairIdx, skinIdx).match(/SetScalarParameterValue\(TEXT\("RoughnessFactor"\), ([\d.]+)f\)/)[1]), gdHairRough, 'hair roughness parity');
+});
+
+test('Unreal matches Godot cold-air breath vapour (#180/#184): soft puffs on sim clock with fixed seed', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const breathH = read('Source/IceRun/IceBreath.h');
+  const breathCpp = read('Source/IceRun/IceBreath.cpp');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+  const contentPy = read('tools/build_content.py');
+
+  const breathNum = name => Number(breathH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(breathNum('Amount'), Number(gd.match(/breath_vapor\.amount = (\d+)/)[1]), 'breath amount');
+  assert.equal(breathNum('Lifetime'), Number(gd.match(/breath_vapor\.lifetime = ([\d.]+)/)[1]), 'breath lifetime');
+  assert.equal(breathNum('FixedSeed'), Number(gd.match(/breath_vapor\.seed = (\d+)/)[1]), 'breath fixed seed');
+  assert.equal(breathNum('SpreadDegrees'), Number(gd.match(/breath_vapor\.spread = ([\d.]+)/)[1]), 'breath spread');
+  assert.equal(breathNum('Buoyancy'), Number(gd.match(/breath_vapor\.gravity = Vector3\(0,([\d.]+),0\)/)[1]), 'breath buoyancy');
+  assert.equal(breathNum('SlowestDrift'), Number(gd.match(/breath_vapor\.initial_velocity_min = ([\d.]+)/)[1]), 'breath min velocity');
+  assert.equal(breathNum('FastestDrift'), Number(gd.match(/breath_vapor\.initial_velocity_max = ([\d.]+)/)[1]), 'breath max velocity');
+  assert.equal(breathNum('SmallestSize'), Number(gd.match(/breath_vapor\.scale_amount_min = ([\d.]+)/)[1]), 'breath min size');
+  assert.equal(breathNum('LargestSize'), Number(gd.match(/breath_vapor\.scale_amount_max = ([\d.]+)/)[1]), 'breath max size');
+  assert.equal(breathNum('SpreadStart'), Number(gd.match(/spread_curve\.add_point\(Vector2\(0,([\d.]+)\)\)/)[1]), 'breath spread start');
+  assert.equal(breathNum('FadePeak'), Number(gd.match(/fade\.offsets = PackedFloat32Array\(\[0,([\d.]+),1\]\)/)[1]), 'breath fade peak');
+  assert.equal(breathNum('BaseOpacity'), Number(gd.match(/mist_mat\.albedo_color = Color\(\.88,\.94,1\.0,([\d.]+)\)/)[1]), 'breath opacity');
+
+  // Sim-clock exhale timing (120 ticks/s, 1.45 rad/s, > 0.35), wind threshold (< 0.92), mouth offset and direction.
+  assert.match(frameCpp, /State\.Wind = Number\(S, TEXT\("wind"\), 1\.0\);/, 'IceFrame parses state.wind');
+  assert.match(gd, /sin\(float\(state\.get\("tick",0\)\) \/ 120\.0 \* 1\.45\) > \.35/);
+  assert.match(skaterCpp, /FMath::Sin\(double\(S\.Tick\) \/ 120\.0 \* 1\.45\) > \.35/, 'exhale follows sim tick');
+  assert.match(skaterCpp, /WindNow < \.92 \|\| bExhale/, 'breath wind threshold');
+  assert.match(skaterCpp, /Neck \+ FVector\(0\.0, \.14, -\.14\)/, 'breath mouth placement');
+  assert.match(skaterCpp, /DirFromBody\(FVector\(0\.0, \.22, -1\.0\)\)/, 'breath exhale direction');
+  assert.match(breathCpp, /Random\.Initialize\(FixedSeed\)/, 'deterministic seed reset');
+  assert.match(contentPy, /def breath_material\(\):/, 'M_Breath generated in build_content.py');
+  assert.match(contentPy, /new_material\("M_Breath"\)/, 'M_Breath asset name');
+});
+
+test('Unreal matches Godot whiter ice, warm-up tracings, glancing surround reflection (#179) and shadow-free roof (#178)', () => {
+  const iceShader = readFileSync(join(godot, 'shaders/ice.gdshader'), 'utf8');
+  const contentPy = read('tools/build_content.py');
+  const rinkCpp = read('Source/IceRun/IceRink.cpp');
+
+  // Whiter near-neutral albedo lift, 7 m cell / 2.5-8 m warm-up tracings, and glancing surround tint.
+  assert.match(iceShader, /vec3\(1\.08,1\.0,\.97\)/);
+  assert.match(contentPy, /float3\(1\.08, 1\.0, \.97\)/, 'M_Ice neutral white lift');
+  assert.match(contentPy, /\* \.94;/, 'M_Ice clean albedo scale');
+  assert.match(contentPy, /floor\(p \/ 7\.\)/, 'M_Ice 7 m tracing cells');
+  assert.match(contentPy, /2\.5 \+ h2 \* 5\.5/, 'M_Ice 2.5-8 m arc radii');
+  assert.match(contentPy, /"TracingStrength"/, 'M_Ice TracingStrength parameter');
+  assert.match(contentPy, /"OutdoorMode"/, 'M_Ice OutdoorMode parameter');
+  assert.match(contentPy, /"SurroundTint"/, 'M_Ice SurroundTint parameter');
+  assert.match(contentPy, /traced_rough\.set_editor_property\("const_b", \.25\)/, 'M_Ice tracing roughness lift');
+  assert.match(rinkCpp, /SheetMaterial->SetScalarParameterValue\(TEXT\("OutdoorMode"\), bOutdoor \? 1\.f : 0\.f\);/, 'ApplyVenue toggles OutdoorMode on sheet');
+  // Every roof/truss/fixture box passes bShadow = false (#178).
+  const roofAdds = [...rinkCpp.matchAll(/RoofParts\.Add\(Box\([^;]+\)\);/g)].map(m => m[0]);
+  assert.ok(roofAdds.length >= 5, 'roof parts registered');
+  for (const call of roofAdds) {
+    assert.match(call, /,\s*false\)\);$/, `roof part must not cast shadow: ${call}`);
+  }
+});
+
+test('Unreal matches Godot landing/fall snow burst (trigger_ice_burst) and hero rim light', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const sprayH = read('Source/IceRun/IceSpray.h');
+  const sprayCpp = read('Source/IceRun/IceSpray.cpp');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  const frameCpp = read('Source/IceRun/IceFrame.cpp');
+
+  const sprayNum = name => Number(sprayH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(sprayNum('BurstLifetime'), Number(gd.match(/landing_burst\.lifetime = ([\d.]+)/)[1]), 'burst lifetime');
+  assert.equal(sprayNum('BurstSpreadDegrees'), Number(gd.match(/landing_burst\.spread = ([\d.]+)/)[1]), 'burst spread');
+  assert.equal(sprayNum('BurstGravity'), Math.abs(Number(gd.match(/landing_burst\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'burst gravity');
+  assert.equal(sprayNum('BurstSmallestRadius'), Number(gd.match(/landing_burst\.scale_amount_min = ([\d.]+)/)[1]), 'burst min scale');
+  assert.equal(sprayNum('BurstLargestRadius'), Number(gd.match(/landing_burst\.scale_amount_max = ([\d.]+)/)[1]), 'burst max scale');
+  assert.equal(sprayNum('BurstHeavyCount'), Number(gd.match(/landing_burst\.amount = (\d+) if heavy/)[1]), 'heavy burst count');
+
+  assert.match(frameCpp, /Landed\.Height = Number\(O, TEXT\("height"\)\);/, 'IceFrame parses landed.height');
+  assert.match(sprayCpp, /void UIceSpray::Burst\(/, 'UIceSpray exposes Burst');
+  assert.match(skaterCpp, /Spray->Burst\(/, 'AIceSkater triggers landing/fall bursts');
+  assert.match(skaterCpp, /HeroRim->SetRelativeLocation\(IceSimSpace::FromBody\(FVector\(0\.0, 2\.05, 1\.15\)\)\);/, 'HeroRim position matches skater.gd');
+  assert.match(skaterCpp, /FColor::FromHex\(TEXT\("fff0da"\)\)/, 'HeroRim warm champagne colour');
+  assert.match(skaterCpp, /HeroRim->SetAttenuationRadius\(440\.f\);/, 'HeroRim 4.4 m range');
+  assert.match(skaterCpp, /HeroRim->SetCastShadows\(false\);/, 'HeroRim casts no shadow');
+});
+
+test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, crystal trim, and hidden laces under tights', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const contactShader = readFileSync(join(godot, 'shaders/contact.gdshader'), 'utf8');
+  const sparkleH = read('Source/IceRun/IceSparkle.h');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+  const contentPy = read('tools/build_content.py');
+
+  const sparkleNum = name => Number(sparkleH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
+  assert.equal(sparkleNum('Amount'), Number(gd.match(/sparkle_spray\.amount = (\d+)/)[1]), 'sparkle amount');
+  assert.equal(sparkleNum('Lifetime'), Number(gd.match(/sparkle_spray\.lifetime = ([\d.]+)/)[1]), 'sparkle lifetime');
+  assert.equal(sparkleNum('Gravity'), Math.abs(Number(gd.match(/sparkle_spray\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'sparkle gravity');
+  assert.equal(sparkleNum('SlowestThrow'), Number(gd.match(/sparkle_spray\.initial_velocity_min = ([\d.]+)/)[1]), 'sparkle min velocity');
+  assert.equal(sparkleNum('SmallestRadius'), Number(gd.match(/sparkle_spray\.scale_amount_min = ([\d.]+)/)[1]), 'sparkle min scale');
+  assert.equal(sparkleNum('LargestRadius'), Number(gd.match(/sparkle_spray\.scale_amount_max = ([\d.]+)/)[1]), 'sparkle max scale');
+  assert.equal(sparkleNum('SlipSpreadDegrees'), 34, 'hard slip spread');
+  assert.equal(sparkleNum('CarveSpreadDegrees'), 16, 'hard carve spread');
+  assert.match(skaterCpp, /Sparkle->Feed\(/, 'AIceSkater feeds sparkle glints');
+
+  // Dual-lobe cool ice-blue contact shadow matches contact.gdshader + skater.gd height fade.
+  assert.match(contactShader, /vec3\(\.05,\.14,\.23\)/);
+  assert.match(contentPy, /def contact_shadow_material\(\):/, 'M_ContactShadow generated');
+  assert.match(contentPy, /unreal\.LinearColor\(\.05, \.14, \.23, 1\.0\)/, 'M_ContactShadow cool ice-blue');
+  assert.match(skaterCpp, /ContactShadow->SetRelativeLocation\(FVector\(0\.0, 0\.0, 2\.2 - Position\.Z\)\);/, 'contact shadow stays on ice');
+  assert.match(skaterCpp, /ContactShadow->SetRelativeScale3D\(FVector\(\.8 \* \(1\.0 \+ HeightM \* \.3\)\)\);/, 'contact shadow spreads with jump height');
+
+  // Polished steel blades (0.94/0.11), champagne crystal trim (0.55/0.22), and hidden native laces under tights over boot.
+  assert.match(skaterCpp, /MetallicFactor"\), \.94f\)/, 'blade steel metallic');
+  assert.match(skaterCpp, /RoughnessFactor"\), \.11f\)/, 'blade steel roughness');
+  assert.match(skaterCpp, /MetallicFactor"\), \.55f\)/, 'crystal trim metallic');
+  assert.match(skaterCpp, /RoughnessFactor"\), \.22f\)/, 'crystal trim roughness');
+  assert.match(skaterCpp, /MaterialName == TEXT\("boot laces"\) && bHasTightsCover && !bBootColoured && !bLacesColoured/, 'native laces hidden under tights over boot');
+});
+
+test('Unreal ports fabric.gdshader (5 Atelier fabrics + AB crystals + skirt flutter), sheer.gdshader, and live cloth Motion', () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const contentPy = read('tools/build_content.py');
+  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
+
+  assert.match(contentPy, /def fabric_material\(\):/, 'M_Fabric generated');
+  assert.match(contentPy, /new_material\("M_Fabric"\)/, 'M_Fabric asset name');
+  assert.match(contentPy, /def sheer_material\(\):/, 'M_Sheer generated');
+  assert.match(contentPy, /new_material\("M_Sheer"\)/, 'M_Sheer asset name');
+  assert.match(gd, /const FABRICS := \["satin","velvet","lycra","mesh","sequin"\]/);
+  assert.match(skaterCpp, /TEXT\("satin"\), TEXT\("velvet"\), TEXT\("lycra"\), TEXT\("mesh"\), TEXT\("sequin"\)/, 'same Atelier FABRICS order');
+  assert.match(skaterCpp, /GeneratedMaterial\(TEXT\("M_Fabric"\)\)/, 'ApplyCostume binds M_Fabric');
+  assert.match(skaterCpp, /GeneratedMaterial\(TEXT\("M_Sheer"\)\)/, 'ApplyCostume binds M_Sheer for athlete sleeves');
+  assert.match(skaterCpp, /CrystalDensity \* \.6 : CrystalDensity \* CrystalDensity/, 'same bodice/sleeve/skirt crystal density ratios');
+  assert.match(skaterCpp, /S\.Vel\.Size\(\) \* \.12 \+ FMath::Abs\(S\.YawRate\) \* \.08/, 'cloth Motion driven by speed and yawRate');
+  assert.match(skaterCpp, /Cloth->SetScalarParameterValue\(TEXT\("Motion"\), ClothMotion\);/, 'updates ClothMaterials Motion every frame');
+  const foreign = skaterCpp.slice(skaterCpp.indexOf('int32 AIceSkater::ForeignMaterials'));
+  assert.match(foreign, /M_Fabric/, 'ForeignMaterials allows M_Fabric');
+  assert.match(foreign, /M_Sheer/, 'ForeignMaterials allows M_Sheer');
+});
+
+test('Unreal ports arena broadcast & atmosphere shaders: M_Glass, M_RibbonLED, M_Jumbotron, M_VolumetricBeam, M_Trace', () => {
+  const contentPy = read('tools/build_content.py');
+  const rinkCpp = read('Source/IceRun/IceRink.cpp');
+  const rinkH = read('Source/IceRun/IceRink.h');
+
+  for (const fn of ['glass_material', 'ribbon_led_material', 'jumbotron_material', 'volumetric_beam_material', 'trace_material']) {
+    assert.match(contentPy, new RegExp(`def ${fn}\\(\\):`), `build_content.py defines ${fn}`);
+  }
+  for (const mat of ['M_Glass', 'M_RibbonLED', 'M_Jumbotron', 'M_VolumetricBeam', 'M_Trace']) {
+    assert.match(contentPy, new RegExp(`new_material\\("${mat}"\\)`), `build_content.py creates ${mat}`);
+    assert.match(rinkCpp, new RegExp(mat), `IceRink.cpp loads ${mat}`);
+  }
+  assert.match(rinkH, /TObjectPtr<UProceduralMeshComponent> RinkGlass;/, 'IceRink declares RinkGlass');
+  assert.match(rinkH, /TArray<FVector2D> GrooveUVs;/, 'IceRink carries GrooveUVs for M_Trace');
+  assert.match(rinkCpp, /RibbonMaterial->SetScalarParameterValue\(TEXT\("Hype"\)/, 'RibbonLED driven by live Hype');
+  assert.match(rinkCpp, /RibbonMaterial->SetScalarParameterValue\(TEXT\("Celebrate"\)/, 'RibbonLED driven by live Celebrate');
+  assert.match(rinkCpp, /JumbotronMaterial->SetScalarParameterValue\(TEXT\("Hype"\)/, 'Jumbotron driven by live Hype');
+  assert.match(rinkCpp, /JumbotronMaterial->SetScalarParameterValue\(TEXT\("Celebrate"\)/, 'Jumbotron driven by live Celebrate');
+});
+
 test('the Unreal client keeps the bridge-first native-solver handoff explicit', () => {
   const build = read('Source/IceRun/IceRun.Build.cs');
   const gate = read('Source/IceRun/IceNativeSolver.cpp');
@@ -419,4 +607,216 @@ test('the Unreal client keeps the bridge-first native-solver handoff explicit', 
   assert.match(mode, /Native solver:/);
   // Do not silently switch the production simulation before replay parity.
   assert.match(mode, /Bridge\.Start\(Node, Host, SaveDir, Error\)/);
+});
+
+// Natural ice: venues.ts river / tarn / stones, after arena.gd add_river (and the Glacial Tarn
+// lane's add_tarn) and ice.gdshader's river_mode, ported as IceRinkNatural.cpp and M_Ice's ICE_NATURAL.
+const naturalSources = () => {
+  const arena = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const shader = readFileSync(join(godot, 'shaders/ice.gdshader'), 'utf8');
+  const cpp = read('Source/IceRun/IceRinkNatural.cpp');
+  const py = read('tools/build_content.py');
+  const start = py.indexOf('ICE_NATURAL = """');
+  assert.ok(start >= 0, 'build_content.py has ICE_NATURAL');
+  const hlsl = py.slice(start, py.indexOf('"""', start + 20));
+  // A GDScript/GLSL function or block, braces or indentation.
+  const braced = (text, head) => {
+    const i = text.indexOf(head);
+    assert.ok(i >= 0, `missing: ${head}`);
+    let depth = 0;
+    for (let k = text.indexOf('{', i); k < text.length; ++k) {
+      if (text[k] === '{') ++depth;
+      if (text[k] === '}' && --depth === 0) return text.slice(i, k + 1);
+    }
+    throw Error(`unclosed: ${head}`);
+  };
+  const indented = (text, head) => {
+    const i = text.indexOf(head);
+    assert.ok(i >= 0, `missing: ${head}`);
+    const rest = text.slice(i).split('\n');
+    const body = [rest[0]];
+    for (const line of rest.slice(1)) { if (line && !/^\s/.test(line)) break; body.push(line); }
+    return body.join('\n');
+  };
+  const numbers = text => [...text.replace(/\/\/[^\n]*|#[^\n]*/g, '').matchAll(/(?<![\w.])(\d+\.\d*|\.\d+|\d+)(?![\w.])/g)].map(m => Number(m[1]));
+  return {arena, shader, cpp, py, hlsl, braced, indented, numbers, tarn: arena.includes('func add_tarn(')};
+};
+
+test('M_Ice natural ice is ice.gdshader river_mode, number for number', () => {
+  const {shader, hlsl, braced, numbers} = naturalSources();
+  const river = ['float river_centre', 'float river_half', 'float bed_y', 'vec4 pebbles', 'vec3 stone_tone', 'vec4 stones_of', 'vec3 river_bed', 'if(river_mode>.5){'].map(h => braced(shader, h)).join('\n');
+  const ported = new Set(numbers(hlsl));
+  // Not ported: the normal map's ripple (noise(p*24)), as the rink's own; and main's bed floor (.1),
+  // which the tarn lane's shader raises to .12 for river and tarn alike.
+  const allowed = new Set([24, ...(shader.includes('tarn_mode') ? [] : [.1])]);
+  const missing = [...new Set(numbers(river))].filter(n => !ported.has(n) && !allowed.has(n));
+  assert.deepEqual(missing, [], `ICE_NATURAL lacks ice.gdshader's ${missing.join(', ')}`);
+  // The ice, the water and the stones work in Godot's own frame: Unreal's (X, Y, Z) cm is Godot's (x, z, y) m.
+  assert.match(hlsl, /float3 world = float3\(WP\.x, WP\.z, WP\.y\) \* \.01;/);
+  assert.match(hlsl, /refract\(-to_eye, float3\(0\., 1\., 0\.\), 1\. \/ 1\.31\)/);
+  // Up to four stones and four bubble rings, as the tarn lane's arrays: every parameter IceRinkNatural
+  // sets is one build_content.py makes.
+  const {cpp, py} = naturalSources();
+  const set = [...cpp.matchAll(/Set(?:Scalar|Vector)ParameterValue\((?:FName\(\*FString::Printf\()?TEXT\("([^"]+)"\)/g)].map(m => m[1]);
+  assert.ok(set.length >= 12, `IceRinkNatural sets ${set.length} parameters`);
+  for (const name of set) assert.ok(py.includes(`"${name}"`), `build_content.py makes ${name}`);
+  assert.match(hlsl, /float3 SC\[4\] = \{S0, S1, S2, S3\};/);
+  assert.match(hlsl, /float3 RG\[4\] = \{G0, G1, G2, G3\};/);
+  if (shader.includes('stone_count')) assert.match(shader, /uniform vec3 stone_centres\[4\];/);
+  // Off natural ice the rink passes straight through.
+  assert.match(hlsl, /if \(RiverMode < \.5\) return RinkAlbedo;/);
+});
+
+test('Unreal dresses natural ice as arena.gd add_river: the river, its banks, stones, woods and sun', () => {
+  const {arena, cpp, py, indented, numbers} = naturalSources();
+  const num = (text, re) => Number(text.match(re)[1]);
+  assert.equal(num(cpp, /RiverHalfWidth = ([\d.]+);/), num(arena, /const RIVER_HALF := ([\d.]+)/));
+  // river_centre and river_half: the same bends, the same widths.
+  assert.deepEqual(numbers(cpp.match(/double RiverCentre\(double X\)[\s\S]*?\n\t\}/)[0]), numbers(indented(arena, 'static func river_centre(')));
+  assert.deepEqual(numbers(cpp.match(/double RiverHalf\(double X\) \{[^\n]*/)[0]), numbers(indented(arena, 'static func river_half(')));
+  // boulder_shape: the stone runs on .35 m below the ice; venues.ts may leave out r 1.4 and height 1.25.
+  const shape = indented(arena, 'static func boulder_shape(');
+  assert.equal(num(cpp, /StoneBelow = ([\d.]+);/), num(shape, /var below := ([\d.]+)/));
+  assert.equal(num(cpp, /StoneHeight = ([\d.]+);/), num(shape, /get\("height",([\d.]+)\)/));
+  assert.equal(num(cpp, /StoneRadius = ([\d.]+);/), num(shape, /get\("r",([\d.]+)\)/));
+  // bank_height and the banks' rows; the river's pines and shore stones; the long sheet.
+  // (the C++ ternaries test the other way round, so as multisets; its noise's .012 and 4 octaves are add_river's)
+  const sorted = list => [...list].sort((a, b) => a - b);
+  assert.deepEqual(sorted(numbers(cpp.match(/double BankHeight\([\s\S]*?\n\t\}/)[0]).filter(n => n !== 4 && n !== .012)), sorted(numbers(indented(arena, 'static func bank_height('))));
+  assert.match(indented(arena, 'func add_river('), /noise\.frequency = \.012\n\tnoise\.fractal_octaves = 4/);
+  const rows = text => text.match(/\[(-4\.0, ?-2\.0[^\]]*)\]/)[1].split(',').map(Number);
+  assert.deepEqual(rows(cpp.replace(/\{(-4\.0, -2\.0[^}]*)\}/, '[$1]')), rows(arena));
+  assert.equal(num(cpp, /while \(Planted < (\d+)\)\n\t\t\{\n\t\t\tconst double X = Woods/), num(arena, /while transforms\.size\(\) < (\d+):\n\t\tvar x := rng\.randf_range\(-320/));
+  assert.equal(num(cpp, /for \(int32 K = 0; K < (\d+); \+\+K\)\n\t\t\{\n\t\t\tconst double X = Shore/), num(arena, /for k in (\d+):\n\t\tvar x := rng\.randf_range\(-160/));
+  const plane = arena.match(/Vector2\((\d+),(\d+)\) if on_river/);
+  assert.deepEqual([num(cpp, /SheetLength = ([\d.]+);/), num(cpp, /SheetWidth = ([\d.]+);/)], [Number(plane[1]), Number(plane[2])]);
+  // The low winter sun, the warm-up arcs left on the river, and the day sky's bands.
+  const sun = arena.match(/Vector3\((-?\d+),(-?\d+),0\) if on_river/) ?? arena.match(/else \(Vector3\((-?\d+),(-?\d+),0\) if on_river/);
+  assert.deepEqual(cpp.match(/RiverSun\[2\] = \{([^}]+)\}/)[1].split(',').map(Number), [Number(sun[1]), Number(sun[2])]);
+  assert.equal(num(cpp, /RiverTracings = ([\d.]+);/), num(arena, /[,(]\s*(\.\d+) if on_river else 1\.0/));
+  for (const hex of ['4f7fb8', 'c9d6e4', '8d9aa8']) assert.ok(arena.includes(`Color("${hex}")`) && cpp.includes(`"${hex}"`), hex);
+  // No boards, no slab, no outdoor rink's string lights on natural ice; the free run may choose it.
+  const rink = read('Source/IceRun/IceRink.cpp');
+  assert.match(rink, /SetNaturalIce\(Venue, L\);/);
+  assert.match(rink, /if \(bOutdoor && !bNaturalIce\)/);
+  assert.match(cpp, /Boards->SetVisibility\(!bRiver\);/);
+  assert.match(cpp, /FloorSlab->SetVisibility\(!bRiver\);/);
+  assert.match(read('Source/IceRun/IceRunGameMode.cpp'), /RunMode == TEXT\("free"\) && !FreeVenue\.IsEmpty\(\)\)\n\t\{\n\t\tOptions->SetStringField\(TEXT\("venue"\), FreeVenue\);/);
+  for (const material of ['rock_material()', 'snow_material()', 'sky_material()', 'tinted_material()']) assert.ok(py.includes(`\n    ${material}\n`), material);
+  // Presentation only: nothing here reaches the sim.
+  assert.doesNotMatch(cpp, /Bridge|FIceState|Send\(/);
+});
+
+test('Unreal dresses the Glacial Tarn as add_tarn: shore, basin, ridges, golden sun, erratics', {skip: !naturalSources().tarn && 'the Glacial Tarn lane (add_tarn) has not landed in this tree'}, () => {
+  const {arena, shader, cpp, hlsl, indented, numbers} = naturalSources();
+  assert.deepEqual(numbers(cpp.match(/double TarnShoreRadius\(double A\)[\s\S]*?\n\t\}/)[0]), numbers(indented(arena, 'static func tarn_shore_radius(')));
+  const sorted = list => [...list].sort((a, b) => a - b);
+  assert.deepEqual(sorted(numbers(cpp.match(/double TarnHeight\([\s\S]*?\n\t\}/)[0]).filter(n => n !== 4 && n !== .011)), sorted(numbers(indented(arena, 'static func tarn_height('))));
+  const ridges = indented(arena, 'func add_alpine_ridges(');
+  const crest = s => numbers(s.match(/(?:var peaks := |const double Ridge = )([^\n]*)/)[1]);
+  assert.deepEqual(crest(cpp), crest(ridges));
+  for (const hex of ['1f2a3e', '364258', 'f7c392', '5e7498', '13264c', '8c7d78', '2b3545']) assert.ok(arena.includes(`Color("${hex}")`) && cpp.includes(`"${hex}"`), hex);
+  const sun = arena.match(/Vector3\((-?\d+),(-?\d+),0\) if is_tarn/);
+  assert.deepEqual(cpp.match(/TarnSun\[2\] = \{([^}]+)\}/)[1].split(',').map(Number), [Number(sun[1]), Number(sun[2])]);
+  assert.equal(Number(cpp.match(/TarnTracings = ([\d.]+);/)[1]), Number(arena.match(/(\.\d+) if is_tarn else \(\.\d+ if on_river/)[1]));
+  assert.equal(Number(cpp.match(/while \(Planted < (\d+)\)\n\t\t\{\n\t\t\tconst double A = Woods/)[1]), Number(arena.match(/while transforms\.size\(\) < (\d+):\n\t\tvar ang := rng\.randf\(\) \* TAU\n\t\tvar u := 6\.0/)[1]));
+  // The tarn's water, rock and snow in the ice, as the lane's ice.gdshader.
+  for (const v of ['1.05,.46,.19', '.006,.024,.064', '.13,.15,.18', '.28,.31,.35', '.92,.88,.84']) {
+    assert.ok(shader.replace(/\s/g, '').includes(v), `ice.gdshader ${v}`);
+    assert.ok(hlsl.replace(/\s/g, '').includes(v.split(',').map(n => String(Number(n)).replace(/^0\./, '.')).join(',')), `ICE_NATURAL ${v}`);
+  }
+});
+
+// skater.gd's named spin and flight shapes (layback, catch-foot, Biellmann, cannonball, pancake,
+// broken leg, crossed ankles, Tano, Rippon) and IceSkater's port of them, compared number for number.
+const shapeSources = () => {
+  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
+  const cpp = read('Source/IceRun/IceSkater.cpp');
+  const between = (text, from, to) => {
+    const start = text.indexOf(from);
+    assert.ok(start >= 0, `missing: ${from}`);
+    const end = text.indexOf(to, start + from.length);
+    assert.ok(end > start, `missing after ${from}: ${to}`);
+    return text.slice(start, end);
+  };
+  return {gd, cpp, between};
+};
+// One vector's components, written the same way in either language: side -> s, numbers as numbers.
+const component = c => c.replace(/\s+/g, '').replace(/\bSide\b|\bside\b/g, 's').replace(/\d*\.\d+|\d+/g, m => String(Number(m)));
+const vectors = (text, ctor) => [...text.matchAll(new RegExp(`\\b${ctor}\\(([^()]*)\\)`, 'g'))]
+  .map(m => m[1].split(',').map(component))
+  .filter(v => v.length === 3 && v.every(c => /^-?(s\*)?[\d.]+$/.test(c)))
+  .map(v => v.join(','));
+
+test('Unreal follows skater.gd follow_shapes: the same drivers, thresholds and sim constants', () => {
+  const {gd, cpp, between} = shapeSources();
+  const gdShapes = between(gd, 'func follow_shapes(', '\nfunc spring_step(');
+  const cppShapes = between(cpp, 'void AIceSkater::FollowShapes(', '\ndouble AIceSkater::CheckoutProgress(');
+  // Every band the weights are read through, in order.
+  const bands = (text, fn) => [...text.matchAll(new RegExp(`${fn}\\(\\s*([-\\d.]+)\\s*,\\s*([-\\d.]+)\\s*,`, 'g'))].map(m => `${Number(m[1])}..${Number(m[2])}`);
+  const gdBands = bands(gdShapes, 'smoothstep');
+  assert.ok(gdBands.length >= 9, `follow_shapes reads ${gdBands.length} bands`);
+  assert.deepEqual(bands(cppShapes, 'Smooth'), gdBands);
+  // What drives them: the sim's spin, knee, raise, variation, jump inertia and the arm focus.
+  for (const field of ['"position"', '"inertia"', '"variation"', 'state.knee', 'state.jump.inertia', 'arm_style', 'state.yawRate']) assert.ok(gdShapes.includes(field), `follow_shapes reads ${field}`);
+  assert.match(gd, /state\.get\("freeRaise"\)/);
+  for (const field of ['State.SpinInertia', 'State.Knee', 'State.JumpInertia', 'ArmStyle', 'State.YawRate', 'SpinVariation', 'FreeRaise']) assert.ok(cppShapes.includes(field), `FollowShapes reads ${field}`);
+  assert.match(cpp, /TryGetNumberField\(TEXT\("freeRaise"\), Raise\)/);
+  assert.match(cpp, /TryGetNumberField\(TEXT\("variation"\), Variation\)/);
+  // Presentation only: neither writes the sim's state.
+  assert.doesNotMatch(gdShapes, /\bstate(\.\w+)+\s*=[^=]/);
+  assert.doesNotMatch(cppShapes, /\bState\.\w+\s*=[^=]/);
+  // The sim's own numbers, transcribed in both clients.
+  const moves = readFileSync(join(root, '../../tools/ice-lab/sim/moves.ts'), 'utf8');
+  const params = readFileSync(join(root, '../../tools/ice-lab/sim/params.ts'), 'utf8');
+  const list = (text, re) => text.match(re)[1].split(',').map(Number);
+  assert.deepEqual(list(gd, /SPIN_INERTIA_SCALE: Array\[float\] = \[([^\]]+)\]/), list(moves, /SPIN_INERTIA_SCALE = \[([^\]]+)\]/));
+  assert.deepEqual(list(cpp, /SpinInertiaScale\[3\] = \{([^}]+)\}/), list(moves, /SPIN_INERTIA_SCALE = \[([^\]]+)\]/));
+  assert.deepEqual(list(gd, /SPIN_VARIATION_SCALE: Array\[float\] = \[([^\]]+)\]/), list(moves, /SPIN_VARIATION_SCALE = \[([^\]]+)\]/));
+  assert.deepEqual(list(cpp, /SpinVariationScale\[3\] = \{([^}]+)\}/), list(moves, /SPIN_VARIATION_SCALE = \[([^\]]+)\]/));
+  const split = Number(moves.match(/SPLIT_RAISE = ([\d.]+)/)[1]);
+  assert.equal(Number(gd.match(/const SPLIT_RAISE := ([\d.]+)/)[1]), split);
+  assert.equal(Number(cpp.match(/constexpr double SplitRaise = ([\d.]+)/)[1]), split);
+  const sitKnee = Number(params.match(/spinSitKnee: ([\d.]+)/)[1]);
+  assert.equal(Number(gd.match(/const SPIN_SIT_KNEE := ([\d.]+)/)[1]), sitKnee);
+  assert.equal(Number(cpp.match(/constexpr double SpinSitKnee = ([\d.]+)/)[1]), sitKnee);
+  for (const [g, c] of [['SHAPE_RATE', 'ShapeRate'], ['CATCH_MEMORY', 'CatchMemory'], ['AIR_SETTLED', 'AirSettledRate']]) {
+    assert.equal(Number(cpp.match(new RegExp(`constexpr double ${c} = ([\\d.]+)`))[1]), Number(gd.match(new RegExp(`const ${g} := ([\\d.]+)`))[1]), g);
+  }
+});
+
+test('Unreal poses the named shapes as skater.gd does: every target, knee and weight', () => {
+  const {gd, cpp, between} = shapeSources();
+  // Each limb target and the weight it is blended by, finish-fade (kept) included.
+  const pascal = name => name.replace(/(^|_)([a-z])/g, (_, __, ch) => ch.toUpperCase());
+  const gdTargets = [...gd.matchAll(/\.lerp\(Vector3\(([^()]*)\)(?:\.normalized\(\))?,\s*([a-z_]+_w|up_arm)(\*kept)?\)/g)]
+    .map(m => `${m[1].split(',').map(component).join(',')}@${pascal(m[2])}${m[3] ? '*Kept' : ''}`).sort();
+  const cppTargets = [...cpp.matchAll(/Lerp\(\w+, FVector\(([^()]*)\)(?:\.GetSafeNormal\(\))?, (\w+W|UpArm)( \* Kept)?\)/g)]
+    .map(m => `${m[1].split(',').map(component).join(',')}@${m[2]}${m[3] ? '*Kept' : ''}`).sort();
+  // 16 arm (elbow and hand), 6 free-foot and 6 knee targets.
+  assert.ok(gdTargets.length >= 28, `skater.gd blends ${gdTargets.length} shape targets`);
+  assert.deepEqual(cppTargets, gdTargets);
+  // The crossed ankles: the landing foot under the hip, the free one over in front of it.
+  assert.match(gd, /Vector3\(side\*\.015,\.22,\.02\) if landing_leg else Vector3\(-side\*\.05,\.26,-\.05\),cross_w/);
+  assert.match(cpp, /bLandingLeg \? FVector\(Side \* \.015, \.22, \.02\) : FVector\(-Side \* \.05, \.26, -\.05\), CrossW/);
+  // Tano: the arm across from the landing leg; Rippon: both.
+  assert.match(gd, /var up_arm := rippon_w\+\(tano_w if i!=int\(state\.supportFoot\) else 0\.0\)/);
+  assert.match(cpp, /const double UpArm = RipponW \+ \(I != S\.SupportFoot \? TanoW : 0\.0\);/);
+  // The trunk's shapes, vector for vector and in order: layback, Biellmann, then the three sits.
+  const gdTrunk = between(gd, '# The named shapes (follow_shapes) over the basic positions.', '\tif pose_low:');
+  const cppTrunk = between(cpp, "// skater.gd's named shapes (FollowShapes) over the basic positions.", '\tif (bPoseLow)');
+  const gdTrunkVectors = vectors(gdTrunk, 'Vector3');
+  assert.ok(gdTrunkVectors.length >= 15, `the trunk's shapes hold ${gdTrunkVectors.length} vectors`);
+  assert.deepEqual(vectors(cppTrunk, 'FVector'), gdTrunkVectors);
+  for (const [g, c] of [['[cannonball_w,.45', '{CannonballW, .45'], ['[pancake_w,.52', '{PancakeW, .52'], ['[broken_w,.50', '{BrokenW, .50']]) {
+    assert.ok(gdTrunk.includes(g), g);
+    assert.ok(cppTrunk.includes(c), c);
+  }
+});
+
+test('the skirt flares by the spin in both clients: radius x rate squared x SKIRT_FLARE', () => {
+  const {gd, cpp} = shapeSources();
+  assert.match(gd, /radius\*spin_rate\*spin_rate\*SKIRT_FLARE/);
+  assert.match(cpp, /Radius \* SpinRateNow \* SpinRateNow \* SkirtFlare/);
+  assert.equal(Number(cpp.match(/constexpr double SkirtFlare = ([\d.]+)/)[1]), Number(gd.match(/const SKIRT_FLARE := ([\d.]+)/)[1]));
 });

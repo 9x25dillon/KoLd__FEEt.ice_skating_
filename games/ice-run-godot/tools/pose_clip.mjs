@@ -22,11 +22,15 @@ const skatesField=skatesArg?{skates:lookOf(skatesArg)}:{};
 const e=new IceEngine();
 // --stone: on the frozen river (game/venues.ts), strokes straight at its boulder and a glide into it.
 const stoneArg=process.argv.includes('--stone');
+// --tarn: on The Glacial Tarn (game/venues.ts "alpine-tarn"), carves a figure-8 arc past the West and East erratics.
+const tarnArg=process.argv.includes('--tarn');
+// --silicon: on The Silicon Bus (game/venues.ts "silicon-bus"), carves an upright S-route weaving past U1, C1, U2, and L1.
+const siliconArg=process.argv.includes('--silicon');
 // --setup=<id>: a game/setups.ts setup, as the player picks it; any setup ends Beginner mode, and with
 // it the learner's boards (Params.boardsAssistMode), except Full Repertoire.
 const setupArg=process.argv.find(a=>a.startsWith('--setup='))?.slice(8);
 if(setupArg)e.configure({setup:setupArg});
-e.start({mode:'free',...(stoneArg?{venue:'frozen-river'}:{})});
+e.start(siliconArg?{mode:'circuit'}:{mode:'free',...(tarnArg?{venue:'alpine-tarn'}:stoneArg?{venue:'frozen-river'}:{})});
 // --transfer: the legs move the load between the blades over time (weightTransferMode 1).
 if(process.argv.includes('--transfer'))e.params={...e.params,weightTransferMode:1};
 // --cross-place: crossover places the outside blade past the skating blade's line (crossPlaceMode 1).
@@ -61,6 +65,36 @@ if(process.argv.includes('--strokes')){
  console.log(JSON.stringify({ticks:frames.length,marks,fallen:frames.filter(f=>f.state.fallen).length,speed:Math.hypot(s.vel.x,s.vel.y)}));
  process.exit(0);
 }
+if(tarnArg){
+ // Start south of the West Stone facing +x, carve round it, glide through the central bubble waist, and wrap the East Stone upright.
+ e.state=createState(e.params,5.0);
+ e.state.pos={x:-9.5,y:12.0};
+ for(const b of e.state.blade){b.contact={...e.state.pos};}
+ run('tarn approach',60,()=>({lean:.22,weight:.5,knee:.45}));
+ run('west stone outside carve',240,i=>({lean:.26,weight:.5,knee:.48,push:i===0,pushFoot:1}));
+ run('waist edge flip',110,()=>({lean:0,weight:.5,knee:.42}));
+ run('east stone inside carve',240,i=>({lean:-.24,weight:.5,knee:.48,push:i===0,pushFoot:0}));
+ run('north glide',110,()=>({lean:0,weight:.5,knee:.42}));
+ const minGap=Math.min(...frames.flatMap(f=>e.stones.map(st=>Math.hypot(f.state.pos.x-st.x,f.state.pos.y-st.y)-st.r)));
+ writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,frames}));
+ console.log(JSON.stringify({ticks:frames.length,venue:'alpine-tarn',stones:e.stones.length,marks,minGap:+minGap.toFixed(3),fallen:frames.filter(f=>f.state.fallen).length}));
+ process.exit(0);
+}
+if(siliconArg){
+ // Start on the south power rail facing +x, carve north around C1, glide through CLK (0,18), and curve past U1 upright.
+ e.state=createState(e.params,5.0);
+ e.state.pos={x:-4.0,y:6.0};
+ for(const b of e.state.blade){b.contact={...e.state.pos};}
+ run('vcc power rail',80,()=>({lean:.20,weight:.5,knee:.44}));
+ run('east capacitor carve',220,i=>({lean:.26,weight:.5,knee:.48,push:i===0,pushFoot:1}));
+ run('clock gate straight',120,()=>({lean:0,weight:.5,knee:.42}));
+ run('west processor carve',220,i=>({lean:-.24,weight:.5,knee:.48,push:i===0,pushFoot:0}));
+ run('bus exit glide',100,()=>({lean:0,weight:.5,knee:.42}));
+ const minGap=Math.min(...frames.flatMap(f=>e.stones.map(st=>Math.hypot(f.state.pos.x-st.x,f.state.pos.y-st.y)-st.r)));
+ writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,frames}));
+ console.log(JSON.stringify({ticks:frames.length,venue:'silicon-bus',stones:e.stones.length,marks,minGap:+minGap.toFixed(3),fallen:frames.filter(f=>f.state.fallen).length}));
+ process.exit(0);
+}
 if(stoneArg){
  const stone=e.stones[0];
  e.state.pos={x:stone.x-15,y:stone.y};
@@ -68,12 +102,23 @@ if(stoneArg){
  for(let k=0;k<3;k++){const foot=k%2,other=1-foot;run(`push off the ${foot?'right':'left'}`,72,i=>({lean:0,weight:i<24?.5:other,knee:.55,push:i===0,pushFoot:foot}));}
  const before=e.events.length;
  run('glide into the stone',360,()=>({lean:0,weight:.5,knee:.4}));
+ // Then she gets up and skates away. Down (Simulation), a fresh press of push stands her where she fell,
+ // still facing the stone (solver.ts §0); Beginner has already stopped her on her feet at its face.
+ const downAtStone=e.state.fallen;
+ if(downAtStone)run('get up',60,i=>({lean:0,weight:.5,knee:.4,push:i===0}));
+ const awayFrom=frames.length;
+ // Strokes on a gentle right-hand edge (eased in over two strokes; more lean from near rest puts her
+ // down again) carry her round the stone's south side and off.
+ for(let k=0;k<4;k++){const foot=k%2,other=1-foot;run(`skate away, push off the ${foot?'right':'left'}`,72,i=>({lean:-.16*Math.min(1,(k*72+i)/144),weight:i<24?.5:other,knee:.55,push:i===0,pushFoot:foot}));}
+ run('glide away',120,()=>({lean:-.1,weight:.5,knee:.4}));
  const gap=f=>Math.hypot(f.state.pos.x-stone.x,f.state.pos.y-stone.y)-stone.r;
  const hitAt=frames.findIndex(f=>gap(f)<0.32);
+ const away=frames.slice(awayFrom);
  writeFileSync(process.argv[2],JSON.stringify({skin:SKINS.find(k=>k.name==='Northlight')??SKINS[0],...skatesField,marks,landed:null,fallen:frames.filter(f=>f.state.fallen).length,hitAt,frames}));
  const fallAt=frames.findIndex(f=>f.state.fallen);
  console.log(JSON.stringify({ticks:frames.length,marks,setup:setupArg??null,boardsAssistMode:e.params.boardsAssistMode,hitAt,fallAt,closest:Math.min(...frames.map(gap)),
   speedAtHit:hitAt<0?null:Math.hypot(frames[hitAt-1].state.vel.x,frames[hitAt-1].state.vel.y),
+  gotUp:downAtStone?!frames[awayFrom-1].state.fallen:null,fallenAway:away.filter(f=>f.state.fallen).length,awayGap:+gap(frames.at(-1)).toFixed(2),
   fallen:frames.filter(f=>f.state.fallen).length,events:e.events.slice(before).map(v=>EVENT_NAME[v.type]??v.type).filter(n=>!n.startsWith('EDGE')).slice(0,8)}));
  process.exit(0);
 }

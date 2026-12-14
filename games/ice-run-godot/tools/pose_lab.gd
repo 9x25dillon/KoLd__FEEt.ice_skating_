@@ -67,14 +67,30 @@ func _initialize() -> void:
 		root.add_child(arena)
 		camera = Camera3D.new()
 		camera.fov = 40
-		camera.far = 170
+		camera.far = 260
 		root.add_child(camera)
 		camera.make_current()
 		# --venue=<file.json>: one entry of game/venues.ts VENUES, as the bridge's catalog sends it.
 		if args.has("venue"):
 			arena.apply_venue.call_deferred(JSON.parse_string(FileAccess.get_file_as_string(args.venue)))
+		if args.has("tarn-rings"):
+			arena.set_lesson_targets.call_deferred([{"x":0.0,"y":18.0,"r":3.0,"kind":"bubble"},{"x":-9.5,"y":18.0,"r":4.5,"kind":"bubble"}],0)
+		# --circuit [--charge=0..100] [--pad=0..5]: mounts the 6 copper pads and live charge sparks.
+		if args.has("circuit"):
+			setup_circuit_course.call_deferred()
 		diagnose.call_deferred()
 		for tick in str(args.get("ticks","")).split(",",false): shots.append(int(tick))
+
+func setup_circuit_course() -> void:
+	var nodes := [
+		{"x":0.0,"y":6.0,"r":3.2,"kind":"pad"},
+		{"x":-16.0,"y":18.0,"r":3.4,"kind":"pad"},
+		{"x":0.0,"y":18.0,"r":3.0,"kind":"clock"},
+		{"x":16.0,"y":18.0,"r":3.4,"kind":"pad"},
+		{"x":0.0,"y":28.0,"r":3.8,"kind":"jump"},
+		{"x":0.0,"y":38.0,"r":3.6,"kind":"spin"},
+	]
+	arena.set_course("circuit",{"circuitNodes":nodes})
 
 # --off=probe,sun,fixtures,mirror: renders without a suspect, to find what a look comes from.
 func diagnose() -> void:
@@ -212,6 +228,10 @@ func frame_camera(s: Dictionary) -> void:
 	if was_airborne and int(s.jump.phase)!=2: arena.react(1.0)
 	was_airborne = int(s.jump.phase)==2
 	arena.update_crowd(skater.position,DT)
+	if args.has("circuit") and arena.has_method("update_course"):
+		var charge_val := float(args.get("charge",55.0))
+		var pad_idx := int(args.get("pad",0))
+		arena.update_course({"mode":"circuit","state":s,"rookie":{"index":0},"run":{"collected":0},"circuit":{"index":pad_idx,"charge":charge_val}})
 	if "trace_lifted" in arena and skater.has_method("lifted_blade"): arena.trace_lifted = skater.lifted_blade()
 	var pieces := []
 	while last_trace+4<=delivered:

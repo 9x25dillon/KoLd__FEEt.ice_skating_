@@ -140,5 +140,24 @@ test("renderLinePoster produces valid XML-safe SVG, respects Free Skate score si
   assert.equal(themeForVenue("gala"), "gala");
   assert.equal(themeForVenue("dawn-practice"), "blueprint");
   assert.equal(themeForVenue("grand-prix"), "northlight");
+  assert.equal(themeForVenue("alpine-tarn"), "tarn");
+  assert.equal(themeForVenue("frozen-river"), "tarn");
+  const tarnSvg = renderLinePoster(samples, markers, {
+    venueName: "The Glacial Tarn",
+    mode: "free",
+    theme: themeForVenue("alpine-tarn"),
+    stones: [{ x: -9.5, y: 18, r: 1.5, height: 1.45 }, { x: 9.5, y: 18, r: 1.35, height: 1.2 }],
+  });
+  assert.ok(tarnSvg.includes(POSTER_THEMES.tarn.sheet));
+  assert.equal((tarnSvg.match(/data-stone="true"/g) ?? []).length, 2, "renders each granite erratic on the poster");
+  assert.equal(themeForVenue("silicon-bus"), "pcb");
+  const pcbSvg = renderLinePoster(samples, markers, {
+    venueName: "The Silicon Bus",
+    mode: "circuit",
+    theme: themeForVenue("silicon-bus"),
+    stones: [{ x: -11, y: 18, r: 1.8, height: 1.35 }, { x: 11, y: 18, r: 1.45, height: 2.4 }],
+  });
+  assert.ok(pcbSvg.includes(POSTER_THEMES.pcb.sheet));
+  assert.equal((pcbSvg.match(/data-component="true"/g) ?? []).length, 2, "renders IC pads on PCB poster");
   assert.equal(JUMP_PHASE.Air, 2);
 });

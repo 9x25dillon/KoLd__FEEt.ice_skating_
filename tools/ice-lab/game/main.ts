@@ -38,6 +38,10 @@ import { COURSES, courseSteps, howContext as padContext, elementHow } from "./pa
 import type { PadCourse } from "./padcourse.ts";
 import type { HowContext } from "./tutorial.ts";
 import { resolveRinkCollision } from "./rink.ts";
+import { venueById } from "./venues.ts";
+import { AuroraCourse, AURORA_REFERENCE_LIBRARY } from "./aurora.ts";
+import { CircuitCourse } from "./circuit.ts";
+import { LineRecorder, analyzeTrace, renderLinePoster, themeForVenue } from "./poster.ts";
 import { IceGrid } from "../sim/ice.ts";
 let careerMode = false, careerEvent = 0, choreography: Choreography | null = null;
 let armDrill: ArmDrill | null = null, drillNext = false;
@@ -46,6 +50,9 @@ const bodyNote = () => newInjuries.length ? ` ${newInjuries.join(" and ")}: too 
 let career = new CareerState();
 try { career = CareerState.restore(localStorage.getItem("edgework-career-v1")); } catch { /* Storage is optional. */ }
 let courseMode = false, rookie: RookieCourse | null = null;
+let auroraMode = false, aurora: AuroraCourse | null = null, auroraRefIdx = -1;
+let circuitMode = false, circuit: CircuitCourse | null = null;
+let lineRecorder = new LineRecorder();
 /** The Tutorial (game/tutorial.ts): balance, edges, travel, scrape & dig, air. */
 let rustGate = new RustGate({ toe: 0, edge: 0 });
 let tutorialMode = false, tutorial: Tutorial | null = null, lessonCourse: PadCourse | null = null;
@@ -227,6 +234,9 @@ function start() {
   trail.forEach(t => t.length = 0); accumulator = 0; flash = 0; pendingPush = false; mode = "playing";
   pendingToe = false; cantilever = false; elapsedSkate = 0;
   practice = new Practice(); scene.reset(skater);
+  aurora = auroraMode ? new AuroraCourse(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null) : null;
+  circuit = circuitMode ? new CircuitCourse() : null;
+  lineRecorder = new LineRecorder();
   ghost = tutorial ? tutorialGhost(tutorial.step, null, skater, ghostOn) : ghostOn ? new Ghost(skater) : null;
   el("overlay").hidden = true; el("pause").hidden = false;
   // A run's tick zero is the beat grid's phase origin (sim/music.ts): the
@@ -265,9 +275,34 @@ function finish() {
 }
 el("start").addEventListener("click", () => mode === "paused" && !playback?.done ? resume() : start());
 el("pause").addEventListener("click", pause);
-el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; cruise = setup === null; start(); });
-el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; cruise=setup === null; start(); });
-el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; cruise = false; start(); });
+el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; cruise = setup === null; start(); });
+el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; auroraMode = false; circuitMode = false; cruise=setup === null; start(); });
+el("circuit-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = true; cruise = setup === null; start(); });
+el("aurora-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; circuitMode = false; auroraMode = true; cruise = setup === null; start(); });
+el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; cruise = false; start(); });
+const auroraRefSelect = el("aurora-reference-select") as HTMLSelectElement;
+AURORA_REFERENCE_LIBRARY.forEach((ref, idx) => {
+  const opt = document.createElement("option"); opt.value = String(idx); opt.textContent = ref.name; auroraRefSelect.append(opt);
+});
+auroraRefSelect.addEventListener("change", () => {
+  auroraRefIdx = auroraRefSelect.value === "" ? -1 : Number(auroraRefSelect.value);
+  aurora?.setReference(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null);
+});
+el("save-poster").addEventListener("click", () => {
+  const v = activeVenue();
+  const theme = themeForVenue(v?.id ?? (circuitMode ? "silicon-bus" : "grand-prix"));
+  const svg = renderLinePoster(lineRecorder.samples, lineRecorder.markers, {
+    venueName: v?.name ?? (auroraMode ? "Aurora Night" : "Edgework Rink"),
+    mode: circuitMode ? "circuit" : auroraMode ? "aurora" : freeSkate ? "free" : "timed",
+    durationSeconds: elapsedSkate,
+    iceCoverage: ice.coverage(),
+    theme,
+    stones: v?.stones,
+  });
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `edgework-line-${theme}.svg`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 function startCourse(course: PadCourse | null) { lessonCourse = course; startTutorial(); }
 /** The courses this setup has: its own, and the paddles' where it reads them. */
 function renderCourses() {
@@ -413,6 +448,8 @@ window.addEventListener("keyup", e => { if (e.key.toLowerCase() === "u") lowHeld
 window.addEventListener("blur", () => { lowHeld = false; pushHeld = false; pause(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 
+const activeVenue = () => circuitMode ? venueById("silicon-bus") ?? null : tutorialMode && lessonCourse?.venue ? venueById(lessonCourse.venue) ?? null : null;
+
 function draw(_now: number) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (width !== innerWidth || height !== innerHeight || canvas.width !== Math.round(innerWidth * dpr)) {
@@ -421,7 +458,7 @@ function draw(_now: number) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   scene.stepMotion = stepClipFrame(skater, !playback && choreography && !choreography.done ? choreography.current : null);
-  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null);
+  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !aurora && !circuit ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, !playback ? activeVenue() : null, !playback ? aurora : null, !playback ? circuit : null);
   const note = el("ghost-note");
   note.hidden = !ghost || !!playback;
   if (ghost && !playback) {
@@ -442,6 +479,8 @@ function draw(_now: number) {
   el("replay-status").textContent = recorder.full && !playback ? "Five-minute recording full · export and reset for a new clip" : replayNotice;
   if(tables) el("technical").textContent = `Jump technical total · ${technical.toFixed(2)} (separate from practice points)`;
   el("music-credit").textContent = `Musical credit · ${skater.musicCredit.toFixed(0)}`;
+  const traceStats = analyzeTrace(lineRecorder.samples, lineRecorder.markers, ice.coverage());
+  el("line-trace").textContent = `Line · ${Math.round(traceStats.coverage * 100)}% ice · ${Math.round(traceStats.deepEdgeShare * 100)}% deep edge`;
   const fatigue = legsCue(skater.legs, choreography && !choreography.done ? choreography.current : null);
   const staminaEl = el("stamina-label");
   staminaEl.textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${fatigue.pct}%`;
@@ -625,9 +664,12 @@ function frame(now: number) {
         }
       }
       scene.update(skater, SIM_DT);
+      if (aurora) aurora.sample(skater, SIM_DT);
+      if (circuit) circuit.sample(skater, SIM_DT);
+      lineRecorder.sample(skater);
       if (!unrecorded) recorder.capture(input, params, skater, events, (["A","B","C","D"] as const)[scheme]);
       const wasUp = !skater.fallen;
-      resolveRinkCollision(skater, events, params);
+      resolveRinkCollision(skater, events, params, activeVenue()?.stones ?? []);
       if (sound && wasUp && skater.fallReason === FALL.Collision) audio.crash();
       if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
         scoredTick = skater.landed.tick; technical += scoreJump(tables, skater.landed)?.score ?? 0;

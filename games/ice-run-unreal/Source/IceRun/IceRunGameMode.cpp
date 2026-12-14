@@ -76,6 +76,7 @@ void AIceRunGameMode::StartPlay()
 	FParse::Value(Line, TEXT("IceMode="), RunMode);
 	FParse::Value(Line, TEXT("IceEvent="), EventIndex);
 	FParse::Value(Line, TEXT("IceCourse="), Course);
+	FParse::Value(Line, TEXT("IceVenue="), FreeVenue);
 	FParse::Value(Line, TEXT("IceSteady="), SteadyChoice);
 	FParse::Value(Line, TEXT("IceDanceStyle="), DanceStyle);
 	FString Program;
@@ -330,6 +331,11 @@ void AIceRunGameMode::StartRun()
 	if (RunMode == TEXT("pairs"))
 	{
 		Options->SetBoolField(TEXT("pairsChallenge"), bPairsChallenge);
+	}
+	// engine.mjs: free skating may choose its ice (the frozen river); every other mode skates its own venue.
+	if (RunMode == TEXT("free") && !FreeVenue.IsEmpty())
+	{
+		Options->SetStringField(TEXT("venue"), FreeVenue);
 	}
 	if (RunMode == TEXT("composer"))
 	{

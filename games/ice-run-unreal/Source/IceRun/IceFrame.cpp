@@ -87,6 +87,7 @@ namespace
 		Landed.bValid = true;
 		Landed.Tick = int32(Number(O, TEXT("tick"), -1.0));
 		Landed.Revolutions = int32(Number(O, TEXT("revolutions")));
+		Landed.Height = Number(O, TEXT("height"));
 		Landed.LandingQuality = Number(O, TEXT("landingQuality"), 0.7);
 		Landed.Direction = Number(O, TEXT("direction"), 1.0);
 		Landed.bTwoFoot = Flag(O, TEXT("twoFoot"));
@@ -125,6 +126,7 @@ FIceFrame FIceFrame::Parse(const TSharedPtr<FJsonObject>& Snapshot)
 	State.SupportFoot = int32(Number(S, TEXT("supportFoot")));
 	State.Move = int32(Number(S, TEXT("move")));
 	State.Tick = int32(Number(S, TEXT("tick")));
+	State.Wind = Number(S, TEXT("wind"), 1.0);
 	State.bFallen = Flag(S, TEXT("fallen"));
 	const TSharedPtr<FJsonObject> Jump = Child(S, TEXT("jump"));
 	State.JumpPhase = int32(Number(Jump, TEXT("phase")));

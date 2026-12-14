@@ -6,8 +6,8 @@ import { RINK } from "../game/rink.ts";
 
 const HEX = /^[0-9a-f]{6}$/;
 
-test("seven venues, unique ids, every field in range", () => {
-  assert.equal(VENUES.length, 7);
+test("ten venues, unique ids, every field in range", () => {
+  assert.equal(VENUES.length, 10);
   assert.equal(new Set(VENUES.map(v => v.id)).size, VENUES.length);
   for (const v of VENUES) {
     assert.ok(v.name && v.description, `${v.id} is named and described`);
@@ -37,15 +37,15 @@ test("the Grand Prix venue is today's arena exactly: every scale 1, the stands' 
 });
 
 test("the set the brief asked for: dawn practice, club, Grand Prix, championship with Kiss & Cry, outdoor night, gala", () => {
-  const lit = Object.fromEntries(VENUES.map(v => [v.lighting, v]));
+  const lit = Object.fromEntries(VENUES.filter(v => !v.circuit && !v.tarn).map(v => [v.lighting, v]));
   assert.equal(lit.dawn.crowd, 0, "empty stands at dawn");
   assert.ok(lit.club.crowd > 0 && lit.club.crowd < 0.3, "a club crowd is parents, not a house");
   assert.ok(lit.broadcast.kissAndCry && lit.broadcast.crowd > lit.arena.crowd, "a bigger house, Kiss & Cry dressed");
   assert.ok(lit.night.outdoor && lit.night.light.fixtures === 0 && lit.night.light.stringLights > 0, "no roof, no roof lights, bulbs");
   assert.equal(lit.night.crowd, 0, "no stands outdoors, so nobody seated");
   assert.ok(lit.gala.light.wash.length >= 2 && lit.gala.light.ambientScale < 0.5, "a dark room and a coloured wash");
-  // The lakeside rink at night, and the frozen river (owner, 2026-12-11).
-  assert.equal(VENUES.filter(v => v.outdoor).length, 2);
+  // Lakeside rink at night, frozen river, Glacial Tarn, Water Treatment Works, and Silicon Bus.
+  assert.equal(VENUES.filter(v => v.outdoor).length, 5);
 });
 
 test("the frozen river: outdoors by day, clear ice over a bed, one boulder on the sheet and clear of the boards", () => {
@@ -57,8 +57,52 @@ test("the frozen river: outdoors by day, clear ice over a bed, one boulder on th
   assert.ok(s.r > 0.5 && s.height > 0.5, "a boulder, not a pebble");
   // Room to skate all the way round it: at least 4 m of ice between the stone and every board.
   assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4);
-  for (const v of VENUES) if (v.id !== "frozen-river") assert.equal(v.stones, undefined, `${v.id} has no stones`);
+  for (const v of VENUES) if (!["frozen-river", "alpine-tarn", "water-treatment", "silicon-bus"].includes(v.id)) assert.equal(v.stones, undefined, `${v.id} has no stones`);
   assert.equal(venueFor("free").id, "outdoor-night", "free skating still opens on the lakeside rink; the river is chosen");
+});
+
+test("the glacial tarn: golden-hour alpine black ice over deep water, three granite erratics clear of boards and spawn", () => {
+  const tarn = venueById("alpine-tarn")!;
+  assert.ok(tarn.outdoor && tarn.tarn && tarn.lighting === "day" && tarn.crowd === 0 && !tarn.judges);
+  assert.ok(tarn.river && tarn.river.depth >= 2 && tarn.river.depth < 5, "deep alpine glacial water");
+  assert.equal(tarn.stones?.length, 3);
+  for (const s of tarn.stones!) {
+    assert.ok(s.r > 1 && s.height > 1, "each erratic is a standing granite boulder");
+    assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4, "clear of boards");
+    assert.ok(Math.hypot(s.x, s.y) > s.r + 10, "clear of spawn (0, 0)");
+  }
+  const [west, east, north] = tarn.stones!;
+  assert.ok(Math.hypot(west.x - east.x, west.y - east.y) > west.r + east.r + 10, "wide waist between West and East stones");
+  assert.ok(Math.hypot(north.x - west.x, north.y - west.y) > north.r + west.r + 10, "clear north run");
+});
+
+test("the silicon bus: emerald-and-gold PCB venue with four IC/capacitor obstacles clear of boards and spawn", () => {
+  const bus = venueById("silicon-bus")!;
+  assert.ok(bus.outdoor && bus.circuit && bus.crowd === 0 && !bus.judges);
+  assert.equal(bus.stones?.length, 4);
+  for (const c of bus.stones!) {
+    assert.ok(c.r > 1 && c.height > 1, "each PCB component is a standing IC or capacitor");
+    assert.ok(c.x - c.r > RINK.minX + 4 && c.x + c.r < RINK.maxX - 4 && c.y - c.r > RINK.minY + 4 && c.y + c.r < RINK.maxY - 4, "clear of boards");
+    assert.ok(Math.hypot(c.x, c.y) > c.r + 10, "clear of spawn (0, 0)");
+  }
+  assert.equal(venueFor("circuit").id, "silicon-bus");
+});
+
+test("the water treatment works: a dusk basin, four concrete obstacles clear of the walls and of each other, none a river boulder", () => {
+  const w = venueById("water-treatment")!;
+  assert.ok(w.outdoor && w.lighting === "dusk" && w.works && w.crowd === 0 && !w.judges && !w.river);
+  assert.equal(venueFor("free").id, "outdoor-night", "free skating still opens on the lakeside rink; the works are chosen");
+  const stones = w.stones!;
+  assert.deepEqual(stones.map(s => s.kind).sort(), ["aerator", "mixer", "pier", "pier"]);
+  for (const s of stones) {
+    assert.ok(s.r >= 0.8 && s.height >= 1.5, `${s.kind} is a structure, not a pebble`);
+    assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4, `${s.kind} is too near a wall`);
+  }
+  for (const [i, a] of stones.entries()) for (const b of stones.slice(i + 1)) {
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r >= 5, `${a.kind} and ${b.kind} leave less than 5 m between them`);
+  }
+  const [p1, p2] = stones.filter(s => s.kind === "pier");
+  assert.equal(p1.y, p2.y, "the catwalk's piers face each other across the basin");
 });
 
 test("every career event, and every arcade round through it, has a venue that exists", () => {

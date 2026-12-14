@@ -37,7 +37,13 @@ export const VENUE_ACOUSTICS: Readonly<Record<string, VenueAcoustics>> = {
   "outdoor-night": { id: "outdoor-night", reverbTailSec: 0.25, reverbWet: 0.06, crowdCapacity: 0.0, homeWarmth: 0.0 },
   // Open air between two wooded banks: a short, faint echo off the trees.
   "frozen-river": { id: "frozen-river", reverbTailSec: 0.4, reverbWet: 0.08, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // High mountain tarn cupped by granite ridges: crisp blade ring with a long, faint stone echo.
+  "alpine-tarn": { id: "alpine-tarn", reverbTailSec: 0.72, reverbWet: 0.14, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // Open air between concrete walls: hard parallel surfaces give a short flutter echo, and the plant hums faintly.
+  "water-treatment": { id: "water-treatment", reverbTailSec: 0.7, reverbWet: 0.14, crowdCapacity: 0.0, homeWarmth: 0.0 },
   gala: { id: "gala", reverbTailSec: 2.9, reverbWet: 0.4, crowdCapacity: 0.9, homeWarmth: 0.65 },
+  // Cleanroom silicon chamber: crisp metallic shimmer off copper planes and heatsinks.
+  "silicon-bus": { id: "silicon-bus", reverbTailSec: 0.95, reverbWet: 0.18, crowdCapacity: 0.0, homeWarmth: 0.0 },
 };
 
 export function acousticsForVenue(venueId: string): VenueAcoustics {

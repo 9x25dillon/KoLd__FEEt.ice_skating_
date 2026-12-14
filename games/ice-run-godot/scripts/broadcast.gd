@@ -71,6 +71,8 @@ func set_replay_state(st: Dictionary) -> void:
 	replay_state = st
 	var now_active := bool(st.get("active",false))
 	var now_ready := bool(st.get("ready_banner",false))
+	if screen_fx_mat != null:
+		screen_fx_mat.set_shader_parameter("replay_mode",1.0 if now_active else 0.0)
 	if now_active or was_active or now_ready != was_ready:
 		queue_redraw()
 
@@ -123,11 +125,44 @@ func _process(dt: float) -> void:
 		queue_redraw()
 
 func text(at: Vector2, value: String, height: int = 14, color: Color = WHITE) -> void:
+	draw_string(font,at+Vector2(0.0,1.0),value,HORIZONTAL_ALIGNMENT_LEFT,-1,height,Color(0.01,0.02,0.04,color.a*0.65))
 	draw_string(font,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,height,color)
 
 func plate(rect: Rect2, accent: bool = false) -> void:
+	# Architectural broadcast frosted-glass panel: deep ink backing, subtle upper sheen band,
+	# hairline perimeter border, left status accent rail, and precision corner ticks.
 	draw_rect(rect,INK)
-	draw_line(rect.position,rect.position+Vector2(rect.size.x,0),GOLD if accent else Color(.4,.6,.7,.35),2)
+	var sheen_h := minf(rect.size.y*0.36,28.0)
+	draw_rect(Rect2(rect.position,Vector2(rect.size.x,sheen_h)),Color(0.55,0.74,0.88,0.055))
+	var border_col := Color(.4,.6,.7,.35)
+	draw_rect(rect,border_col,false,1.0)
+	var top_col := GOLD if accent else border_col
+	draw_line(rect.position,rect.position+Vector2(rect.size.x,0),top_col,2.0 if accent else 1.5)
+	if accent:
+		draw_rect(Rect2(rect.position+Vector2(0.0,2.0),Vector2(3.0,maxf(0.0,rect.size.y-2.0))),Color(GOLD.r,GOLD.g,GOLD.b,0.85))
+	# Subtle bottom-right broadcast corner tick.
+	var br := rect.position+rect.size
+	draw_line(br-Vector2(8.0,0.0),br,Color(top_col.r,top_col.g,top_col.b,0.75),1.5)
+	draw_line(br-Vector2(0.0,8.0),br,Color(top_col.r,top_col.g,top_col.b,0.75),1.5)
+
+func meter(at: Vector2, width: float, fill: float, color: Color, height: float = 3.5) -> void:
+	var f := clampf(fill,0.0,1.0)
+	draw_rect(Rect2(at,Vector2(width,height)),TRACK_BG)
+	if f > 0.005:
+		var fw := width*f
+		draw_rect(Rect2(at,Vector2(fw,height)),color)
+		draw_rect(Rect2(at+Vector2(maxf(0.0,fw-2.0),-0.5),Vector2(2.0,height+1.0)),color.lightened(0.32))
+
+func draw_live_bug() -> void:
+	var mode_lbl := str(data.get("mode","free")).to_upper()
+	var bug_str := "LIVE   ·   EDGEWORK  /  " + mode_lbl
+	var bw := font.get_string_size(bug_str,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x + 40.0
+	var rect := Rect2(32.0,22.0,bw,24.0)
+	draw_rect(rect,Color(INK.r,INK.g,INK.b,0.82))
+	draw_rect(rect,Color(.4,.6,.7,.35),false,1.0)
+	draw_rect(Rect2(rect.position,Vector2(3.0,rect.size.y)),GOLD)
+	draw_circle(Vector2(47.0,34.0),3.5,Color(0.28,0.92,0.68,0.92))
+	text(Vector2(57.0,38.0),bug_str,10,WHITE)
 
 func _draw() -> void:
 	if font == null: return
@@ -149,16 +184,13 @@ func _draw() -> void:
 	var left_h := 168.0
 	plate(Rect2(32.0,bottom-left_h,left_w,left_h),true)
 	text(Vector2(48.0,bottom-147.0),"WIND",9,MUTED)
-	draw_rect(Rect2(84.0,bottom-154.0,96.0,3.0),TRACK_BG)
-	draw_rect(Rect2(84.0,bottom-154.0,96.0*wind,3.0),WHITE)
+	meter(Vector2(84.0,bottom-154.0),96.0,wind,WHITE)
 	text(Vector2(196.0,bottom-147.0),"LEGS",9,Color(legs_color,legs_alpha) if legs < LEGS_TIRED else MUTED)
-	draw_rect(Rect2(232.0,bottom-154.0,104.0,3.0),TRACK_BG)
-	draw_rect(Rect2(232.0,bottom-154.0,104.0*legs,3.0),Color(legs_color,legs_alpha))
+	meter(Vector2(232.0,bottom-154.0),104.0,legs,Color(legs_color,legs_alpha))
 	draw_string(font,Vector2(338.0,bottom-147.0),"%d%%" % roundi(legs*100.0),HORIZONTAL_ALIGNMENT_RIGHT,40.0,9,Color(legs_color,legs_alpha) if legs < LEGS_TIRED else MUTED)
 	# Skating Skills edge flow + Presentation musical credit (mirrors browser HUD telemetry).
 	text(Vector2(48.0,bottom-126.0),"EDGE",9,MUTED)
-	draw_rect(Rect2(84.0,bottom-133.0,136.0,3.0),TRACK_BG)
-	draw_rect(Rect2(84.0,bottom-133.0,136.0*flow,3.0),FLOW_CYAN)
+	meter(Vector2(84.0,bottom-133.0),136.0,flow,FLOW_CYAN)
 	text(Vector2(226.0,bottom-126.0),"%d" % roundi(flow*100.0),9,FLOW_CYAN if flow > 0.05 else MUTED)
 	draw_string(font,Vector2(256.0,bottom-126.0),"♪ %.0f" % music_credit,HORIZONTAL_ALIGNMENT_RIGHT,122.0,10,GOLD if music_credit >= 0.5 else MUTED)
 	text(Vector2(48.0,bottom-96.0),"EDGEWORK  /  "+str(data.mode).to_upper(),11,GOLD)
@@ -246,8 +278,7 @@ func _draw() -> void:
 		var x := center_x+17.0+i*146.0
 		var weight := clampf(float(s.blade[i].weight),0,1)
 		text(Vector2(x,bottom-47.0),("L  " if i==0 else "R  ")+str(data.edge[i]),11,MUTED)
-		draw_rect(Rect2(x,bottom-35.0,128.0,3.0),TRACK_BG)
-		draw_rect(Rect2(x,bottom-35.0,128.0*weight,3.0),GOLD)
+		meter(Vector2(x,bottom-35.0),128.0,weight,GOLD)
 	var knee_label := "KNEE"
 	var knee_label_color := MUTED
 	var knee_bar_color := WHITE
@@ -267,8 +298,7 @@ func _draw() -> void:
 			knee_label_color = CORAL
 			knee_bar_color = CORAL
 	text(Vector2(center_x+17.0,bottom-13.0),knee_label,9,knee_label_color)
-	draw_rect(Rect2(bar_cx-bar_hw,bottom-21.0,bar_hw*2.0,3.0),TRACK_BG)
-	draw_rect(Rect2(bar_cx-bar_hw,bottom-21.0,bar_hw*2.0*clampf(float(s.knee),0,1),3.0),knee_bar_color)
+	meter(Vector2(bar_cx-bar_hw,bottom-21.0),bar_hw*2.0,clampf(float(s.knee),0,1),knee_bar_color)
 	# Rink navigator preserves the unusual rounded-square physical boundary.
 	var map_pos := Vector2(size.x-118.0,bottom-81.0)
 	plate(Rect2(size.x-210.0,bottom-182.0,178.0,182.0))
@@ -322,6 +352,7 @@ func _draw() -> void:
 		plate(Rect2(x,105,380,77),true)
 		text(Vector2(x+20,135),announcement,22,GOLD)
 		text(Vector2(x+20,163),announcement_detail,13)
+	draw_live_bug()
 	draw_ghost_plate()
 	draw_commentary_plate(bottom-center_h)
 	draw_element_card()
@@ -333,27 +364,54 @@ func _draw() -> void:
 		text(Vector2(rx+12.0,ry+20.0),"★ HIGHLIGHT READY  ·  PRESS F9 FOR REPLAY",10,GOLD)
 
 func draw_replay_hud() -> void:
-	var bar_h := 56.0
+	var bar_h := 58.0
 	var bar_col := Color(.02,.03,.05,.94)
 	draw_rect(Rect2(0.0,0.0,size.x,bar_h),bar_col)
 	draw_rect(Rect2(0.0,size.y-bar_h,size.x,bar_h),bar_col)
-	draw_line(Vector2(0.0,bar_h),Vector2(size.x,bar_h),Color(GOLD,.55),2.0)
-	draw_line(Vector2(0.0,size.y-bar_h),Vector2(size.x,size.y-bar_h),Color(GOLD,.55),2.0)
+	draw_line(Vector2(0.0,bar_h),Vector2(size.x,bar_h),Color(GOLD,.62),2.0)
+	draw_line(Vector2(0.0,size.y-bar_h),Vector2(size.x,size.y-bar_h),Color(GOLD,.62),2.0)
+	# Subtle broadcast optical viewfinder corner brackets inside the letterbox frame.
+	var bracket := Color(GOLD.r,GOLD.g,GOLD.b,0.32)
+	var pad := 22.0
+	var bl := 18.0
+	draw_line(Vector2(pad,bar_h+pad),Vector2(pad+bl,bar_h+pad),bracket,1.5)
+	draw_line(Vector2(pad,bar_h+pad),Vector2(pad,bar_h+pad+bl),bracket,1.5)
+	draw_line(Vector2(size.x-pad,bar_h+pad),Vector2(size.x-pad-bl,bar_h+pad),bracket,1.5)
+	draw_line(Vector2(size.x-pad,bar_h+pad),Vector2(size.x-pad,bar_h+pad+bl),bracket,1.5)
+	draw_line(Vector2(pad,size.y-bar_h-pad),Vector2(pad+bl,size.y-bar_h-pad),bracket,1.5)
+	draw_line(Vector2(pad,size.y-bar_h-pad),Vector2(pad,size.y-bar_h-pad-bl),bracket,1.5)
+	draw_line(Vector2(size.x-pad,size.y-bar_h-pad),Vector2(size.x-pad-bl,size.y-bar_h-pad),bracket,1.5)
+	draw_line(Vector2(size.x-pad,size.y-bar_h-pad),Vector2(size.x-pad,size.y-bar_h-pad-bl),bracket,1.5)
 	# Live red broadcast replay bug top-left.
 	var dot_a := .45 + .55 * absf(sin(replay_blink * 3.8))
-	draw_circle(Vector2(36.0,28.0),5.5,Color(.95,.22,.22,dot_a))
+	draw_circle(Vector2(36.0,29.0),5.5,Color(.95,.22,.22,dot_a))
 	var bug := "INSTANT REPLAY   ·   %s   ·   %s" % [str(replay_state.get("speed_label","0.32× SLOW-MO")),str(replay_state.get("angle_name","AUTO DIRECTOR"))]
-	text(Vector2(50.0,33.0),bug,13,WHITE)
+	text(Vector2(50.0,34.0),bug,13,WHITE)
+	# Olympic live athletic telemetry readout top-right inside letterbox.
+	var apex_h := float(replay_state.get("apex_height_m",0.0))
+	var peak_yaw := float(replay_state.get("peak_yaw_deg_s",0.0))
+	var peak_kmh := float(replay_state.get("peak_speed_kmh",0.0))
+	if apex_h > 0.05 or peak_yaw > 60.0 or peak_kmh > 1.0:
+		var telem := "APEX %.2f M   ·   PEAK %d°/S   ·   %.1f KM/H" % [apex_h,roundi(peak_yaw),peak_kmh]
+		draw_string(font,Vector2(36.0,34.0),telem,HORIZONTAL_ALIGNMENT_RIGHT,size.x-72.0,11,GOLD)
 	var title := str(replay_state.get("title","HIGHLIGHT"))
 	var detail := str(replay_state.get("detail",""))
 	text(Vector2(36.0,size.y-30.0),title if detail.is_empty() else "%s   /   %s" % [title,detail],14,GOLD)
 	draw_string(font,Vector2(36.0,size.y-30.0),"SPACE PAUSE  ·  ←/→ SCRUB  ·  V ANGLE  ·  ESC / B EXIT",HORIZONTAL_ALIGNMENT_RIGHT,size.x-72.0,11,MUTED)
-	# Scrubber bar along the lower letterbox seam.
+	# Scrubber bar along the lower letterbox seam with chapter dividers & athletic apex marker.
 	var prog := clampf(float(replay_state.get("progress",0.0)),0.0,1.0)
+	var peak_p := clampf(float(replay_state.get("peak_progress",0.5)),0.0,1.0)
 	var track_w := size.x - 72.0
-	draw_rect(Rect2(36.0,size.y-14.0,track_w,4.0),TRACK_BG)
-	draw_rect(Rect2(36.0,size.y-14.0,track_w*prog,4.0),GOLD)
-	draw_circle(Vector2(36.0+track_w*prog,size.y-12.0),4.5,WHITE)
+	var ty := size.y - 14.0
+	draw_rect(Rect2(36.0,ty,track_w,4.0),TRACK_BG)
+	# Auto-director cut dividers at 38% and 72%.
+	draw_rect(Rect2(36.0+track_w*0.38,ty-2.0,1.5,8.0),Color(MUTED.r,MUTED.g,MUTED.b,0.55))
+	draw_rect(Rect2(36.0+track_w*0.72,ty-2.0,1.5,8.0),Color(MUTED.r,MUTED.g,MUTED.b,0.55))
+	# Climax apex diamond tick on the timeline.
+	var ax := 36.0 + track_w * peak_p
+	draw_colored_polygon(PackedVector2Array([Vector2(ax,ty-5.0),Vector2(ax+4.0,ty+2.0),Vector2(ax,ty+9.0),Vector2(ax-4.0,ty+2.0)]),FLOW_CYAN)
+	draw_rect(Rect2(36.0,ty,track_w*prog,4.0),GOLD)
+	draw_circle(Vector2(36.0+track_w*prog,ty+2.0),4.5,WHITE)
 
 func _wrap_lines(value: String, max_w: float, height: int, max_lines: int) -> PackedStringArray:
 	var lines := PackedStringArray()

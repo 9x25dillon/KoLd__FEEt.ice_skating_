@@ -2,7 +2,10 @@
 #include "IceRun.h"
 #include "IceSimSpace.h"
 #include "IceSpray.h"
+#include "IceSparkle.h"
+#include "IceBreath.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -35,6 +38,15 @@ namespace
 	constexpr double FallRollTo = .62;
 	constexpr double InertiaTucked = .95;
 	constexpr double InertiaOpen = 4.0;
+	// skater.gd's named shapes: sim/moves.ts SPIN_INERTIA_SCALE and SPIN_VARIATION_SCALE,
+	// sim/params.ts spinSitKnee, sim/moves.ts SPLIT_RAISE; the rates are presentation.
+	constexpr double SpinInertiaScale[3] = {1.0, 1.25, 2.2};
+	constexpr double SpinVariationScale[3] = {1.0, 1.24, .85};
+	constexpr double SpinSitKnee = .6;
+	constexpr double SplitRaise = .85;
+	constexpr double ShapeRate = 6.0;
+	constexpr double CatchMemory = 1.5;
+	constexpr double AirSettledRate = 1.5;
 	constexpr double ArmRate = 14.0;
 	constexpr double FootRate = 16.0;
 	constexpr double PrepRate = 10.0;
@@ -155,6 +167,31 @@ AIceSkater::AIceSkater()
 	}
 	Spray = CreateDefaultSubobject<UIceSpray>(TEXT("Spray"));
 	Spray->SetupAttachment(Root);
+	Sparkle = CreateDefaultSubobject<UIceSparkle>(TEXT("Sparkle"));
+	Sparkle->SetupAttachment(Root);
+	Breath = CreateDefaultSubobject<UIceBreath>(TEXT("Breath"));
+	Breath->SetupAttachment(Root);
+	// skater.gd contact_shadow: 0.8 m soft cool ice-blue grounding disc directly under the boots.
+	ContactShadow = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ContactShadow"));
+	ContactShadow->SetupAttachment(Root);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShadowPlane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (ShadowPlane.Succeeded())
+	{
+		ContactShadow->SetStaticMesh(ShadowPlane.Object);
+	}
+	ContactShadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ContactShadow->SetCastShadow(false);
+	ContactShadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2));
+	ContactShadow->SetRelativeScale3D(FVector(.8));
+	// skater.gd hero_rim: warm champagne rim/kick light separating hair, shoulders & pleats from dark stands.
+	HeroRim = CreateDefaultSubobject<UPointLightComponent>(TEXT("HeroRim"));
+	HeroRim->SetupAttachment(Root);
+	HeroRim->SetRelativeLocation(IceSimSpace::FromBody(FVector(0.0, 2.05, 1.15)));
+	HeroRim->SetLightColor(FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("fff0da"))));
+	HeroRim->SetIntensityUnits(ELightUnits::Candelas);
+	HeroRim->SetIntensity(180.f);
+	HeroRim->SetAttenuationRadius(440.f);
+	HeroRim->SetCastShadows(false);
 	StandIn->SetRelativeLocation(FVector(0.0, 0.0, 85.0));
 	StandIn->SetRelativeScale3D(FVector(.32, .32, 1.7));
 	StandIn->SetVisibility(true);
@@ -188,7 +225,9 @@ bool AIceSkater::LoadModel(const FString& ObjectPath)
 	// differently: what the last model wore would land on this one's other parts.
 	Body->EmptyOverrideMaterials();
 	NativeSkates.Empty();
+	ClothMaterials.Empty();
 	Body->SetSkinnedAssetAndUpdate(Mesh);
+	CurrentModelPath = ObjectPath;
 	bHasModel = true;
 	StandIn->SetVisibility(false);
 	MeasureRig();
@@ -218,18 +257,59 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 	};
 	bool bCustom = false;
 	Skin->TryGetBoolField(TEXT("custom"), bCustom);
+	ClothMaterials.Empty();
+	// game/atelier.ts FABRICS order: 0 satin, 1 velvet, 2 lycra, 3 mesh, 4 sequin.
+	FString FabricName = TEXT("satin");
+	Skin->TryGetStringField(TEXT("fabric"), FabricName);
+	static const TArray<FString> Fabrics = {TEXT("satin"), TEXT("velvet"), TEXT("lycra"), TEXT("mesh"), TEXT("sequin")};
+	const int32 FabricIndex = FMath::Max(0, Fabrics.IndexOfByKey(FabricName.ToLower()));
+	double CrystalDensity = 0.0;
+	Skin->TryGetNumberField(TEXT("crystals"), CrystalDensity);
+	CrystalDensity = FMath::Clamp(CrystalDensity, 0.0, 1.0);
+	const FLinearColor CrystalTint = Colour(TEXT("trim"), TEXT("e8cca0"));
+	const bool bIsAthleteModel = CurrentModelPath.Contains(TEXT("Athlete"));
 	int32 Worn = 0;
 	const TArray<FName> Names = Body->GetMaterialSlotNames();
 	const USkeletalMesh* Mesh = Cast<USkeletalMesh>(Body->GetSkinnedAsset());
+	bool bHasTightsCover = false;
+	for (const FName& SlotName : Names)
+	{
+		if (SlotName.ToString().Replace(TEXT("_"), TEXT(" ")).ToLower() == TEXT("tights over boot"))
+		{
+			bHasTightsCover = true;
+			break;
+		}
+	}
 	for (int32 I = 0; I < Names.Num(); ++I)
 	{
 		const FString MaterialName = Names[I].ToString().Replace(TEXT("_"), TEXT(" ")).ToLower();
-		const bool bCostumeSurface = Slots.Contains(MaterialName) || MaterialName == TEXT("tights over boot");
+		const bool bCostumeSurface = Slots.Contains(MaterialName)
+			|| MaterialName == TEXT("tights over boot")
+			|| (MaterialName == TEXT("boot laces") && !bLacesColoured);
 		if (bCostumeSurface && Mesh && Mesh->GetMaterials().IsValidIndex(I))
 		{
 			// A costume can switch from chiffon to satin, or from a hidden cover back to native.
 			// Always start from the imported surface rather than the previous dynamic instance.
 			Body->SetMaterial(I, Mesh->GetMaterials()[I].MaterialInterface);
+		}
+		// skater.gd recolour: hide native laces under tights-over-boot so lace tips never poke through.
+		if (MaterialName == TEXT("boot laces") && bHasTightsCover && !bBootColoured && !bLacesColoured)
+		{
+			if (UMaterialInterface* Hidden = GeneratedMaterial(TEXT("M_HiddenCover")))
+			{
+				Body->SetMaterial(I, Hidden);
+			}
+			continue;
+		}
+		// skater.gd _apply_blade_steel: native blades wear high-polish metallic steel (0.94 metal, 0.11 rough).
+		if (MaterialName == TEXT("polished steel") && !NativeSkates.Contains(I))
+		{
+			if (UMaterialInstanceDynamic* Steel = Body->CreateDynamicMaterialInstance(I))
+			{
+				Steel->SetScalarParameterValue(TEXT("MetallicFactor"), .94f);
+				Steel->SetScalarParameterValue(TEXT("RoughnessFactor"), .11f);
+			}
+			continue;
 		}
 		if (MaterialName == TEXT("tights over boot"))
 		{
@@ -268,11 +348,64 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 		{
 			continue;
 		}
+		if (MaterialName == TEXT("chiffon overskirt"))
+		{
+			if (UMaterialInterface* Chiffon = GeneratedMaterial(TEXT("M_Chiffon")))
+			{
+				M = UMaterialInstanceDynamic::Create(Chiffon, this);
+				M->SetVectorParameterValue(TEXT("Tint"), Colour(TEXT("skirt"), TEXT("ffffff")));
+				M->SetScalarParameterValue(TEXT("Motion"), .08f);
+				Body->SetMaterial(I, M);
+				ClothMaterials.Add(M);
+			}
+			else
+			{
+				M->SetVectorParameterValue(TEXT("BaseColorFactor"), Colour(TEXT("skirt"), TEXT("ffffff")));
+			}
+			++Worn;
+			continue;
+		}
+		if (*Slot == TEXT("bodice") || *Slot == TEXT("skirt") || *Slot == TEXT("sleeve"))
+		{
+			const FLinearColor Swatch = Colour(**Slot, TEXT("ffffff"));
+			if (*Slot == TEXT("sleeve") && bIsAthleteModel)
+			{
+				if (UMaterialInterface* Sheer = GeneratedMaterial(TEXT("M_Sheer")))
+				{
+					M = UMaterialInstanceDynamic::Create(Sheer, this);
+					M->SetVectorParameterValue(TEXT("Tint"), Swatch);
+					Body->SetMaterial(I, M);
+					++Worn;
+					continue;
+				}
+			}
+			if (UMaterialInterface* FabricBase = GeneratedMaterial(TEXT("M_Fabric")))
+			{
+				M = UMaterialInstanceDynamic::Create(FabricBase, this);
+				M->SetVectorParameterValue(TEXT("Tint"), Swatch);
+				M->SetScalarParameterValue(TEXT("IsSkirt"), *Slot == TEXT("skirt") ? 1.f : 0.f);
+				M->SetScalarParameterValue(TEXT("IsSleeve"), *Slot == TEXT("sleeve") ? 1.f : 0.f);
+				M->SetScalarParameterValue(TEXT("Fabric"), float(FabricIndex));
+				// skater.gd: stones gather on the bodice; sleeves get 0.6x and skirt density^2.
+				const float SlotCrystals = float(*Slot == TEXT("bodice") ? CrystalDensity : (*Slot == TEXT("sleeve") ? CrystalDensity * .6 : CrystalDensity * CrystalDensity));
+				M->SetScalarParameterValue(TEXT("Crystals"), SlotCrystals);
+				M->SetVectorParameterValue(TEXT("CrystalTint"), CrystalTint);
+				M->SetScalarParameterValue(TEXT("Motion"), .08f);
+				Body->SetMaterial(I, M);
+				ClothMaterials.Add(M);
+				++Worn;
+				continue;
+			}
+		}
 		FLinearColor Factor = FLinearColor::White;
 		if (*Slot == TEXT("hair"))
 		{
 			// The paint fades to orange at the tips; the costume's colour settles it (skater.gd).
 			Factor = FMath::Lerp(Colour(TEXT("hair"), TEXT("4a3528")), FLinearColor::White, .42f);
+			// hair.gdshader (#182/#183): matte roughness 0.62 and zero metal so the close hero rim
+			// light does not blow out a hot white crown glint.
+			M->SetScalarParameterValue(TEXT("RoughnessFactor"), .62f);
+			M->SetScalarParameterValue(TEXT("MetallicFactor"), 0.f);
 		}
 		else if (*Slot == TEXT("skin") || *Slot == TEXT("tights"))
 		{
@@ -284,25 +417,15 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 				Factor = FLinearColor(FMath::Min(Wanted.R / Own.R, 1.4f), FMath::Min(Wanted.G / Own.G, 1.4f), FMath::Min(Wanted.B / Own.B, 1.4f));
 			}
 		}
-		if (MaterialName == TEXT("chiffon overskirt"))
-		{
-			if (UMaterialInterface* Chiffon = GeneratedMaterial(TEXT("M_Chiffon")))
-			{
-				M = UMaterialInstanceDynamic::Create(Chiffon, this);
-				M->SetVectorParameterValue(TEXT("Tint"), Colour(TEXT("skirt"), TEXT("ffffff")));
-				M->SetScalarParameterValue(TEXT("Motion"), 1.f);
-				Body->SetMaterial(I, M);
-			}
-			else
-			{
-				M->SetVectorParameterValue(TEXT("BaseColorFactor"), Colour(TEXT("skirt"), TEXT("ffffff")));
-			}
-			++Worn;
-			continue;
-		}
 		else
 		{
 			Factor = Colour(**Slot, TEXT("ffffff"));
+			if (*Slot == TEXT("trim"))
+			{
+				// skater.gd: champagne crystal trim wears metallic sheen (0.55 metal, 0.22 rough).
+				M->SetScalarParameterValue(TEXT("MetallicFactor"), .55f);
+				M->SetScalarParameterValue(TEXT("RoughnessFactor"), .22f);
+			}
 		}
 		M->SetVectorParameterValue(TEXT("BaseColorFactor"), Factor);
 		++Worn;
@@ -323,6 +446,14 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		bool bNative = false;
 		(*Boot)->TryGetBoolField(TEXT("native"), bNative);
 		bBootColoured = !bNative;
+	}
+	bLacesColoured = false;
+	const TSharedPtr<FJsonObject>* Laces = nullptr;
+	if (Look->TryGetObjectField(TEXT("laces"), Laces) && *Laces)
+	{
+		bool bNative = false;
+		(*Laces)->TryGetBoolField(TEXT("native"), bNative);
+		bLacesColoured = !bNative;
 	}
 	// skater.gd SKATE_PARTS, by the same material names.
 	static const TMap<FString, FString> Parts = {
@@ -362,9 +493,10 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		(*Want)->TryGetNumberField(TEXT("metallic"), Metallic);
 		const TTuple<FLinearColor, float, float>& Own = NativeSkates[I];
 		// The clearcoat of a patent finish has no parameter on the glTF material: it shows as the low roughness alone.
+		const bool bNativeBlade = bNative && *Part == TEXT("blade");
 		M->SetVectorParameterValue(TEXT("BaseColorFactor"), bNative || Hex.IsEmpty() ? Own.Get<0>() : FLinearColor::FromSRGBColor(FColor::FromHex(Hex)));
-		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNative ? Own.Get<1>() : float(Roughness));
-		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNative ? Own.Get<2>() : float(Metallic));
+		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNativeBlade ? .11f : (bNative ? Own.Get<1>() : float(Roughness)));
+		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNativeBlade ? .94f : (bNative ? Own.Get<2>() : float(Metallic)));
 		++Worn;
 	}
 	// skater.gd recolour() sees both choices together; a skate change must update the cover too.
@@ -454,15 +586,34 @@ void AIceSkater::ApplyFrame(const FIceFrame& Frame, bool bSnap)
 	}
 	bPoseLow = Frame.bLow;
 	ArmStyle = Frame.ArmStyle;
+	// sim/solver.ts freeLegRaiseTick and sim/moves.ts spinVariation, read where FIceState does not carry them.
+	FreeRaise = -1.0;
+	SpinVariation = 0;
+	const TSharedPtr<FJsonObject>* RawState = nullptr;
+	if (Frame.Raw.IsValid() && Frame.Raw->TryGetObjectField(TEXT("state"), RawState) && RawState->IsValid())
+	{
+		double Raise = 0.0;
+		if ((*RawState)->TryGetNumberField(TEXT("freeRaise"), Raise)) FreeRaise = Raise;
+		const TSharedPtr<FJsonObject>* RawSpin = nullptr;
+		double Variation = 0.0;
+		if ((*RawState)->TryGetObjectField(TEXT("spin"), RawSpin) && RawSpin->IsValid() && (*RawSpin)->TryGetNumberField(TEXT("variation"), Variation))
+		{
+			SpinVariation = FMath::Clamp(int32(Variation), 0, 2);
+		}
+	}
 	FrameAge = 0.0;
 	if (bSnap || !bInitialized)
 	{
 		Spray->Clear();
+		Sparkle->Clear();
+		Breath->Clear();
 		bSkirtDirty = true;
 		PrepFeet[0] = PrepFeet[1] = FVector::ZeroVector;
 		PrepAmount[0] = PrepAmount[1] = 0.0;
 		bBladeWasOnIce[0] = bBladeWasOnIce[1] = true;
 		CheckoutLandedTick = State.Landed.bValid ? State.Landed.Tick : -1;
+		LastBurstLandedTick = CheckoutLandedTick;
+		bWasFallenBurst = State.bFallen;
 		LandingExitLeft = 0.0;
 		EdgeFlow = 0.0;
 		HeadTilt = 0.0;
@@ -504,6 +655,8 @@ void AIceSkater::Tick(float DeltaSeconds)
 	}
 	Pose(FMath::Min(DeltaSeconds, .1f));
 	Spray->Step(FMath::Min(DeltaSeconds, .1f));
+	Sparkle->Step(FMath::Min(DeltaSeconds, .1f));
+	Breath->Step(FMath::Min(DeltaSeconds, .1f));
 }
 
 FVector AIceSkater::BodyFromSim(double X, double Y) const
@@ -664,6 +817,94 @@ void AIceSkater::FollowSpin(float Dt, bool bUpright, bool bAir)
 	ArmOpen[1 - Leading] = FMath::Lerp(ArmOpen[1 - Leading], ArmOpen[Leading], 1.0 - FMath::Exp(-Dt / Behind));
 }
 
+void AIceSkater::FollowShapes(float Dt, bool bUpright, bool bSit, bool bAir, bool bComingDown)
+{
+	// skater.gd follow_shapes, line for line. Each shape keeps to the inertia the sim gives it.
+	const double Rate = FMath::Abs(State.YawRate);
+	const int32 Position = FMath::Clamp(State.SpinPosition, 0, 2);
+	const double Scale = SpinInertiaScale[Position] * SpinVariationScale[SpinVariation];
+	const double Open = FMath::Clamp((State.SpinInertia / Scale - InertiaTucked) / (InertiaOpen - InertiaTucked), 0.0, 1.0);
+	const double Raised = FreeRaise >= SplitRaise ? 1.0 : 0.0;
+	const double Expression = FMath::Clamp(ArmStyle, 0.0, 1.0);
+	double Lay = 0.0, Catching = 0.0, Biel = 0.0;
+	if (bUpright)
+	{
+		const double Fast = Smooth(3.0, 7.0, Rate);
+		const double Attitude = SpinVariation == 1 ? 1.0 : 0.0;
+		Lay = FMath::Max(Smooth(.45, .85, Open) * Expression, Attitude) * Fast;
+		// Only a leg the sim has raised and bent (its attitude) is held.
+		Catching = Lay * Attitude;
+		const double Pulled = 1.0 - Smooth(.2, .45, Open);
+		if (Catching > .5 || (BiellmannW > .5 && Pulled > .5))
+		{
+			CatchHeld = 1.0;
+		}
+		else
+		{
+			CatchHeld = FMath::Max(0.0, CatchHeld - Dt / CatchMemory);
+		}
+		Biel = FMath::Max(Pulled * CatchHeld, Raised);
+		Lay *= 1.0 - Biel;
+		Catching *= 1.0 - Biel;
+	}
+	else
+	{
+		CatchHeld = 0.0;
+	}
+	double Cannon = 0.0, Pancake = 0.0, Broken = 0.0;
+	if (bSit)
+	{
+		const double Depth = FMath::Clamp((State.Knee - SpinSitKnee) / (1.0 - SpinSitKnee), 0.0, 1.0);
+		const double Compact = 1.0 - Smooth(.15, .5, Open);
+		Cannon = Compact * Smooth(.35, .75, Depth);
+		Pancake = Compact - Cannon;
+		Broken = Smooth(.55, .9, Open);
+	}
+	double Cross = 0.0, Tano = 0.0, Rippon = 0.0;
+	if (bAir)
+	{
+		// The jump's inertia settles where the carriage holds it; a pull-in under way is not a pose.
+		const double Inertia = State.JumpInertia;
+		const int32 Tick = State.Tick;
+		if (AirTickLast < 0)
+		{
+			AirSettled = 0.0;
+		}
+		else if (Tick > AirTickLast)
+		{
+			const double Moving = FMath::Abs(Inertia - AirInertiaLast) / (double(Tick - AirTickLast) / 120.0);
+			AirSettled = Moving < AirSettledRate ? 1.0 : 0.0;
+		}
+		if (Tick != AirTickLast)
+		{
+			AirInertiaLast = Inertia;
+			AirTickLast = Tick;
+		}
+		const double OpenJ = FMath::Clamp((Inertia - InertiaTucked) / (InertiaOpen - InertiaTucked), 0.0, 1.0);
+		const double Overhead = AirSettled * Smooth(.06, .2, OpenJ) * (bComingDown ? 0.0 : 1.0);
+		// game/armfocus.ts styles: Function 0 tucks, Shared 0.5 a Tano, Expression 1 a Rippon.
+		Tano = Overhead * Smooth(.25, .45, Expression);
+		Rippon = Tano * Smooth(.85, 1.0, Expression);
+		Tano -= Rippon;
+		Cross = bComingDown ? 0.0 : 1.0;
+	}
+	else
+	{
+		AirTickLast = -1;
+	}
+	const double Blend = Ease(ShapeRate, Dt);
+	LaybackW = FMath::Lerp(LaybackW, Lay, Blend);
+	CatchW = FMath::Lerp(CatchW, Catching, Blend);
+	BiellmannW = FMath::Lerp(BiellmannW, Biel, Blend);
+	CannonballW = FMath::Lerp(CannonballW, Cannon, Blend);
+	PancakeW = FMath::Lerp(PancakeW, Pancake, Blend);
+	BrokenW = FMath::Lerp(BrokenW, Broken, Blend);
+	const double BlendAir = Ease(ShapeRate * 2.0, Dt);
+	CrossW = FMath::Lerp(CrossW, Cross, BlendAir);
+	TanoW = FMath::Lerp(TanoW, Tano, BlendAir);
+	RipponW = FMath::Lerp(RipponW, Rippon, BlendAir);
+}
+
 double AIceSkater::CheckoutProgress() const
 {
 	return 1.0 - LandingExitLeft / LandingExit;
@@ -709,6 +950,17 @@ void AIceSkater::FollowLanding(float Dt, bool bAir, bool bSpinning)
 void AIceSkater::Pose(float Dt)
 {
 	const FIceState& S = State;
+	// skater.gd: drive cloth & chiffon flutter smoothly from linear speed and spin rate (0.08 idle).
+	const float ClothMotion = bEffects
+		? float(FMath::Clamp(S.Vel.Size() * .12 + FMath::Abs(S.YawRate) * .08, 0.0, 1.0))
+		: .08f;
+	for (UMaterialInstanceDynamic* Cloth : ClothMaterials)
+	{
+		if (Cloth)
+		{
+			Cloth->SetScalarParameterValue(TEXT("Motion"), ClothMotion);
+		}
+	}
 	const bool bAir = S.JumpPhase == IceJumpPhase::Air;
 	// The last moment of a flight opens up for the ice: arms, free leg, landing foot.
 	const bool bComingDown = bAir && S.JumpVz < 0.0 && S.JumpZ < -S.JumpVz * .14;
@@ -729,6 +981,26 @@ void AIceSkater::Pose(float Dt)
 	}
 	Facing = LerpAngle(Facing + S.YawRate * Dt, Heading + S.YawRate * FrameAge, Ease(24.0, Dt));
 	SetActorLocationAndRotation(Position, FRotator(0.0, -FMath::RadiansToDegrees(Facing), 0.0));
+	if (ContactShadow)
+	{
+		if (!bContactShadowDressed)
+		{
+			bContactShadowDressed = true;
+			if (UMaterialInterface* ShadowBase = GeneratedMaterial(TEXT("M_ContactShadow")))
+			{
+				ContactShadowMat = UMaterialInstanceDynamic::Create(ShadowBase, this);
+				ContactShadow->SetMaterial(0, ContactShadowMat);
+			}
+		}
+		// skater.gd contact_shadow: stays on the ice at 2.2 cm, spreads and fades smoothly with jump height.
+		const double HeightM = Position.Z / IceSimSpace::CmPerM;
+		ContactShadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2 - Position.Z));
+		ContactShadow->SetRelativeScale3D(FVector(.8 * (1.0 + HeightM * .3)));
+		if (ContactShadowMat)
+		{
+			ContactShadowMat->SetScalarParameterValue(TEXT("Opacity"), float(1.0 - FMath::Clamp(HeightM * .25, 0.0, .8)));
+		}
+	}
 	FrameAge = FMath::Min(FrameAge + Dt, .05);
 	if (!bHasModel || Rest.Num() == 0)
 	{
@@ -767,6 +1039,7 @@ void AIceSkater::Pose(float Dt)
 	const double Finish = ExitAmount();
 	FollowLanding(Dt, bAir, bSpinning);
 	const double Checkout = CheckoutAmount();
+	FollowShapes(Dt, bUprightSpin, bSit, bAir, bComingDown);
 	// The body hangs along the solver's own pendulum, contact to centre of mass,
 	// which already holds its lean and its fore-aft pitch.
 	const FVector Com(0.0, S.ComZ, 0.0);
@@ -795,6 +1068,53 @@ void AIceSkater::Pose(float Dt)
 		Spine = Hip + FVector(0.0, .13, -.12);
 		Neck = Spine + FVector(0.0, .29, -.13);
 		Head = Neck + FVector(0.0, .12, 0.0);
+	}
+	// skater.gd's named shapes (FollowShapes) over the basic positions.
+	if (LaybackW > .001)
+	{
+		// Layback: the pelvis near upright (the skirt hangs from it), the back arched above it,
+		// the head dropped back; holding the blade (haircutter), the arch goes deeper toward it.
+		const double Held = FMath::Clamp(CatchW / FMath::Max(LaybackW, .001), 0.0, 1.0);
+		const FVector LHip = SettledHip + FVector(0.0, -.02, -.04);
+		const FVector LSpine = LHip + FVector(0.0, 1.0, .10).GetSafeNormal() * HipsLength;
+		const FVector LNeck = LSpine + FVector(0.0, .50 - .12 * Held, .86 + .08 * Held).GetSafeNormal() * SpineLength;
+		Hip = FMath::Lerp(Hip, LHip, LaybackW);
+		Spine = FMath::Lerp(Spine, LSpine, LaybackW);
+		Neck = FMath::Lerp(Neck, LNeck, LaybackW);
+		Head = FMath::Lerp(Head, LNeck + FVector(0.0, -.12, .20), LaybackW);
+	}
+	if (BiellmannW > .001)
+	{
+		// Biellmann: tall over the blade, the chest open and the back a little arched under the raised leg.
+		const FVector BHip = SettledHip + FVector(0.0, 0.0, -.03);
+		const FVector BSpine = BHip + FVector(0.0, 1.0, -.06).GetSafeNormal() * HipsLength;
+		const FVector BNeck = BSpine + FVector(0.0, 1.0, .18).GetSafeNormal() * SpineLength;
+		Hip = FMath::Lerp(Hip, BHip, BiellmannW);
+		Spine = FMath::Lerp(Spine, BSpine, BiellmannW);
+		Neck = FMath::Lerp(Neck, BNeck, BiellmannW);
+		Head = FMath::Lerp(Head, BNeck + FVector(0.0, .10, -.04), BiellmannW);
+	}
+	if (bSit && CannonballW + PancakeW + BrokenW > .001)
+	{
+		// Cannonball: folded down onto the thighs. Pancake: taller, the free ankle across the skating knee.
+		// Broken leg: as tall as a sit, the free leg folded out to the side.
+		struct FSitShape { double W; double HipY; FVector Spine; FVector Neck; FVector Head; };
+		const FSitShape Shapes[3] = {
+			{CannonballW, .45, FVector(0.0, .10, -.15), FVector(0.0, .12, -.29), FVector(0.0, .08, -.08)},
+			{PancakeW, .52, FVector(0.0, .15, -.07), FVector(0.0, .31, -.06), FVector(0.0, .12, 0.0)},
+			{BrokenW, .50, FVector(0.0, .14, -.09), FVector(0.0, .30, -.09), FVector(0.0, .12, 0.0)},
+		};
+		for (const FSitShape& Shape : Shapes)
+		{
+			if (Shape.W <= .001) continue;
+			const FVector SHip(Hip.X, Shape.HipY, Hip.Z);
+			const FVector SSpine = SHip + Shape.Spine;
+			const FVector SNeck = SSpine + Shape.Neck;
+			Hip = FMath::Lerp(Hip, SHip, Shape.W);
+			Spine = FMath::Lerp(Spine, SSpine, Shape.W);
+			Neck = FMath::Lerp(Neck, SNeck, Shape.W);
+			Head = FMath::Lerp(Head, SNeck + Shape.Head, Shape.W);
+		}
 	}
 	if (bPoseLow)
 	{
@@ -891,6 +1211,7 @@ void AIceSkater::Pose(float Dt)
 	const double ExtReach = FMath::Max(Extension, GlideLine * .85);
 
 	TArray<FVector> Legs;
+	FVector SprayAnkles[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const FString Suffix = I == 0 ? TEXT("L") : TEXT("R");
@@ -964,6 +1285,27 @@ void AIceSkater::Pose(float Dt)
 		{
 			Free = FMath::Lerp(Free, FVector(-Side * .02, .36, -.09), 1.0 - (ArmOpen[0] + ArmOpen[1]) * .5);
 		}
+		// skater.gd's named shapes. A finish lets go of the upright ones at once: its own order governs the exit.
+		const bool bShaping = (bSpinning || Finish > 0.0) && I != SpinFoot;
+		const double Kept = 1.0 - Finish;
+		if (bShaping)
+		{
+			// Layback: hooked behind at hip height. Catch-foot: the blade lifted toward the head.
+			// Biellmann: overhead behind it. Cannonball: straight ahead. Pancake: across the skating
+			// knee. Broken leg: folded out to the side, the shin back.
+			Free = FMath::Lerp(Free, FVector(Side * .36, .76, .30), LaybackW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .10, 1.25, .36), CatchW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .03, 1.60, .30), BiellmannW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .05, .24, -.66), CannonballW);
+			Free = FMath::Lerp(Free, FVector(-Side * .06, .64, -.36), PancakeW);
+			Free = FMath::Lerp(Free, FVector(Side * .34, .30, .16), BrokenW);
+		}
+		if (bAir && !bComingDown && CrossW > .001)
+		{
+			// Flight: the ankles cross, the free foot over in front of the landing one.
+			const bool bLandingLeg = I == S.SupportFoot;
+			Free = FMath::Lerp(Free, bLandingLeg ? FVector(Side * .015, .22, .02) : FVector(-Side * .05, .26, -.05), CrossW);
+		}
 		// Clean jump landing check-out: sweep the free leg long and proud behind the landing hip.
 		if (Checkout > 0.0 && I != LandingFoot && !bOnIce)
 		{
@@ -1025,6 +1367,16 @@ void AIceSkater::Pose(float Dt)
 		{
 			FreePole = FVector(Side * .22, 0.0, -.97).GetSafeNormal();
 		}
+		if (bShaping)
+		{
+			// Where each shape's free knee points.
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .8, -.3, .5).GetSafeNormal(), LaybackW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .5, -.7, .5).GetSafeNormal(), CatchW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .2, 0.0, 1.0).GetSafeNormal(), BiellmannW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .1, .95, -.3).GetSafeNormal(), CannonballW);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .95, .2, -.2).GetSafeNormal(), PancakeW);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .45, .1, -.88).GetSafeNormal(), BrokenW).GetSafeNormal();
+		}
 		FVector Pole = FMath::Lerp(FreePole, SkatingPole, Planting);
 		if (bUnder)
 		{
@@ -1050,6 +1402,7 @@ void AIceSkater::Pose(float Dt)
 		AimFoot(FName(TEXT("Foot") + Suffix), Ankle, LooseToe, LooseUp);
 		// skater.gd: snow from just under the ankle, thrown back and up, when this edge slips sideways
 		// at speed on the ice; the more the blade is loaded, the harder it throws.
+		SprayAnkles[I] = Ankle;
 		const FTransform& Here = GetActorTransform();
 		Spray->Feed(I, Here.TransformPosition(IceSimSpace::FromBody(Ankle - FVector(0.0, .08, 0.0))),
 			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .4, 1.0))),
@@ -1122,6 +1475,40 @@ void AIceSkater::Pose(float Dt)
 		{
 			Elbow = FVector(Side * .10, -.05, -.24);
 			Hand = FVector(Side * .08, -.09, -.46);
+		}
+		if (bSpinning || Finish > 0.0)
+		{
+			// Layback: open and lifted with the arch.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .22, .10, .08), LaybackW * Kept);
+			Hand = FMath::Lerp(Hand, FVector(Side * .34, .30, .16), LaybackW * Kept);
+			// Catch-foot: the free side's hand back to the hooked blade, the other arm curved overhead.
+			if (I != SpinFoot)
+			{
+				Elbow = FMath::Lerp(Elbow, FVector(Side * .16, .02, .20), CatchW * Kept);
+				Hand = FMath::Lerp(Hand, FVector(Side * .08, 0.0, .46), CatchW * Kept);
+			}
+			else
+			{
+				Elbow = FMath::Lerp(Elbow, FVector(Side * .12, .26, .04), CatchW * Kept);
+				Hand = FMath::Lerp(Hand, FVector(Side * .02, .48, .10), CatchW * Kept);
+			}
+			// Biellmann: both hands overhead at the blade behind the head.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .12, .26, .10), BiellmannW * Kept);
+			Hand = FMath::Lerp(Hand, FVector(Side * .02, .50, .22), BiellmannW * Kept);
+			// Cannonball: hands down to the free shin. Pancake: open over the crossed leg. Broken leg: wide.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .08, -.14, -.22), CannonballW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .03, -.32, -.42), CannonballW);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .22, -.02, -.16), PancakeW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .40, .02, -.26), PancakeW);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .28, 0.0, -.04), BrokenW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .52, .04, -.08), BrokenW);
+		}
+		if (bAir && !bComingDown && TanoW + RipponW > .001)
+		{
+			// Tano: the arm across from the landing leg goes overhead. Rippon: both.
+			const double UpArm = RipponW + (I != S.SupportFoot ? TanoW : 0.0);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .10, .26, .02), UpArm);
+			Hand = FMath::Lerp(Hand, FVector(Side * .01, .50, 0.0), UpArm);
 		}
 		if (bPoseLow)
 		{
@@ -1197,6 +1584,48 @@ void AIceSkater::Pose(float Dt)
 		const FVector Bend = LimitLength(Down * Droop - HandMoved * WristDrag * ArmStyle, .7);
 		HandAim[I] = FMath::Lerp(HandAim[I], (Along + Bend).GetSafeNormal(), Ease(WristRate, Dt)).GetSafeNormal();
 		AimBone(FName(TEXT("Hand") + Suffix), HandAt, HandAt + HandAim[I] * .1);
+	}
+	{
+		// skater.gd sparkle_spray: bright ice glints off the heavier-loaded blade on hard slip or deep carve.
+		const FTransform& Here = GetActorTransform();
+		const int32 BestI = S.Blade[0].NormalLoad >= S.Blade[1].NormalLoad ? 0 : 1;
+		const FIceBlade& MainBlade = S.Blade[BestI];
+		const double Spd = FMath::Abs(MainBlade.LongSpeed);
+		const bool bHardSlip = MainBlade.LatSlipAccel > .45 && Spd > 1.4;
+		const bool bHardCarve = !S.bFallen && FMath::Abs(S.Lean) > .38 && Spd > 4.2 && MainBlade.NormalLoad > BodyWeight * .55;
+		Sparkle->Feed(Here.TransformPosition(IceSimSpace::FromBody(SprayAnkles[BestI] - FVector(0.0, .06, 0.0))),
+			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .38, 1.0))),
+			float(FMath::Clamp(1.5 + Spd * .38 + MainBlade.LatSlipAccel * .65, 1.6, 4.4)),
+			bHardSlip ? UIceSparkle::SlipSpreadDegrees : UIceSparkle::CarveSpreadDegrees,
+			bEffects && !bAir && MainBlade.bInContact && (bHardSlip || bHardCarve));
+		// skater.gd (#180/#184): she breathes on the sim's clock (120 ticks/s, ~4.3 s period) or
+		// continuously when wind drops below 0.92, never while airborne or fallen.
+		const double WindNow = FMath::Clamp(S.Wind, 0.0, 1.0);
+		const bool bExhale = FMath::Sin(double(S.Tick) / 120.0 * 1.45) > .35;
+		Breath->Feed(Here.TransformPosition(IceSimSpace::FromBody(Neck + FVector(0.0, .14, -.14))),
+			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .22, -1.0))),
+			bEffects && !bAir && !S.bFallen && (WindNow < .92 || bExhale));
+		// skater.gd trigger_ice_burst: radial snow splash on jump touchdown or fall impact.
+		bool bBurstFiredThisTick = false;
+		if (S.Landed.bValid && S.Landed.Tick >= 0 && S.Landed.Tick > LastBurstLandedTick)
+		{
+			LastBurstLandedTick = S.Landed.Tick;
+			bBurstFiredThisTick = true;
+			const int32 SupportIdx = FMath::Clamp(S.SupportFoot, 0, 1);
+			const FVector BurstBody = S.Landed.bFall
+				? FVector(Hip.X, .025, Hip.Z)
+				: FVector(Contacts[SupportIdx].X, .025, Contacts[SupportIdx].Z);
+			const float Impact = float(.7 + FMath::Min(1.3, FMath::Sqrt(FMath::Max(0.0, S.Landed.Height))));
+			if (bEffects)
+			{
+				Spray->Burst(Here.TransformPosition(IceSimSpace::FromBody(BurstBody)), Impact, S.Landed.bFall);
+			}
+		}
+		if (S.bFallen && !bWasFallenBurst && !bBurstFiredThisTick && bEffects)
+		{
+			Spray->Burst(Here.TransformPosition(IceSimSpace::FromBody(FVector(Hip.X, .025, Hip.Z))), 1.05f, true);
+		}
+		bWasFallenBurst = S.bFallen;
 	}
 	LastContacts = {Contacts[0], Contacts[1]};
 	ApplyMotion(Dt, Hip, Spine, Legs);
@@ -1602,7 +2031,10 @@ int32 AIceSkater::ForeignMaterials() const
 		}
 		// These generated presentation materials intentionally do not inherit the imported glTF
 		// instance, but they are still the model's own costume surfaces, not a leaked prior model.
-		if (Worn == GeneratedMaterial(TEXT("M_Chiffon")) || Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
+		if (Worn == GeneratedMaterial(TEXT("M_Chiffon"))
+			|| Worn == GeneratedMaterial(TEXT("M_Fabric"))
+			|| Worn == GeneratedMaterial(TEXT("M_Sheer"))
+			|| Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
 		{
 			continue;
 		}

@@ -832,6 +832,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Pairs   /   Skate with a partner",func():start_game("pairs")))
 		menu.add_child(button("Pairs challenge   /   90 seconds",func():start_game("pairs",0,true)))
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
+		menu.add_child(button("The Silicon Bus   /   Skate as an electrical charge across a circuit board",func():start_game("circuit")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("Controls, music & assists",func():show_page("settings")))
 		menu.add_child(button("Quit",func():get_tree().quit()))
@@ -1769,8 +1770,11 @@ func show_mode_page(page: String) -> void:
 	elif page == "exhibition":
 		clear_menu("Exhibition & Free skate","A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or quiet ice with nothing on it but you.")
 		menu.add_child(button("Free skate   /   Quiet ice",func():start_game("free"),true))
-		# game/venues.ts "frozen-river": clear ice over a stony bed, and a boulder to skate around.
+		# game/venues.ts: natural ice, industrial settling basin, and printed circuit board free-skate venues.
 		menu.add_child(button("Free skate   /   Frozen river",func():start_game("free",0,false,{"venue":"frozen-river"})))
+		menu.add_child(button("Free skate   /   The Glacial Tarn",func():start_game("free",0,false,{"venue":"alpine-tarn"})))
+		menu.add_child(button("Free skate   /   Water treatment works",func():start_game("free",0,false,{"venue":"water-treatment"})))
+		menu.add_child(button("Free skate   /   The Silicon Bus (circuit board)",func():start_game("free",0,false,{"venue":"silicon-bus"})))
 		menu.add_child(HSeparator.new())
 		menu.add_child(label("Exhibition",21))
 		show_pickers("The gala's own")
@@ -2538,6 +2542,15 @@ func update_hud() -> void:
 		coach_progress.text = "%s   ·   phrase %d / %d\n%s" % [str(pr.status),mini(int(pr.phrase)+1,int(pr.phrases)),int(pr.phrases),str(pr.message)]
 		hud_time.text = "%.0f s" % float(pr.seconds) if bool(pr.challenge) else "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
 		hud_technical.text = "Pairs %d   ·   unison %.0f%%" % [int(pr.score),float(pr.sync)*100.0]
+	elif frame.mode == "circuit":
+		var ci = frame.get("circuit")
+		if ci is Dictionary:
+			coach_title.text = str(ci.get("title","The Silicon Bus"))
+			coach_tip.text = str(ci.get("hint",""))
+			var msg := str(ci.get("message",""))
+			coach_progress.text = "Pads %d / %d   ·   %.1f V   ·   %d mA   ·   Charge %d%%%s" % [int(ci.get("cleared",0)),int(ci.get("total",6)),float(ci.get("voltageV",3.3)),int(ci.get("currentMa",0)),int(ci.get("charge",0)),"\n"+msg if msg != "" else ""]
+			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
+			hud_technical.text = "BUS %.1f V  ·  %d pts" % [float(ci.get("voltageV",3.3)),int(ci.get("score",0))]
 	elif frame.mode == "timed":
 		coach_title.text = "Follow the lights"
 		coach_tip.text = "Carve toward the next marker. Push through the curve and keep your line."
