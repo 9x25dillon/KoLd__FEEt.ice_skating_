@@ -467,6 +467,8 @@ func run_main() -> void:
 			if not done:
 				skip("4.results_reachable", "the program had not finished after %.0f s (phase budget); pad left idle" % (elapsed_s() - t0))
 			else:
+				if m.get("result_reveal") != null and m.result_reveal.visible:
+					await press_a_until(func() -> bool: return not m.result_reveal.visible, 4.0)
 				shot("result")
 				var reached: bool = await nav_to(text_starts("Continue your career"))
 				check("4.results_reachable", reached, "after %.0f s of program; focus: %s scroll %d" % [elapsed_s() - t0, focus_text(), m.menu_scroll.scroll_vertical])
