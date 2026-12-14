@@ -1,5 +1,7 @@
 extends Node3D
 const SimSpace = preload("res://scripts/sim_space.gd")
+const LimbIK = preload("res://scripts/limb_ik.gd")
+const ATELIER_ATHLETE := "res://assets/generated/skater-athlete-atelier.glb"
 var skeleton: Skeleton3D
 var bone_ids: Dictionary = {}
 var state: Dictionary = {}
@@ -28,7 +30,7 @@ var model_path := "res://assets/generated/skater.glb"
 # without these names — the Berserker — keeps its own authored materials.
 const SKIN_SLOTS := {
 	"Midnight plum satin": "bodice", "Flowing skirt satin": "skirt", "Chiffon overskirt": "skirt", "Illusion sleeve": "sleeve",
-	"Champagne crystals": "trim", "Espresso hair": "hair", "Warm porcelain": "skin", "Skin-tone tights": "tights",
+	"Champagne crystals": "trim", "Atelier embroidery": "trim", "Espresso hair": "hair", "Warm porcelain": "skin", "Skin-tone tights": "tights",
 }
 var skin: Dictionary = {}
 # game/skates.ts lookOf(): the skates' colours. Empty leaves the model's own boots. Cosmetic only.
@@ -52,6 +54,7 @@ var was_fallen_burst := false
 const COM_HEIGHT := .95
 var thigh := .4105
 var shin := .3755
+var leg_bend: Dictionary = {}
 var ankle_height := .105
 var hip_half_width := .105
 var com_above_hip := .06
@@ -473,7 +476,11 @@ func load_model(path: String) -> void:
 		lid_shape = -1
 	model_path = path
 	cloth_materials.clear()
-	model = load(model_path).instantiate()
+	leg_bend.clear()
+	# Keep the logical model name for costume rules. The additive art export can
+	# be absent in a source-only checkout; the original athlete still loads.
+	var asset_path := ATELIER_ATHLETE if path.ends_with("skater-athlete.glb") and ResourceLoader.exists(ATELIER_ATHLETE) else path
+	model = load(asset_path).instantiate()
 	# Blender's -Y face direction becomes glTF +Z; the skating actor faces -Z.
 	# Align before solving bones, so the blade rocker is not rotated upside down.
 	model.rotation.y = PI
@@ -807,9 +814,12 @@ func recolour(node: Node) -> int:
 						var wanted := Color.html(str(skin.get("skin" if base.resource_name == "Warm porcelain" else "tights","d4a68b")))
 						var own := Color("e7bfa6") if base.resource_name == "Warm porcelain" else Color("d9b39b")
 						painted.albedo_color = Color(minf(wanted.r/own.r,1.4),minf(wanted.g/own.g,1.4),minf(wanted.b/own.b,1.4))
-					painted.subsurf_scatter_enabled = true
-					painted.subsurf_scatter_skin_mode = true
-					painted.subsurf_scatter_strength = .16
+					var is_skin := base.resource_name == "Warm porcelain"
+					painted.subsurf_scatter_enabled = is_skin
+					painted.subsurf_scatter_skin_mode = is_skin
+					painted.subsurf_scatter_strength = .16 if is_skin else 0.0
+					painted.roughness = .46 if is_skin else .64
+					painted.metallic_specular = .4 if is_skin else .28
 				node.set_surface_override_material(i,painted)
 				if slot != "": count += 1
 				continue
@@ -853,6 +863,10 @@ func recolour(node: Node) -> int:
 					worn.clearcoat_enabled = true
 					worn.clearcoat = .85
 					worn.clearcoat_roughness = .08
+					if base.resource_name == "Atelier embroidery":
+						worn.metallic = .65
+						worn.roughness = .32
+						worn.clearcoat_enabled = false
 				node.set_surface_override_material(i, worn)
 			count += 1
 	for child in node.get_children():
@@ -883,6 +897,7 @@ func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 	arm_style = float(frame.get("armStyle",1.0))
 	frame_age = 0.0
 	if snap:
+		leg_bend.clear()
 		position = SimSpace.point(state.pos.x,state.pos.y,float(state.jump.z))
 		rotation.y = SimSpace.yaw(state.heading.x,state.heading.y)
 		initialized = true
@@ -906,6 +921,8 @@ func aim_bone(name: String, head: Vector3, tail: Vector3) -> void:
 	var rest := skeleton.get_bone_global_rest(index)
 	var a := skeleton.to_local(to_global(head))
 	var b := skeleton.to_local(to_global(tail))
+	if a.distance_squared_to(b) < .00000001:
+		return
 	var direction := (b-a).normalized()
 	var correction := Quaternion(rest.basis.y.normalized(),direction)
 	var aimed := Basis(correction)*rest.basis
@@ -936,12 +953,9 @@ func aim_foot(name: String, ankle: Vector3, toe: Vector3, up: Vector3) -> void:
 	skeleton.set_bone_global_pose_override(index,Transform3D(aimed,skeleton.to_local(to_global(ankle))),1.0,true)
 
 func plant_leg(suffix: String, hip: Vector3, ankle: Vector3, pole: Vector3) -> Vector3:
-	var delta := ankle-hip
-	var reach := clampf(delta.length(),.1,thigh+shin-.001)
-	var direction := delta.normalized()
-	var bend := (pole-direction*pole.dot(direction)).normalized()
-	var along := (thigh*thigh-shin*shin+reach*reach)/(2*reach)
-	var knee := hip+direction*along+bend*sqrt(maxf(0,thigh*thigh-along*along))
+	var solved := LimbIK.solve(hip,ankle,pole,thigh,shin,leg_bend.get(suffix,Vector3.FORWARD))
+	var knee: Vector3 = solved.knee
+	leg_bend[suffix] = solved.bend
 	aim_bone("Thigh"+suffix,hip,knee)
 	aim_bone("Shin"+suffix,knee,ankle)
 	return knee

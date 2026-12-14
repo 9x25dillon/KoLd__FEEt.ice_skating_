@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">EDGEWORK — Aurora atelier embroidery</title>
+  <desc id="desc">Original asymmetric gold filigree for the athlete bodice. Paths become raised skinned threads; circles become faceted stones. No background is exported.</desc>
+  <g fill="none" stroke="#e8cca0" stroke-linecap="round" stroke-linejoin="round" data-role="thread">
+    <path stroke-width="4" d="M 130 75 C 190 200 565 245 555 455 C 545 650 245 700 325 925"/>
+    <path stroke-width="2.7" d="M 163 70 C 235 205 600 255 583 460 C 565 680 285 735 357 930"/>
+    <path stroke-width="3" d="M 180 145 C 140 235 205 318 360 355 C 440 375 485 410 487 477"/>
+    <path stroke-width="2.1" d="M 205 174 C 193 260 275 293 385 322 C 472 344 520 392 519 462"/>
+    <path stroke-width="3" d="M 654 211 C 620 346 590 374 548 400"/>
+    <path stroke-width="2.1" d="M 692 257 C 638 390 616 416 566 439"/>
+    <path stroke-width="3" d="M 626 507 C 525 504 471 552 413 611 C 328 699 216 713 157 687"/>
+    <path stroke-width="2.1" d="M 637 543 C 528 541 489 594 427 650 C 338 730 247 746 179 727"/>
+    <path stroke-width="2.7" d="M 300 770 C 201 817 173 860 188 918"/>
+    <path stroke-width="2" d="M 321 805 C 247 841 235 882 247 935"/>
+    <path stroke-width="2.5" d="M 548 328 C 564 284 602 250 646 238"/>
+    <path stroke-width="2" d="M 526 300 C 528 251 547 218 578 203"/>
+    <path stroke-width="2.5" d="M 391 665 C 463 691 494 749 485 805"/>
+    <path stroke-width="2" d="M 368 697 C 419 723 449 778 433 836"/>
+  </g>
+  <g fill="#fff1d3" data-role="stone">
+    <circle cx="130" cy="75" r="5"/><circle cx="163" cy="70" r="3.5"/>
+    <circle cx="180" cy="145" r="4.5"/><circle cx="205" cy="174" r="3.5"/>
+    <circle cx="654" cy="211" r="5"/><circle cx="692" cy="257" r="4"/>
+    <circle cx="646" cy="238" r="4"/><circle cx="578" cy="203" r="3.5"/>
+    <circle cx="626" cy="507" r="5"/><circle cx="637" cy="543" r="4"/>
+    <circle cx="157" cy="687" r="5"/><circle cx="179" cy="727" r="3.5"/>
+    <circle cx="485" cy="805" r="4.5"/><circle cx="433" cy="836" r="3.5"/>
+    <circle cx="188" cy="918" r="4.5"/><circle cx="247" cy="935" r="3.5"/>
+    <circle cx="325" cy="925" r="5"/><circle cx="357" cy="930" r="3.5"/>
+    <circle cx="450" cy="309" r="3"/><circle cx="480" cy="330" r="3"/>
+    <circle cx="505" cy="356" r="3"/><circle cx="524" cy="387" r="3"/>
+    <circle cx="536" cy="421" r="3"/><circle cx="535" cy="457" r="3"/>
+    <circle cx="525" cy="493" r="3"/><circle cx="506" cy="526" r="3"/>
+    <circle cx="481" cy="555" r="3"/><circle cx="451" cy="582" r="3"/>
+    <circle cx="420" cy="606" r="3"/>
+  </g>
+</svg>
