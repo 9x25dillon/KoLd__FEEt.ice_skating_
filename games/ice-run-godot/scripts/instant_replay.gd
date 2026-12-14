@@ -27,6 +27,10 @@ var saved_frame: Dictionary = {}
 var saved_was_playing := false
 var saved_overlay_visible := false
 var last_applied_idx := -1
+var peak_progress := 0.5
+var apex_height_m := 0.0
+var peak_yaw_deg_s := 0.0
+var peak_speed_kmh := 0.0
 
 func clear() -> void:
 	ring.clear()
@@ -41,6 +45,59 @@ func clear() -> void:
 	paused = false
 	playhead = 0.0
 	last_applied_idx = -1
+	peak_progress = 0.5
+	apex_height_m = 0.0
+	peak_yaw_deg_s = 0.0
+	peak_speed_kmh = 0.0
+
+# Scans the captured highlight clip for the athletic climax (jump apex, spin peak, or top speed)
+# so Auto Director bullet-time ramping and broadcast HUD telemetry lock onto the true hero moment.
+func analyze_highlight() -> void:
+	peak_progress = 0.5
+	apex_height_m = 0.0
+	peak_yaw_deg_s = 0.0
+	peak_speed_kmh = 0.0
+	if highlight.is_empty():
+		return
+	var max_z := 0.0
+	var max_z_idx := -1
+	var max_yaw := 0.0
+	var max_yaw_idx := -1
+	var max_spd := 0.0
+	var max_spd_idx := 0
+	for i in highlight.size():
+		var snap: Dictionary = highlight[i]
+		var s = snap.get("state")
+		if not (s is Dictionary):
+			continue
+		var j = s.get("jump")
+		var z := float(j.get("z", 0.0)) if j is Dictionary else 0.0
+		if z > max_z:
+			max_z = z
+			max_z_idx = i
+		var yaw := absf(float(s.get("yawRate", 0.0)))
+		if yaw > max_yaw:
+			max_yaw = yaw
+			max_yaw_idx = i
+		var vel = s.get("vel")
+		var spd := Vector2(float(vel.get("x", 0.0)), float(vel.get("y", 0.0))).length() if vel is Dictionary else 0.0
+		if spd > max_spd:
+			max_spd = spd
+			max_spd_idx = i
+	var denom := float(maxi(1, highlight.size() - 1))
+	var chosen := max_z_idx if max_z >= 0.08 else (max_yaw_idx if max_yaw >= 3.5 else max_spd_idx)
+	peak_progress = clampf(float(chosen) / denom, 0.08, 0.92)
+	apex_height_m = max_z
+	peak_yaw_deg_s = rad_to_deg(max_yaw)
+	peak_speed_kmh = max_spd * 3.6
+
+# Smooth variable slow-mo ramp around the athletic climax: 0.46x lead-in -> 0.18x apex bullet-time.
+func playback_rate(progress: float) -> float:
+	if angle_mode != 0:
+		return SLOW_RATE
+	var dist := absf(progress - peak_progress)
+	var bell := 0.5 + 0.5 * cos(clampf(dist / 0.18, 0.0, 1.0) * PI)
+	return lerpf(SLOW_RATE * 1.45, SLOW_RATE * 0.56, bell)
 
 func has_clip() -> bool:
 	return highlight.size() >= 18 or ring.size() >= 24
@@ -75,6 +132,7 @@ func record(frame: Dictionary, skater_pos: Vector3) -> void:
 			highlight_title = pending_title
 			highlight_detail = pending_detail
 			ready_banner_time = 6.5
+			analyze_highlight()
 
 func mark_highlight(title: String, detail: String) -> void:
 	if active:
@@ -95,6 +153,7 @@ func start(live_frame: Dictionary, was_playing: bool, overlay_was_visible: bool)
 		if highlight_title.is_empty():
 			highlight_title = "INSTANT REPLAY"
 			highlight_detail = "LAST PASSAGE"
+	analyze_highlight()
 	saved_frame = live_frame
 	saved_was_playing = was_playing
 	saved_overlay_visible = overlay_was_visible
@@ -136,8 +195,10 @@ func step(dt: float, skater: Node3D, camera: Camera3D) -> Dictionary:
 		return {"active": false, "ready_banner": ready_banner_time > 0.0, "ready_title": highlight_title}
 	var count := highlight.size()
 	var max_idx := maxi(1, count - 1)
+	var cur_prog := clampf(playhead / float(max_idx), 0.0, 1.0)
+	var live_rate := playback_rate(cur_prog)
 	if not paused:
-		playhead += dt * 60.0 * SLOW_RATE
+		playhead += dt * 60.0 * live_rate
 		if playhead >= float(max_idx):
 			playhead = 0.0
 	var idx := clampi(int(floor(playhead)), 0, count - 1)
@@ -190,11 +251,16 @@ func step(dt: float, skater: Node3D, camera: Camera3D) -> Dictionary:
 	camera.fov = lerpf(camera.fov, fov, k)
 	camera.look_at(look, Vector3.UP)
 
+	var speed_txt := "PAUSED" if paused else ("%.2f× APEX SLO-MO" % live_rate if (angle_mode == 0 and absf(progress - peak_progress) < 0.14) else "%.2f× SLOW-MO" % live_rate)
 	return {
 		"active": true,
 		"progress": progress,
+		"peak_progress": peak_progress,
+		"apex_height_m": apex_height_m,
+		"peak_yaw_deg_s": peak_yaw_deg_s,
+		"peak_speed_kmh": peak_speed_kmh,
 		"paused": paused,
-		"speed_label": "PAUSED" if paused else "0.32× SLOW-MO",
+		"speed_label": speed_txt,
 		"angle_name": angle_label,
 		"title": highlight_title,
 		"detail": highlight_detail,

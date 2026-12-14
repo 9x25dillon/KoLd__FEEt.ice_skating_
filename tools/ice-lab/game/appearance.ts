@@ -172,6 +172,19 @@ export const SKINS = [
     bodice: "#b3286a", highlight: "#ce739e", trim: "#f5d998", sleeve: "#e08ab0", sleeveShade: "#9d617b",
     skirt: "#8a1a50", skirtShade: "#611238", tights: "#8e6248", tightsShade: "#634532",
     hair: "#1b1716", skin: "#5a3a28", bun: true },
+  // Reference-inspired activewear & gala silhouettes (never modelling any real athlete).
+  { id: "patchpractice", name: "Patch Practice", collection: "Practice", description: "Matte charcoal activewear · silver piping · over-the-boot leggings",
+    bodice: "#14161c", highlight: "#3b414f", trim: "#d4dde8", sleeve: "#1a1d26", sleeveShade: "#0f1117",
+    skirt: "#181b22", skirtShade: "#101218", tights: "#121318", tightsShade: "#0a0b0e",
+    hair: "#d2b886", skin: "#f0c7ab", bun: false },
+  { id: "gildedfringe", name: "Gilded Fringe", collection: "Gala", description: "Burnished gold bodice · champagne crystals · petal-fringed hem",
+    bodice: "#7c5516", highlight: "#b88a38", trim: "#fae5a6", sleeve: "#c9a66b", sleeveShade: "#8f6e38",
+    skirt: "#c89d42", skirtShade: "#8c6922", tights: "#d4a68b", tightsShade: "#947461",
+    hair: "#6e4b30", skin: "#e2b393", bun: true },
+  { id: "azureice", name: "Azure Ice", collection: "Gala", description: "Glacial cyan illusion bodice · crystal frost trim · sheer sleeves",
+    bodice: "#0f6e86", highlight: "#44acc4", trim: "#e6fbff", sleeve: "#3ca7be", sleeveShade: "#1c788e",
+    skirt: "#1888a4", skirtShade: "#0d596e", tights: "#e9c3a6", tightsShade: "#a38974",
+    hair: "#9c4128", skin: "#f0c7ab", bun: true },
 ] as const;
 /** Wardrobe order: the menus group presets by this field, in this order. */
 export const COLLECTIONS = ["Signature", "Ballet", "Spanish & Folk", "Jazz Age", "Winter", "Sunset", "Monochrome", "Practice", "Gala", "Program Music"] as const;

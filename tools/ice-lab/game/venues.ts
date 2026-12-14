@@ -18,7 +18,7 @@
 
 import { CAREER_EVENTS } from "./career.ts";
 
-export type Lighting = "dawn" | "club" | "arena" | "broadcast" | "night" | "gala" | "day";
+export type Lighting = "dawn" | "club" | "arena" | "broadcast" | "night" | "gala" | "day" | "dusk";
 
 /** How a venue is lit. Colours are "rrggbb" hex. Scales multiply the Grand Prix arena's levels. AUTHORED. */
 export interface VenueLight {
@@ -51,6 +51,8 @@ export interface Stone {
   r: number;
   /** How far it stands above the ice. */
   height: number;
+  /** What it is, for a client dressing it: a river boulder when absent. The Water Treatment Works' concrete. */
+  kind?: "pier" | "mixer" | "aerator";
 }
 
 export interface Venue {
@@ -77,6 +79,12 @@ export interface Venue {
   stones?: readonly Stone[];
   /** A frozen river: clear ice over a stony bed this many metres below the surface. */
   river?: { depth: number };
+  /** Deep alpine tarn: teal-indigo water, stacked methane bubble columns, and golden-hour mountain ridges. */
+  tarn?: boolean;
+  /** A water treatment works: the sheet is a frozen settling basin between concrete walls, with the plant around it. */
+  works?: true;
+  /** A printed circuit board arena: FR-4 emerald solder mask, ENIG gold traces, and IC/capacitor obstacles. */
+  circuit?: boolean;
 }
 
 export const VENUES: readonly Venue[] = [
@@ -129,11 +137,60 @@ export const VENUES: readonly Venue[] = [
     river: { depth: 1.1 },
   },
   {
+    // Golden-hour alpine tarn: black glass over deep glacial water, three granite erratics, and
+    // frozen methane bubble rings under the clear sheet. AUTHORED.
+    id: "alpine-tarn", name: "The Glacial Tarn",
+    description: "Golden-hour alpine black ice over deep glacial water: three granite erratics, methane bubble rings beneath the glass, and mountain silence.",
+    crowd: 0, banner: "", fascia: "", lighting: "day", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "d9a273", ambient: "9bb5d4", ambientScale: 1.35, fog: "c89f82", fogScale: 0.22, key: "ffca8c", keyScale: 2.3,
+      fixtures: 0, fixtureColor: "ffd7a8", fixtureScale: 0, exposure: 1.0, wash: [], stringLights: 0 },
+    stones: [
+      { x: -9.5, y: 18, r: 1.5, height: 1.45 },
+      { x: 9.5, y: 18, r: 1.35, height: 1.2 },
+      { x: 0, y: 36.5, r: 1.2, height: 1.05 },
+    ],
+    river: { depth: 2.2 },
+    tarn: true,
+  },
+  {
+    // A settling basin frozen over at dusk, the plant's floodlights on. AUTHORED, like every venue: the
+    // basin's look and the four concrete things standing in its ice (two piers of the service catwalk
+    // overhead, a mixer's pylon, an aerator frozen mid-spray). They are stones to the sim, and clear of the walls.
+    id: "water-treatment", name: "Water Treatment Works",
+    description: "A settling basin frozen over at dusk: concrete walls, floodlights, a catwalk overhead, and a mixer pylon and a frozen aerator to carve around.",
+    crowd: 0, banner: "", fascia: "", lighting: "dusk", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "22313d", ambient: "8aa3b1", ambientScale: 0.8, fog: "2d4350", fogScale: 0.5, key: "c3d3e6", keyScale: 0.55,
+      fixtures: 0, fixtureColor: "ffb764", fixtureScale: 0, exposure: 1.05, wash: [], stringLights: 0 },
+    stones: [
+      { x: -14, y: 18, r: 0.9, height: 5.2, kind: "pier" },
+      { x: 14, y: 18, r: 0.9, height: 5.2, kind: "pier" },
+      { x: -9, y: 31, r: 1.1, height: 3.0, kind: "mixer" },
+      { x: 7, y: 7.5, r: 1.4, height: 1.7, kind: "aerator" },
+    ],
+    works: true,
+  },
+  {
     id: "gala", name: "Exhibition gala",
     description: "Spotlights and a coloured wash on the ice; nobody is judging.",
     crowd: 0.9, banner: "GALA", fascia: "EXHIBITION     /     GALA NIGHT", lighting: "gala", outdoor: false, kissAndCry: false, judges: false,
     light: { sky: "07060d", ambient: "8f86b8", ambientScale: 0.35, fog: "2a1f3d", fogScale: 1.3, key: "c9b8ff", keyScale: 0.35,
       fixtures: 0.25, fixtureColor: "fff4e6", fixtureScale: 1.6, exposure: 1.0, wash: ["8a4dff", "ff4d9a", "3dd6ff"], stringLights: 0 },
+  },
+  {
+    // A giant emerald-and-gold printed circuit board: skate as a live electrical charge across
+    // ENIG copper traces, carving around physical IC packages and electrolytic capacitors. AUTHORED.
+    id: "silicon-bus", name: "The Silicon Bus",
+    description: "Skate as an electrical charge across a glowing emerald-and-gold circuit board, carving around IC chips and capacitors.",
+    crowd: 0, banner: "", fascia: "VCC +5.0V     /     SILICON BUS 01", lighting: "night", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "040b0e", ambient: "32c4b4", ambientScale: 0.85, fog: "071c19", fogScale: 0.55, key: "ffe7b3", keyScale: 1.35,
+      fixtures: 0, fixtureColor: "52f0ff", fixtureScale: 0, exposure: 1.08, wash: ["00e5ff", "f4c152"], stringLights: 0 },
+    stones: [
+      { x: -11, y: 18, r: 1.8, height: 1.35 },
+      { x: 11, y: 18, r: 1.45, height: 2.4 },
+      { x: -7.5, y: 32, r: 1.25, height: 1.1 },
+      { x: 7.5, y: 32, r: 1.35, height: 1.25 },
+    ],
+    circuit: true,
   },
 ];
 
@@ -167,6 +224,7 @@ export const MODE_VENUE: Readonly<Record<string, string>> = {
   exhibition: "gala",
   showcase: "gala",
   pairs: "grand-prix",
+  circuit: "silicon-bus",
 };
 
 /**

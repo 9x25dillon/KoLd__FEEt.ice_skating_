@@ -69,6 +69,9 @@ is no motion capture.
 | **Learn your controls** | Guided lessons (below). |
 | **Pairs** and **Pairs challenge** | A partner on the ice, a pairs man in shirt and trousers ([the pair](docs/presentation/cast/pairs-lineup.png)), presented and lifted through the same bridge; a 90-second challenge. |
 | **Rookie course** and **Ice Run** | Eight gates to learn a line; a 90-second course of lights. |
+| **The Silicon Bus** | Skate as an electrical charge across a live macro circuit board: collect bus charge across capacitor rings, copper pads and inductors to drive the traces into Voltage Overload. |
+| **School Figures** and **Glacial Tarn** | Classic figure-eight and serpentine tracing lessons, plus outdoor tarn drills around granite erratics and methane-bubble guide rings. |
+| **Aurora Night** *(browser)* | Night-ice free skate in the browser edition with a hologram companion, star gates, reference library and live SVG line-poster export. |
 
 ### The career
 
@@ -99,15 +102,22 @@ is no motion capture.
 
 ### Presentation
 
-- **Athlete**: built on MakeHuman's CC0 anatomy and skin, with a pleated skirt on sprung panels; eyes reach
-  a target before the head, and she blinks. **38 costume presets** in collections, **12 skate presets**
-  (boots, blades, laces, heels), and an atelier for your own designs.
-- **Six venues** around the same sheet of ice, from a practice rink at dawn, a riverside club and a lakeside rink at night to the
-  Nationals Coliseum, the exhibition gala and Northlight Arena. The venue changes the room, never the physics.
+- **Athlete**: built on MakeHuman's CC0 anatomy and skin, with a pleated skirt on sprung panels that flares
+  with spin rate, spin poses in both Godot and Unreal, eyes that reach a target before the head, and blinking.
+  **41 costume presets** in collections, **12 skate presets** (boots, blades, laces, heels), and an atelier for
+  your own designs.
+- **Ten venues** around the same sheet of ice: a practice rink at dawn, a riverside club, a lakeside rink at
+  night, Nationals Coliseum, the exhibition gala, Northlight Arena, **Frozen River** (with live stone collision),
+  **The Glacial Tarn** (alpine peaks, black ice, fractures and methane-bubble rings), **Water Treatment Works**
+  (dusk settling basin with catwalk piers and aerator) and **The Silicon Bus** (macro PCB arena with
+  voltage-reactive copper traces). The venue changes the room (and obstacle layouts where enabled), never the
+  carving physics.
 - **Motion library**: 418 clips (108 falls, 81 expressions, 68 spins, 60 transitions, 29 ceremony clips such as
   bows and the podium, 24 leg lines, 20 idles, 19 footwork steps, 9 recoveries) and 18 dance styles, played over the
   solver's body.
-- **Cameras**: Tracking, Broadcast, Rink and Blade, plus a director camera in Unreal. Tracking frames by move.
+- **Broadcast, cameras and audio**: Tracking, Broadcast, Rink, Blade and a board-safe Director camera (in both
+  Godot and Unreal); peak-ramped bullet-time Instant Replay; frosted-glass broadcast HUD; Olympic Kiss & Cry and
+  multi-tier Medal Podium; and a procedural Soundscape DSP engine with stereo diffusion and Silicon Bus synth.
 - **Element cards** read jumps and tricks from the physics, not from the buttons pressed.
 - **AI ghost**: a translucent skater shows a lesson's move beside you, from the shared `game/ghost.ts`
   ([contract](docs/ghost-parity.md)).
@@ -154,9 +164,9 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1265 tests: 1264 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 124 tests: 115 pass, 0 fail, 9 skipped |
-| Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 19 tests: 17 pass, 0 fail, 2 skipped |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1316 tests: 1315 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 140 tests: 129 pass, 0 fail, 11 skipped |
+| Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 33 tests: 31 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 44 cases: 17 pass, 0 fail, 25 unsourced, 2 unmodelled |
 | Fidelity gate ([§6.3](docs/fidelity-gate.md#63--the-gate-is-met)) | | **not met** |
@@ -168,7 +178,7 @@ Fidelity coverage, external passing cases per class (three are needed in each):
 | 0 / 3 | 0 / 3 | 0 / 3 | 1 / 3 | 10 / 3 | 0 / 3 | 0 / 3 |
 
 External evidence: 11 sourced cases measured outside the project, 11 passing, 0 failing.
-Content against corpus: 38 costumes, 7 venues and 12 skate presets (57) to 11 passing external cases.
+Content against corpus: 41 costumes, 10 venues and 12 skate presets (63) to 11 passing external cases.
 
 Tests recorded as failing and left failing (`todo`: they print on every run and do not close the build):
 - Ice Lab suite: the review's floor figures hold on every steady case
@@ -206,6 +216,7 @@ so the gate is **not met**.
 | 27 Nov | A quick standing start (`startPushMode`), never stuck on the boards (`boardsUnstickMode`), backward from a stop; the stroke model measured against a youth sprint start ([report](docs/stroke-start-2026-11-27.md)) | merged (#137) |
 | 27 Nov | The three wireframe readers (TypeScript, `video-pose`, `edgework-video`) agree on one pelvis rule, height over the ice; a cross-language parity test holds them together; `video-pose` is the canonical Python reader ([report](docs/reports/wireframe-parity-2026-11-27.md)) | PR #139 |
 | 2 Dec | Season two finished: Nationals asks two jumps (the owner's decision 3), and the career ladder re-measured after the balance decisions and the standing start ([report](docs/reports/career-difficulty-2026-11-23.md#measured-on-main-after-the-owners-decisions-2026-12-02)) | merged (#138) |
+| 13 Dec | **Unified day integration**: The Silicon Bus circuit mode and macro PCB venue, The Glacial Tarn and School Figures, Water Treatment Works dusk settling basin, Frozen River live stone collision, spin poses and skirt flare, Unreal Visual Parity and Natural Ice sync, AAA Broadcast/Ceremony/Instant Replay pack, Studio Soundscape DSP, and browser Aurora Night + SVG line posters | branch `feat/day-integration-2026-12-13` |
 
 **The career balance pass (23 Nov).** A scripted pilot skated every event 21 times. Every event with a
 second jump stalled on it: jump rotation follows leg stamina, and the legs barely recover inside a program

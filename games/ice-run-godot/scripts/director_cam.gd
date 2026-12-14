@@ -44,6 +44,34 @@ static func spring_v3(x: Vector3, v: Vector3, target: Vector3, omega: float, dt:
 	var next_v := (v - (v + diff * omega) * (omega * dt)) * decay
 	return [next_x, next_v]
 
+# Rounded-square rink SDF (matching arena.gd & ice.gdshader: corner centers ±19, corner radius 9).
+static func rink_boundary_sdf(xz: Vector2) -> float:
+	var q := Vector2(absf(xz.x) - 19.0, absf(xz.y) - 19.0)
+	return Vector2(maxf(q.x, 0.0), maxf(q.y, 0.0)).length() + minf(maxf(q.x, q.y), 0.0)
+
+# Keeps tracking cameras cleanly inside rink glass/boards by pulling inward along the
+# rounded-square boundary normal & lifting slightly whenever a corner carve pushes outside glass.
+static func keep_inside_boards(desired: Vector3, _focus: Vector3) -> Vector3:
+	var xz := Vector2(desired.x, desired.z)
+	var sdf := rink_boundary_sdf(xz)
+	if sdf <= 7.85:
+		return desired
+	var excess := sdf - 7.85
+	# Analytical outward normal of the rounded-square rink SDF (half-extents 19, radius 9).
+	var q := Vector2(absf(xz.x) - 19.0, absf(xz.y) - 19.0)
+	var out_n: Vector2
+	if q.x > 0.0 or q.y > 0.0:
+		out_n = Vector2(maxf(q.x, 0.0) * signf(xz.x), maxf(q.y, 0.0) * signf(xz.y)).normalized()
+	elif q.x > q.y:
+		out_n = Vector2(signf(xz.x), 0.0)
+	else:
+		out_n = Vector2(0.0, signf(xz.y))
+	return Vector3(
+		desired.x - out_n.x * excess,
+		desired.y + clampf(excess * 0.24, 0.0, 1.15),
+		desired.z - out_n.y * excess,
+	)
+
 func reset(pos: Vector3, look: Vector3, fov: float) -> void:
 	cam_pos = pos
 	cam_vel = Vector3.ZERO
@@ -137,6 +165,7 @@ func step(
 	var speed := vel_v.length()
 	var jump_dict = state.get("jump")
 	var jump_phase := int(jump_dict.get("phase", 0)) if jump_dict is Dictionary else 0
+	var jump_z := maxf(0.0, float(jump_dict.get("z", 0.0))) if jump_dict is Dictionary else 0.0
 	var lean := float(state.get("lean", 0.0))
 	var yaw_rate := absf(float(state.get("yawRate", 0.0)))
 	var fallen := bool(state.get("fallen", false))
@@ -166,9 +195,10 @@ func step(
 			away -= 0.35
 			fov -= 3.2
 		elif jump_phase == 2:
-			# Dramatic airborne framing against arena rafters & Jumbotron.
-			height += 0.12
-			fov += 2.4
+			# Dramatic airborne framing against arena rafters & Jumbotron, tracking real jump height.
+			height += 0.12 + jump_z * 0.22
+			away += jump_z * 0.52
+			fov += 2.4 + clampf(jump_z * 2.2, 0.0, 2.8)
 		elif spinning:
 			# Pull in slightly for heroic spin showcase.
 			away -= 0.75
@@ -181,7 +211,8 @@ func step(
 
 	var desired := focus - cam_dir * away + Vector3(0.0, height, 0.0) + side_vec * (away * 0.245)
 	var lead_dist := float(shot.lead) * (1.0 + speed * 0.18)
-	var look := focus + follow_dir * lead_dist + Vector3(0.0, 0.08 if jump_phase == 2 else 0.0, 0.0)
+	var air_look_y := (0.08 + jump_z * 0.62) if jump_phase == 2 else 0.0
+	var look := focus + follow_dir * lead_dist + Vector3(0.0, air_look_y, 0.0)
 
 	var pos_omega := 6.2
 	var look_omega := 9.5
@@ -191,6 +222,7 @@ func step(
 		# Subtle horizon bank into deep carves (max ~3.6 deg), zeroed on falls or standstill.
 		var carve_bank := clampf(lean * 0.105 * clampf(speed / 5.0, 0.0, 1.0), -0.063, 0.063)
 		target_bank = 0.0 if fallen else carve_bank
+		desired = keep_inside_boards(desired, focus)
 	elif camera_mode == 1:
 		desired = Vector3(clampf(focus.x * 0.45, -18.0, 18.0), 7.8, 31.5)
 		fov = clampf(160.0 / maxf(1.0, desired.distance_to(focus)) * 10.0, 28.0, 48.0)
@@ -203,16 +235,17 @@ func step(
 		pos_omega = 5.0
 		look_omega = 7.0
 	elif camera_mode == 3:
-		desired = focus - follow_dir * 3.4 + side_vec * 1.75 + Vector3(0.0, -0.22, 0.0)
+		desired = keep_inside_boards(focus - follow_dir * 3.4 + side_vec * 1.75 + Vector3(0.0, -0.22, 0.0), focus)
 		look = focus + Vector3(0.0, -0.26, 0.0)
 		fov = 45.0 + speed_norm * 5.0
 		pos_omega = 8.0
 		look_omega = 12.0
 
 	if podium_visible:
-		desired = Vector3(sin(presentation_clock * 0.12) * 1.1, 1.45, 6.4)
+		var dolly_z := 6.35 + sin(presentation_clock * 0.18) * 0.25
+		desired = Vector3(sin(presentation_clock * 0.12) * 1.15, 1.46 + cos(presentation_clock * 0.16) * 0.05, dolly_z)
 		look = Vector3(0.0, 1.15, 0.0)
-		fov = 34.0
+		fov = 33.5 + sin(presentation_clock * 0.14) * 0.8
 		pos_omega = 4.2
 		look_omega = 6.0
 		target_bank = 0.0

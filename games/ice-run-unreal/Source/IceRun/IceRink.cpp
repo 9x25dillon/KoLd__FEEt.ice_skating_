@@ -86,6 +86,9 @@ AIceRink::AIceRink()
 	Sheet->SetupAttachment(Root);
 	Boards = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Boards"));
 	Boards->SetupAttachment(Root);
+	RinkGlass = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RinkGlass"));
+	RinkGlass->SetupAttachment(Root);
+	RinkGlass->SetCastShadow(false);
 	Grooves = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Grooves"));
 	Grooves->SetupAttachment(Root);
 	Grooves->SetCastShadow(false);
@@ -99,7 +102,7 @@ AIceRink::AIceRink()
 	Arrow->SetupAttachment(Root);
 	Arrow->SetCastShadow(false);
 	Arrow->SetVisibility(false);
-	for (UProceduralMeshComponent* Mesh : {Sheet.Get(), Boards.Get(), Grooves.Get(), Markers.Get(), Lesson.Get(), Arrow.Get()})
+	for (UProceduralMeshComponent* Mesh : {Sheet.Get(), Boards.Get(), RinkGlass.Get(), Grooves.Get(), Markers.Get(), Lesson.Get(), Arrow.Get()})
 	{
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
@@ -113,6 +116,16 @@ void AIceRink::BeginPlay()
 	UMaterialInterface* Ice = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_Ice.M_Ice"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	SurfaceBase = Generated ? Generated : LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	IceBase = Ice ? Ice : SurfaceBase.Get();
+	// Natural ice (IceRinkNatural.cpp): its rock, snow, sky and tinted spruces; the plain surface stands in.
+	auto Generic = [this](const TCHAR* Path) -> UMaterialInterface*
+	{
+		UMaterialInterface* Found = LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Found ? Found : SurfaceBase.Get();
+	};
+	RockBase = Generic(TEXT("/Game/Generated/Materials/M_Rock.M_Rock"));
+	SnowBase = Generic(TEXT("/Game/Generated/Materials/M_Snow.M_Snow"));
+	SkyBase = Generic(TEXT("/Game/Generated/Materials/M_Sky.M_Sky"));
+	TintedBase = Generic(TEXT("/Game/Generated/Materials/M_Tinted.M_Tinted"));
 	if (!Generated || !Ice)
 	{
 		UE_LOG(LogIceRun, Warning, TEXT("Generated materials are missing: run games/ice-run-unreal/tools/prepare.mjs. Plain engine material instead."));
@@ -167,6 +180,10 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 		IceMaterial->SetScalarParameterValue(TEXT("Roughness"), .06f);
 		IceMaterial->SetScalarParameterValue(TEXT("Metallic"), 0.f);
 		IceMaterial->SetScalarParameterValue(TEXT("Emissive"), 0.f);
+		IceMaterial->SetScalarParameterValue(TEXT("TracingStrength"), 1.f);
+		IceMaterial->SetScalarParameterValue(TEXT("OutdoorMode"), 0.f);
+		IceMaterial->SetVectorParameterValue(TEXT("SurroundTint"), FLinearColor(.09f, .13f, .19f, 1.f));
+		SheetMaterial = IceMaterial;
 		Sheet->SetMaterial(0, IceMaterial);
 	}
 
@@ -206,6 +223,31 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 		Boards->CreateMeshSection_LinearColor(1, Rail, RailT, RailN, {}, {}, {}, false);
 		Boards->SetMaterial(0, Surface(Hex(TEXT("d8e5e9")), .35f, .12f));
 		Boards->SetMaterial(1, Surface(Hex(TEXT("173b51")), .23f, .65f));
+		// Tempered competition acrylic rink glass above the board rail (arena.gd rink_glass, hidden outdoors).
+		if (UMaterialInterface* GlassBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_Glass.M_Glass"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			TArray<FVector> GlassV, GlassN;
+			TArray<int32> GlassT;
+			TArray<FVector2D> GlassUV;
+			constexpr double GlassHeight = 145.0;
+			const FVector BaseLift(0, 0, BoardHeight + RailHeight);
+			const FVector TopLift(0, 0, BoardHeight + RailHeight + GlassHeight);
+			for (int32 I = 0; I < Count; ++I)
+			{
+				const FVector A = Outline[I], B = Outline[(I + 1) % Count];
+				const FVector In = FVector(Middle - (A + B) * .5).GetSafeNormal2D();
+				const int32 BaseIdx = GlassV.Num();
+				GlassV.Append({A + BaseLift, B + BaseLift, B + TopLift, A + TopLift});
+				GlassN.Append({In, In, In, In});
+				// UV.y = 0 at the top polished bevel, 1 at the board rail (matches glass.gdshader).
+				GlassUV.Append({FVector2D(0.0, 1.0), FVector2D(1.0, 1.0), FVector2D(1.0, 0.0), FVector2D(0.0, 0.0)});
+				Triangle(GlassT, GlassV, BaseIdx, BaseIdx + 1, BaseIdx + 2, In);
+				Triangle(GlassT, GlassV, BaseIdx, BaseIdx + 2, BaseIdx + 3, In);
+			}
+			RinkGlass->CreateMeshSection_LinearColor(0, GlassV, GlassT, GlassN, GlassUV, {}, {}, false);
+			RinkGlass->SetMaterial(0, UMaterialInstanceDynamic::Create(GlassBase, this));
+			HallParts.Add(RinkGlass);
+		}
 	}
 
 	// The hall, after arena.gd: concrete under everything, four raked banks, a dark roof.
@@ -216,8 +258,12 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 	UMaterialInstanceDynamic* Dark = Surface(Hex(TEXT("2a3646")), .6f, .25f);
 	UMaterialInstanceDynamic* Seats = Surface(Hex(TEXT("34557d")), .85f);
 	UMaterialInstanceDynamic* Steel = Surface(Hex(TEXT("173b51")), .23f, .65f);
+	UMaterialInterface* RibbonBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_RibbonLED.M_RibbonLED"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	RibbonMaterial = RibbonBase ? UMaterialInstanceDynamic::Create(RibbonBase, this) : nullptr;
+	UMaterialInterface* JumbotronBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_Jumbotron.M_Jumbotron"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	JumbotronMaterial = JumbotronBase ? UMaterialInstanceDynamic::Create(JumbotronBase, this) : nullptr;
 	const FVector Floor = Middle - FVector(0, 0, 1.0);
-	Box(FVector(10500, 10500, 50), Floor - FVector(0, 0, 26), 0, Concrete);
+	FloorSlab = Box(FVector(10500, 10500, 50), Floor - FVector(0, 0, 26), 0, Concrete);
 	RoofParts.Add(Box(FVector(10000, 10000, 40), Middle + FVector(0, 0, 2000), 0, Dark, false));
 	for (int32 Side = 0; Side < 4; ++Side)
 	{
@@ -232,7 +278,38 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 		}
 		HallParts.Add(Box(FVector(50, 9100, 1200), Middle + Turn.RotateVector(FVector(4500, 0, 800)), Yaw, Dark));
 		HallParts.Add(Box(FVector(30, 7200, 140), Middle + Turn.RotateVector(FVector(4300, 0, 820)), Yaw, Steel));
-		HallParts.Add(Box(FVector(12, 7200, 4.5), Middle + Turn.RotateVector(FVector(4280, 0, 745)), Yaw, Surface(Hex(TEXT("daedff")), .24f, 0.f, 2000.f), false));
+		HallParts.Add(Box(FVector(12, 7200, 62), Middle + Turn.RotateVector(FVector(4282, 0, 722)), Yaw, RibbonMaterial ? RibbonMaterial.Get() : Surface(Hex(TEXT("daedff")), .24f, 0.f, 2000.f), false));
+	}
+	// Center-hung 4-sided broadcast Jumbotron (arena.gd, shadow-free per #178).
+	RoofParts.Add(Box(FVector(640, 640, 340), Middle + FVector(0, 0, 1150), 0, Dark, false));
+	if (JumbotronMaterial)
+	{
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const double Yaw = Side * 90.0;
+			const FRotator Turn(0, Yaw, 0);
+			RoofParts.Add(Box(FVector(8, 590, 285), Middle + Turn.RotateVector(FVector(324, 0, 1150)), Yaw, JumbotronMaterial, false));
+		}
+	}
+	// Soft additive volumetric arena spotlight shafts from the roof corners (arena.gd volumetric_beam, shadow-free).
+	if (UMaterialInterface* BeamBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_VolumetricBeam.M_VolumetricBeam"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+		UMaterialInstanceDynamic* BeamMat = UMaterialInstanceDynamic::Create(BeamBase, this);
+		for (const FVector2D CornerPos : {FVector2D(-1400, -1100), FVector2D(1400, -1100), FVector2D(-1400, 1100), FVector2D(1400, 1100)})
+		{
+			if (!Cone) break;
+			UStaticMeshComponent* Shaft = NewObject<UStaticMeshComponent>(this);
+			Shaft->SetStaticMesh(Cone);
+			Shaft->SetupAttachment(RootComponent);
+			Shaft->SetWorldLocationAndRotation(Middle + FVector(CornerPos.X, CornerPos.Y, 780.0), FRotator(0.0, 0.0, 0.0));
+			Shaft->SetWorldScale3D(FVector(5.5, 5.5, 15.2));
+			Shaft->SetMaterial(0, BeamMat);
+			Shaft->SetCastShadow(false);
+			Shaft->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Shaft->RegisterComponent();
+			RoofParts.Add(Shaft);
+		}
 	}
 	// Roof trusses and the fixtures' housings.
 	for (int32 Z = -2; Z <= 2; ++Z)
@@ -347,6 +424,7 @@ void AIceRink::SeatCrowd(const FVector& Middle)
 void AIceRink::CrowdReact(double Amount)
 {
 	CrowdMood = FMath::Max(CrowdMood, Amount);
+	CelebratePulse = FMath::Max(CelebratePulse, Amount >= .8 ? 1.0 : Amount * .5);
 }
 
 void AIceRink::SetFlashPolicy(double Policy)
@@ -362,11 +440,22 @@ void AIceRink::UpdateCrowd(const FVector& SkaterAt, float Dt)
 {
 	// arena.gd update_crowd: a reaction rises at once and takes three and a half seconds to die away.
 	CrowdMood = FMath::Max(0.0, CrowdMood - Dt / 3.5);
+	CelebratePulse = FMath::Max(0.0, CelebratePulse - Dt / 2.4);
 	if (CrowdMaterial)
 	{
 		CrowdMaterial->SetVectorParameterValue(TEXT("Skater"), FLinearColor(SkaterAt.X, SkaterAt.Y, SkaterAt.Z, 0.f));
 		CrowdMaterial->SetScalarParameterValue(TEXT("Cheer"), float(CrowdMood));
 		CrowdMaterial->SetScalarParameterValue(TEXT("flash_strength"), float(FlashPolicy));
+	}
+	if (RibbonMaterial)
+	{
+		RibbonMaterial->SetScalarParameterValue(TEXT("Hype"), float(CrowdMood));
+		RibbonMaterial->SetScalarParameterValue(TEXT("Celebrate"), float(CelebratePulse));
+	}
+	if (JumbotronMaterial)
+	{
+		JumbotronMaterial->SetScalarParameterValue(TEXT("Hype"), float(CrowdMood));
+		JumbotronMaterial->SetScalarParameterValue(TEXT("Celebrate"), float(CelebratePulse));
 	}
 	// The judges watch her too, but are given no cheer (arena.gd hands them only her position).
 	if (JudgesMaterial)
@@ -420,7 +509,7 @@ void AIceRink::Lights()
 	// arena.gd's soft directional fill, no shadows; Lumen carries the bounce its other two stood in for.
 	UDirectionalLightComponent* Fill = NewObject<UDirectionalLightComponent>(this);
 	Fill->SetupAttachment(RootComponent);
-	Fill->SetWorldRotation(FRotator(-68, 32, 0));
+	Fill->SetWorldRotation(HallKeyRotation);
 	Fill->SetIntensity(80.f);
 	Fill->SetLightColor(Hex(TEXT("e5efff")));
 	Fill->SetCastShadows(false);
@@ -673,6 +762,7 @@ void AIceRink::SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next)
 				LessonMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), I == Next ? TargetGlow : DimGlow);
 			}
 			LessonNext = Next;
+			UpdateBubbleRings();
 		}
 		return;
 	}
@@ -698,6 +788,8 @@ void AIceRink::SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next)
 		const FVector Centre = IceSimSpace::Point(T.X, T.Y) + FVector(0, 0, .7);
 		// The ring is the reach the step measures: inside it counts.
 		const double Outer = FMath::Max(T.R, bCone ? 0.6 : T.R) * IceSimSpace::CmPerM;
+		// On natural ice a bubble target is frozen into the ice (M_Ice's rings), not laid on it.
+		if (bNaturalIce && T.Kind == TEXT("bubble")) continue;
 		Ring(Lesson, I, Centre, Outer - 14.0, Outer, Glow);
 		if (bCone && Cone)
 		{
@@ -712,6 +804,7 @@ void AIceRink::SetTutorialTargets(const TArray<FIceTarget>& Targets, int32 Next)
 			LessonParts.Add(Mesh);
 		}
 	}
+	UpdateBubbleRings();
 }
 
 void AIceRink::PointArrow(const FVector& Skater, const TOptional<FVector2D>& Aim)
@@ -759,6 +852,7 @@ void AIceRink::ClearTraces()
 	GrooveVertices.Reset();
 	GrooveTriangles.Reset();
 	GrooveNormals.Reset();
+	GrooveUVs.Reset();
 	GrooveSection = 0;
 	SectionSegments = 0;
 	Traces = 0;
@@ -771,8 +865,9 @@ void AIceRink::AddTraces(const TArray<FIceTraceSample>& Samples, int32 LiftedBla
 {
 	if (!GrooveMaterial)
 	{
-		// A cut in bright ice reads darker than the ice round it, in the shade of its wall.
-		GrooveMaterial = Surface(Hex(TEXT("a9bfcd")), .55f);
+		// trace.gdshader: incised dark blade groove flanked by frosted snow-shaving lips; plain surface fallback.
+		UMaterialInterface* TraceBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_Trace.M_Trace"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		GrooveMaterial = TraceBase ? UMaterialInstanceDynamic::Create(TraceBase, this) : Surface(Hex(TEXT("a9bfcd")), .55f);
 	}
 	bool bAdded = false;
 	for (const FIceTraceSample& Sample : Samples)
@@ -799,6 +894,7 @@ void AIceRink::AddTraces(const TArray<FIceTraceSample>& Samples, int32 LiftedBla
 					const FVector From = Previous[I].GetValue();
 					GrooveVertices.Append({From - Across, From + Across, Point + Across, Point - Across});
 					GrooveNormals.Append({FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector});
+					GrooveUVs.Append({FVector2D(0.0, 0.0), FVector2D(1.0, 0.0), FVector2D(1.0, 1.0), FVector2D(0.0, 1.0)});
 					Triangle(GrooveTriangles, GrooveVertices, Base, Base + 1, Base + 2, FVector::UpVector);
 					Triangle(GrooveTriangles, GrooveVertices, Base, Base + 2, Base + 3, FVector::UpVector);
 					TraceHeading[I] = Delta / Delta.Size();
@@ -813,6 +909,7 @@ void AIceRink::AddTraces(const TArray<FIceTraceSample>& Samples, int32 LiftedBla
 						GrooveVertices.Reset();
 						GrooveTriangles.Reset();
 						GrooveNormals.Reset();
+						GrooveUVs.Reset();
 						SectionSegments = 0;
 						bAdded = false;
 					}
@@ -840,7 +937,7 @@ void AIceRink::AddTraces(const TArray<FIceTraceSample>& Samples, int32 LiftedBla
 
 void AIceRink::FlushGrooves()
 {
-	Grooves->CreateMeshSection_LinearColor(GrooveSection, GrooveVertices, GrooveTriangles, GrooveNormals, {}, {}, {}, false);
+	Grooves->CreateMeshSection_LinearColor(GrooveSection, GrooveVertices, GrooveTriangles, GrooveNormals, GrooveUVs, {}, {}, false);
 	Grooves->SetMaterial(GrooveSection, GrooveMaterial);
 }
 
@@ -1120,6 +1217,10 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	{
 		ConcreteMaterial->SetVectorParameterValue(TEXT("Color"), bOutdoor ? Hex(TEXT("e8eef5")) : Hex(TEXT("6c7c8c")));
 	}
+	if (SheetMaterial)
+	{
+		SheetMaterial->SetScalarParameterValue(TEXT("OutdoorMode"), bOutdoor ? 1.f : 0.f);
+	}
 
 	ClearDressing();
 	JudgesMaterial = nullptr;
@@ -1127,6 +1228,8 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	{
 		SeatJudges();
 	}
+	// The frozen river and the tarn (venues.ts river, tarn, stones): natural ice, or the rink back.
+	SetNaturalIce(Venue, L);
 	const FVector Middle = HallMiddle;
 	UMaterialInstanceDynamic* Cloth = Surface(Hex(TEXT("173b51")), .6f, .1f);
 	if (!bOutdoor)
@@ -1159,7 +1262,8 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 		}
 	}
 
-	if (bOutdoor)
+	// arena.gd: string lights, the ring of pines and the stars belong to the outdoor rink, not natural ice.
+	if (bOutdoor && !bNaturalIce)
 	{
 		// Posts round the boards, warm bulbs strung between them sagging a little, and pools of light.
 		const FLinearColor Bulb = Col(TEXT("fixtureColor"), TEXT("ffd9a0"));

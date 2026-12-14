@@ -12,8 +12,9 @@ import { MOVE } from "../sim/types.ts";
 import type { SkaterState } from "../sim/types.ts";
 import { JUMP_PHASE, JUMP_CODE } from "../sim/jump.ts";
 import { RINK } from "./rink.ts";
+import type { Stone } from "./venues.ts";
 
-export type PosterThemeId = "northlight" | "championship" | "gala" | "blueprint";
+export type PosterThemeId = "northlight" | "championship" | "gala" | "blueprint" | "tarn" | "pcb";
 
 export interface PosterTheme {
   readonly id: PosterThemeId;
@@ -97,6 +98,38 @@ export const POSTER_THEMES: Readonly<Record<PosterThemeId, PosterTheme>> = {
     airArc: "#c47d32",
     fallMark: "#c44536",
   },
+  tarn: {
+    id: "tarn",
+    name: "The Glacial Tarn",
+    bg: "#07101c",
+    sheet: "#0a1c2a",
+    sheetStroke: "#c79a6b",
+    guide: "#173447",
+    textPrimary: "#f2ece1",
+    textMuted: "#98b0be",
+    accent: "#e5b67c",
+    leftBlade: "#c9e6f0",
+    rightBlade: "#f3f7fa",
+    deepEdge: "#f5c478",
+    airArc: "#ffe2b0",
+    fallMark: "#e66f5c",
+  },
+  pcb: {
+    id: "pcb",
+    name: "The Silicon Bus",
+    bg: "#04110d",
+    sheet: "#072017",
+    sheetStroke: "#e6b84c",
+    guide: "#0e3b2b",
+    textPrimary: "#eefcf7",
+    textMuted: "#74b8a1",
+    accent: "#f2c45a",
+    leftBlade: "#3ef2ff",
+    rightBlade: "#ffd97d",
+    deepEdge: "#6efaff",
+    airArc: "#ffe89e",
+    fallMark: "#ff5c77",
+  },
 };
 
 export interface BladePoint {
@@ -156,6 +189,8 @@ export interface PosterMetadata {
   /** Optional IceGrid.coverage() override (0..1) if already computed by the host. */
   iceCoverage?: number | null;
   theme?: PosterThemeId;
+  /** Optional physical obstacles/boulders/components (Venue.stones) plotted onto the sheet. */
+  stones?: readonly Stone[];
 }
 
 /** 20 deg in radians: threshold above which a carved edge shines as a deep edge on the poster. */
@@ -166,6 +201,8 @@ export function themeForVenue(venueId: string): PosterThemeId {
   if (venueId === "championship") return "championship";
   if (venueId === "gala") return "gala";
   if (venueId === "dawn-practice") return "blueprint";
+  if (venueId === "alpine-tarn" || venueId === "frozen-river") return "tarn";
+  if (venueId === "silicon-bus") return "pcb";
   return "northlight";
 }
 
@@ -408,12 +445,45 @@ export function renderLinePoster(
     }
   }
 
-  // Subtle resurfacer lanes across the sheet.
+  // Subtle resurfacer lanes across indoor sheets; omitted on natural tarn/river ice.
   const lanes: string[] = [];
-  for (let lx = RINK.minX + 7; lx < RINK.maxX; lx += 7) {
-    lanes.push(
-      `<line x1="${fmt(sx(lx))}" y1="${fmt(originY + 24)}" x2="${fmt(sx(lx))}" y2="${fmt(originY + rinkSpanY * scale - 24)}" stroke="${t.guide}" stroke-width="1" opacity="0.45"/>`,
-    );
+  if (themeId !== "tarn") {
+    for (let lx = RINK.minX + 7; lx < RINK.maxX; lx += 7) {
+      lanes.push(
+        `<line x1="${fmt(sx(lx))}" y1="${fmt(originY + 24)}" x2="${fmt(sx(lx))}" y2="${fmt(originY + rinkSpanY * scale - 24)}" stroke="${t.guide}" stroke-width="1" opacity="0.45"/>`,
+      );
+    }
+  }
+
+  // Optional venue stones (granite erratics on natural ice, IC pads on PCB).
+  const stoneSvg: string[] = [];
+  if (meta.stones?.length) {
+    for (const stone of meta.stones) {
+      const cx = fmt(sx(stone.x));
+      const cy = fmt(sy(stone.y));
+      const rPx = stone.r * scale;
+      if (themeId === "pcb") {
+        const half = fmt(rPx);
+        const full = fmt(rPx * 2);
+        stoneSvg.push(
+          `<g data-component="true" transform="translate(${cx},${cy})">` +
+            `<rect x="-${half}" y="-${half}" width="${full}" height="${full}" rx="4" fill="${t.bg}" stroke="${t.accent}" stroke-width="2.2"/>` +
+            `<circle cx="-${fmt(rPx * 0.55)}" cy="-${fmt(rPx * 0.55)}" r="3.5" fill="${t.leftBlade}"/>` +
+            `</g>`,
+        );
+      } else {
+        const haloPx = fmt(rPx * 1.45);
+        const bodyPx = fmt(rPx);
+        const innerPx = fmt(rPx * 0.72);
+        stoneSvg.push(
+          `<g data-stone="true" transform="translate(${cx},${cy})">` +
+            `<circle r="${haloPx}" fill="none" stroke="${t.leftBlade}" stroke-width="1.1" stroke-dasharray="3 4" opacity="0.4"/>` +
+            `<circle r="${bodyPx}" fill="${t.bg}" stroke="${t.sheetStroke}" stroke-width="2" opacity="0.92"/>` +
+            `<circle r="${innerPx}" fill="${t.guide}" opacity="0.65"/>` +
+            `</g>`,
+        );
+      }
+    }
   }
 
   // Element markers (jumps, spins, falls) — cap visual labels to 20 so the print stays uncluttered.
@@ -514,6 +584,7 @@ export function renderLinePoster(
     `<line x1="${fmt(originX + 40)}" y1="${midY}" x2="${fmt(originX + rinkSpanX * scale - 40)}" y2="${midY}" stroke="${t.guide}" stroke-width="1.2" stroke-dasharray="6 6"/>`,
     `<line x1="${midX}" y1="${fmt(originY + 40)}" x2="${midX}" y2="${fmt(originY + rinkSpanY * scale - 40)}" stroke="${t.guide}" stroke-width="1.2" stroke-dasharray="6 6"/>`,
     `<circle cx="${midX}" cy="${midY}" r="74" fill="none" stroke="${t.guide}" stroke-width="1.2"/>`,
+    ...stoneSvg,
     // Blade tracings (left, right, deep edges, airborne jump arcs)
     leftPaths.length ? `<path d="${leftPaths.join("")}" fill="none" stroke="${t.leftBlade}" stroke-width="1.6" stroke-linecap="round" opacity="0.72"/>` : "",
     rightPaths.length ? `<path d="${rightPaths.join("")}" fill="none" stroke="${t.rightBlade}" stroke-width="1.6" stroke-linecap="round" opacity="0.72"/>` : "",

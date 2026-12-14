@@ -1,6 +1,10 @@
 extends Node3D
 const SimSpace = preload("res://scripts/sim_space.gd")
+const TreatmentWorks = preload("res://scripts/treatment_works.gd")
 var trace_mesh: MultiMesh
+var trace_node: MultiMeshInstance3D
+var trace_shader_mat: ShaderMaterial
+var circuit_trace_mat: StandardMaterial3D
 var ice_material: ShaderMaterial
 var arena_environment: Environment
 var crowd_material: ShaderMaterial
@@ -13,6 +17,8 @@ var flash_base := 0.0
 func refresh_flashes() -> void:
 	if crowd_material != null:
 		crowd_material.set_shader_parameter("flash_strength",flash_base*flash_policy)
+	if ice_material != null:
+		ice_material.set_shader_parameter("circuit_pulse",flash_policy)
 # tools/build_spectator.py: the height under a seated thigh, so a body sits on its seat.
 const SEAT_HEIGHT := .36
 const SEAT_PITCH := .6
@@ -58,6 +64,11 @@ var floor_slab: MeshInstance3D
 var ice_sheet: MeshInstance3D
 var key_rotation := Vector3(-68,-32,0)
 var day_sky: Sky
+var tarn_sky: Sky
+var dusk_sky: Sky
+var circuit_sky: Sky
+var charge_sparks: GPUParticles3D
+var on_natural_ice := false
 var glass_material: ShaderMaterial
 var stanchion_mat: StandardMaterial3D
 var glass_corner_idx := 0
@@ -100,6 +111,19 @@ func mat(color: Color, metal: float = 0.0, rough: float = 0.5, emission: float =
 func box(size: Vector3, pos: Vector3, material: Material, parent: Node3D = null) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.position = pos
+	(parent if parent != null else self).add_child(node)
+	return node
+
+func cylinder(radius: float, height: float, pos: Vector3, material: Material, parent: Node3D = null) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 24
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
@@ -482,7 +506,7 @@ func _ready() -> void:
 	if crowd_material != null:
 		flash_base = .78
 		refresh_flashes()
-	var trace_node := MultiMeshInstance3D.new()
+	trace_node = MultiMeshInstance3D.new()
 	trace_mesh = MultiMesh.new()
 	trace_mesh.transform_format = MultiMesh.TRANSFORM_3D
 	trace_mesh.use_custom_data = true
@@ -493,9 +517,12 @@ func _ready() -> void:
 	trace_mesh.visible_instance_count = 0
 	trace_node.multimesh = trace_mesh
 	# A cut in bright ice reads darker than the ice around it, in shadow along its wall.
-	var cut := ShaderMaterial.new()
-	cut.shader = load("res://shaders/trace.gdshader")
-	trace_node.material_override = cut
+	trace_shader_mat = ShaderMaterial.new()
+	trace_shader_mat.shader = load("res://shaders/trace.gdshader")
+	circuit_trace_mat = mat(Color("4cf6ff"),.1,.15,2.2)
+	circuit_trace_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	circuit_trace_mat.albedo_color = Color(.32,.96,1.0,.88)
+	trace_node.material_override = trace_shader_mat
 	trace_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(trace_node)
 	markers = Node3D.new()
@@ -706,18 +733,21 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	targets.clear()
 	target_materials.clear()
 	target_is_jump.clear()
-	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else []
+	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else []
 	for p in points:
 		var node := MeshInstance3D.new()
 		var torus := TorusMesh.new()
-		torus.inner_radius = 1.7
-		torus.outer_radius = 1.83
+		var rad := float(p.get("r",1.83)) if mode == "circuit" else 1.83
+		torus.inner_radius = rad - .16 if mode == "circuit" else 1.7
+		torus.outer_radius = rad
 		torus.rings = 32
 		torus.ring_segments = 8
 		node.mesh = torus
 		node.position = SimSpace.point(p.x,p.y,.04)
-		var is_jump := bool(p.get("jump",false))
-		var target_material := mat(Color("e5b06d") if is_jump else Color("9fc7d5"),.1,.4,0.35)
+		var kind := str(p.get("kind",""))
+		var is_jump := bool(p.get("jump",false)) or kind == "jump"
+		var base_col := Color("ffbe42") if is_jump else Color("3ef2ff") if mode == "circuit" else Color("9fc7d5")
+		var target_material := mat(base_col,.1,.4,0.35)
 		node.material_override = target_material
 		markers.add_child(node)
 		targets.append(node)
@@ -730,22 +760,43 @@ var lesson_markers: Node3D
 var lesson_key := ""
 var lesson_next := -2
 var lesson_nodes: Array[MeshInstance3D] = []
+var lesson_node_indices: Array[int] = []
 func set_lesson_targets(list: Array, next: int) -> void:
 	if lesson_markers == null:
 		lesson_markers = Node3D.new()
 		add_child(lesson_markers)
-	var key := JSON.stringify(list)
+	var use_bubble_shader := ice_material != null and on_natural_ice
+	var key := "%s:%d:%s" % [venue_id, 1 if use_bubble_shader else 0, JSON.stringify(list)]
 	if key == lesson_key and next == lesson_next:
 		return
 	lesson_next = next
+	# Diegetic frozen methane bubble rings under clear glass ice (zero neon HUD toruses on natural ice).
+	var rings: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+	var ring_count := 0
+	if use_bubble_shader:
+		for i in list.size():
+			var t: Dictionary = list[i]
+			if str(t.get("kind","")) == "bubble" and ring_count < 4:
+				var pt := SimSpace.point(t.x, t.y, 0.0)
+				rings[ring_count] = Vector4(pt.x, pt.z, float(t.r), 1.0 if i == next else 0.0)
+				ring_count += 1
+		ice_material.set_shader_parameter("bubble_ring_count", ring_count)
+		ice_material.set_shader_parameter("bubble_rings", rings)
+	elif ice_material != null:
+		ice_material.set_shader_parameter("bubble_ring_count", 0)
 	if key != lesson_key:
 		lesson_key = key
 		for child in lesson_markers.get_children():
 			child.queue_free()
 		lesson_nodes.clear()
-		for t in list:
+		lesson_node_indices.clear()
+		for i in list.size():
+			var t: Dictionary = list[i]
+			var kind := str(t.get("kind","marker"))
+			if kind == "bubble" and use_bubble_shader:
+				continue
 			var node := MeshInstance3D.new()
-			if str(t.kind) == "cone":
+			if kind == "cone":
 				var cone := CylinderMesh.new()
 				cone.top_radius = 0.0
 				cone.bottom_radius = .25
@@ -762,10 +813,12 @@ func set_lesson_targets(list: Array, next: int) -> void:
 				node.position = SimSpace.point(t.x,t.y,.04)
 			lesson_markers.add_child(node)
 			lesson_nodes.append(node)
-	for i in lesson_nodes.size():
-		var kind := str(list[i].kind)
-		var color := Color("ff7a2f") if kind == "cone" else Color("9fe0b8") if kind == "checkpoint" else Color("d8c295")
-		lesson_nodes[i].material_override = mat(color,.1,.4,2.5 if i == next else .3)
+			lesson_node_indices.append(i)
+	for j in lesson_nodes.size():
+		var idx := lesson_node_indices[j]
+		var kind := str(list[idx].get("kind","marker"))
+		var color := Color("ff7a2f") if kind == "cone" else Color("9fe0b8") if kind == "checkpoint" else Color("b7d9eb") if kind == "bubble" else Color("d8c295")
+		lesson_nodes[j].material_override = mat(color,.1,.4,2.5 if idx == next else .3)
 
 func update_course(frame: Dictionary) -> void:
 	var s = frame.get("state")
@@ -780,6 +833,35 @@ func update_course(frame: Dictionary) -> void:
 					blade_edges[i] = clampf(absf(float(bl.get("tilt",0.0)))/.85,0.0,1.0)
 	var index := int(frame.rookie.index) if frame.mode == "rookie" else int(frame.run.collected)%12
 	var pulse := 1.0 + sin(float(Time.get_ticks_msec())*.006)*.06
+	if charge_sparks != null and is_instance_valid(charge_sparks) and s is Dictionary:
+		var pos = s.get("pos")
+		var vel = s.get("vel")
+		if pos is Dictionary and vel is Dictionary:
+			charge_sparks.position = SimSpace.point(float(pos.get("x",0.0)), float(pos.get("y",0.0)), .08)
+			var spd := Vector2(float(vel.get("x",0.0)), float(vel.get("y",0.0))).length()
+			var deep := maxf(blade_edges[0], blade_edges[1])
+			var skid := maxf(blade_skids[0], blade_skids[1])
+			charge_sparks.emitting = not bool(s.get("fallen",false)) and spd > 2.2 and (deep > .28 or skid > .18)
+	if frame.mode == "circuit":
+		var c = frame.get("circuit")
+		var cidx := int(c.get("index",0)) if c is Dictionary else 0
+		var charge_norm := clampf(float(c.get("charge",25.0))/100.0,0.0,1.0) if c is Dictionary else .25
+		if ice_material != null:
+			ice_material.set_shader_parameter("circuit_charge",charge_norm)
+		for i in targets.size():
+			var active := i == cidx
+			var cleared := i < cidx
+			targets[i].visible = true
+			targets[i].position.y = .05 + (0.04 + sin(float(Time.get_ticks_msec())*.007)*.025 if active else 0.0)
+			targets[i].scale = Vector3.ONE * (pulse if active else (.9 if cleared else 1.0))
+			var material := target_materials[i]
+			var active_col := Color("ffbe42") if target_is_jump[i] else Color("44f5ff")
+			var done_col := Color("f0c250")
+			material.albedo_color = done_col if cleared else active_col if active else Color("2a7a78")
+			material.emission = done_col if cleared else active_col
+			material.emission_energy_multiplier = 2.1 if active else (.75 if cleared else .25)
+			material.emission_enabled = true
+		return
 	if frame.mode != "rookie":
 		for i in targets.size():
 			var active := i == index
@@ -860,6 +942,7 @@ func apply_venue(v: Dictionary) -> void:
 		f.light_color = fixture_color
 		f.light_energy = 6.5*fixture_scale
 	concrete_mat.albedo_color = Color("dfe8f2") if outdoor else Color("273644")
+	charge_sparks = null
 	for child in dressing.get_children():
 		child.queue_free()
 	var wash: Array = l.get("wash",[])
@@ -870,33 +953,84 @@ func apply_venue(v: Dictionary) -> void:
 		add_wash(wc, k, wash.size())
 	if string_lights > 0:
 		add_string_lights(fixture_color, string_lights)
-	# The frozen river (game/venues.ts river, stones): no boards and no slab; the sheet runs on as a
-	# river between snowy banks, under a winter noon's low sun and a sky.
+	# The frozen river, alpine tarn, water treatment works & Silicon Bus circuit board.
 	var river: Dictionary = v.get("river",{})
 	var on_river := not river.is_empty()
-	boards.visible = not on_river
-	floor_slab.visible = not on_river
-	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river else Vector2(56,56)
-	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-21,-38,0) if on_river else key_rotation
+	var is_tarn := bool(v.get("tarn",false))
+	var on_works := bool(v.get("works",false))
+	var is_circuit := bool(v.get("circuit",false))
+	on_natural_ice = on_river
+	boards.visible = not on_river and not on_works and not is_circuit
+	floor_slab.visible = not on_river and not is_circuit
+	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river else (Vector2(380,380) if is_circuit else Vector2(56,56))
+	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-11,-52,0) if is_tarn else (Vector3(-21,-38,0) if on_river else (Vector3(-48,-24,0) if is_circuit else (Vector3(-17,-125,0) if on_works else key_rotation)))
+	if trace_node != null:
+		trace_node.material_override = circuit_trace_mat if is_circuit else trace_shader_mat
 	if on_river:
-		if day_sky == null:
-			var sky_mat := ProceduralSkyMaterial.new()
-			sky_mat.sky_top_color = Color("4f7fb8")
-			sky_mat.sky_horizon_color = Color(str(l.get("sky","a9c1dc")))
-			sky_mat.ground_horizon_color = Color("c9d6e4")
-			sky_mat.ground_bottom_color = Color("8d9aa8")
-			sky_mat.sun_angle_max = 24.0
-			day_sky = Sky.new()
-			day_sky.sky_material = sky_mat
-		env.sky = day_sky
+		if is_tarn:
+			if tarn_sky == null:
+				var t_sky_mat := ProceduralSkyMaterial.new()
+				t_sky_mat.sky_top_color = Color("13264c")
+				t_sky_mat.sky_horizon_color = Color("e09160")
+				t_sky_mat.ground_horizon_color = Color("8c7d78")
+				t_sky_mat.ground_bottom_color = Color("2b3545")
+				t_sky_mat.sky_curve = .22
+				t_sky_mat.sun_angle_max = 16.0
+				tarn_sky = Sky.new()
+				tarn_sky.sky_material = t_sky_mat
+			env.sky = tarn_sky
+		else:
+			if day_sky == null:
+				var sky_mat := ProceduralSkyMaterial.new()
+				sky_mat.sky_top_color = Color("4f7fb8")
+				sky_mat.sky_horizon_color = Color(str(l.get("sky","a9c1dc")))
+				sky_mat.ground_horizon_color = Color("c9d6e4")
+				sky_mat.ground_bottom_color = Color("8d9aa8")
+				sky_mat.sun_angle_max = 24.0
+				day_sky = Sky.new()
+				day_sky.sky_material = sky_mat
+			env.sky = day_sky
 		env.background_mode = Environment.BG_SKY
-		# Haze on the far banks, but a blue sky above them.
+		# Haze on the far banks/peaks, with clear sky above them.
 		env.fog_sky_affect = .25
-		add_river(v.get("stones",[]))
+		if is_tarn:
+			add_tarn(v.get("stones",[]))
+		else:
+			add_river(v.get("stones",[]))
+	elif on_works:
+		if dusk_sky == null:
+			var dusk_mat := ProceduralSkyMaterial.new()
+			dusk_mat.sky_top_color = Color("0d1a28")
+			dusk_mat.sky_horizon_color = Color("d9854a")
+			dusk_mat.ground_horizon_color = Color("3a4a52")
+			dusk_mat.ground_bottom_color = Color("1a2328")
+			dusk_mat.sky_curve = .12
+			dusk_mat.sun_angle_max = 6.0
+			dusk_sky = Sky.new()
+			dusk_sky.sky_material = dusk_mat
+		env.sky = dusk_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .35
+		TreatmentWorks.new(self,dressing).build(v.get("stones",[]))
+	elif is_circuit:
+		if circuit_sky == null:
+			var c_sky := ProceduralSkyMaterial.new()
+			c_sky.sky_top_color = Color("071828")
+			c_sky.sky_horizon_color = Color("196b75")
+			c_sky.ground_horizon_color = Color("104642")
+			c_sky.ground_bottom_color = Color("071f1d")
+			c_sky.sky_curve = .20
+			c_sky.sun_angle_max = 14.0
+			circuit_sky = Sky.new()
+			circuit_sky.sky_material = c_sky
+		env.sky = circuit_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .35
+		add_circuit_board(v.get("stones",[]))
 	else:
 		env.background_mode = Environment.BG_COLOR
 		env.fog_sky_affect = 1.0
-	if outdoor and not on_river:
+	if outdoor and not on_river and not on_works and not is_circuit:
 		add_pines()
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
@@ -911,16 +1045,27 @@ func apply_venue(v: Dictionary) -> void:
 		ice_material.set_shader_parameter("fixture_tint",fixture_color)
 		ice_material.set_shader_parameter("outdoor_mode",1.0 if outdoor else 0.0)
 		ice_material.set_shader_parameter("river_mode",1.0 if on_river else 0.0)
+		ice_material.set_shader_parameter("tarn_mode",1.0 if is_tarn else 0.0)
+		ice_material.set_shader_parameter("circuit_mode",1.0 if is_circuit else 0.0)
+		ice_material.set_shader_parameter("circuit_pulse",flash_policy)
+		ice_material.set_shader_parameter("circuit_charge",0.25)
 		ice_material.set_shader_parameter("river_depth",float(river.get("depth",1.1)))
 		ice_material.set_shader_parameter("sky_tint",Color(str(l.get("sky","a9c1dc"))))
-		# A few old skaters' arcs on the river, a warm-up's worth in a rink.
-		ice_material.set_shader_parameter("tracing_strength",.1 if on_river else 1.0)
+		# A few old skaters' arcs on natural ice, a warm-up's worth in a rink.
+		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn else (.1 if on_river else 1.0))
 		var stones: Array = v.get("stones",[])
-		if not stones.is_empty():
-			var rock := boulder_shape(stones[0])
-			ice_material.set_shader_parameter("stone_centre",rock[0])
-			ice_material.set_shader_parameter("stone_radii",rock[1])
-		ice_material.set_shader_parameter("stone_on",0.0 if stones.is_empty() else 1.0)
+		var centres: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+		var radii: Array[Vector3] = [Vector3.ONE, Vector3.ONE, Vector3.ONE, Vector3.ONE]
+		var count := mini(stones.size(), 4) if on_river else 0
+		for i in count:
+			var rock := boulder_shape(stones[i])
+			centres[i] = rock[0]
+			radii[i] = rock[1]
+		ice_material.set_shader_parameter("stone_count",count)
+		ice_material.set_shader_parameter("stone_centres",centres)
+		ice_material.set_shader_parameter("stone_radii",radii)
+		ice_material.set_shader_parameter("bubble_ring_count",0)
+		ice_material.set_shader_parameter("bubble_rings",[Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 		ice_material.set_shader_parameter("string_light_strength",clampf(string_lights,0.0,1.5))
 		ice_material.set_shader_parameter("string_light_tint",fixture_color)
 		var wash_avg := Color(.35,.52,1.0) if wash.is_empty() else Color(wash_sum.x/float(wash.size()),wash_sum.y/float(wash.size()),wash_sum.z/float(wash.size()))
@@ -929,10 +1074,10 @@ func apply_venue(v: Dictionary) -> void:
 	if follow_spot != null:
 		if lighting == "gala":
 			follow_spot.visible = true
-			follow_base_energy = 26.0
-			follow_spot.spot_angle = 16.0
-			follow_spot.light_volumetric_fog_energy = 3.2
-			follow_spot.light_color = Color("fff6eb")
+			follow_base_energy = 32.0
+			follow_spot.spot_angle = 13.5
+			follow_spot.light_volumetric_fog_energy = 3.8
+			follow_spot.light_color = Color("fff2dc")
 		elif lighting == "broadcast":
 			follow_spot.visible = true
 			follow_base_energy = 9.0
@@ -1384,3 +1529,578 @@ func boulder_mesh(radii: Vector3, seed: int, detail: int) -> ArrayMesh:
 	st.index()
 	st.generate_normals()
 	return st.commit()
+
+# ── The Glacial Tarn (game/venues.ts "alpine-tarn") ──────────────────────────
+# A high-altitude glacial basin surrounded by snow slopes, spruce coves, and a 360° golden-hour
+# alpine ridge silhouette. Three granite erratics stand up through the black glass ice.
+
+static func tarn_shore_radius(angle: float) -> float:
+	return 56.0 + 7.5 * cos(angle * 2.0 - .4) + 4.0 * sin(angle * 3.0 + 1.1) + 2.5 * cos(angle * 5.0 + .6)
+
+static func tarn_height(x: float, z: float, noise: FastNoiseLite) -> float:
+	var ang := atan2(z, x)
+	var dist := Vector2(x, z).length() - tarn_shore_radius(ang)
+	var rise := dist * .14 if dist < 0.0 else 7.0 * smoothstep(0.0, 26.0, dist) + .14 * dist
+	return -.45 + rise + noise.get_noise_2d(x, z) * (.35 + 4.5 * smoothstep(0.0, 35.0, maxf(dist, 0.0)))
+
+func add_tarn(stones: Array) -> void:
+	var snow := ShaderMaterial.new()
+	snow.shader = load("res://shaders/snow.gdshader")
+	var noise := FastNoiseLite.new()
+	noise.seed = 2026
+	noise.frequency = .011
+	noise.fractal_octaves = 4
+	add_tarn_basin(snow, noise)
+	var shovelled := snow.duplicate() as ShaderMaterial
+	shovelled.set_shader_parameter("earth_shows", 0.0)
+	add_snowbank(shovelled)
+	add_tarn_pines(noise)
+	add_alpine_ridges()
+	add_tarn_diamond_dust()
+	var rock := ShaderMaterial.new()
+	rock.shader = load("res://shaders/rock.gdshader")
+	add_tarn_outcrops(rock, noise)
+	for i in stones.size():
+		var shape := boulder_shape(stones[i])
+		var node := MeshInstance3D.new()
+		node.mesh = boulder_mesh(shape[1], 131 + i * 17, 48)
+		node.material_override = rock
+		node.position = shape[0]
+		node.rotation.y = .45 + float(i) * 1.35
+		# The black glass ice mirrors every granite erratic.
+		node.layers = 1 | MIRROR_LAYER
+		dressing.add_child(node)
+	# Shoreline granite talus around the basin's edge.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2027
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for k in 56:
+		var ang := rng.randf() * TAU
+		var r := tarn_shore_radius(ang) + rng.randf_range(-1.5, 11.0)
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		var s := rng.randf_range(.35, 1.45)
+		transforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(1.0, 1.55), s * .75, s)), Vector3(x, tarn_height(x, z, noise) - s * .25, z)))
+		colors.append(Color.WHITE)
+	instances(boulder_mesh(Vector3.ONE, 151, 20), transforms, colors, rock, dressing)
+
+func add_tarn_basin(snow: Material, noise: FastNoiseLite) -> void:
+	var rings := [-4.0, -1.5, 0.0, 1.0, 2.5, 5.0, 9.0, 15.0, 24.0, 36.0, 52.0, 74.0, 102.0, 138.0]
+	var segs := 96
+	var n := rings.size()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs + 1:
+		var ang := TAU * float(i) / float(segs)
+		var base_r := tarn_shore_radius(ang)
+		var ca := cos(ang)
+		var sa := sin(ang)
+		for u: float in rings:
+			var r := base_r + u
+			var x := ca * r
+			var z := sa * r
+			st.add_vertex(Vector3(x, tarn_height(x, z, noise), z))
+	for i in segs:
+		for j in n - 1:
+			var a := i * n + j
+			var b := a + n
+			st.add_index(a); st.add_index(a + 1); st.add_index(b)
+			st.add_index(b); st.add_index(a + 1); st.add_index(b + 1)
+	st.generate_normals()
+	var node := MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.material_override = snow
+	dressing.add_child(node)
+
+func add_tarn_pines(noise: FastNoiseLite) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2028
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	while transforms.size() < 280:
+		var ang := rng.randf() * TAU
+		var u := 6.0 + pow(rng.randf(), 1.5) * 68.0
+		var r := tarn_shore_radius(ang) + u
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		# Keep open rocky gullies and golden-hour sightlines clear.
+		if noise.get_noise_2d(x * .55, z * .55) < -.15: continue
+		var h := rng.randf_range(7.0, 15.0) * (.75 if u < 12.0 else 1.0)
+		var w := h * rng.randf_range(.28, .38)
+		transforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(w, h, w)), Vector3(x, tarn_height(x, z, noise) - .3, z)))
+		var tone := rng.randf_range(.75, 1.0)
+		colors.append(Color(tone, tone, tone))
+	var tree := mat(Color.WHITE, 0, .92)
+	tree.vertex_color_use_as_albedo = true
+	tree.vertex_color_is_srgb = true
+	tree.cull_mode = BaseMaterial3D.CULL_DISABLED
+	instances(tarn_pine_mesh(), transforms, colors, tree, dressing)
+
+# Saturated cool-emerald alpine spruces so warm golden-hour sunlight keeps them deep evergreen.
+func tarn_pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark := Color("2e2219")
+	ring_band(st,9,0.0,.035,.2,.02,bark,bark,0)
+	for t in 6:
+		var f := float(t)/6.0
+		var low := .1+f*.74
+		var rad := .5*(1.0-f*.8)
+		var top := low+.28-.06*f
+		var needle := Color("021814").lerp(Color("082e24"),f)
+		var dusting := Color("d8e5f2").lerp(needle,.84)
+		ring_band(st,9,low-.05,rad,low+.12,rad*.5,needle,needle,t+1)
+		ring_band(st,9,low+.12,rad*.5,top,0.0,dusting,Color("e8f0f8"),t+1)
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+# Exposed dark alpine granite cliff outcrops breaking through the snow apron around the tarn.
+func add_tarn_outcrops(rock: Material, noise: FastNoiseLite) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2031
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for k in 32:
+		var ang := TAU * float(k) / 32.0 + rng.randf_range(-.08, .08)
+		var u := rng.randf_range(2.5, 22.0)
+		var r := tarn_shore_radius(ang) + u
+		var x := cos(ang) * r
+		var z := sin(ang) * r
+		var sx := rng.randf_range(2.8, 6.2)
+		var sy := rng.randf_range(1.6, 4.4)
+		var sz := rng.randf_range(2.2, 4.8)
+		transforms.append(Transform3D(Basis(Vector3.UP, ang + rng.randf_range(-.5, .5)).scaled(Vector3(sx, sy, sz)), Vector3(x, tarn_height(x, z, noise) - sy * .35, z)))
+		colors.append(Color.WHITE)
+	instances(boulder_mesh(Vector3.ONE, 173, 18), transforms, colors, rock, dressing)
+
+# Golden-hour alpine mountain range encircling the tarn: jagged granite crags & alpenglow snow peaks
+# positioned at 92..158 m so towering summits frame the horizon clearly in both chase and high views.
+func add_alpine_ridges() -> void:
+	var segs := 160
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot_col := Color("1f2a3e")
+	var crag_col := Color("364258")
+	var shadow_snow := Color("5e7498")
+	var glow_snow := Color("f7c392")
+	var inner_r := 88.0
+	var shoulder_r := 106.0
+	var crest_r := 128.0
+	var outer_r := 160.0
+	for i in segs + 1:
+		var ang := TAU * float(i) / float(segs)
+		var ca := cos(ang)
+		var sa := sin(ang)
+		# Multi-harmonic jagged alpine summits (26..68 m) with dramatic glacial cirques and saddles.
+		var peaks := 28.0 + 18.0 * pow(absf(sin(ang * 3.0 + .4)), .85) + 14.0 * absf(cos(ang * 5.0 - 1.1)) + 9.0 * absf(sin(ang * 9.0 + .7)) + 5.5 * sin(ang * 15.0 + 2.3)
+		var shoulder := peaks * (.46 + .12 * sin(ang * 11.0 + 1.4))
+		var sun_face := clampf(.5 + .5 * cos(ang + .85), 0.0, 1.0)
+		var snow_col := shadow_snow.lerp(glow_snow, pow(sun_face, 1.25))
+		var mid_col := crag_col.lerp(snow_col, .42)
+		var v_in := Vector3(ca * inner_r, 4.0, sa * inner_r)
+		var v_sh := Vector3(ca * shoulder_r, shoulder, sa * shoulder_r)
+		var v_top := Vector3(ca * crest_r, peaks, sa * crest_r)
+		var v_out := Vector3(ca * outer_r, 2.0, sa * outer_r)
+		st.set_color(foot_col); st.add_vertex(v_in)
+		st.set_color(mid_col); st.add_vertex(v_sh)
+		st.set_color(snow_col); st.add_vertex(v_top)
+		st.set_color(foot_col); st.add_vertex(v_out)
+	for i in segs:
+		var a := i * 4
+		var b := a + 4
+		for j in 3:
+			st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
+			st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
+	st.generate_normals()
+	var m := mat(Color.WHITE, 0, .94)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var node := MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.material_override = m
+	node.layers = 1 | MIRROR_LAYER
+	dressing.add_child(node)
+
+# Sunlit alpine diamond-dust motes drifting slowly over the glacial sheet in the golden-hour light.
+func add_tarn_diamond_dust() -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = 96
+	particles.lifetime = 9.0
+	particles.preprocess = 4.5
+	particles.visibility_aabb = AABB(Vector3(-34, 0, -34), Vector3(68, 12, 68))
+	var proc := ParticleProcessMaterial.new()
+	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	proc.emission_box_extents = Vector3(26.0, 4.0, 26.0)
+	proc.direction = Vector3(.4, -.12, .25)
+	proc.spread = 22.0
+	proc.initial_velocity_min = .22
+	proc.initial_velocity_max = .55
+	proc.gravity = Vector3(0.0, -.03, 0.0)
+	proc.scale_min = .45
+	proc.scale_max = 1.15
+	proc.color = Color(1.0, .94, .82, .65)
+	particles.process_material = proc
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([Color(1.0, .96, .86, .85), Color(1.0, .92, .76, .25), Color(1.0, .90, .72, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 32
+	tex.height = 32
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.045, 0.045)
+	var mote_mat := StandardMaterial3D.new()
+	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mote_mat.billboard_keep_scale = true
+	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mote_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mote_mat.albedo_texture = tex
+	mote_mat.albedo_color = Color(1.0, .94, .82, .7)
+	mote_mat.no_depth_test = false
+	quad.material = mote_mat
+	particles.draw_pass_1 = quad
+	particles.position = Vector3(0.0, 3.8, 0.0)
+	dressing.add_child(particles)
+
+# ── The Silicon Bus (game/venues.ts "silicon-bus") ───────────────────────────
+# A giant emerald-and-gold motherboard around the sheet: physical IC chips, electrolytic
+# capacitors, crystal oscillator & toroid inductor at Venue.stones, plus PCIe gold fingers,
+# aluminum VRM heatsinks, SMD rows, and corner copper bus pylons around the perimeter.
+
+func add_circuit_board(stones: Array) -> void:
+	var epoxy := mat(Color("262f3b"),.20,.34)
+	var pcb_green := mat(Color("0e3d2e"),.12,.32)
+	var ceramic := mat(Color("cdb082"),.06,.48)
+	var silver := mat(Color("dce6f0"),.92,.18)
+	var gold := mat(Color("f0c250"),.95,.16)
+	var copper := mat(Color("d97a3a"),.92,.20)
+	var cap_sleeve := mat(Color("1b7496"),.44,.22)
+	var cyan_led := mat(Color("44f6ff"),.05,.18,2.8)
+	var amber_led := mat(Color("ffc64a"),.05,.18,2.5)
+	var heatsink := mat(Color("4e5f72"),.78,.26)
+	var res_brown := mat(Color("66381c"),.08,.45)
+	var res_red := mat(Color("c92b2b"),.08,.42)
+	var res_black := mat(Color("171b20"),.14,.45)
+	# 1. Physical on-board electronic components at the exact Venue.stones coordinates.
+	for i in stones.size():
+		var st: Dictionary = stones[i]
+		var r := float(st.get("r",1.4))
+		var h := float(st.get("height",1.4))
+		var pos := SimSpace.point(st.x, st.y, 0.0)
+		var glow_base := cylinder(r * 1.06, .04, pos + Vector3(0, .02, 0), cyan_led if i % 2 == 0 else amber_led, dressing)
+		glow_base.layers = 1 | MIRROR_LAYER
+		if i == 0:
+			# U1: Stepped LGA processor socket + satin epoxy substrate + beveled silver IHS + gold die + MLCC caps.
+			var side := r * 1.48
+			var socket := box(Vector3(side * 1.10, .18, side * 1.10), pos + Vector3(0, .09, 0), gold, dressing)
+			socket.layers = 1 | MIRROR_LAYER
+			var substrate := box(Vector3(side * 1.02, h * .42, side * 1.02), pos + Vector3(0, .18 + h * .21, 0), pcb_green, dressing)
+			substrate.layers = 1 | MIRROR_LAYER
+			var body := box(Vector3(side * .92, h * .56, side * .92), pos + Vector3(0, .18 + h * .42 + h * .28, 0), epoxy, dressing)
+			body.layers = 1 | MIRROR_LAYER
+			var ihs_base := box(Vector3(side * .78, .12, side * .78), pos + Vector3(0, h + .18, 0), silver, dressing)
+			ihs_base.layers = 1 | MIRROR_LAYER
+			var ihs_top := box(Vector3(side * .64, .08, side * .64), pos + Vector3(0, h + .27, 0), silver, dressing)
+			ihs_top.layers = 1 | MIRROR_LAYER
+			var die := box(Vector3(side * .36, .04, side * .36), pos + Vector3(0, h + .32, 0), gold, dressing)
+			die.layers = 1 | MIRROR_LAYER
+			var die_trace_x := box(Vector3(side * .56, .02, .06), pos + Vector3(0, h + .32, 0), cyan_led, dressing)
+			die_trace_x.layers = 1 | MIRROR_LAYER
+			var die_trace_z := box(Vector3(.06, .02, side * .56), pos + Vector3(0, h + .32, 0), cyan_led, dressing)
+			die_trace_z.layers = 1 | MIRROR_LAYER
+			var pin1 := cylinder(.14, .06, pos + Vector3(-side * .36, h + .22, -side * .36), cyan_led, dressing)
+			pin1.layers = 1 | MIRROR_LAYER
+			for k in 7:
+				var off := (float(k) - 3.0) * (side / 7.2)
+				for sgn: float in [-1.0, 1.0]:
+					var px := box(Vector3(.10, .28, .42), pos + Vector3(off, .14, sgn * (side * .52 + .14)), silver, dressing)
+					px.layers = 1 | MIRROR_LAYER
+					var pz := box(Vector3(.42, .28, .10), pos + Vector3(sgn * (side * .52 + .14), .14, off), silver, dressing)
+					pz.layers = 1 | MIRROR_LAYER
+			# Miniature golden MLCC decoupling capacitors ringing the processor corners.
+			for sx: float in [-1.0, 1.0]:
+				for sz: float in [-1.0, 1.0]:
+					var mlcc := box(Vector3(.24, .18, .14), pos + Vector3(sx * side * .58, .09, sz * side * .58), ceramic, dressing)
+					mlcc.layers = 1 | MIRROR_LAYER
+					var cap_l := box(Vector3(.07, .19, .15), pos + Vector3(sx * side * .58 - .11, .09, sz * side * .58), gold, dressing)
+					cap_l.layers = 1 | MIRROR_LAYER
+					var cap_r := box(Vector3(.07, .19, .15), pos + Vector3(sx * side * .58 + .11, .09, sz * side * .58), gold, dressing)
+					cap_r.layers = 1 | MIRROR_LAYER
+		elif i == 1:
+			# C1: Brushed sapphire-teal electrolytic capacitor with crimp groove, K-vent top cap & polarity stripe.
+			var base_ring := cylinder(r * 1.00, .18, pos + Vector3(0, .09, 0), gold, dressing)
+			base_ring.layers = 1 | MIRROR_LAYER
+			var crimp := cylinder(r * .84, .16, pos + Vector3(0, .24, 0), epoxy, dressing)
+			crimp.layers = 1 | MIRROR_LAYER
+			var body := cylinder(r * .92, h * .82, pos + Vector3(0, .30 + h * .41, 0), cap_sleeve, dressing)
+			body.layers = 1 | MIRROR_LAYER
+			var shoulder := cylinder(r * .86, .10, pos + Vector3(0, .30 + h * .82 + .04, 0), silver, dressing)
+			shoulder.layers = 1 | MIRROR_LAYER
+			var top_cap := cylinder(r * .78, .08, pos + Vector3(0, .30 + h * .82 + .11, 0), silver, dressing)
+			top_cap.layers = 1 | MIRROR_LAYER
+			var vent_a := box(Vector3(r * 1.18, .035, .09), pos + Vector3(0, .30 + h * .82 + .155, 0), epoxy, dressing)
+			vent_a.layers = 1 | MIRROR_LAYER
+			var vent_b := box(Vector3(.09, .035, r * 1.18), pos + Vector3(0, .30 + h * .82 + .155, 0), epoxy, dressing)
+			vent_b.layers = 1 | MIRROR_LAYER
+			var mid_ring := cylinder(r * .94, .09, pos + Vector3(0, h * .72, 0), cyan_led, dressing)
+			mid_ring.layers = 1 | MIRROR_LAYER
+			for sgn: float in [-1.0, 1.0]:
+				var stripe := box(Vector3(.26, h * .76, .10), pos + Vector3(0, .30 + h * .40, sgn * r * .90), silver, dressing)
+				stripe.layers = 1 | MIRROR_LAYER
+				for dash in 3:
+					var minus := box(Vector3(.16, .06, .12), pos + Vector3(0, .52 + float(dash) * (h * .22), sgn * r * .91), epoxy, dressing)
+					minus.layers = 1 | MIRROR_LAYER
+		elif i == 2:
+			# U2: Chamfered brushed-steel crystal clock oscillator on gold ceramic substrate with corner fillets.
+			var pad := box(Vector3(r * 1.82, .12, r * 1.52), pos + Vector3(0, .06, 0), gold, dressing)
+			pad.layers = 1 | MIRROR_LAYER
+			var carrier := box(Vector3(r * 1.66, .20, r * 1.36), pos + Vector3(0, .20, 0), epoxy, dressing)
+			carrier.layers = 1 | MIRROR_LAYER
+			var body := box(Vector3(r * 1.56, h * .72, r * 1.26), pos + Vector3(0, .30 + h * .36, 0), silver, dressing)
+			body.layers = 1 | MIRROR_LAYER
+			var lid := box(Vector3(r * 1.38, .12, r * 1.08), pos + Vector3(0, .30 + h * .72 + .06, 0), silver, dressing)
+			lid.layers = 1 | MIRROR_LAYER
+			var band := box(Vector3(r * 1.58, .08, r * 1.28), pos + Vector3(0, .30 + h * .45, 0), gold, dressing)
+			band.layers = 1 | MIRROR_LAYER
+			for sx: float in [-1.0, 1.0]:
+				for sz: float in [-1.0, 1.0]:
+					var fillet := cylinder(.16, .26, pos + Vector3(sx * r * .84, .13, sz * r * .68), gold, dressing)
+					fillet.layers = 1 | MIRROR_LAYER
+			var clk_led := box(Vector3(.32, .10, .32), pos + Vector3(-r * .32, .30 + h * .72 + .14, 0), cyan_led, dressing)
+			clk_led.layers = 1 | MIRROR_LAYER
+			var lock_led := box(Vector3(.24, .10, .24), pos + Vector3(r * .36, .30 + h * .72 + .14, 0), amber_led, dressing)
+			lock_led.layers = 1 | MIRROR_LAYER
+		else:
+			# L1: True TorusMesh upright dark ferrite core wound with 16 gleaming enameled copper wire turns.
+			var base_pad := box(Vector3(r * 1.72, .12, r * 1.10), pos + Vector3(0, .06, 0), gold, dressing)
+			base_pad.layers = 1 | MIRROR_LAYER
+			var cradle := box(Vector3(r * 1.32, .28, r * .86), pos + Vector3(0, .24, 0), epoxy, dressing)
+			cradle.layers = 1 | MIRROR_LAYER
+			var r_major := r * .52
+			var r_minor := r * .24
+			var toroid_root := Node3D.new()
+			toroid_root.position = pos + Vector3(0, r_major + r_minor + .14, 0)
+			toroid_root.rotation.y = .35
+			dressing.add_child(toroid_root)
+			var core_mesh := TorusMesh.new()
+			core_mesh.inner_radius = r_major - r_minor
+			core_mesh.outer_radius = r_major + r_minor
+			core_mesh.rings = 32
+			core_mesh.ring_segments = 16
+			var core := MeshInstance3D.new()
+			core.mesh = core_mesh
+			core.material_override = epoxy
+			core.rotation.x = PI * .5
+			core.layers = 1 | MIRROR_LAYER
+			toroid_root.add_child(core)
+			var wire_mesh := TorusMesh.new()
+			wire_mesh.inner_radius = r_minor * .94
+			wire_mesh.outer_radius = r_minor * 1.24
+			wire_mesh.rings = 16
+			wire_mesh.ring_segments = 10
+			for k in 16:
+				var ang := TAU * float(k) / 16.0
+				var turn := MeshInstance3D.new()
+				turn.mesh = wire_mesh
+				turn.material_override = copper
+				turn.position = Vector3(cos(ang) * r_major, sin(ang) * r_major, 0.0)
+				turn.rotation.z = ang
+				turn.layers = 1 | MIRROR_LAYER
+				toroid_root.add_child(turn)
+			for sgn: float in [-1.0, 1.0]:
+				var lead := cylinder(.08, .55, Vector3(sgn * r_major * .78, -(r_major + .05), 0.0), copper, toroid_root)
+				lead.layers = 1 | MIRROR_LAYER
+	# 2. Low-profile gold-and-cyan motherboard bezel framing the rounded-square skating boundary (RINK).
+	add_circuit_bezel(gold, cyan_led, epoxy)
+	# 3. South perimeter: PCIe gold-finger edge connector bar (outside RINK at z = 30.8).
+	var pcie_bar := box(Vector3(54.0, 1.35, 2.2), Vector3(0, .68, 30.8), epoxy, dressing)
+	pcie_bar.layers = 1 | MIRROR_LAYER
+	var pcie_strip := box(Vector3(53.4, .16, .24), Vector3(0, 1.38, 29.8), gold, dressing)
+	pcie_strip.layers = 1 | MIRROR_LAYER
+	for k in 36:
+		var fx := -24.5 + float(k) * 1.4
+		var finger := box(Vector3(.72, .14, 1.85), Vector3(fx, .08, 29.3), gold, dressing)
+		finger.layers = 1 | MIRROR_LAYER
+	# 4. North perimeter: brushed gunmetal VRM heatsinks linked by gleaming copper heatpipes (z = -31.8).
+	var heatpipe := box(Vector3(52.0, .42, .42), Vector3(0, 2.2, -30.3), copper, dressing)
+	heatpipe.layers = 1 | MIRROR_LAYER
+	for bank in 4:
+		var bx := -21.0 + float(bank) * 14.0
+		var base := box(Vector3(10.5, .9, 3.8), Vector3(bx, .45, -31.8), heatsink, dressing)
+		base.layers = 1 | MIRROR_LAYER
+		for fin in 7:
+			var fx := bx - 4.5 + float(fin) * 1.5
+			var blade := box(Vector3(.42, 4.6, 3.5), Vector3(fx, 2.6, -31.8), heatsink, dressing)
+			blade.layers = 1 | MIRROR_LAYER
+			var cap := box(Vector3(.44, .12, 3.55), Vector3(fx, 4.92, -31.8), silver, dressing)
+			cap.layers = 1 | MIRROR_LAYER
+		var glow := box(Vector3(9.8, .22, .26), Vector3(bx, 5.08, -30.0), cyan_led if bank % 2 == 0 else amber_led, dressing)
+		glow.layers = 1 | MIRROR_LAYER
+	# 5. East & West perimeters: SMD resistor banks, decoupling capacitors, and status LEDs.
+	for side: float in [-1.0, 1.0]:
+		var x := side * 31.2
+		var rail := box(Vector3(1.8, .35, 52.0), Vector3(x, .18, 0), gold, dressing)
+		rail.layers = 1 | MIRROR_LAYER
+		for k in 10:
+			var z := -22.5 + float(k) * 5.0
+			var smd := box(Vector3(2.2, 1.25, 2.8), Vector3(x + side * 1.5, .65, z), epoxy, dressing)
+			smd.layers = 1 | MIRROR_LAYER
+			var cap_a := box(Vector3(2.3, 1.28, .50), Vector3(x + side * 1.5, .65, z - 1.3), silver, dressing)
+			cap_a.layers = 1 | MIRROR_LAYER
+			var cap_b := box(Vector3(2.3, 1.28, .50), Vector3(x + side * 1.5, .65, z + 1.3), silver, dressing)
+			cap_b.layers = 1 | MIRROR_LAYER
+			var led := box(Vector3(.46, .46, .46), Vector3(x - side * .3, .55, z), cyan_led if (k % 2 == 0) else amber_led, dressing)
+			led.layers = 1 | MIRROR_LAYER
+	# 6. Four corner copper-gold bus pylons linked by high perimeter bus bridges & macro PCB hardware skyline.
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var pylon := cylinder(1.15, 11.5, Vector3(sx * 32.5, 5.75, sz * 32.5), copper, dressing)
+			pylon.layers = 1 | MIRROR_LAYER
+			var ring := cylinder(1.45, .45, Vector3(sx * 32.5, 11.4, sz * 32.5), cyan_led, dressing)
+			ring.layers = 1 | MIRROR_LAYER
+			var collar := cylinder(1.38, .35, Vector3(sx * 32.5, 6.0, sz * 32.5), gold, dressing)
+			collar.layers = 1 | MIRROR_LAYER
+	for sgn: float in [-1.0, 1.0]:
+		box(Vector3(64.0, .42, .72), Vector3(0.0, 10.6, sgn * 32.5), epoxy, dressing)
+		box(Vector3(64.0, .14, .18), Vector3(0.0, 10.88, sgn * 32.2), cyan_led, dressing)
+		box(Vector3(.72, .42, 64.0), Vector3(sgn * 32.5, 10.6, 0.0), epoxy, dressing)
+		box(Vector3(.18, .14, 64.0), Vector3(sgn * 32.2, 10.88, 0.0), gold, dressing)
+	add_circuit_skyline(heatsink, epoxy, pcb_green, ceramic, silver, gold, copper, cyan_led, amber_led, [res_brown, res_black, res_red, gold])
+	add_circuit_charge_sparks()
+
+# Crisp cyan-gold electrical micro-sparks spraying from the blades when carving hard across PCB traces.
+func add_circuit_charge_sparks() -> void:
+	var particles := GPUParticles3D.new()
+	particles.amount = 72
+	particles.lifetime = .42
+	particles.emitting = false
+	particles.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 4, 8))
+	var proc := ParticleProcessMaterial.new()
+	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	proc.emission_sphere_radius = .18
+	proc.direction = Vector3(0.0, 1.0, 0.0)
+	proc.spread = 68.0
+	proc.initial_velocity_min = 1.2
+	proc.initial_velocity_max = 3.2
+	proc.gravity = Vector3(0.0, -4.8, 0.0)
+	proc.scale_min = .5
+	proc.scale_max = 1.2
+	proc.color = Color(.35, .96, 1.0, .9)
+	particles.process_material = proc
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	grad.colors = PackedColorArray([Color(1.0, .95, .72, .95), Color(.24, .92, 1.0, .55), Color(.1, .75, 1.0, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 24
+	tex.height = 24
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.036, 0.036)
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	spark_mat.billboard_keep_scale = true
+	spark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	spark_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	spark_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	spark_mat.albedo_texture = tex
+	spark_mat.albedo_color = Color(1.0, 1.0, 1.0, .9)
+	quad.material = spark_mat
+	particles.draw_pass_1 = quad
+	dressing.add_child(particles)
+	charge_sparks = particles
+
+# Low-profile brushed-gold & cyan fiber-optic bezel outlining the rounded-square skating boundary.
+func add_circuit_bezel(gold: Material, cyan: Material, epoxy: Material) -> void:
+	var pts: Array[Vector2] = []
+	var corners := [Vector2(19, 19), Vector2(-19, 19), Vector2(-19, -19), Vector2(19, -19)]
+	for c in 4:
+		var start := float(c) * PI * .5
+		for k in 9:
+			var a := start + PI * .5 * float(k) / 8.0
+			pts.append(corners[c] + Vector2(cos(a), sin(a)) * 9.08)
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var mid := (a + b) * .5
+		var seg_len := a.distance_to(b)
+		var yaw := atan2(b.x - a.x, b.y - a.y)
+		var curb := box(Vector3(.26, .28, seg_len + .05), Vector3(mid.x, .14, mid.y), epoxy, dressing)
+		curb.rotation.y = yaw
+		curb.layers = 1 | MIRROR_LAYER
+		var trim := box(Vector3(.12, .08, seg_len + .05), Vector3(mid.x, .30, mid.y), cyan if i % 3 == 0 else gold, dressing)
+		trim.rotation.y = yaw
+		trim.layers = 1 | MIRROR_LAYER
+
+# Macro motherboard skyline: vertical DDR5 memory DIMM blades, finned CPU radiator towers with
+# copper heatpipes, and oversized color-coded axial resistors on bent silver leads.
+func add_circuit_skyline(heatsink: Material, epoxy: Material, pcb_green: Material, ceramic: Material, silver: Material, gold: Material, copper: Material, cyan: Material, amber: Material, bands: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4096
+	for i in 30:
+		var ang := TAU * float(i) / 30.0 + rng.randf_range(-.03, .03)
+		var dist := rng.randf_range(58.0, 102.0)
+		var prop_root := Node3D.new()
+		prop_root.position = Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+		prop_root.rotation.y = -ang + PI * .5
+		dressing.add_child(prop_root)
+		var kind := i % 3
+		if kind == 0:
+			# DDR5 Memory DIMM blade seated in a slotted socket with rows of black DRAM ICs & gold pins.
+			var w := rng.randf_range(12.0, 18.0)
+			var h := rng.randf_range(16.0, 28.0)
+			box(Vector3(w + 1.4, 2.2, 2.4), Vector3(0, 1.1, 0), epoxy, prop_root)
+			box(Vector3(w * .94, .45, 1.3), Vector3(0, 2.35, 0), gold, prop_root)
+			box(Vector3(w, h, .72), Vector3(0, 2.4 + h * .5, 0), pcb_green, prop_root)
+			box(Vector3(w * 1.02, 2.4, 1.18), Vector3(0, 2.4 + h - 1.2, 0), heatsink, prop_root)
+			box(Vector3(w * .98, .55, .95), Vector3(0, 2.4 + h + .25, 0), cyan if i % 6 == 0 else amber, prop_root)
+			for chip in 6:
+				var cx := (float(chip) - 2.5) * (w / 6.8)
+				for side: float in [-1.0, 1.0]:
+					box(Vector3(w / 9.2, h * .46, .35), Vector3(cx, 2.4 + h * .44, side * .50), epoxy, prop_root)
+			for sgn: float in [-1.0, 1.0]:
+				box(Vector3(.75, 4.2, 1.8), Vector3(sgn * (w * .5 + .55), 2.1, 0), silver, prop_root)
+		elif kind == 1:
+			# Finned CPU radiator tower: 9 stacked brushed-silver cooling fins pierced by copper heatpipes.
+			var w := rng.randf_range(8.5, 12.5)
+			var d := rng.randf_range(5.5, 8.0)
+			var h := rng.randf_range(18.0, 32.0)
+			box(Vector3(w * .85, 2.4, d * .85), Vector3(0, 1.2, 0), epoxy, prop_root)
+			for f in 9:
+				var fy := 4.4 + float(f) * ((h - 5.2) / 8.0)
+				box(Vector3(w, .38, d), Vector3(0, fy, 0), silver if f % 2 == 0 else heatsink, prop_root)
+			for p_idx in 4:
+				var px := (float(p_idx) - 1.5) * (w * .22)
+				cylinder(.48, h + 1.0, Vector3(px, (h + 1.0) * .5, 0.0), copper, prop_root)
+				cylinder(.54, .32, Vector3(px, h + 1.15, 0.0), gold, prop_root)
+			box(Vector3(w * .96, .34, .42), Vector3(0, h + .25, -d * .46), cyan if i % 2 == 1 else amber, prop_root)
+		else:
+			# Oversized color-coded axial resistor mounted horizontally on bent silver wire leads.
+			var body_len := rng.randf_range(10.0, 15.0)
+			var body_r := rng.randf_range(2.2, 3.2)
+			var elev := rng.randf_range(8.5, 13.5)
+			var body_cyl := cylinder(body_r, body_len, Vector3(0, elev, 0), ceramic, prop_root)
+			body_cyl.rotation.z = PI * .5
+			for sgn: float in [-1.0, 1.0]:
+				var cap := cylinder(body_r * 1.10, body_len * .16, Vector3(sgn * body_len * .46, elev, 0), ceramic, prop_root)
+				cap.rotation.z = PI * .5
+				var h_lead := cylinder(.44, 3.6, Vector3(sgn * (body_len * .5 + 1.8), elev, 0), silver, prop_root)
+				h_lead.rotation.z = PI * .5
+				cylinder(.44, elev, Vector3(sgn * (body_len * .5 + 3.4), elev * .5, 0), silver, prop_root)
+				cylinder(1.4, .40, Vector3(sgn * (body_len * .5 + 3.4), .20, 0), gold, prop_root)
+			for b in 4:
+				var bx := (-0.30 + float(b) * .20) * body_len
+				var band_cyl := cylinder(body_r * 1.03, body_len * .085, Vector3(bx, elev, 0), bands[b], prop_root)
+				band_cyl.rotation.z = PI * .5
