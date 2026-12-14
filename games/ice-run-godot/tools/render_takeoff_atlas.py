@@ -1,4 +1,4 @@
-"""Render the six-takeoff atlas from tools/takeoff_atlas.gd's exported bone transforms.
+"""Render a takeoff or landing atlas from tools/takeoff_atlas.gd's exported bone transforms.
 
 Rows are the jumps (T, S, Lo, F, Lz, A), columns the takeoff moments; each cell is the game
 skater before (profiles and natural free foot off) and after (on), side by side, from a
@@ -122,7 +122,7 @@ def main() -> None:
     image.file_format = "PNG"
     image.save()
     (args.out/"atlas.json").write_text(json.dumps({
-        "rows": [{"name": row["name"], "landed": row["landed"], "fall": row["fall"], "calls": row["calls"]} for row in rows],
+        "rows": [{key: value for key, value in row.items() if key != "columns"} for row in rows],
         "columns": [column["label"] for column in rows[0]["columns"]], "cell": list(VARIANTS),
         "view": args.view, "lens": args.lens, "aim": args.aim, "tile": [args.resolution, height], "max_joint_replay_error_m": drift,
         "source": study["source"],

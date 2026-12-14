@@ -1,14 +1,17 @@
 extends SceneTree
-## Plays tools/takeoff_clip.mjs's six jumps through the real skater script and exports the athlete's
-## bone transforms at four moments of each takeoff, with the takeoff profiles and the natural free
-## foot off ("before") and on ("after"), for tools/render_takeoff_atlas.py.
+## Plays a recorded clip's jumps (tools/takeoff_clip.mjs, tools/landing_clip.mjs) through the real
+## skater script and exports the athlete's bone transforms at a few moments of each, with the takeoff
+## and landing profiles and the natural free foot off ("before") and on ("after"), for
+## tools/render_takeoff_atlas.py. A clip may name its own moments, each anchored to the jump's load,
+## takeoff or landing; without them, four moments of the takeoff.
 ##   godot4 --headless --path games/ice-run-godot --script res://tools/takeoff_atlas.gd -- --clip=<clip.json> --out=<poses.json>
+## --trace=1 prints the takeoff and landing weights at each captured moment.
 ## Frames are delivered at 60 Hz (every other sim tick), as steadily as a quiet bridge would.
 ## Presentation tooling only. Outside every test glob.
 
 const DT := 1.0/60.0
-# [label, sim ticks from the load's first frame, or from the takeoff when "air"]
-const MOMENTS := [["load 40%",14,false],["load 80%",29,false],["last on ice",-1,true],["air +0.1 s",12,true]]
+# [label, anchor (load, takeoff, land), sim ticks from it]
+const MOMENTS := [["load 40%","load",14],["load 80%","load",29],["last on ice","takeoff",-1],["air +0.1 s","takeoff",12]]
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -34,17 +37,16 @@ func deformation(actor: Node3D) -> Dictionary:
 		]
 	return result
 
-## The frame indexes to capture for one jump, in MOMENTS order.
-func targets(jump: Dictionary) -> Array[int]:
-	var load_at := int(jump.loadAt)
-	var takeoff_at := int(jump.takeoffAt)
+## The frame indexes to capture for one jump, one per moment.
+func targets(jump: Dictionary, moments: Array) -> Array[int]:
+	var anchors := {"load":int(jump.loadAt),"takeoff":int(jump.takeoffAt),"land":int(jump.get("landAt",-1))}
 	var out: Array[int] = []
-	for moment in MOMENTS:
-		var offset := int(moment[1])
-		out.append(takeoff_at+offset if bool(moment[2]) else load_at+offset)
+	for moment in moments:
+		var at := int(anchors.get(str(moment[1]),-1))
+		out.append(-1 if at < 0 else mini(at+int(moment[2]),jump.frames.size()-1))
 	return out
 
-func play(jump: Dictionary, enhanced: bool) -> Array:
+func play(jump: Dictionary, enhanced: bool, moments: Array) -> Array:
 	var actor := Node3D.new()
 	actor.set_script(load("res://scripts/skater.gd"))
 	actor.model_path = "res://assets/generated/skater-athlete.glb"
@@ -54,8 +56,9 @@ func play(jump: Dictionary, enhanced: bool) -> Array:
 	actor.face_rng.seed = 1
 	actor.takeoff_profiles = enhanced
 	actor.natural_free_foot = enhanced
+	actor.landing_profiles = enhanced
 	var frames: Array = jump.frames
-	var wanted := targets(jump)
+	var wanted := targets(jump,moments)
 	var poses: Array = []
 	poses.resize(wanted.size())
 	actor.apply_frame(frames[0],true)
@@ -66,6 +69,9 @@ func play(jump: Dictionary, enhanced: bool) -> Array:
 		for k in wanted.size():
 			if poses[k] == null and index>=wanted[k]:
 				poses[k] = deformation(actor)
+				if not arg("trace").is_empty():
+					print("TRACE ",jump.name," ",enhanced," ",k," checkout=",snappedf(actor.checkout_amount(),.01)," landing=",snappedf(actor.landing_amount(),.01),
+						" kind=",actor.landing_kind," hold=",snappedf(actor.landing_hold,.01)," takeoff_w=",snappedf(actor.takeoff_w,.01)," exit_left=",snappedf(actor.landing_exit_left,.01))
 		index += 2
 	actor.queue_free()
 	return poses
@@ -82,18 +88,22 @@ func run() -> void:
 		push_error("Not a takeoff clip: "+clip_path)
 		quit(1)
 		return
+	var moments: Array = clip.get("moments",MOMENTS)
 	var rows: Array = []
 	for jump in clip.jumps:
-		if int(jump.loadAt)<0 or int(jump.takeoffAt)<0:
-			push_error("Jump "+str(jump.name)+" has no load or no takeoff")
+		if targets(jump,moments).has(-1):
+			push_error("Jump "+str(jump.name)+" never reaches a moment the clip asks for")
 			quit(1)
 			return
-		var before := play(jump,false)
-		var after := play(jump,true)
+		var before := play(jump,false,moments)
+		var after := play(jump,true,moments)
 		var columns: Array = []
-		for k in MOMENTS.size():
-			columns.append({"label":MOMENTS[k][0],"before":before[k],"after":after[k]})
-		rows.append({"name":jump.name,"landed":jump.landed,"fall":jump.fall,"calls":jump.calls,"columns":columns})
+		for k in moments.size():
+			columns.append({"label":moments[k][0],"before":before[k],"after":after[k]})
+		var row := {"name":jump.name,"landed":jump.landed,"fall":jump.fall,"calls":jump.calls,"columns":columns}
+		for key in ["call","shortBy","twoFoot","stepOut","quality"]:
+			if jump.has(key): row[key] = jump[key]
+		rows.append(row)
 		print("TAKEOFF_ATLAS ",jump.name," landed=",jump.landed," calls=",jump.calls)
 	var file := FileAccess.open(out_path,FileAccess.WRITE)
 	file.store_string(JSON.stringify({"setup":clip.get("setup","default"),"rows":rows,

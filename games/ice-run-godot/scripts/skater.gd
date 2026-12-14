@@ -3,6 +3,7 @@ const SimSpace = preload("res://scripts/sim_space.gd")
 const LimbIK = preload("res://scripts/limb_ik.gd")
 const ShoulderPose = preload("res://scripts/shoulder_pose.gd")
 const TakeoffProfile = preload("res://scripts/takeoff_profile.gd")
+const LandingProfile = preload("res://scripts/landing_profile.gd")
 const ATELIER_ATHLETE := "res://assets/generated/skater-athlete-atelier.glb"
 var skeleton: Skeleton3D
 var bone_ids: Dictionary = {}
@@ -94,6 +95,7 @@ var takeoff_habit := 1.0
 # Switches for before/after studies (tools/takeoff_atlas.gd); the game leaves both on.
 var takeoff_profiles := true
 var natural_free_foot := true
+var landing_profiles := true
 var takeoff_w := 0.0
 # How a spin finishes. Presentation only: the sim knows nothing of it.
 const SPIN_EXIT := 1.6
@@ -149,6 +151,14 @@ var landing_exit_left := 0.0
 var landing_exit_power := 0.0
 var landing_foot := 1
 var landing_sign := 1.0
+# Seconds over which another move cutting in fades a landing out (it used to snap off).
+const LANDING_CUT := .12
+# The last landing's outcome (scripts/landing_profile.gd), its age, how far short it was, and how much
+# of it another move has left: 1 untouched, fading to 0 once a jump, spin, low position or fall cuts in.
+var landing_kind := -1
+var landing_age := 99.0
+var landing_short := 0.0
+var landing_hold := 1.0
 # game/armfocus.ts: 0 arms held to work, 1 arms carrying the line.
 var arm_style := 1.0
 var head_turn := 0.0
@@ -931,6 +941,8 @@ func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 		if landing_burst != null:
 			landing_burst.emitting = false
 		landing_exit_left = 0.0
+		landing_age = 99.0
+		landing_hold = 1.0
 		edge_flow = 0.0
 		head_tilt = 0.0
 		for i in arm_vel.size(): arm_vel[i] = Vector3.ZERO
@@ -1137,7 +1149,12 @@ func checkout_progress() -> float:
 func checkout_amount() -> float:
 	if landing_exit_left <= 0.0: return 0.0
 	var at := checkout_progress()
-	return smoothstep(0.0,.14,at)*(1.0-smoothstep(.68,1.0,at))
+	return smoothstep(0.0,.14,at)*(1.0-smoothstep(.68,1.0,at))*(landing_hold if landing_profiles else 1.0)
+
+## How much of the landing's own response (scripts/landing_profile.gd) is showing, 0..1.
+func landing_amount() -> float:
+	if not landing_profiles: return 0.0
+	return LandingProfile.envelope(landing_kind,landing_age)*landing_hold
 
 func follow_landing(dt: float, air: bool, spinning: bool) -> void:
 	var landed_v = state.get("landed")
@@ -1145,6 +1162,12 @@ func follow_landing(dt: float, air: bool, spinning: bool) -> void:
 		var tick := int(landed_v.get("tick",-1))
 		if tick >= 0 and tick != checkout_landed_tick:
 			checkout_landed_tick = tick
+			landing_kind = LandingProfile.classify(landed_v,bool(state.fallen))
+			landing_short = float(landed_v.get("shortBy",0.0))
+			landing_sign = 1.0 if float(landed_v.get("direction",1.0)) >= 0.0 else -1.0
+			landing_foot = int(state.supportFoot)
+			landing_age = 0.0
+			landing_hold = 1.0
 			if not bool(state.fallen) and not bool(landed_v.get("fall",false)) and not bool(landed_v.get("stepOut",false)):
 				var revs := int(landed_v.get("revolutions",0))
 				var qual := clampf(float(landed_v.get("landingQuality",0.7)),.35,1.0)
@@ -1154,9 +1177,18 @@ func follow_landing(dt: float, air: bool, spinning: bool) -> void:
 				landing_sign = 1.0 if jdir >= 0.0 else -1.0
 				landing_exit_power = clampf((.55+.15*float(mini(revs,3)))*qual*(.55 if two_foot else 1.0),.40,1.0)
 				landing_exit_left = LANDING_EXIT
+	# Another move cutting in (a jump, a spin, a low position, a fall) fades the landing out over
+	# LANDING_CUT rather than snapping it off.
 	if air or spinning or bool(state.fallen) or pose_low:
-		landing_exit_left = 0.0
+		if landing_profiles:
+			landing_hold = maxf(0.0,landing_hold-dt/LANDING_CUT)
+			if landing_hold <= 0.0:
+				landing_exit_left = 0.0
+				landing_age = 99.0
+		else:
+			landing_exit_left = 0.0
 	landing_exit_left = maxf(0.0,landing_exit_left-dt)
+	landing_age += dt
 
 func start_blink() -> void:
 	if blink_age < 0.0 and since_blink >= BLINK_REST:
@@ -1284,6 +1316,7 @@ func _process(dt: float) -> void:
 	var finish := exit_amount()
 	follow_landing(dt,air,spinning)
 	var checkout := checkout_amount()
+	var landing_w := landing_amount()
 	follow_shapes(dt,upright_spin,sit,air,coming_down)
 	# The body hangs along the solver's own pendulum, contact to centre of mass,
 	# which already holds its lean and its fore-aft pitch.
@@ -1293,7 +1326,7 @@ func _process(dt: float) -> void:
 	var settled_hip := com-body_axis*com_above_hip+Vector3(0,0,knee*.035)
 	# Figure-skating carriage: bend from the knees and hip crease while lifting the sternum,
 	# keeping lateral lean (X/Y) identical to the solver's pendulum.
-	var chest_lift := .065+checkout*.055*landing_exit_power+finish*.045*spin_exit_power-knee*.04
+	var chest_lift := .065+checkout*.055*landing_exit_power+finish*.045*spin_exit_power-knee*.04+landing_w*LandingProfile.chest(landing_kind,landing_age)
 	var settled_spine := settled_hip+(body_axis+Vector3(0,0,-knee*.24)).normalized()*hips_length
 	var settled_neck := settled_spine+(body_axis+Vector3(0,0,chest_lift)).normalized()*spine_length
 	var settled_head := settled_neck+Vector3(0,.12,0)
@@ -1412,6 +1445,7 @@ func _process(dt: float) -> void:
 		var off_line := wrapf(atan2(facing_now.cross(travel),facing_now.dot(travel)),-PI/2,PI/2)
 		over_the_hips = off_line*smoothstep(0.0,.5,PI/2-absf(off_line))
 	var takeoff_turn := takeoff_w*TakeoffProfile.counter(takeoff_kind,takeoff_p,takeoff_sense)
+	takeoff_turn += landing_w*LandingProfile.turn(landing_kind,landing_age,landing_short,landing_sign)
 	upper_turn = lerpf(upper_turn,float(state.get("twist",0))+curve+trunk_swing+clampf(over_the_hips,-SHOULDER_HOLD,SHOULDER_HOLD)+takeoff_turn,ease_arm)
 	# Forward, the eyes go where the ice is going. Travelling backward they follow the
 	# blade's own line, down and along the tracing she has just cut.
@@ -1480,6 +1514,13 @@ func _process(dt: float) -> void:
 		# A jump's load carries its own free leg: the pick reaching back, the Salchow's swing, the Axel's knee.
 		if takeoff_w>0.0 and not air and i != int(state.supportFoot):
 			free = free.lerp(TakeoffProfile.free_foot(takeoff_kind,takeoff_p,side),takeoff_w)
+		# A landing's own free foot: an under-rotation's swing round, a step-out's dab on the ice.
+		if landing_w>0.0 and not air and i != landing_foot:
+			var landing_free = LandingProfile.free_foot(landing_kind,landing_age,side,landing_sign,ankle_height)
+			if landing_free != null:
+				var landing_at: Vector3 = landing_free
+				if grounded: landing_at.x += base.x/support
+				free = free.lerp(landing_at,landing_w)
 		if under:
 			# The outer thigh on the ice, the knee out to that side and the foot trailing.
 			free = Vector3(fall_side*.42,.08,.30)
@@ -1516,6 +1557,8 @@ func _process(dt: float) -> void:
 			var sweep := -spin_sign*.9*(1.0-smoothstep(0.0,.35,exit_progress()))
 			free = free.lerp(h+(long_line-h).rotated(Vector3.UP,sweep),finish)
 		var foot_omega := 17.0 if (air or bool(state.fallen) or spinning) else 10.5
+		# A caught landing's free foot moves as fast as the arms: the step-out's dab is a reflex.
+		if landing_w>0.0 and landing_kind != LandingProfile.CLEAN: foot_omega = lerpf(foot_omega,19.0,landing_w)
 		var foot_step: Array = spring_step(free_feet[i],free_vel[i],free,foot_omega,dt)
 		free_feet[i] = foot_step[0]
 		free_vel[i] = foot_step[1]
@@ -1574,13 +1617,15 @@ func _process(dt: float) -> void:
 			var other_skating := bool(other.inContact) and not air and not bool(state.fallen)
 			var skating_toe: Vector3 = to_body*SimSpace.direction(float(other.tangent.x),float(other.tangent.y))
 			var held := 1.0
+			# A step-out's dab puts the blade down flat, as a plant does.
+			var flat := maxf(planting,LandingProfile.touch(landing_kind,landing_age)*landing_w)
 			if shaping:
 				held = 1.0-clampf(maxf(maxf(layback_w,catch_w),maxf(biellmann_w,maxf(pancake_w,cannonball_w))),0.0,1.0)
 			var natural := natural_point(turned,(ankle-knee_at).normalized(),skating_toe,lerpf(FREE_POINT_SOFT,FREE_POINT_FULL,ext_reach),1.0 if other_skating else 0.0,side)
 			var free_toe: Vector3 = turned.lerp(natural[0],held).normalized()
 			var free_up: Vector3 = Vector3.UP.lerp(natural[1],held).normalized()
-			loose_toe = free_toe.lerp(toe,planting).normalized()
-			loose_up = free_up.lerp(blade_up,planting).normalized()
+			loose_toe = free_toe.lerp(toe,flat).normalized()
+			loose_up = free_up.lerp(blade_up,flat).normalized()
 		if under:
 			# The boot lies on its side, its top along the shin.
 			loose_toe = Vector3(fall_side*.8,0,-.5).normalized()
@@ -1720,6 +1765,11 @@ func _process(dt: float) -> void:
 			var takeoff_arm: Array = TakeoffProfile.arms(takeoff_kind,takeoff_p,side,takeoff_sense)
 			elbow = elbow.lerp(takeoff_arm[0],takeoff_w)
 			hand = hand.lerp(takeoff_arm[1],takeoff_w)
+		if landing_w>0.0 and not bool(state.fallen):
+			var landing_arm: Array = LandingProfile.arms(landing_kind,landing_age,side,landing_sign)
+			if not landing_arm.is_empty():
+				elbow = elbow.lerp(landing_arm[0],landing_w)
+				hand = hand.lerp(landing_arm[1],landing_w)
 		var elbow_omega := 18.0
 		var hand_omega := 18.0
 		if free_to_swing and finish<=0.0:
@@ -1732,6 +1782,11 @@ func _process(dt: float) -> void:
 		elif finish>0.0:
 			elbow_omega = 16.0
 			hand_omega = 16.0
+		# A landing caught off balance (short, two-foot, step-out) throws the arms out at once;
+		# the check-out's slow, shown arms come back as the catch fades.
+		if landing_w>0.0 and landing_kind != LandingProfile.CLEAN:
+			elbow_omega = lerpf(elbow_omega,21.0,landing_w)
+			hand_omega = lerpf(hand_omega,19.0,landing_w)
 		var e_step: Array = spring_step(arm_targets[i*2],arm_vel[i*2],elbow,elbow_omega,dt)
 		arm_targets[i*2] = e_step[0]
 		arm_vel[i*2] = e_step[1]
