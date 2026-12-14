@@ -14,7 +14,7 @@ import { JUMP_PHASE, JUMP_CODE } from "../sim/jump.ts";
 import { RINK } from "./rink.ts";
 import type { Stone } from "./venues.ts";
 
-export type PosterThemeId = "northlight" | "championship" | "gala" | "blueprint" | "tarn" | "pcb";
+export type PosterThemeId = "northlight" | "championship" | "gala" | "blueprint" | "tarn" | "pcb" | "aurora";
 
 export interface PosterTheme {
   readonly id: PosterThemeId;
@@ -130,6 +130,22 @@ export const POSTER_THEMES: Readonly<Record<PosterThemeId, PosterTheme>> = {
     airArc: "#ffe89e",
     fallMark: "#ff5c77",
   },
+  aurora: {
+    id: "aurora",
+    name: "Alaskan Aurora Night",
+    bg: "#040a17",
+    sheet: "#09182c",
+    sheetStroke: "#5bf2c8",
+    guide: "#133050",
+    textPrimary: "#eef8ff",
+    textMuted: "#86b4cc",
+    accent: "#5bf2c8",
+    leftBlade: "#4affc8",
+    rightBlade: "#b49cff",
+    deepEdge: "#a8fff0",
+    airArc: "#d6c8ff",
+    fallMark: "#ff6b8b",
+  },
 };
 
 export interface BladePoint {
@@ -201,7 +217,8 @@ export function themeForVenue(venueId: string): PosterThemeId {
   if (venueId === "championship") return "championship";
   if (venueId === "gala") return "gala";
   if (venueId === "dawn-practice") return "blueprint";
-  if (venueId === "alpine-tarn" || venueId === "frozen-river") return "tarn";
+  if (venueId === "alpine-tarn" || venueId === "frozen-river" || venueId === "glacier-fjord") return "tarn";
+  if (venueId === "aurora-lake") return "aurora";
   if (venueId === "silicon-bus") return "pcb";
   return "northlight";
 }

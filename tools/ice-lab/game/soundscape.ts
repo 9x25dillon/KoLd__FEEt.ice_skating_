@@ -44,6 +44,10 @@ export const VENUE_ACOUSTICS: Readonly<Record<string, VenueAcoustics>> = {
   gala: { id: "gala", reverbTailSec: 2.9, reverbWet: 0.4, crowdCapacity: 0.9, homeWarmth: 0.65 },
   // Cleanroom silicon chamber: crisp metallic shimmer off copper planes and heatsinks.
   "silicon-bus": { id: "silicon-bus", reverbTailSec: 0.95, reverbWet: 0.18, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // Arctic tidewater fjord: long stone-and-ice canyon reflection off sheer granite cliffs and calving glacier face.
+  "glacier-fjord": { id: "glacier-fjord", reverbTailSec: 1.15, reverbWet: 0.19, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // Alaskan boreal night lake: hushed sub-arctic silence with pure deep-ice sub-harmonic resonance.
+  "aurora-lake": { id: "aurora-lake", reverbTailSec: 0.55, reverbWet: 0.11, crowdCapacity: 0.0, homeWarmth: 0.0 },
 };
 
 export function acousticsForVenue(venueId: string): VenueAcoustics {

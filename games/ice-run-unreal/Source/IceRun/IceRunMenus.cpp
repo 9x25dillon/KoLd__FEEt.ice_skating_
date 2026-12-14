@@ -106,6 +106,8 @@ namespace
 		if (Mode == TEXT("arcade")) return FLinearColor::FromSRGBColor(FColor(0xf0, 0x74, 0x62));
 		if (Mode == TEXT("exhibition")) return FLinearColor::FromSRGBColor(FColor(0xae, 0x96, 0xf0));
 		if (Mode == TEXT("creation")) return FLinearColor::FromSRGBColor(FColor(0x66, 0xd0, 0xc4));
+		if (Mode == TEXT("circuit")) return FLinearColor::FromSRGBColor(FColor(0x3e, 0xf2, 0xff));
+		if (Mode == TEXT("aurora")) return FLinearColor::FromSRGBColor(FColor(0x5b, 0xf2, 0xc8));
 		return FLinearColor::FromSRGBColor(FColor(0xdb, 0xc2, 0x94));
 	}
 
@@ -527,6 +529,15 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	P.Items.Add(Line(TEXT("Pairs challenge"), TEXT("90 s"), TEXT("The pairs phrases against the clock."), [this] { bPairsChallenge = true; StartMode(TEXT("pairs")); }));
 	P.Items.Add(Line(TEXT("Rookie gates"), TEXT(""), TEXT("A curved lane of eight gates and two foam bars to jump."), [this] { StartMode(TEXT("rookie")); }));
 	P.Items.Add(Line(TEXT("Light course"), TEXT("90 s"), TEXT("Carve from light to light against the clock."), [this] { StartMode(TEXT("timed")); }));
+	FMenuItem BusItem = Line(TEXT("The Silicon Bus"), TEXT("circuit board"), TEXT("Skate as an electrical charge across a live emerald-and-gold motherboard: collect bus charge across capacitors and copper pads into Voltage Overload."), [this] { StartMode(TEXT("circuit")); });
+	BusItem.Chip = ModeAccent(TEXT("circuit"));
+	P.Items.Add(BusItem);
+	FMenuItem AuroraItem = Line(TEXT("Alaskan Aurora Night Lake"), TEXT("Northern Lights"), TEXT("Midnight black-glass ice beneath shimmering 3D ribbons of the Aurora Borealis: carve through eight star gates beside your hologram partner."), [this] { StartMode(TEXT("aurora")); });
+	AuroraItem.Chip = ModeAccent(TEXT("aurora"));
+	P.Items.Add(AuroraItem);
+	P.Items.Add(Line(TEXT("The Glacier Fjord"), TEXT("Arctic sea-ice"), TEXT("Free skate before a towering calving blue-ice glacier wall, flanked by sheer granite fjord cliffs and three sculpted blue icebergs."), [this] { StartFreeVenue(TEXT("glacier-fjord")); }));
+	P.Items.Add(Line(TEXT("Water Treatment Works"), TEXT("dusk basin"), TEXT("Free skate in a frozen settling basin at dusk: concrete walls, overhead catwalk piers, mixer pylon, frozen aerator, and sodium floodlights."), [this] { StartFreeVenue(TEXT("water-treatment")); }));
+	P.Items.Add(Line(TEXT("The Glacial Tarn"), TEXT("golden hour"), TEXT("Free skate on alpine black glass over deep glacial water, with three granite erratics and mountain ridges."), [this] { StartFreeVenue(TEXT("alpine-tarn")); }));
 	const TArray<TSharedPtr<FJsonObject>> Worn = Costumes();
 	P.Items.Add(Header(TEXT("You")));
 	P.Items.Add(Line(TEXT("Wardrobe"), Worn.IsValidIndex(CostumeIndex) ? Str(Worn[CostumeIndex], TEXT("name")) : FString(), TEXT("Your skater, your costume, and an atelier for three of your own."), [this] { PushPage(TEXT("wardrobe")); }));
@@ -1032,12 +1043,29 @@ void AIceRunGameMode::BuildLessons(FMenuPage& P)
 	P.Subtitle = SetupName(SetupId);
 	P.Story = TEXT("Trust the ice is skating itself, in your setup's words: stand still on something that moves, then edges, getting where you mean to go, stops, and only then the air. Each setup's own course teaches that pad.");
 	P.Items.Add(Line(TEXT("Trust the ice"), FString::Printf(TEXT("%d steps"), int32(Num(Catalog, TEXT("trustSteps")))), TEXT("Balance, edges, travel, stops and the air, on any setup."), [this] { StartLesson(TEXT("trust"), FString()); }));
+	P.Items.Add(Header(TEXT("Natural ice & compulsory school figures")));
+	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("courses")))
+	{
+		const TSharedPtr<FJsonObject> C = V->AsObject();
+		const FString Id = Str(C, TEXT("id"));
+		if (Id != TEXT("glacial-tarn") && Id != TEXT("school-figures"))
+		{
+			continue;
+		}
+		TArray<FString> Fits;
+		C->TryGetStringArrayField(TEXT("setups"), Fits);
+		const bool bMine = Fits.Contains(SetupId);
+		const FString Needed = bMine || Fits.Num() == 0 ? FString() : Fits[0];
+		P.Items.Add(Line(FString::Printf(TEXT("%s%s"), bMine ? TEXT("● ") : TEXT(""), *Str(C, TEXT("title"))), Needed.IsEmpty() ? FString() : FString::Printf(TEXT("on %s"), *SetupName(Needed)),
+			Str(C, TEXT("blurb")) + (Needed.IsEmpty() ? FString() : FString::Printf(TEXT("\n\nStarting it makes %s your setup."), *SetupName(Needed))),
+			[this, Id, Needed] { StartLesson(Id, Needed); }));
+	}
 	P.Items.Add(Header(TEXT("A course for each pad")));
 	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("courses")))
 	{
 		const TSharedPtr<FJsonObject> C = V->AsObject();
 		const FString Id = Str(C, TEXT("id"));
-		if (Id == TEXT("paddles"))
+		if (Id == TEXT("paddles") || Id == TEXT("glacial-tarn") || Id == TEXT("school-figures"))
 		{
 			continue;
 		}
@@ -1200,8 +1228,35 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		RebuildPage();
 	};
 	P.Items.Add(Line(FString::Printf(TEXT("Display   ◀  %s  ▶"), bFull ? TEXT("Fullscreen") : TEXT("Windowed")), TEXT("F11"), TEXT("Fullscreen or a window."), [Display] { Display(); }, [Display](int32) { Display(); }));
+	auto ToggleGhost = [this]
+	{
+		bGhostEnabled = !bGhostEnabled;
+		TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetBoolField(TEXT("enabled"), bGhostEnabled);
+		SendOp(TEXT("ghost"), Payload);
+	};
+	const TSharedPtr<FJsonObject> GhostStatus = Obj(Latest.Raw, TEXT("ghostStatus"));
+	if (GhostStatus.IsValid()) GhostStatus->TryGetBoolField(TEXT("enabled"), bGhostEnabled);
+	const FString GhostReason = GhostStatus.IsValid() ? Str(GhostStatus, TEXT("reason")) : FString();
+	P.Items.Add(Line(FString::Printf(TEXT("AI Ghost skater   ◀  %s  ▶"), bGhostEnabled ? TEXT("On") : TEXT("Off")), TEXT(""),
+		TEXT("A translucent 3D demonstration skater beside you in Lessons and Free Skate (game/ghost.ts).") + (GhostReason.IsEmpty() ? FString() : TEXT(" ") + GhostReason),
+		[ToggleGhost] { ToggleGhost(); }, [ToggleGhost](int32) { ToggleGhost(); }));
+
+	if (Latest.Raw.IsValid()) Latest.Raw->TryGetBoolField(TEXT("commentaryEnabled"), bCommentaryEnabled);
+	auto ToggleBooth = [this]
+	{
+		bCommentaryEnabled = !bCommentaryEnabled;
+		TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetBoolField(TEXT("enabled"), bCommentaryEnabled);
+		SendOp(TEXT("commentary"), Payload);
+	};
+	P.Items.Add(Line(FString::Printf(TEXT("Broadcast commentary   ◀  %s  ▶"), bCommentaryEnabled ? TEXT("On") : TEXT("Off")), TEXT(""),
+		TEXT("Two-person broadcast commentary lower-third during Career, Arcade, Exhibition, and Showcase programs."),
+		[ToggleBooth] { ToggleBooth(); }, [ToggleBooth](int32) { ToggleBooth(); }));
+
 	// main.gd's settings page: F9 is the instant replay now, so the replay file is saved from here.
 	P.Items.Add(Line(TEXT("Save this skate's replay"), TEXT(""), TEXT("The run's inputs to a replay file, to watch again or share."), [this] { SendOp(TEXT("export"), MakeShared<FJsonObject>()); }));
+	P.Items.Add(Line(TEXT("Save \"The Line\" poster (.svg)"), TEXT(""), TEXT("Export a 1200x1600 stylised SVG poster of your blade tracings, deep edges, and venue obstacles."), [this] { SendOp(TEXT("poster"), MakeShared<FJsonObject>()); }));
 }
 
 void AIceRunGameMode::BuildResult(FMenuPage& P)
@@ -1222,6 +1277,15 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 	if (Xp > 0) P.Notes.Add(FString::Printf(TEXT("+%d XP"), Xp));
 	const TSharedPtr<FJsonObject> Stopped = Obj(R, TEXT("stopped"));
 	if (Stopped.IsValid()) P.Notes.Add(FString::Printf(TEXT("It stopped at %s. %s"), *Str(Stopped, TEXT("element")), *Str(Stopped, TEXT("how"))));
+	const TSharedPtr<FJsonObject> LineStats = Obj(Latest.Raw, TEXT("lineStats"));
+	if (LineStats.IsValid())
+	{
+		P.Notes.Add(FString::Printf(TEXT("Ice coverage %.0f%%   ·   deep edges %.0f%%   ·   %.0f m skated   ·   peak %.1f km/h"),
+			Num(LineStats, TEXT("coverage")) * 100.0,
+			Num(LineStats, TEXT("deepEdgeShare")) * 100.0,
+			Num(LineStats, TEXT("totalDistanceM")),
+			Num(LineStats, TEXT("peakSpeedKmh"))));
+	}
 	if (!Str(R, TEXT("body")).IsEmpty()) P.Notes.Add(Str(R, TEXT("body")));
 	const FString Mode = Latest.Mode;
 	if (Mode == TEXT("career"))
@@ -1270,6 +1334,7 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 		SendOp(TEXT("export"), MakeShared<FJsonObject>());
 		SendOp(TEXT("replay"), MakeShared<FJsonObject>());
 	}));
+	P.Items.Add(Line(TEXT("Save \"The Line\" poster (.svg)"), TEXT("SVG"), TEXT("Export your blade-tracing poster in this venue's print palette."), [this] { SendOp(TEXT("poster"), MakeShared<FJsonObject>()); }));
 	P.Items.Add(Line(TEXT("Home"), TEXT(""), TEXT(""), [this] { OpenMenu(TEXT("home")); }));
 	const TArray<TSharedPtr<FJsonValue>>& Standings = Arr(R, TEXT("standings"));
 	if (Standings.Num() > 0)

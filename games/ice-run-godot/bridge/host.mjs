@@ -28,6 +28,8 @@ lines.on('line',line=>{
    case 'controller':engine.configure({controllerProfile:req.profile});data={profile:engine.controllerProfile};break;
    case 'configure':engine.configure(req.options);data=engine.snapshot();break;
    case 'ghost':data=engine.setGhost(req.enabled);break;
+   case 'commentary':engine.commentaryEnabled=Boolean(req.enabled);data=engine.snapshot();break;
+   case 'auroraReference':data=engine.setAuroraReference(req.index);break;
    case 'frame':data=engine.advance(req.controls,req.ticks,req.low);break;
    case 'train':engine.train(req.stat);data=engine.snapshot();break;
    case 'armFocus':engine.setArmFocus(req.focus);data=engine.snapshot();break;

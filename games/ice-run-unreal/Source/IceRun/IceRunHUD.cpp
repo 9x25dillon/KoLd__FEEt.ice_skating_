@@ -387,6 +387,7 @@ void AIceRunHUD::DrawHUD()
 	if (Mode->PodiumFocus(CeremonyFocus))
 	{
 		// Kiss & Cry and the podium own the whole frame: no gameplay meters or balance bar over the athletes.
+		ResultReveal(Mode, U);
 		return;
 	}
 	const FIceState& S = F.State;
@@ -542,6 +543,35 @@ void AIceRunHUD::DrawHUD()
 		Tip = TEXT("Carve toward the next marker. Push through the curve and keep your line.");
 		Progress = FString::Printf(TEXT("%d lights · %d points"), int32(Num(Run, TEXT("collected"))), int32(Num(Run, TEXT("score"))));
 	}
+	else if (F.Mode == TEXT("circuit"))
+	{
+		const TSharedPtr<FJsonObject> Circuit = Obj(Raw, TEXT("circuit"));
+		const double Charge = Num(Circuit, TEXT("charge"), 25.0);
+		bool bOverload = false;
+		if (Circuit.IsValid()) Circuit->TryGetBoolField(TEXT("overloaded"), bOverload);
+		Title = Str(Circuit, TEXT("title"));
+		Tip = Str(Circuit, TEXT("hint"));
+		Progress = FString::Printf(TEXT("BUS CHARGE %.0f%%%s   ·   %d / %d nodes   ·   %d pts"),
+			Charge,
+			bOverload ? TEXT("  ⚡ VOLTAGE OVERLOAD") : TEXT(""),
+			int32(Num(Circuit, TEXT("cleared"))),
+			FMath::Max(8, int32(Num(Circuit, TEXT("total"), 8.0))),
+			int32(Num(Circuit, TEXT("score"))));
+		Cue = Str(Circuit, TEXT("message"));
+	}
+	else if (F.Mode == TEXT("aurora"))
+	{
+		const TSharedPtr<FJsonObject> Aurora = Obj(Raw, TEXT("aurora"));
+		const FString RefName = Str(Aurora, TEXT("reference"));
+		Title = Str(Aurora, TEXT("title"));
+		Tip = Str(Aurora, TEXT("hint"));
+		Progress = FString::Printf(TEXT("%d / %d star gates   ·   %d pts   ·   %s"),
+			int32(Num(Aurora, TEXT("cleared"))),
+			FMath::Max(8, int32(Num(Aurora, TEXT("total"), 8.0))),
+			int32(Num(Aurora, TEXT("score"))),
+			RefName.IsEmpty() ? TEXT("Constellation partner") : *RefName);
+		Cue = Str(Aurora, TEXT("message"));
+	}
 	else if (F.Mode == TEXT("free"))
 	{
 		const TSharedPtr<FJsonObject> Lesson = Obj(Raw, TEXT("lesson"));
@@ -557,6 +587,11 @@ void AIceRunHUD::DrawHUD()
 			}
 		}
 		Progress = FString::Printf(TEXT("%02d / 07  practice elements"), Learned);
+		const TSharedPtr<FJsonObject> GhostObj = Obj(Raw, TEXT("ghost"));
+		if (GhostObj.IsValid())
+		{
+			Cue = FString::Printf(TEXT("AI Ghost  ·  %s"), *Str(GhostObj, TEXT("name")));
+		}
 	}
 	if (S.bFallen && !F.bFinished)
 	{
@@ -1031,6 +1066,55 @@ void AIceRunHUD::RinkMap(const AIceRunGameMode* Mode, const FIceFrame& F, float 
 			Stroke(P + FVector2D(-D, 0), P + FVector2D(0, -D), C, 1.5f * U);
 		}
 	}
+	// Physical venue obstacles (stones/icebergs/piers/ICs) and Silicon Bus / Aurora Drift nodes on the mini-map.
+	const TSharedPtr<FJsonObject> Cat = Mode->CatalogObject();
+	if (Cat.IsValid())
+	{
+		const FString VenueNow = Str(F.Raw, TEXT("venue"));
+		const TArray<TSharedPtr<FJsonValue>>* Venues = nullptr;
+		if (Cat->TryGetArrayField(TEXT("venues"), Venues))
+		{
+			for (const TSharedPtr<FJsonValue>& VV : *Venues)
+			{
+				const TSharedPtr<FJsonObject> VObj = VV.IsValid() ? VV->AsObject() : nullptr;
+				if (!VObj.IsValid() || Str(VObj, TEXT("id")) != VenueNow) continue;
+				const TArray<TSharedPtr<FJsonValue>>* VStones = nullptr;
+				if (VObj->TryGetArrayField(TEXT("stones"), VStones))
+				{
+					for (const TSharedPtr<FJsonValue>& SV : *VStones)
+					{
+						const TSharedPtr<FJsonObject> SObj = SV->AsObject();
+						const FVector2D SP = At(FVector2D(Num(SObj, TEXT("x")), Num(SObj, TEXT("y"))));
+						const float SR = FMath::Max(2.5f * U, float(Num(SObj, TEXT("r"), 1.3) * Scale));
+						Canvas->K2_DrawPolygon(nullptr, SP, FVector2D(SR, SR), 12, FLinearColor(.78f, .84f, .90f, .52f));
+					}
+				}
+				break;
+			}
+		}
+		auto DrawCourseDots = [&](const TCHAR* CatKey, const TCHAR* FrameKey, const FLinearColor& DoneCol, const FLinearColor& AheadCol)
+		{
+			const TSharedPtr<FJsonObject> StateObj = Obj(F.Raw, FrameKey);
+			const TArray<TSharedPtr<FJsonValue>>* Nodes = nullptr;
+			if (!StateObj.IsValid() || !Cat->TryGetArrayField(CatKey, Nodes)) return;
+			const int32 CurIdx = int32(Num(StateObj, TEXT("index")));
+			for (int32 NI = 0; NI < Nodes->Num(); ++NI)
+			{
+				const TSharedPtr<FJsonObject> NObj = (*Nodes)[NI]->AsObject();
+				const FVector2D NP = At(FVector2D(Num(NObj, TEXT("x")), Num(NObj, TEXT("y"))));
+				const float NR = (NI == CurIdx ? 3.8f : 2.6f) * U;
+				Canvas->K2_DrawPolygon(nullptr, NP, FVector2D(NR, NR), 10, NI < CurIdx ? DoneCol : AheadCol);
+			}
+		};
+		if (F.Mode == TEXT("circuit"))
+		{
+			DrawCourseDots(TEXT("circuitNodes"), TEXT("circuit"), FLinearColor(.94f, .76f, .31f, .9f), FLinearColor(.27f, .96f, 1.f, .85f));
+		}
+		else if (F.Mode == TEXT("aurora"))
+		{
+			DrawCourseDots(TEXT("auroraGates"), TEXT("aurora"), FLinearColor(.36f, .95f, .78f, .9f), FLinearColor(.72f, .64f, 1.f, .85f));
+		}
+	}
 	// Where she is, and which way she faces.
 	const FVector2D Here = At(F.State.Pos);
 	const FVector2D Facing = FVector2D(F.State.Heading.X, -F.State.Heading.Y).GetSafeNormal();
@@ -1112,4 +1196,137 @@ void AIceRunHUD::DrawReplay(const AIceRunGameMode* Mode, float U)
 	Panel(36.f * U, H - 14.f * U, Track, 4.f * U, FLinearColor(1.f, 1.f, 1.f, .16f));
 	Panel(36.f * U, H - 14.f * U, Track * Progress, 4.f * U, Champagne);
 	Canvas->K2_DrawPolygon(nullptr, FVector2D(36.f * U + Track * Progress, H - 12.f * U), FVector2D(4.5f * U, 4.5f * U), 16, Ink);
+}
+
+void AIceRunHUD::ResultReveal(const AIceRunGameMode* Mode, float U)
+{
+	if (!Mode || !Mode->ResultRevealActive() || !Mode->Frame().Raw.IsValid())
+	{
+		return;
+	}
+	UFont* Large = GEngine->GetLargeFont();
+	UFont* Medium = GEngine->GetMediumFont();
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float PlateX = W * .06f, PlateW = W * .88f;
+	const float PlateH = 228.f * U;
+	const float PlateY = H - 40.f * U - PlateH;
+	const float Inset = 24.f * U;
+
+	const FLinearColor RevealInk(.051f, .094f, .145f, .96f);
+	const FLinearColor Gold(.851f, .737f, .518f, 1.f);
+	const FLinearColor Cyan(.486f, .773f, .847f, 1.f);
+	const FLinearColor Muted(.624f, .714f, .765f, 1.f);
+	const FLinearColor TrackBg(.188f, .259f, .310f, 1.f);
+	const FLinearColor PillBg(.125f, .204f, .278f, 1.f);
+
+	Panel(PlateX, PlateY, PlateW, PlateH, RevealInk);
+	Panel(PlateX, PlateY, PlateW, 2.5f * U, Gold);
+
+	const double ClockSec = Mode->KissCryClock();
+	const double RevealAt = Mode->KissCryMarksAt();
+	const bool bRevealed = ClockSec >= RevealAt;
+	const float Progress = bRevealed ? 1.f : FMath::Clamp(float(ClockSec / FMath::Max(RevealAt, .001)), 0.f, 1.f);
+
+	const TSharedPtr<FJsonObject> Result = Obj(Mode->Frame().Raw, TEXT("result"));
+	const TSharedPtr<FJsonObject> Protocol = Obj(Result, TEXT("protocol"));
+
+	float Y = PlateY + 18.f * U;
+	Line(bRevealed ? TEXT("KISS & CRY  /  YOUR MARKS") : TEXT("KISS & CRY  /  AWAITING THE MARKS"), PlateX + Inset, Y, Gold, .82f * U, Medium);
+
+	const float NameY = Y;
+	Line(Mode->AthleteDisplayName(), PlateX + Inset, Y, Ink, 1.35f * U, Large);
+
+	if (bRevealed && Result.IsValid())
+	{
+		FString PlaceText;
+		bool bComplete = true;
+		Result->TryGetBoolField(TEXT("complete"), bComplete);
+		if (!bComplete)
+		{
+			PlaceText = TEXT("UNFINISHED");
+		}
+		else
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Standings = nullptr;
+			if (Result->TryGetArrayField(TEXT("standings"), Standings))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *Standings)
+				{
+					const TSharedPtr<FJsonObject> Row = V.IsValid() ? V->AsObject() : nullptr;
+					bool bYou = false;
+					double PlaceVal = 0.0;
+					if (Row.IsValid() && Row->TryGetBoolField(TEXT("you"), bYou) && bYou && Row->TryGetNumberField(TEXT("place"), PlaceVal))
+					{
+						PlaceText = FString::Printf(TEXT("PLACE %02d"), int32(PlaceVal));
+						break;
+					}
+				}
+			}
+		}
+		if (!PlaceText.IsEmpty())
+		{
+			float PW = 0.f, PH = 0.f;
+			Canvas->StrLen(Large, PlaceText, PW, PH);
+			float PY = NameY + 2.f * U;
+			Line(PlaceText, PlateX + PlateW - Inset - PW * 1.1f * U, PY, Gold, 1.1f * U, Large);
+		}
+	}
+
+	Y += 8.f * U;
+	static const TCHAR* const Captions[4] = {
+		TEXT("TECHNICAL · TES"),
+		TEXT("COMPONENTS · PCS"),
+		TEXT("DEDUCTIONS"),
+		TEXT("SEGMENT TOTAL"),
+	};
+	FString Values[4] = {TEXT("—"), TEXT("—"), TEXT("—"), TEXT("—")};
+	if (bRevealed && Protocol.IsValid())
+	{
+		auto ScoreText = [&Protocol](const TCHAR* Key) -> FString
+		{
+			double V = 0.0;
+			return Protocol->TryGetNumberField(Key, V) && FMath::IsFinite(V) ? FString::Printf(TEXT("%.2f"), V) : TEXT("—");
+		};
+		Values[0] = ScoreText(TEXT("tes"));
+		double PcsVal = 0.0;
+		Values[1] = Protocol->TryGetNumberField(TEXT("pcs"), PcsVal) && FMath::IsFinite(PcsVal) ? FString::Printf(TEXT("%.2f"), PcsVal) : TEXT("Not available");
+		double DedVal = 0.0;
+		if (Protocol->TryGetNumberField(TEXT("deductions"), DedVal) && FMath::IsFinite(DedVal))
+		{
+			Values[2] = DedVal > 0.0 ? FString::Printf(TEXT("−%.2f"), DedVal) : FString::Printf(TEXT("%.2f"), DedVal);
+		}
+		Values[3] = ScoreText(TEXT("total"));
+	}
+
+	const float ColW = (PlateW - Inset * 2.f) / 4.f;
+	float MaxColBottom = Y;
+	for (int32 C = 0; C < 4; ++C)
+	{
+		float CY = Y;
+		const float CX = PlateX + Inset + ColW * float(C);
+		Line(Captions[C], CX, CY, Muted, .76f * U, Medium);
+		const bool bSmallPcs = (C == 1 && Values[1] == TEXT("Not available"));
+		Line(Values[C], CX, CY, C == 3 ? Gold : Ink, (bSmallPcs ? 1.0f : 1.55f) * U, Large);
+		MaxColBottom = FMath::Max(MaxColBottom, CY);
+	}
+
+	const float BarY = MaxColBottom + 8.f * U;
+	const float BarW = PlateW - Inset * 2.f;
+	Panel(PlateX + Inset, BarY, BarW, 3.5f * U, TrackBg);
+	Panel(PlateX + Inset, BarY, BarW * Progress, 3.5f * U, Cyan);
+
+	float FooterY = BarY + 14.f * U;
+	Line(bRevealed ? TEXT("A / Enter  ·  full results and jump protocol") : TEXT("With your coach  ·  A / Enter or B / Esc to skip"), PlateX + Inset, FooterY, Muted, .85f * U, Medium);
+
+	const FString ButtonText = bRevealed ? TEXT("Continue to results") : TEXT("Skip to results");
+	const float BtnW = 216.f * U, BtnH = 34.f * U;
+	const float BtnX = PlateX + PlateW - Inset - BtnW;
+	const float BtnY = BarY + 9.f * U;
+	Panel(BtnX, BtnY, BtnW, BtnH, PillBg);
+	Panel(BtnX, BtnY, BtnW, 1.5f * U, Gold);
+	Panel(BtnX, BtnY + BtnH - 1.5f * U, BtnW, 1.5f * U, Gold);
+	float BW = 0.f, BH = 0.f;
+	Canvas->StrLen(Medium, ButtonText, BW, BH);
+	float BY = BtnY + (BtnH - BH * .9f * U) * .5f;
+	Line(ButtonText, BtnX + (BtnW - BW * .9f * U) * .5f, BY, Ink, .9f * U, Medium);
 }

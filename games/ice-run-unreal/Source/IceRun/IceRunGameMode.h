@@ -127,12 +127,25 @@ public:
 		Centre = PodiumCentre;
 		return PodiumSkaters.Num() > 0;
 	}
+	/** scripts/kiss_cry.gd frame_camera: true while the Kiss & Cry bench runs, with its centre (cm) and 0..1 progress. */
+	bool KissCryShot(FVector& Centre, double& Progress) const
+	{
+		Centre = KissCentre;
+		Progress = KissTotal > .001 ? FMath::Clamp(KissClock / KissTotal, 0.0, 1.0) : 0.0;
+		return bKissRunning;
+	}
+	/** scripts/result_reveal.gd: true while a live career result's Kiss & Cry score reveal owns the lower third. */
+	bool ResultRevealActive() const { return bKissRunning && bResultReveal; }
+	double KissCryClock() const { return KissClock; }
+	double KissCryMarksAt() const;
+	FString AthleteDisplayName() const;
 	/** The catalog's rink (minX, maxX, minY, maxY, corner, in sim metres), for the HUD's map. */
 	TSharedPtr<FJsonObject> RinkShape() const
 	{
 		const TSharedPtr<FJsonObject>* Found = nullptr;
 		return Catalog.IsValid() && Catalog->TryGetObjectField(TEXT("rink"), Found) ? *Found : nullptr;
 	}
+	TSharedPtr<FJsonObject> CatalogObject() const { return Catalog; }
 	/** The broadcast's announcement (main.gd broadcast.announce): a title, its detail, and the seconds it has left. */
 	const FString& AnnouncementTitle() const { return AnnounceTitle; }
 	const FString& AnnouncementDetail() const { return AnnounceDetail; }
@@ -155,6 +168,9 @@ private:
 	void Present(const FIceFrame& Frame, bool bSnap);
 	/** game/warmup.ts: each rival of the group in their own model and costume, posed from their own sim state. */
 	void PresentWarmup(bool bSnap);
+	/** game/aurora.ts & game/ghost.ts: live 3D Aurora constellation hologram partner or lesson/free-skate AI Ghost. */
+	void PresentCompanion(bool bSnap);
+	void StartFreeVenue(const FString& VenueId);
 	/** game/podium.ts: the result's top three on their blocks; cleared by the next run. */
 	void BuildPodium();
 	/** The podium from a list of rows (game/podium.ts PodiumPlace): a result's, or a preview's. */
@@ -169,6 +185,8 @@ private:
 	/** Advances the bench's clock; when the last clip has played, the bench goes and the podium comes. */
 	void StepKissCry(float Dt);
 	void ClearKissCry();
+	/** scripts/main.gd finish_result_reveal: ends or skips the Kiss & Cry reveal onto the podium and full results. */
+	void FinishResultReveal();
 	/**
 	 * main.gd toggle_instant_replay: the run waits (and any menu stays under it) while the
 	 * highlight plays; the skater takes the live frame back after. A podium or bench on the
@@ -470,12 +488,23 @@ private:
 	/** Baked clips by id, as they arrive (motionTrack); a clip due before its track starts when it lands. */
 	TMap<FString, TSharedPtr<FJsonObject>> KissTracks;
 	double KissClock = 0.0;
+	double KissTotal = 0.0;
+	double KissTrackWait = 0.0;
 	FVector KissCentre = FVector::ZeroVector;
 	bool bKissRunning = false;
+	bool bResultReveal = false;
 	/** This result's bench has been sat through: the podium follows, and the bench is not built again. */
 	bool bKissDone = false;
 	/** The next pairs run is the 90-second challenge. */
 	bool bPairsChallenge = false;
+	/** Selected Aurora reference pose pass (-1 = live constellation mirror, 0..N-1 = AURORA_REFERENCE_LIBRARY). */
+	int32 AuroraRefIndex = -1;
+	bool bGhostEnabled = false;
+	bool bCommentaryEnabled = true;
+	int32 CompanionKind = 0;
+
+	UPROPERTY()
+	TObjectPtr<AIceSkater> CompanionSkater;
 
 	UPROPERTY()
 	TObjectPtr<AIceRink> Rink;

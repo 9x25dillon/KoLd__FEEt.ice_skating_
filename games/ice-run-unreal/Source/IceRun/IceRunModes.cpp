@@ -287,12 +287,55 @@ void AIceRunGameMode::BuildArcade(FMenuPage& P)
 
 void AIceRunGameMode::BuildExhibition(FMenuPage& P)
 {
-	P.Kicker = TEXT("EXHIBITION  ·  SKATE FOR THE CROWD");
+	P.Kicker = TEXT("EXHIBITION  ·  VENUES & FREE SKATE");
 	P.Accent = Accent(TEXT("exhibition"));
 	P.Title = TEXT("Exhibition & Free skate");
-	P.Subtitle = TEXT("Nobody judging");
-	P.Story = TEXT("A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or quiet ice with nothing on it but you.");
-	P.Items.Add(Line(TEXT("Free skate"), TEXT("quiet ice"), TEXT("No judges, no clock; the practice list follows along."), [this] { StartMode(TEXT("free")); }));
+	P.Subtitle = TEXT("Twelve rinks, fjords, lakes & boards  ·  nobody judging");
+	P.Story = TEXT("A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or choose any sheet of ice — an Arctic tidewater glacier fjord, an Alaskan aurora borealis night lake, a dusk water-treatment basin, a macro circuit board, or a quiet lakeside rink.");
+
+	P.Items.Add(Header(TEXT("Free skate venues")));
+	struct FVenuePick { const TCHAR* Label; const TCHAR* Tag; const TCHAR* Id; const TCHAR* Blurb; };
+	static const FVenuePick FreeVenues[] = {
+		{TEXT("Free skate   ·   Lakeside rink at night"), TEXT("string lights"), TEXT("outdoor-night"), TEXT("Outdoors under a dark sky and the pines, warm bulbs strung along the boards.")},
+		{TEXT("Free skate   ·   The Glacier Fjord"), TEXT("Arctic sea-ice"), TEXT("glacier-fjord"), TEXT("Black sea-ice inside an Arctic tidewater fjord: a towering calving blue-ice glacier wall ahead, sheer granite cliffs, and three sculpted icebergs.")},
+		{TEXT("Free skate   ·   Alaskan Aurora Borealis Night Lake"), TEXT("Northern Lights"), TEXT("aurora-lake"), TEXT("Midnight black-glass ice on a frozen Alaskan boreal lake beneath shimmering emerald, teal and violet curtains of the Aurora Borealis.")},
+		{TEXT("Free skate   ·   The Glacial Tarn"), TEXT("golden hour"), TEXT("alpine-tarn"), TEXT("Golden-hour alpine black glass over deep glacial water, ringed by peaks and three granite erratics.")},
+		{TEXT("Free skate   ·   Frozen river"), TEXT("clear black ice"), TEXT("frozen-river"), TEXT("A sheet shovelled clear on a frozen river: pebbles below the glass and a granite boulder to carve around.")},
+		{TEXT("Free skate   ·   Water Treatment Works"), TEXT("dusk basin"), TEXT("water-treatment"), TEXT("A settling basin frozen over at dusk: concrete walls, overhead catwalk piers, mixer pylon, frozen aerator, and sodium floodlights.")},
+		{TEXT("Free skate   ·   The Silicon Bus"), TEXT("circuit board"), TEXT("silicon-bus"), TEXT("An emerald-and-gold motherboard: carve across glowing copper bus traces around LGA processors, capacitors, and toroid inductors.")},
+		{TEXT("Free skate   ·   Northlight Arena"), TEXT("Grand Prix"), TEXT("grand-prix"), TEXT("Banners in the rafters and a full Grand Prix house.")},
+		{TEXT("Free skate   ·   Nationals Coliseum"), TEXT("6,000 seats"), TEXT("championship"), TEXT("Broadcast lighting, Kiss & Cry rinkside, and the Nationals banners.")},
+		{TEXT("Free skate   ·   Practice rink at dawn"), TEXT("patch ice"), TEXT("dawn-practice"), TEXT("Empty stands and work lights; quiet ice to drill your edges.")},
+	};
+	for (const FVenuePick& V : FreeVenues)
+	{
+		const FString VId(V.Id);
+		P.Items.Add(Line(V.Label, V.Tag, V.Blurb, [this, VId] { StartFreeVenue(VId); }));
+	}
+
+	P.Items.Add(Header(TEXT("Alaskan Aurora Drift")));
+	const TArray<TSharedPtr<FJsonValue>>& Refs = CatalogList(TEXT("auroraReferences"));
+	FString RefName = TEXT("Live constellation partner");
+	FString RefNote = TEXT("Your 3D hologram companion mirrors your speed, carve and jumps beside you under the Alaskan Northern Lights.");
+	if (AuroraRefIndex >= 0 && Refs.IsValidIndex(AuroraRefIndex))
+	{
+		const TSharedPtr<FJsonObject> RObj = Refs[AuroraRefIndex]->AsObject();
+		RefName = Str(RObj, TEXT("name"));
+		RefNote = Str(RObj, TEXT("sourceNote"));
+	}
+	auto StepRef = [this, RefCount = Refs.Num()](int32 By)
+	{
+		const int32 TotalChoices = RefCount + 1; // -1 (live) .. RefCount-1
+		const int32 Cur = AuroraRefIndex + 1;
+		AuroraRefIndex = ((Cur + By) % TotalChoices + TotalChoices) % TotalChoices - 1;
+		TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetNumberField(TEXT("index"), AuroraRefIndex);
+		SendOp(TEXT("auroraReference"), Payload);
+		RebuildPage();
+	};
+	P.Items.Add(Line(FString::Printf(TEXT("Hologram partner   ◀  %s  ▶"), *RefName), TEXT("pose pass"), RefNote, [StepRef] { StepRef(1); }, [StepRef](int32 By) { StepRef(By); }));
+	P.Items.Add(Line(TEXT("Skate Aurora Drift →"), TEXT("8 star gates"), TEXT("Carve through eight glowing star gates on the Alaskan Aurora Night Lake beside your 3D hologram partner."), [this] { StartMode(TEXT("aurora")); }));
+
 	P.Items.Add(Header(TEXT("Exhibition")));
 	AddPickers(P, TEXT("the gala's own"));
 	P.Items.Add(Line(TEXT("Take the spotlight →"), TEXT("3:00"), TEXT("Skated, scored for show, placed against nobody."), [this] { StartPicked(TEXT("exhibition")); }));
