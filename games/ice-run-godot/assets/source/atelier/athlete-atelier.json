@@ -70,6 +70,8 @@
     "bones": [
       "ArmL",
       "ArmR",
+      "ClavicleL",
+      "ClavicleR",
       "FootL",
       "FootR",
       "ForearmL",
@@ -137,11 +139,24 @@
     "wrapS": 33071,
     "wrapT": 33071
   },
+  "shoulder_rig": {
+    "added_bones": [
+      "ClavicleL",
+      "ClavicleR"
+    ],
+    "retouched_vertices": 2428,
+    "clavicle_weighted_vertices": 1946,
+    "costume_vertices_freed_from_head": 0,
+    "shoulder_half_width_m": 0.15689370036125183,
+    "shoulder_height_m": 1.3294949531555176,
+    "notes": "Artist-authored weights; original bones/topology/Blink retained. Not fitted mocap."
+  },
   "max_rest_position_error_m": 6.76755659511204e-07,
   "max_rest_matrix_component_error": 1.913309097290039e-05,
   "notes": [
     "Original athlete retained",
     "Weights barycentrically sampled from the dress, at most four per ornament vertex",
+    "Two optional clavicles added; original bone rest transforms and Blink retained",
     "Preview poses are authored Blender studies, not game captures or biomechanical measurements",
     "Bent-knee preview uses static panel/capsule clearance, not Godot cloth dynamics"
   ]

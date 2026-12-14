@@ -1,6 +1,7 @@
 extends Node3D
 const SimSpace = preload("res://scripts/sim_space.gd")
 const LimbIK = preload("res://scripts/limb_ik.gd")
+const ShoulderPose = preload("res://scripts/shoulder_pose.gd")
 const ATELIER_ATHLETE := "res://assets/generated/skater-athlete-atelier.glb"
 var skeleton: Skeleton3D
 var bone_ids: Dictionary = {}
@@ -61,6 +62,7 @@ var com_above_hip := .06
 var hips_length := .17
 var spine_length := .37
 var shoulder_rest := Vector2(.185,.04)
+var shoulder_carry: Dictionary = {}
 var upper_arm := .29
 var forearm := .2074
 const BODY_WEIGHT := 540.0 # N, the support load the sim reports gliding on one foot
@@ -477,6 +479,7 @@ func load_model(path: String) -> void:
 	model_path = path
 	cloth_materials.clear()
 	leg_bend.clear()
+	shoulder_carry.clear()
 	# Keep the logical model name for costume rules. The additive art export can
 	# be absent in a source-only checkout; the original athlete still loads.
 	var asset_path := ATELIER_ATHLETE if path.ends_with("skater-athlete.glb") and ResourceLoader.exists(ATELIER_ATHLETE) else path
@@ -898,6 +901,7 @@ func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 	frame_age = 0.0
 	if snap:
 		leg_bend.clear()
+		shoulder_carry.clear()
 		position = SimSpace.point(state.pos.x,state.pos.y,float(state.jump.z))
 		rotation.y = SimSpace.yaw(state.heading.x,state.heading.y)
 		initialized = true
@@ -1169,6 +1173,7 @@ func _process(dt: float) -> void:
 		motion = {"layer":"full"}
 		motion_layer = "full"
 		apply_motion(dt)
+		pose_shoulders(dt)
 		return
 	if state.is_empty() or skeleton == null:
 		return
@@ -1706,6 +1711,7 @@ func _process(dt: float) -> void:
 	was_fallen_burst = is_fallen_now
 	# A full-body clip moves the pelvis: the skirt hangs from where the clip puts it.
 	var moved: Array = apply_motion(dt)
+	pose_shoulders(dt)
 	if not moved.is_empty():
 		hip = moved[0]
 		spine = moved[1]
@@ -1723,6 +1729,46 @@ func bone_head(name: String) -> Vector3:
 	if not bone_ids.has(name):
 		return Vector3.ZERO
 	return to_local(skeleton.to_global(skeleton.get_bone_global_pose(bone_ids[name]).origin))
+
+# A final, optional rig layer: follows whichever arm pose won (sim, body/full
+# motion, or podium track). Older rigs have no clavicles and stay unchanged.
+func pose_shoulders(dt: float) -> void:
+	if not bone_ids.has("ClavicleL") or not bone_ids.has("ClavicleR"):
+		return
+	var up := (bone_head("Head")-bone_head("Spine")).normalized()
+	var across := bone_head("ArmR")-bone_head("ArmL")
+	across = (across-up*across.dot(up)).normalized()
+	if up.length_squared() < .5 or across.length_squared() < .5:
+		return
+	var forward := up.cross(across).normalized()
+	var spine_rest := skeleton.get_bone_global_rest(bone_ids["Spine"])
+	var spine_pose := skeleton.get_bone_global_pose(bone_ids["Spine"])
+	for suffix in ["L","R"]:
+		var clavicle: String = "Clavicle"+suffix
+		var shoulder := bone_head("Arm"+suffix)
+		var elbow := bone_head("Forearm"+suffix)
+		var hand := bone_head("Hand"+suffix)
+		var upper := (elbow-shoulder).normalized()
+		var reach := (hand-shoulder).normalized()
+		var upper_chest := Vector3(upper.dot(across),upper.dot(up),upper.dot(forward))
+		var reach_chest := Vector3(reach.dot(across),reach.dot(up),reach.dot(forward))
+		var target := ShoulderPose.offset(upper_chest,reach_chest)
+		var eased := ShoulderPose.settle(shoulder_carry.get(suffix,Vector2.ZERO),target,dt)
+		shoulder_carry[suffix] = eased
+		var rest := skeleton.get_bone_global_rest(bone_ids[clavicle])
+		var arm_rest := skeleton.get_bone_global_rest(bone_ids["Arm"+suffix])
+		var root_at := to_local(skeleton.to_global(spine_pose*(spine_rest.affine_inverse()*rest.origin)))
+		var length := rest.origin.distance_to(arm_rest.origin)
+		var wanted := shoulder+up*eased.x+forward*eased.y
+		var new_shoulder := root_at+(wanted-root_at).normalized()*length
+		var shift := new_shoulder-shoulder
+		var hand_pose := skeleton.get_bone_global_pose(bone_ids["Hand"+suffix])
+		var hand_dir := (global_basis.inverse()*skeleton.global_basis*hand_pose.basis.y).normalized()
+		# Carry the existing arm as a chain: its lengths and wrist angle survive.
+		aim_bone(clavicle,root_at,new_shoulder)
+		aim_bone("Arm"+suffix,new_shoulder,elbow+shift)
+		aim_bone("Forearm"+suffix,elbow+shift,hand+shift)
+		aim_bone("Hand"+suffix,hand+shift,hand+shift+hand_dir*.1)
 
 # game/motion: a pose is the pelvis and a direction per segment in this frame (x her right, y up,
 # z behind her); joints are placed with this model's own lengths (measure_rig), each eased from

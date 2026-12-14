@@ -18,6 +18,7 @@ import json
 import math
 from pathlib import Path
 import struct
+import shutil
 import sys
 
 import bpy
@@ -26,6 +27,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from atelier_motif import read_motif
+from shoulder_rig import refine_shoulders, CLAVICLES
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "assets/source/atelier"
@@ -466,18 +468,26 @@ def preview(path, output, kind, samples, resolution):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview-dir", type=Path)
+    parser.add_argument("--save-baseline", type=Path, help="Preserve the existing atelier GLB once, before refinement; never overwrite this comparison copy")
     parser.add_argument("--samples", type=int, default=32)
     parser.add_argument("--resolution", type=int, default=1024)
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     if not 1 <= args.samples <= 512 or not 256 <= args.resolution <= 4096:
         parser.error("samples must be 1..512 and resolution 256..4096")
+    if args.save_baseline and not args.save_baseline.exists():
+        if not OUTPUT.is_file():
+            parser.error("Build the original atelier export before saving a comparison baseline")
+        args.save_baseline.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(OUTPUT, args.save_baseline)
     rig = import_athlete(ORIGINAL)
     before = inventory()
     original_rest = rest_frames(rig)
+    rigging = refine_shoulders(rig)
+    expected_bones = sorted(before["bones"]+list(CLAVICLES))
     art = embroidery(rig, refine_materials())
     after = inventory()
     added = after["triangles"]-before["triangles"]
-    if added > 24000 or after["bones"] != before["bones"] or after["morph_targets"] != before["morph_targets"]:
+    if added > 24000 or after["bones"] != expected_bones or after["morph_targets"] != before["morph_targets"]:
         raise ValueError("Atelier budget or skeleton/morph preservation failed")
     SOURCE.mkdir(parents=True, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
@@ -492,7 +502,7 @@ def main():
                               export_skins=True, export_def_bones=False)
     exported_rig = import_athlete(OUTPUT)
     roundtrip = inventory()
-    if roundtrip["bones"] != before["bones"] or roundtrip["morph_targets"] != before["morph_targets"]:
+    if roundtrip["bones"] != expected_bones or roundtrip["morph_targets"] != before["morph_targets"]:
         raise ValueError("Export round-trip changed the athlete skeleton or morph targets")
     exported_rest = rest_frames(exported_rig)
     rest_position_error = max((original_rest[n].translation-exported_rest[n].translation).length for n in original_rest)
@@ -522,9 +532,10 @@ def main():
         "motif": str(SVG.relative_to(ROOT)), "motif_sha256": hashlib.sha256(SVG.read_bytes()).hexdigest(),
         "source_sha256": hashlib.sha256(ORIGINAL.read_bytes()).hexdigest(),
         "blender": bpy.app.version_string, "before": before, "after_export": roundtrip,
-        "added_triangles": added, "embroidery": art, "eye_sampler": eye_sampler,
+        "added_triangles": added, "embroidery": art, "eye_sampler": eye_sampler, "shoulder_rig": rigging,
         "max_rest_position_error_m": rest_position_error, "max_rest_matrix_component_error": rest_matrix_error,
         "notes": ["Original athlete retained", "Weights barycentrically sampled from the dress, at most four per ornament vertex",
+                  "Two optional clavicles added; original bone rest transforms and Blink retained",
                   "Preview poses are authored Blender studies, not game captures or biomechanical measurements",
                   "Bent-knee preview uses static panel/capsule clearance, not Godot cloth dynamics"],
     }
