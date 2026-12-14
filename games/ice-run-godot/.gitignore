@@ -9,6 +9,8 @@ assets/generated/*
 !assets/generated/spectator.glb.import
 !assets/generated/skater-athlete.glb
 !assets/generated/skater-athlete.glb.import
+!assets/generated/skater-athlete-atelier.glb
+!assets/generated/skater-athlete-atelier.glb.import
 !assets/generated/skater-competition.glb
 !assets/generated/skater-competition.glb.import
 exports/

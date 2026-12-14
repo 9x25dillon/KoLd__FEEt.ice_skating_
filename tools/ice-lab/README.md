@@ -573,6 +573,25 @@ eight (the test says so); a push at the crossing is part of the figure, since
 75 m is too far to glide. It reads the state and never writes it, and like jumps
 it is unreachable in `?playtest=1`.
 
+**Where to start** (`app/router.ts`) is D4's adaptive router
+([open-decisions](../../docs/open-decisions.md#d4--where-the-difficulty-default-sits)):
+the Figure Eight's RMS, which used to be thrown away after grading, recommends
+an assist tier. After five finished figures it reads the best three of the last
+five, so an early fumble is not a verdict, and maps their mean onto the bands in
+`data/assist-tiers.json`: under 0.35 m Senior, to 0.90 m Novice, past it Club.
+Until then it says Novice, the fallback, and how many figures are left. It
+explains itself with the player's own line: how much of each lobe held the edge,
+and whether the tracing *drifted* (wide or tight of the lobe's circle, a signed
+mean the course now records as `drift`) or *wandered* (scatter about that mean).
+It is a suggestion, shown only between runs. Nothing on the rig applies it,
+because the rig has no assist tiers and the game's setups are not the bible's
+tiers. Show and Patch are never routed to: the router refuses data that tries.
+A fall is not graded, so it is not an attempt. The steering bot reads 0.88 m,
+Novice, 2 cm from Club (measured on main `63c5b21`, 2026-12-04). The module also
+holds guardrail 4, `evaluateReoffer` (one step up or down per career, offered and
+never applied), and the beta's router-accuracy report; neither is wired to a
+career yet, so today only their tests call them.
+
 **Ghost races** (`app/race.ts`). The ghost is a replay re-simulated, so its
 whole run is known the moment it is picked: it is skated once through the same
 tracker, and the panel shows how far ahead or behind you are *at this point of

@@ -1,7 +1,9 @@
 # Hand-off — EDGEWORK (`KoLd__FEEt.ice_skating_`)
 
 ## Resume here
-**Newest close:** 13 December 2026, ~23:00 PST · Claude Code (Opus 5.5) · session `0620b381` (it guided Antigravity's session `a7895bd0`).
+**Newest close:** 14 December 2026, ~01:00 PST · Claude Code (Opus 5.5) · session `0620b381` (it guided Antigravity's session `a7895bd0`, then landed 21 of the 22 open PRs at the owner's word).
+
+**Update, 14 Dec ~01:00: 21 of the 22 open PRs (#196–#216) are merged; #217 is held.** #196 (competition reveal) merged on its own as `644a225`. #197–#216 landed through one integration PR from `integrate/open-prs-2026-12-14`, in dependency order; each merge commit says what its branch brought. Most were already on `main` in newer form and change no files. Real additions: the atelier athlete (#206), the presentation showcase (#205, fixed for today's IceGrid and board-collision APIs), the competition tiers and the carving feel test (#203, two tests fixed: wrong lean sign), the 1080p bench (#208), the router README (#198) and two review reports. The text below this update is from 23:00 and predates it.
 
 **Where things stand:**
 - **PR #194 is merged:** `main` is `ba11ce1` (Antigravity's Unreal production pack). It adds the Glacier Fjord and Alaskan Aurora Night Lake to Ice Lab and the bridge (12 venues), plus Unreal special venues, the score reveal, ceremony sets, menus and soundscape DSP. It merged with all CI green. Locally: UE 5.8.4 build with 0 warnings, Ice Lab 1317 (1316 pass, 1 todo).
@@ -13,7 +15,7 @@
   - `feat/unreal-visual-parity-186` was committed (`f7050cc`) and is now pushed.
   - The Glacial Tarn and the frozen-river get-up clip landed in #193.
 
-**Decision needed:** whether to open a PR for `feat/competition-reveal` and merge it. It's verified and pushed, with no PR.
+**Decision needed:** none from tonight. (At 23:00 it was whether to PR `feat/competition-reveal`; it merged as #196.)
 
 **Start with:**
 1. `gh pr list --repo 9x25dillon/KoLd__FEEt.ice_skating_ --state open`: expect none from EDGEWORK, unless a PR was opened after this.
@@ -23,6 +25,7 @@
 ## Progress track (newest first)
 | Date (PST) | Session | Shipped (hash / PR) | State after |
 |---|---|---|---|
+| 2026-12-13 23:05–14 Dec 01:00 | Claude Opus 5.5 `0620b381` | #196 `644a225`; integration PR for #197–#216 | 21 of 22 merged, #217 held (owner's email in its history); 3 fixes (showcase API drift, carvefeel lean sign and window) |
 | 2026-12-13 20:10–23:00 | Antigravity Gemini 4 Carbon `a7895bd0`, guided by Claude Opus 5.5 `0620b381` | #194 merged `ba11ce1`; `feat/competition-reveal` `f3d9b6d` pushed; 23 branches pushed | Unreal pack on `main`, 12 venues; score reveal pad-verified but not merged |
 | 2026-12-13 20:05–22:40 | Codex `01a272ba` + Claude `f1223282` | `feat/athlete-visuals` (`09e707f`, `2a04ce9`, …) pushed tonight, no PR | Atelier athlete (rigged .blend/.glb), shoulder tuning, six takeoff profiles, takeoff atlas; Godot 139/139 |
 | 2026-12-13 16:52 | Antigravity day integration | #193 `ba5ab83` | Silicon Bus, Glacial Tarn + School Figures, Water Treatment Works, stone collision + get-up clip, spin poses, broadcast & ceremony pack, soundscape DSP, Aurora Night (browser) |
@@ -93,11 +96,11 @@ Older rows: `docs/handoff-before-frozen-river-2026-12-11.md` and the archives be
 - Fidelity gate still not met (README: 44 cases, 17 pass).
 
 ## Next steps, in order
-1. **PR for `feat/competition-reveal`:** rebase onto `ba11ce1`, rerun `node --test games/ice-run-godot/tests/*.test.mjs` with the pad unplugged, open the PR, and merge on the owner's word.
+1. ~~PR for `feat/competition-reveal`~~ merged as #196 (`644a225`).
 2. **Run the live Unreal smokes** on `main` (`UE_ROOT=…`, see In flight).
 3. **Fix the `tracks.json` race:** make the missing-tracks test use a temp copy of `runtime/` (or a path override). Small test-only PR.
-4. **Triage the 21 PR-less branches** (open question 1). Open PRs only for real leftovers.
-5. **PR for `feat/athlete-visuals`** once Codex and `d6b3` finish.
+4. ~~Triage the 21 PR-less branches~~ merged through the integration PR, except **#217 `unreal-choreo`**: two of its commits (`f67f275`, `eff6a8a`, on GitHub since 6 Nov) carry the owner's personal email, and merging would put that into `main`'s history. Its content is superseded by `game/motion/` and #130, so merging changes no files; the owner decides whether to close it or merge it anyway. Still worth doing: wire #203's `game/competition.ts` and `game/carvefeel.ts` into the game (they stand alone), and decide whether the showcase page gets a link from the Ice Lab menu.
+5. **`feat/athlete-visuals` merged at `1e01298`** (via #206). Anything Codex (`codex-d377`) or `d6b3` commit there after that needs a new PR from that branch.
 
 ## One-shot check
     bash ~/.claude/skills/hanoffed/scripts/scan.sh --root ~/KoLd__FEEt.ice_skating_ --fetch

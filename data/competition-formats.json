@@ -1,0 +1,442 @@
+{
+  "schema": "edgework-competition-formats/1",
+  "provenance": {
+    "isuReference": "Senior Short (160 s, PCS 1.33/1.67) and Senior Free (240 s, PCS 2.67/3.33) match data/segment-rules.csv; Junior Free (210 s), Ice Dance Rhythm/Free durations (170 s / 210-240 s), and Olympic Team Event (10->1 placement points, Top-5 cut) reflect published ISU/Olympic format structure.",
+    "authoredAdaptations": "Developmental tiers (Juvenile, Intermediate, Novice), specialty events, qualification thresholds, and fictionalized track names follow D6 (original events/skaters, no trademarked federation licensing) and are AUTHORED (L3) game adaptations."
+  },
+  "tiers": [
+    {
+      "id": "juvenile",
+      "order": 0,
+      "title": "Juvenile",
+      "trackFamily": "developmental",
+      "summary": "Foundational competitive level focused on clean edges, single/double jumps, basic spins, and pattern quality. Free/Pattern format without a separate Short Program.",
+      "maxJumpRevolutions": 2,
+      "quadAllowed": false,
+      "hasShortSegment": false,
+      "pcsScaleNote": "Developmental PCS factor; emphasizes edge security and flow over difficulty.",
+      "provenance": "L3-authored"
+    },
+    {
+      "id": "intermediate",
+      "order": 1,
+      "title": "Intermediate",
+      "trackFamily": "developmental",
+      "summary": "Bridge tier introducing the two-segment rhythm (Short + Free in singles/pairs; Pattern + Free Dance in ice dance) and multi-feature spin/step levels.",
+      "maxJumpRevolutions": 3,
+      "quadAllowed": false,
+      "hasShortSegment": true,
+      "pcsScaleNote": "Transitional PCS factor bridging Juvenile foundations to Novice competition.",
+      "provenance": "L3-authored"
+    },
+    {
+      "id": "novice",
+      "order": 2,
+      "title": "Novice",
+      "trackFamily": "national",
+      "summary": "Advanced developmental / national gateway tier with full Short and Free segments, triple-jump entries, and level-4 spin and step features.",
+      "maxJumpRevolutions": 3,
+      "quadAllowed": false,
+      "hasShortSegment": true,
+      "pcsScaleNote": "National/Advanced Novice PCS scaling with full three-component panel.",
+      "provenance": "L3-authored"
+    },
+    {
+      "id": "junior",
+      "order": 3,
+      "title": "Junior",
+      "trackFamily": "international-isu",
+      "summary": "International youth championship tier (Junior Grand Prix and Junior Worlds). Full ISU Short/Rhythm and Free segments with Junior-specific technical rules (e.g. no quads in Junior Short Program).",
+      "maxJumpRevolutions": 4,
+      "quadAllowed": true,
+      "quadAllowedInShort": false,
+      "hasShortSegment": true,
+      "pcsScaleNote": "ISU Junior PCS factors; full technical panel and 9-judge trimmed-mean GOE.",
+      "provenance": "isu-inspired"
+    },
+    {
+      "id": "senior",
+      "order": 4,
+      "title": "Senior",
+      "trackFamily": "international-isu",
+      "summary": "Premier international and Olympic championship tier. Full-length programs, unrestricted triple/quadruple jump ceilings, and full Senior ISU PCS factors.",
+      "maxJumpRevolutions": 4,
+      "quadAllowed": true,
+      "quadAllowedInShort": true,
+      "hasShortSegment": true,
+      "pcsScaleNote": "Exact Senior PCS factors from data/segment-rules.csv (1.33/1.67 Short, 2.67/3.33 Free).",
+      "provenance": "isu-aligned"
+    }
+  ],
+  "disciplines": [
+    {
+      "id": "women",
+      "title": "Women's Singles",
+      "skatersOnIce": 1,
+      "olympicDiscipline": true,
+      "simulationStatus": "live-solver",
+      "elementFamilies": ["jump", "combo", "spin", "step", "choreo"],
+      "summary": "Individual singles competition scored on jumps, combinations, spins, step/choreographic sequences, and PCS."
+    },
+    {
+      "id": "men",
+      "title": "Men's Singles",
+      "skatersOnIce": 1,
+      "olympicDiscipline": true,
+      "simulationStatus": "live-solver",
+      "elementFamilies": ["jump", "combo", "spin", "step", "choreo"],
+      "summary": "Individual singles competition using the same pure-function solver with Men's segment PCS factors."
+    },
+    {
+      "id": "pairs",
+      "title": "Pairs",
+      "skatersOnIce": 2,
+      "olympicDiscipline": true,
+      "simulationStatus": "prototype-partner",
+      "elementFamilies": ["pair-lift", "twist", "throw-jump", "sbs-jump", "sbs-spin", "pair-spin", "death-spiral", "step", "choreo"],
+      "summary": "Two-skater discipline combining overhead lifts, twists, throws, death spirals, and side-by-side unison. Partner holds, side-by-side spin, and supported lift exist as a prototype in game/pairs.ts; coupled throw/twist physics are planned."
+    },
+    {
+      "id": "ice-dance",
+      "title": "Ice Dance",
+      "skatersOnIce": 2,
+      "olympicDiscipline": true,
+      "simulationStatus": "planned-partner",
+      "elementFamilies": ["pattern-dance", "twizzle-sequence", "step-sequence", "dance-lift", "dance-spin", "choreo-character"],
+      "summary": "Two-skater rhythm and edge-mastery discipline with no jumps and shoulder-capped dance lifts. Built around synchronized turns, twizzles, holds, and musical timing."
+    },
+    {
+      "id": "synchronized",
+      "title": "Synchronized Skating",
+      "skatersOnIce": 16,
+      "olympicDiscipline": false,
+      "simulationStatus": "planned-formation",
+      "elementFamilies": ["intersection", "wheel", "block", "line", "circle", "no-hold", "synchronized-spin", "traveling"],
+      "summary": "12-16 skater formation teams executing synchronized geometry, intersections, and unison edgework. Tracked in the blueprint as a dedicated multi-agent formation milestone (per D5)."
+    },
+    {
+      "id": "team",
+      "title": "Team Event",
+      "skatersOnIce": 2,
+      "olympicDiscipline": true,
+      "simulationStatus": "composite-ready",
+      "elementFamilies": ["composite-men", "composite-women", "composite-pairs", "composite-ice-dance"],
+      "summary": "Composite multi-discipline format awarding team points by placement across Men's, Women's, Pairs, and Ice Dance, with a qualification cut between Short/Rhythm and Free segments."
+    }
+  ],
+  "tracks": [
+    {
+      "id": "developmental",
+      "title": "Developmental Track",
+      "order": 0,
+      "eligibleTiers": ["juvenile", "intermediate", "novice"],
+      "summary": "Club-to-regional progression teaching clean tracings, jump foundations, and first multi-segment programs before National qualification.",
+      "events": [
+        {
+          "id": "dev-club-challenge",
+          "title": "Club Ice Challenge",
+          "tiers": ["juvenile", "intermediate"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["free", "pattern-dance", "synchro-free"],
+          "venue": "club",
+          "qualifiesTo": "dev-regional-open"
+        },
+        {
+          "id": "dev-regional-open",
+          "title": "Regional Developmental Open",
+          "tiers": ["juvenile", "intermediate", "novice"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "pattern-dance", "free-dance", "synchro-free"],
+          "venue": "club",
+          "qualifiesTo": "nat-regional-qualifier"
+        },
+        {
+          "id": "dev-novice-showcase",
+          "title": "Novice Progression Cup",
+          "tiers": ["novice"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "pattern-dance", "free-dance", "synchro-free"],
+          "venue": "grand-prix",
+          "qualifiesTo": "nat-sectionals"
+        }
+      ]
+    },
+    {
+      "id": "national",
+      "title": "National Track",
+      "order": 1,
+      "eligibleTiers": ["juvenile", "intermediate", "novice", "junior", "senior"],
+      "summary": "Domestic championship ladder from Regional Qualifiers through Sectional Finals to National Championships across all competitive tiers.",
+      "events": [
+        {
+          "id": "nat-regional-qualifier",
+          "title": "Regional Qualifiers",
+          "tiers": ["juvenile", "intermediate", "novice", "junior", "senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "pattern-dance", "rhythm-dance", "free-dance"],
+          "venue": "club",
+          "qualifiesTo": "nat-sectionals"
+        },
+        {
+          "id": "nat-sectionals",
+          "title": "Sectional Finals",
+          "tiers": ["juvenile", "intermediate", "novice", "junior", "senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "pattern-dance", "rhythm-dance", "free-dance", "synchro-short", "synchro-free"],
+          "venue": "grand-prix",
+          "qualifiesTo": "nat-championships"
+        },
+        {
+          "id": "nat-championships",
+          "title": "National Championships",
+          "tiers": ["juvenile", "intermediate", "novice", "junior", "senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "pattern-dance", "rhythm-dance", "free-dance", "synchro-short", "synchro-free"],
+          "venue": "championship",
+          "qualifiesTo": "isu-challenger"
+        }
+      ]
+    },
+    {
+      "id": "international-isu",
+      "title": "International ISU Track",
+      "order": 2,
+      "eligibleTiers": ["junior", "senior"],
+      "summary": "Global seasonal circuit emulating the ISU calendar: Junior Grand Prix, Senior Challenger Series, Grand Prix & Final, Continental Championships, and World Championships.",
+      "events": [
+        {
+          "id": "isu-jgp-series",
+          "title": "Junior Grand Prix Series",
+          "tiers": ["junior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "grand-prix",
+          "qualifiesTo": "isu-jgp-final"
+        },
+        {
+          "id": "isu-jgp-final",
+          "title": "Junior Grand Prix Final",
+          "tiers": ["junior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "championship",
+          "qualifiesTo": "isu-junior-worlds"
+        },
+        {
+          "id": "isu-junior-worlds",
+          "title": "World Junior Championships",
+          "tiers": ["junior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance", "synchro-short", "synchro-free"],
+          "venue": "championship",
+          "qualifiesTo": "isu-challenger"
+        },
+        {
+          "id": "isu-challenger",
+          "title": "International Challenger Series (Senior B)",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance", "synchro-short", "synchro-free"],
+          "venue": "grand-prix",
+          "qualifiesTo": "isu-gp-series"
+        },
+        {
+          "id": "isu-gp-series",
+          "title": "Grand Prix Series",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "grand-prix",
+          "qualifiesTo": "isu-gp-final"
+        },
+        {
+          "id": "isu-gp-final",
+          "title": "Grand Prix Final",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "championship",
+          "qualifiesTo": "isu-continental"
+        },
+        {
+          "id": "isu-continental",
+          "title": "Continental Championships (Four Continents / European)",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "championship",
+          "qualifiesTo": "isu-worlds"
+        },
+        {
+          "id": "isu-worlds",
+          "title": "World Championships",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance", "synchro-short", "synchro-free"],
+          "venue": "championship",
+          "qualifiesTo": "oly-qualifier"
+        }
+      ]
+    },
+    {
+      "id": "olympic",
+      "title": "Olympic Track",
+      "order": 3,
+      "eligibleTiers": ["senior"],
+      "summary": "Quadrennial pinnacle comprising Olympic berth qualification, the 10-nation Olympic Team Event with Top-5 cut, and Individual Olympic Championships.",
+      "events": [
+        {
+          "id": "oly-qualifier",
+          "title": "Olympic Qualifying Tournament",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "grand-prix",
+          "qualifiesTo": "oly-team-event"
+        },
+        {
+          "id": "oly-team-event",
+          "title": "Olympic Team Event",
+          "tiers": ["senior"],
+          "disciplines": ["team"],
+          "segments": ["team-short", "team-free"],
+          "venue": "championship",
+          "qualifiesTo": "oly-individual"
+        },
+        {
+          "id": "oly-individual",
+          "title": "Olympic Games — Individual Championships",
+          "tiers": ["senior"],
+          "disciplines": ["women", "men", "pairs", "ice-dance"],
+          "segments": ["short", "free", "rhythm-dance", "free-dance"],
+          "venue": "championship",
+          "qualifiesTo": null
+        }
+      ]
+    }
+  ],
+  "segments": [
+    { "tier": "juvenile", "discipline": "women", "segment": "free", "title": "Juvenile Free Skate", "targetSeconds": 135, "toleranceSeconds": 10, "componentFactor": 1.60, "jumpElements": 5, "spinElements": 2, "stepElements": 1, "notes": "Free skate only; max double jumps; 1 choreographic sequence." },
+    { "tier": "juvenile", "discipline": "men", "segment": "free", "title": "Juvenile Free Skate", "targetSeconds": 135, "toleranceSeconds": 10, "componentFactor": 1.60, "jumpElements": 5, "spinElements": 2, "stepElements": 1, "notes": "Free skate only; max double jumps; 1 choreographic sequence." },
+    { "tier": "juvenile", "discipline": "pairs", "segment": "free", "title": "Juvenile Pairs Free", "targetSeconds": 150, "toleranceSeconds": 10, "componentFactor": 1.60, "jumpElements": 2, "spinElements": 2, "stepElements": 1, "notes": "Foundational lift, throw, side-by-side jump, pair spin, choreo sequence." },
+    { "tier": "juvenile", "discipline": "ice-dance", "segment": "pattern-dance", "title": "Juvenile Pattern Dance", "targetSeconds": 90, "toleranceSeconds": 10, "componentFactor": 1.00, "jumpElements": 0, "spinElements": 0, "stepElements": 2, "notes": "Compulsory pattern sequences graded on edge depth, timing, and unison." },
+    { "tier": "juvenile", "discipline": "ice-dance", "segment": "free-dance", "title": "Juvenile Free Dance", "targetSeconds": 120, "toleranceSeconds": 10, "componentFactor": 1.50, "jumpElements": 0, "spinElements": 1, "stepElements": 2, "notes": "Foundational dance lift, twizzles, dance spin, and step sequence." },
+    { "tier": "juvenile", "discipline": "synchronized", "segment": "synchro-free", "title": "Juvenile Synchro Free", "targetSeconds": 165, "toleranceSeconds": 10, "componentFactor": 1.60, "jumpElements": 0, "spinElements": 0, "stepElements": 6, "notes": "Formation program: circle, line, block, wheel, and intersection." },
+
+    { "tier": "intermediate", "discipline": "women", "segment": "short", "title": "Intermediate Short Program", "targetSeconds": 130, "toleranceSeconds": 10, "componentFactor": 1.00, "jumpElements": 3, "spinElements": 2, "stepElements": 1, "notes": "Introduces required-element Short Program (Axel, solo jump, combo, 2 spins, step sequence)." },
+    { "tier": "intermediate", "discipline": "women", "segment": "free", "title": "Intermediate Free Skate", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.80, "jumpElements": 6, "spinElements": 2, "stepElements": 1, "notes": "6 jump passes (up to triples), 2 spins, 1 step sequence." },
+    { "tier": "intermediate", "discipline": "men", "segment": "short", "title": "Intermediate Short Program", "targetSeconds": 130, "toleranceSeconds": 10, "componentFactor": 1.15, "jumpElements": 3, "spinElements": 2, "stepElements": 1, "notes": "Introduces required-element Short Program." },
+    { "tier": "intermediate", "discipline": "men", "segment": "free", "title": "Intermediate Free Skate", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 2.00, "jumpElements": 6, "spinElements": 2, "stepElements": 1, "notes": "6 jump passes (up to triples), 2 spins, 1 step sequence." },
+    { "tier": "intermediate", "discipline": "pairs", "segment": "free", "title": "Intermediate Pairs Free", "targetSeconds": 180, "toleranceSeconds": 10, "componentFactor": 1.80, "jumpElements": 3, "spinElements": 2, "stepElements": 1, "notes": "2 lifts, twist, throw, side-by-side jump, pair spin, spiral." },
+    { "tier": "intermediate", "discipline": "ice-dance", "segment": "pattern-dance", "title": "Intermediate Pattern Dance", "targetSeconds": 100, "toleranceSeconds": 10, "componentFactor": 1.10, "jumpElements": 0, "spinElements": 0, "stepElements": 2, "notes": "Two patterned dance sequences on strict musical meter." },
+    { "tier": "intermediate", "discipline": "ice-dance", "segment": "free-dance", "title": "Intermediate Free Dance", "targetSeconds": 150, "toleranceSeconds": 10, "componentFactor": 1.75, "jumpElements": 0, "spinElements": 1, "stepElements": 3, "notes": "Two dance lifts, synchronized twizzles, dance spin, diagonal/circular step." },
+    { "tier": "intermediate", "discipline": "synchronized", "segment": "synchro-free", "title": "Intermediate Synchro Free", "targetSeconds": 180, "toleranceSeconds": 10, "componentFactor": 1.80, "jumpElements": 0, "spinElements": 0, "stepElements": 7, "notes": "7 formation elements including traveling circle and angled intersection." },
+
+    { "tier": "novice", "discipline": "women", "segment": "short", "title": "Novice Short Program", "targetSeconds": 140, "toleranceSeconds": 10, "componentFactor": 1.07, "jumpElements": 3, "spinElements": 2, "stepElements": 1, "notes": "Advanced Novice SP: Axel, solo jump, combo, 2 spins, 1 step sequence." },
+    { "tier": "novice", "discipline": "women", "segment": "free", "title": "Novice Free Skate", "targetSeconds": 180, "toleranceSeconds": 10, "componentFactor": 2.13, "jumpElements": 6, "spinElements": 2, "stepElements": 1, "notes": "3-minute free skate; triple jumps allowed; 2 spins; 1 step sequence." },
+    { "tier": "novice", "discipline": "men", "segment": "short", "title": "Novice Short Program", "targetSeconds": 140, "toleranceSeconds": 10, "componentFactor": 1.20, "jumpElements": 3, "spinElements": 2, "stepElements": 1, "notes": "Advanced Novice SP." },
+    { "tier": "novice", "discipline": "men", "segment": "free", "title": "Novice Free Skate", "targetSeconds": 180, "toleranceSeconds": 10, "componentFactor": 2.40, "jumpElements": 6, "spinElements": 2, "stepElements": 1, "notes": "3-minute free skate; triple jumps allowed; 2 spins; 1 step sequence." },
+    { "tier": "novice", "discipline": "pairs", "segment": "short", "title": "Novice Pairs Short", "targetSeconds": 140, "toleranceSeconds": 10, "componentFactor": 1.07, "jumpElements": 2, "spinElements": 2, "stepElements": 1, "notes": "Twist, throw, side-by-side jump, lift, pair/sbs spin, death spiral." },
+    { "tier": "novice", "discipline": "pairs", "segment": "free", "title": "Novice Pairs Free", "targetSeconds": 210, "toleranceSeconds": 10, "componentFactor": 2.13, "jumpElements": 4, "spinElements": 2, "stepElements": 1, "notes": "3:30 pairs free with 2 lifts, twist, 2 throws, sbs jump, death spiral." },
+    { "tier": "novice", "discipline": "ice-dance", "segment": "pattern-dance", "title": "Novice Pattern Dance", "targetSeconds": 110, "toleranceSeconds": 10, "componentFactor": 1.15, "jumpElements": 0, "spinElements": 0, "stepElements": 2, "notes": "Two ISU Advanced Novice pattern dances." },
+    { "tier": "novice", "discipline": "ice-dance", "segment": "free-dance", "title": "Novice Free Dance", "targetSeconds": 180, "toleranceSeconds": 10, "componentFactor": 2.00, "jumpElements": 0, "spinElements": 1, "stepElements": 3, "notes": "3-minute free dance with two lifts, twizzles, spin, and step sequence." },
+    { "tier": "novice", "discipline": "synchronized", "segment": "synchro-free", "title": "Novice Synchro Free", "targetSeconds": 180, "toleranceSeconds": 10, "componentFactor": 2.00, "jumpElements": 0, "spinElements": 0, "stepElements": 8, "notes": "8 formation elements including no-hold and pivoting block." },
+
+    { "tier": "junior", "discipline": "women", "segment": "short", "title": "Junior Short Program", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 3, "spinElements": 3, "stepElements": 1, "notes": "2:40 Junior SP; required double Axel; no quads; 3 spins; 1 step sequence." },
+    { "tier": "junior", "discipline": "women", "segment": "free", "title": "Junior Free Skate", "targetSeconds": 210, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 7, "spinElements": 3, "stepElements": 1, "notes": "3:30 Junior Free; 7 jump passes (quads permitted in Free); 3 spins; 1 choreo sequence." },
+    { "tier": "junior", "discipline": "men", "segment": "short", "title": "Junior Short Program", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.67, "jumpElements": 3, "spinElements": 3, "stepElements": 1, "notes": "2:40 Junior SP; required Axel; no quads in Junior SP; 3 spins; 1 step sequence." },
+    { "tier": "junior", "discipline": "men", "segment": "free", "title": "Junior Free Skate", "targetSeconds": 210, "toleranceSeconds": 10, "componentFactor": 3.33, "jumpElements": 7, "spinElements": 3, "stepElements": 1, "notes": "3:30 Junior Free; 7 jump passes (quads permitted in Free); 3 spins; 1 choreo sequence." },
+    { "tier": "junior", "discipline": "pairs", "segment": "short", "title": "Junior Pairs Short", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 2, "spinElements": 2, "stepElements": 1, "notes": "2:40 Junior Pairs SP: lift, twist, throw, sbs jump, spin, death spiral, step." },
+    { "tier": "junior", "discipline": "pairs", "segment": "free", "title": "Junior Pairs Free", "targetSeconds": 210, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 4, "spinElements": 2, "stepElements": 1, "notes": "3:30 Junior Pairs Free: 2 lifts, twist, 2 throws, sbs jump + combo, pair spin, choreo." },
+    { "tier": "junior", "discipline": "ice-dance", "segment": "rhythm-dance", "title": "Junior Rhythm Dance", "targetSeconds": 170, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 0, "spinElements": 0, "stepElements": 4, "notes": "2:50 Rhythm Dance: pattern dance type step, sequential twizzles, lift, midline/diagonal step." },
+    { "tier": "junior", "discipline": "ice-dance", "segment": "free-dance", "title": "Junior Free Dance", "targetSeconds": 210, "toleranceSeconds": 10, "componentFactor": 2.00, "jumpElements": 0, "spinElements": 1, "stepElements": 5, "notes": "3:30 Free Dance: 2 lifts, dance spin, synchronized twizzles, one-foot & in-hold steps, choreo." },
+    { "tier": "junior", "discipline": "synchronized", "segment": "synchro-short", "title": "Junior Synchro Short", "targetSeconds": 170, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 0, "spinElements": 1, "stepElements": 5, "notes": "2:50 Short Program: 6 required formation elements." },
+    { "tier": "junior", "discipline": "synchronized", "segment": "synchro-free", "title": "Junior Synchro Free", "targetSeconds": 210, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 0, "spinElements": 1, "stepElements": 8, "notes": "3:30 Free Skating: 9 formation elements including creative & intersections." },
+
+    { "tier": "senior", "discipline": "women", "segment": "short", "title": "Senior Short Program", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 3, "spinElements": 3, "stepElements": 1, "notes": "Matches data/segment-rules.csv women/short: 2:40, 3 jumps, 3 spins, 1 step sequence." },
+    { "tier": "senior", "discipline": "women", "segment": "free", "title": "Senior Free Skate", "targetSeconds": 240, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 7, "spinElements": 3, "stepElements": 2, "notes": "Matches data/segment-rules.csv women/free: 4:00, 7 jumps, 3 spins, 1 step + 1 choreo." },
+    { "tier": "senior", "discipline": "men", "segment": "short", "title": "Senior Short Program", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.67, "jumpElements": 3, "spinElements": 3, "stepElements": 1, "notes": "Matches data/segment-rules.csv men/short: 2:40, 3 jumps, 3 spins, 1 step sequence." },
+    { "tier": "senior", "discipline": "men", "segment": "free", "title": "Senior Free Skate", "targetSeconds": 240, "toleranceSeconds": 10, "componentFactor": 3.33, "jumpElements": 7, "spinElements": 3, "stepElements": 2, "notes": "Matches data/segment-rules.csv men/free: 4:00, 7 jumps, 3 spins, 1 step + 1 choreo." },
+    { "tier": "senior", "discipline": "pairs", "segment": "short", "title": "Senior Pairs Short", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 2, "spinElements": 2, "stepElements": 1, "notes": "2:40 Senior Pairs SP: 7 elements (lift, twist, throw, sbs jump, sbs spin, death spiral, step)." },
+    { "tier": "senior", "discipline": "pairs", "segment": "free", "title": "Senior Pairs Free", "targetSeconds": 240, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 4, "spinElements": 2, "stepElements": 1, "notes": "4:00 Senior Pairs Free: 11 elements (3 lifts, twist, 2 throws, sbs jump + combo, pair spin, death spiral, choreo)." },
+    { "tier": "senior", "discipline": "ice-dance", "segment": "rhythm-dance", "title": "Senior Rhythm Dance", "targetSeconds": 170, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 0, "spinElements": 0, "stepElements": 5, "notes": "2:50 Senior Rhythm Dance: seasonal rhythm theme, pattern step, sequential twizzles, lift, choreo rhythm." },
+    { "tier": "senior", "discipline": "ice-dance", "segment": "free-dance", "title": "Senior Free Dance", "targetSeconds": 240, "toleranceSeconds": 10, "componentFactor": 2.00, "jumpElements": 0, "spinElements": 1, "stepElements": 6, "notes": "4:00 Senior Free Dance: 3 lifts (or 1 combo + 1 short), dance spin, twizzles, one-foot & in-hold steps, 3 choreo elements." },
+    { "tier": "senior", "discipline": "synchronized", "segment": "synchro-short", "title": "Senior Synchro Short", "targetSeconds": 170, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 0, "spinElements": 1, "stepElements": 5, "notes": "2:50 Senior Synchro SP: 6 required formation elements." },
+    { "tier": "senior", "discipline": "synchronized", "segment": "synchro-free", "title": "Senior Synchro Free", "targetSeconds": 240, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 0, "spinElements": 1, "stepElements": 9, "notes": "4:00 Senior Synchro Free: 10 formation elements including group lift, intersections, and creative element." },
+
+    { "tier": "senior", "discipline": "team", "segment": "team-short", "title": "Team Event — Short / Rhythm Qualification", "targetSeconds": 160, "toleranceSeconds": 10, "componentFactor": 1.33, "jumpElements": 3, "spinElements": 3, "stepElements": 1, "notes": "10 teams compete across Men's, Women's, Pairs, and Ice Dance (10..1 points per discipline). Top 5 advance." },
+    { "tier": "senior", "discipline": "team", "segment": "team-free", "title": "Team Event — Free Final", "targetSeconds": 240, "toleranceSeconds": 10, "componentFactor": 2.67, "jumpElements": 7, "spinElements": 3, "stepElements": 2, "notes": "Top 5 qualifying teams skate Free programs across all 4 disciplines (10..6 points per discipline) added to Short total; up to 2 substitutions allowed." }
+  ],
+  "teamFormats": {
+    "olympic": {
+      "title": "Olympic Team Event",
+      "teamsCount": 10,
+      "cutToFree": 5,
+      "maxSubstitutions": 2,
+      "disciplines": ["men", "women", "pairs", "ice-dance"],
+      "pointsByRank": [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+    },
+    "invitational-cup": {
+      "title": "World Invitational Team Cup",
+      "teamsCount": 6,
+      "cutToFree": 6,
+      "maxSubstitutions": 0,
+      "disciplines": ["men", "women", "pairs", "ice-dance"],
+      "singlesEntriesPerTeam": 2,
+      "pointsByRankSingles": [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+      "pointsByRankPartner": [12, 11, 10, 9, 8, 7]
+    }
+  },
+  "specialtyEvents": [
+    {
+      "id": "exhibition-gala",
+      "title": "Medallists' Exhibition Gala",
+      "eligibleTiers": ["novice", "junior", "senior"],
+      "disciplines": ["women", "men", "pairs", "ice-dance", "synchronized"],
+      "scored": false,
+      "durationSeconds": 180,
+      "venue": "gala",
+      "focus": "Spotlight lighting, open choreography, no required elements or deductions; pure artistry and crowd reaction."
+    },
+    {
+      "id": "compulsory-figures",
+      "title": "The Patch — Compulsory Figures",
+      "eligibleTiers": ["juvenile", "intermediate", "novice", "junior", "senior"],
+      "disciplines": ["women", "men"],
+      "scored": true,
+      "durationSeconds": 90,
+      "venue": "dawn-practice",
+      "focus": "Pure edge-tracing precision on fresh ice: figure-eight lobes, three-turns, brackets, rockers, and counters graded directly from IceGrid tracing RMS."
+    },
+    {
+      "id": "jump-challenge",
+      "title": "Technical Jump Showcase",
+      "eligibleTiers": ["novice", "junior", "senior"],
+      "disciplines": ["women", "men", "pairs"],
+      "scored": true,
+      "durationSeconds": 60,
+      "venue": "grand-prix",
+      "focus": "Single-element and combination shootout scored purely by ISU jump TES and GOE (sim/score.ts), with JPSE reference entrances."
+    },
+    {
+      "id": "artistic-showcase",
+      "title": "Interpretive & Dance Spotlight",
+      "eligibleTiers": ["juvenile", "intermediate", "novice", "junior", "senior"],
+      "disciplines": ["women", "men", "pairs", "ice-dance"],
+      "scored": true,
+      "durationSeconds": 150,
+      "venue": "gala",
+      "focus": "PCS-weighted performance emphasizing musicality, flow, dance-style motion clips, and video-derived upper-body expression with no jump quota."
+    },
+    {
+      "id": "invitational-team-cup",
+      "title": "World Invitational Team Cup",
+      "eligibleTiers": ["senior"],
+      "disciplines": ["team"],
+      "scored": true,
+      "durationSeconds": 240,
+      "venue": "championship",
+      "focus": "6-team season-ending invitational combining two Men's, two Women's, one Pairs, and one Ice Dance entry per team with 12->1 / 12->7 placement points."
+    }
+  ]
+}
