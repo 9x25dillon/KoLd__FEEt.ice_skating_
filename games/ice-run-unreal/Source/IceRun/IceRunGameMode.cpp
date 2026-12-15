@@ -74,6 +74,10 @@ void AIceRunGameMode::StartPlay()
 	bAuto = FParse::Param(Line, TEXT("IceAuto"));
 	FParse::Value(Line, TEXT("IceSetup="), SetupId);
 	FParse::Value(Line, TEXT("IceMode="), RunMode);
+	// game/choreo.ts's style of movement, for stills and tests (the menus keep the player's).
+	FParse::Value(Line, TEXT("IceStyle="), StyleId);
+	// The smoke test's scripted pad in an ordinary run: for stills of a program skated to its end.
+	bScripted = FParse::Param(Line, TEXT("IceScript"));
 	FParse::Value(Line, TEXT("IceEvent="), EventIndex);
 	FParse::Value(Line, TEXT("IceCourse="), Course);
 	FParse::Value(Line, TEXT("IceVenue="), FreeVenue);
@@ -301,6 +305,7 @@ void AIceRunGameMode::Configure()
 	Options->SetNumberField(TEXT("scheme"), Scheme);
 	Options->SetBoolField(TEXT("beginner"), bBeginner);
 	Options->SetBoolField(TEXT("cruise"), bCruise);
+	Options->SetStringField(TEXT("style"), StyleId);
 	if (SteadyChoice.IsEmpty())
 	{
 		Options->SetField(TEXT("steady"), MakeShared<FJsonValueNull>());
@@ -371,6 +376,7 @@ void AIceRunGameMode::StartRun()
 	ClearKissCry();
 	bKissDone = false;
 	bResultReveal = false;
+	bTributesThrown = false;
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetObjectField(TEXT("options"), Options);
 	bPlaying = false;
@@ -457,6 +463,13 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	}
 	Latest = Frame;
 	Skater->ApplyFrame(Latest, bSnap);
+	if (Latest.Top.bValid && Latest.Top.Id != CaptionPlan && Latest.Top.Kind != TEXT("phrase"))
+	{
+		// game/choreo.ts names each animation as it begins: shown under the skating for a few seconds.
+		CaptionPlan = Latest.Top.Id;
+		CaptionText = Latest.Top.Label;
+		CaptionTime = 3.0;
+	}
 	if (Replay.Active())
 	{
 		bReplayRepose = true;
@@ -662,6 +675,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			WarmupSkaters.Empty();
 		}
 		Rink->ClearTraces();
+		Rink->ClearTributes();
 		Rink->SetCourse(RunMode, Catalog);
 		// tools/ice-lab/game/venues.ts: the room this run is skated in, from the snapshot. Rebuilt only when it changes.
 		FString Venue = TEXT("grand-prix");
@@ -697,6 +711,12 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 				TimelineOp(Open);
 			}
 			OpenMenu(OpenPage);
+			FString GalleryPick;
+			// -IceGallery=Triple_Lutz: underscores for spaces, which the command line will not carry.
+			if (FParse::Value(FCommandLine::Get(), TEXT("IceGallery="), GalleryPick) && !AcceptItem(GalleryPick.Replace(TEXT("_"), TEXT(" "))))
+			{
+				UE_LOG(LogIceRun, Warning, TEXT("No gallery entry starts with \"%s\"."), *GalleryPick);
+			}
 		}
 		else if (!bTitleShown && !bSmoke && ShotTimes.Num() == 0)
 		{
@@ -790,6 +810,12 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 				BuildPodium();
 			}
 			bResultReveal = bKissRunning && !bSmoke && !bMenuTest && ShotTimes.Num() == 0;
+			if (!bTributesThrown && RevealsScores())
+			{
+				// A career or Composer program's scores are in: the hall rises by the place, and tributes come down.
+				bTributesThrown = true;
+				OnReveal();
+			}
 			// The program is over: the music lets go.
 			if (Music && Music->IsPlaying())
 			{
@@ -834,6 +860,19 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		CloseMenu();
 		StartMusic();
 		Announce(TEXT("THE REPLAY"), RunPlace());
+	}
+	else if (Reply.Op == TEXT("choreo"))
+	{
+		// A preview plan: danced on the showcase skater with no frames (the menu is up).
+		const TSharedPtr<FJsonObject>* Plan = nullptr;
+		if (Reply.Data->TryGetObjectField(TEXT("plan"), Plan))
+		{
+			const FIcePlan Shown = FIcePlan::Parse(*Plan);
+			Skater->PlayPreview(Shown);
+			CaptionText = Shown.Label;
+			CaptionTime = FMath::Max(3.0, Shown.Dur);
+			UE_LOG(LogIceRun, Log, TEXT("Preview: %s (%.1f s)."), *Shown.Label, Shown.Dur);
+		}
 	}
 	else if (Reply.Op == TEXT("controller"))
 	{
@@ -1110,6 +1149,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		if (PreviewLeft <= 0.0 && Preview) Preview->FadeOut(.6f, 0.f);
 	}
 	AnnounceLeft = FMath::Max(0.0, AnnounceLeft - DeltaSeconds);
+	CaptionTime = FMath::Max(0.0, CaptionTime - DeltaSeconds);
 	if (IceSound && Latest.bValid)
 	{
 		// main.gd fill_audio's inputs: the blade's level by speed (quiet in the air, down, or under a menu), the slip's scrape.
@@ -1180,6 +1220,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	{
 		Skater->SetEffects(bPlaying && !bPaused);
 		Rink->UpdateCrowd(Skater->GetActorLocation(), DeltaSeconds);
+		Rink->StepTributes(DeltaSeconds);
 	}
 	// The music waits with the run while a menu is up.
 	const bool bHold = (bPaused || Replay.Active()) && RunLive();
@@ -1214,7 +1255,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 			TickDebt -= Ticks;
 			TSharedRef<FJsonObject> Controls = PC->Controls(DeltaSeconds, Scheme);
 			bool bLow = Scheme != 3 && PC->LowHeld();
-			if ((bSmoke || bMenuTest) && Latest.bValid)
+			if ((bSmoke || bMenuTest || bScripted) && Latest.bValid)
 			{
 				// main.gd's boot test: carve for the edge element, crouch for the pose.
 				double Index = 0;
@@ -1264,9 +1305,14 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 void AIceRunGameMode::ShotStep(float Dt)
 {
 	// Stills on a clock that starts with the run, for looking at a build without a person at it.
-	if (!bPlaying && !bPaused && ShotsTaken == 0)
+	// Once started it runs on, so a still can be taken after the run has ended (a program's bow).
+	if (!bShotClockStarted)
 	{
-		return;
+		if (!bPlaying && !bPaused)
+		{
+			return;
+		}
+		bShotClockStarted = true;
 	}
 	ShotClock += Dt;
 	if (ShotsTaken < ShotTimes.Num() && ShotClock >= ShotTimes[ShotsTaken])
@@ -1360,7 +1406,7 @@ void AIceRunGameMode::MenuTestStep(float Dt)
 	MenuTestClock += Dt;
 	auto Pass = [this]
 	{
-		UE_LOG(LogIceRun, Display, TEXT("UNREAL_MENUS_PASS: season, event plan, the program laid on its music, a career run to its result and story, training, wardrobe (skaters wear their own materials), atelier and Composer, controller tuning, pairs (a partner, a hand offered), through the live bridge"));
+		UE_LOG(LogIceRun, Display, TEXT("UNREAL_MENUS_PASS: season, event plan, the program laid on its music, a career run to its result and story, training, wardrobe (skaters wear their own materials), movement gallery, atelier and Composer, controller tuning, pairs (a partner, a hand offered), through the live bridge"));
 		FPlatformMisc::RequestExitWithStatus(false, 0);
 		MenuTestStage = 99;
 	};
@@ -1488,9 +1534,20 @@ void AIceRunGameMode::MenuTestStep(float Dt)
 		AdjustItem(TEXT("Skater"), -1);
 		if (Skater->ForeignMaterials() > 0) { Stop(TEXT("back on the athlete, a slot wears another model's material")); break; }
 		if (!Skater->FaceMoves()) { Stop(TEXT("the athlete's face does not move")); break; }
-		MenuTestStage = AcceptItem(TEXT("Slot 1")) ? 10 : (Stop(TEXT("no atelier slot")), 99);
+		// The movement gallery: an exit played on the skater through the bridge's choreo op.
+		MenuTestStage = AcceptItem(TEXT("Movement gallery")) ? 25 : (Stop(TEXT("no Movement gallery in the Wardrobe")), 99);
 		break;
 	}
+	case 25:
+		if (MenuPage.Id != TEXT("gallery")) { Stop(TEXT("the gallery did not open")); break; }
+		MenuTestStage = AcceptItem(TEXT("Triple Lutz")) ? 26 : (Stop(TEXT("no Triple Lutz in the gallery")), 99);
+		break;
+	case 26:
+		if (!Skater->DancingLabel().Contains(TEXT("Triple Lutz"))) { Stop(TEXT("the preview did not reach the skater")); break; }
+		UE_LOG(LogIceRun, Display, TEXT("Menu walk: the gallery played \"%s\"."), *Skater->DancingLabel());
+		PopPage();
+		MenuTestStage = AcceptItem(TEXT("Slot 1")) ? 10 : (Stop(TEXT("no atelier slot")), 99);
+		break;
 	case 10:
 		if (MenuPage.Id != TEXT("design")) { Stop(TEXT("the atelier did not open")); break; }
 		AdjustItem(TEXT("Bodice"), 1);
@@ -1616,6 +1673,7 @@ void AIceRunGameMode::StartMusic()
 
 void AIceRunGameMode::Announce(const FString& Title, const FString& Detail)
 {
+	AnnouncePanel.Reset();
 	// main.gd broadcast.announce: three and a half seconds on the broadcast plate.
 	AnnounceTitle = Title;
 	AnnounceDetail = Detail;
@@ -1688,13 +1746,58 @@ void AIceRunGameMode::SenseLanding()
 	{
 		IceSound->Land(bClean);
 	}
-	// main.gd: the hall rises for a clean landing, barely for one that is not.
-	Rink->CrowdReact(bClean ? 1.0 : .12);
-	const FString Detail = FString::Printf(TEXT("%.2f rotations   /   Jump TES %.2f"), Turned, Latest.Technical);
+	// The hall rises by how good it was (the landing's own tier, game/choreo.ts), most for a
+	// combination's finale; main.gd's rule (1 clean, .12 not) where the bridge sent no tier.
+	double Roused = bClean ? 1.0 : .12;
+	{
+		const TSharedPtr<FJsonObject>* Called = nullptr;
+		FString Tier;
+		double CalledTick = -1.0;
+		if (Latest.Raw->TryGetObjectField(TEXT("element"), Called) && (*Called)->TryGetNumberField(TEXT("tick"), CalledTick) && int32(CalledTick) == LastLandingTick && (*Called)->TryGetStringField(TEXT("tier"), Tier))
+		{
+			static const TMap<FString, double> ByTier = {{TEXT("flow"), 1.0}, {TEXT("solid"), .75}, {TEXT("tight"), .45}, {TEXT("stepout"), .25}, {TEXT("twofoot"), .25}, {TEXT("under"), .2}, {TEXT("fall"), .1}};
+			if (const double* Found = ByTier.Find(Tier)) Roused = *Found;
+			if (!Latest.Combo.IsEmpty() && Tier != TEXT("fall")) Roused = 1.0;
+		}
+	}
+	Rink->CrowdReact(Roused);
+	FString Title = bClean ? TEXT("CLEAN LANDING") : TEXT("FIND YOUR EDGE");
+	FString Detail = FString::Printf(TEXT("%.2f rotations   /   Jump TES %.2f"), Turned, Latest.Technical);
+	const TSharedPtr<FJsonObject>* Element = nullptr;
+	double ElementTick = -1.0;
+	if (Latest.Raw->TryGetObjectField(TEXT("element"), Element) && (*Element)->TryGetNumberField(TEXT("tick"), ElementTick) && int32(ElementTick) == LastLandingTick)
+	{
+		// The broadcast's element call (bridge element): "TRIPLE LUTZ  3Lz<", the landing's tier, the panel's GOE.
+		FString Label, Name, Tier;
+		(*Element)->TryGetStringField(TEXT("label"), Label);
+		(*Element)->TryGetStringField(TEXT("name"), Name);
+		(*Element)->TryGetStringField(TEXT("tierTitle"), Tier);
+		double Goe = 0.0, Score = 0.0;
+		const bool bGoe = (*Element)->TryGetNumberField(TEXT("goe"), Goe);
+		(*Element)->TryGetNumberField(TEXT("score"), Score);
+		if (!Label.IsEmpty())
+		{
+			Title = FString::Printf(TEXT("%s   %s"), *Name.ToUpper(), *Label);
+			Detail = bGoe ? FString::Printf(TEXT("%s   ·   GOE %+.2f   ·   %.2f points"), *Tier, Goe, Score) : FString::Printf(TEXT("%s   ·   %.2f points"), *Tier, Score);
+		}
+		else if (!Tier.IsEmpty())
+		{
+			Title = Tier.ToUpper();
+		}
+	}
 	if (Latest.Mode != TEXT("free"))
 	{
 		// Free skate says what happened instead (SensePractice), and no score.
-		Announce(bClean ? TEXT("CLEAN LANDING") : TEXT("FIND YOUR EDGE"), Detail);
+		Announce(Title, Detail);
+		if (Element && int32(ElementTick) == LastLandingTick)
+		{
+			// The panel's own marks, one per judge, shown under the call.
+			const TArray<TSharedPtr<FJsonValue>>* Marks = nullptr;
+			if ((*Element)->TryGetArrayField(TEXT("panel"), Marks))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *Marks) AnnouncePanel.Add(V->AsNumber());
+			}
+		}
 	}
 	if (bClean)
 	{
@@ -1709,6 +1812,37 @@ void AIceRunGameMode::SenseLanding()
 		PC->PlayDynamicForceFeedback(bClean ? .30f : .7f, For, true, false, true, false);
 		PC->PlayDynamicForceFeedback(bClean ? .18f : .48f, For, false, true, false, true);
 	}
+}
+
+bool AIceRunGameMode::RevealsScores() const
+{
+	const TSharedPtr<FJsonObject>* Result = nullptr;
+	const TSharedPtr<FJsonObject>* Protocol = nullptr;
+	return Latest.bValid && Latest.bFinished && Latest.Raw->TryGetObjectField(TEXT("result"), Result)
+		&& (*Result)->TryGetObjectField(TEXT("protocol"), Protocol) && (RunMode == TEXT("career") || RunMode == TEXT("composer"));
+}
+
+void AIceRunGameMode::OnReveal()
+{
+	// Her place in the event's field (the result's standings), where there is one.
+	int32 Place = 0;
+	const TSharedPtr<FJsonObject>* Result = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Standings = nullptr;
+	if (Latest.Raw->TryGetObjectField(TEXT("result"), Result) && (*Result)->TryGetArrayField(TEXT("standings"), Standings))
+	{
+		for (const TSharedPtr<FJsonValue>& V : *Standings)
+		{
+			bool bYou = false;
+			if (V->AsObject()->TryGetBoolField(TEXT("you"), bYou) && bYou)
+			{
+				Place = int32(V->AsObject()->GetNumberField(TEXT("place")));
+			}
+		}
+	}
+	// AUTHORED: the hall's roar and the tributes, by the place; a Composer program, warmly.
+	Rink->CrowdReact(Place == 1 ? 1.0 : Place == 2 ? .85 : Place == 3 ? .7 : Place > 0 ? .35 : .6);
+	Rink->ThrowTributes(Place == 1 ? 60 : Place == 2 ? 40 : Place == 3 ? 26 : Place > 0 ? 8 : 18, Skater->GetActorLocation());
+	UE_LOG(LogIceRun, Log, TEXT("The scores: place %d, tributes thrown."), Place);
 }
 
 USoundBase* AIceRunGameMode::TrackSound(int32 Track) const

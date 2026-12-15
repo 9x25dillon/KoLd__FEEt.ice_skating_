@@ -633,6 +633,15 @@ void AIceRunHUD::DrawHUD()
 		bMeasuring = false;
 	}
 
+	// game/choreo.ts names each animation as it begins (an exit, a fall, a rise, the bow): a caption above the balance meter.
+	if (Mode->CaptionLeft() > 0.0 && !Mode->Caption().IsEmpty())
+	{
+		const float Fade = FMath::Clamp(float(Mode->CaptionLeft()) / .5f, 0.f, 1.f);
+		float CW = 0.f, CH = 0.f;
+		Canvas->StrLen(Medium, Mode->Caption(), CW, CH);
+		float CY = Canvas->ClipY - 104.f * U;
+		Line(Mode->Caption(), (Canvas->ClipX - CW * .85f * U) * .5f, CY, FLinearColor(Champagne.R, Champagne.G, Champagne.B, Fade), .85f * U, Medium);
+	}
 	const TSharedPtr<FJsonObject>* IntroObj = nullptr;
 	if (Raw.IsValid() && Raw->TryGetObjectField(TEXT("intro"), IntroObj) && IntroObj->IsValid())
 	{
@@ -671,6 +680,17 @@ void AIceRunHUD::DrawHUD()
 		float AY = PY + 12.f * U;
 		Line(Mode->AnnouncementTitle(), PX + 22.f * U, AY, FLinearColor(Champagne.R, Champagne.G, Champagne.B, Fade), 1.25f * U, Large);
 		Line(Mode->AnnouncementDetail(), PX + 22.f * U, AY, FLinearColor(Ink.R, Ink.G, Ink.B, Fade), .85f * U, Medium);
+		// The judges' marks: a tile each, green above zero, red below, brighter the further.
+		const TArray<double>& Marks = Mode->AnnouncementPanel();
+		for (int32 J = 0; J < Marks.Num(); ++J)
+		{
+			const double G = FMath::Clamp(Marks[J] / 5.0, -1.0, 1.0);
+			const FLinearColor C = G >= 0.0 ? FLinearColor(.25f, .55f + .4f * float(G), .38f, Fade) : FLinearColor(.6f + .35f * float(-G), .22f, .2f, Fade);
+			const float TX = PX + 22.f * U + J * 30.f * U, TY = PY + PH + 6.f * U;
+			Panel(TX, TY, 26.f * U, 20.f * U, C);
+			float NY = TY + 2.f * U;
+			Line(FString::Printf(TEXT("%+.0f"), Marks[J]), TX + 4.f * U, NY, FLinearColor(1.f, 1.f, 1.f, Fade), .65f * U, Medium);
+		}
 	}
 	const TSharedPtr<FJsonObject> PilotPad = Obj(Raw, TEXT("pilotPad"));
 	if (PilotPad.IsValid()) ComputerPad(PilotPad, U);

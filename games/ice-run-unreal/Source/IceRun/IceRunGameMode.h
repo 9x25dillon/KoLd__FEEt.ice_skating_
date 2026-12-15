@@ -108,7 +108,8 @@ public:
 	const FMenuPage& Page() const { return MenuPage; }
 	int32 MenuIndex() const { return MenuAt; }
 	/** The camera turns slowly round the skater while a menu is up (main.gd's showcase). */
-	bool Showcase() const { return bPaused && !bShotsWithoutMenu; }
+	/** Also through a program's bow and its scores: the slow orbit frames her, as a broadcast's close-up would. */
+	bool Showcase() const { return (bPaused || (FinishedFor >= 0.0 && RevealsScores())) && !bShotsWithoutMenu; }
 
 	const FIceFrame& Frame() const { return Latest; }
 	/** scripts/instant_replay.gd: the slow-motion highlight, its camera and its HUD state. */
@@ -148,6 +149,13 @@ public:
 	TSharedPtr<FJsonObject> CatalogObject() const { return Catalog; }
 	/** The broadcast's announcement (main.gd broadcast.announce): a title, its detail, and the seconds it has left. */
 	const FString& AnnouncementTitle() const { return AnnounceTitle; }
+	/** The judges' GOE marks for the element just called, shown under it (empty otherwise). */
+	const TArray<double>& AnnouncementPanel() const { return AnnouncePanel; }
+	/** The animation just begun (game/choreo.ts's plan label: a landing's exit, a fall, a rise, the bow), and its seconds left. */
+	const FString& Caption() const { return CaptionText; }
+	/** A finished career or Composer program with its protocol: the hall rises and tributes come down. */
+	bool RevealsScores() const;
+	double CaptionLeft() const { return CaptionTime; }
 	const FString& AnnouncementDetail() const { return AnnounceDetail; }
 	double AnnouncementLeft() const { return AnnounceLeft; }
 	/** Godot's photosensitivity policy: presentation flashes only; simulation and rumble are unchanged. */
@@ -243,6 +251,8 @@ private:
 	void BuildResult(FMenuPage& P);
 	/** A career program laid on its music (game/composer.ts through the bridge's timeline op). */
 	void BuildMusic(FMenuPage& P);
+	/** Every animation game/choreo.ts has, played on demand on the showcase skater. */
+	void BuildGallery(FMenuPage& P);
 	/** main.gd's controller page: tuning, the feet layout, the bindings, defaults. */
 	void BuildController(FMenuPage& P);
 	// game/modes.ts, game/creator.ts, game/backstories.ts (2026-11-11): IceRunModes.cpp.
@@ -416,6 +426,18 @@ private:
 	bool bFlashesEnabled = true;
 	/** main.gd paddle_layout, kept here for the preferences and handed to the controller. */
 	int32 PaddleLayout = 0;
+	/** game/choreo.ts's style of movement: classical, contemporary, athletic, showman. Sent with configure. */
+	FString StyleId = TEXT("classical");
+	/** Asks the bridge for a preview plan (game/choreo.ts) and plays it on the showcase skater. */
+	void PreviewChoreo(const TSharedRef<FJsonObject>& Options);
+	FString CaptionText;
+	double CaptionTime = 0.0;
+	TArray<double> AnnouncePanel;
+	/** The scores' moment (main's Kiss & Cry begins): the hall rises by the place, and tributes come down from the stands. */
+	void OnReveal();
+	/** OnReveal has run for this program (reset with each run). */
+	bool bTributesThrown = false;
+	int32 CaptionPlan = 0;
 	/**
 	 * The controller profile (game/controller.ts: stick deadzone and curve, lean and trigger
 	 * sensitivity, the feet layout, the bindings): the bridge's, as its `controller` op last
@@ -437,6 +459,7 @@ private:
 	TArray<double> ShotTimes;
 	FString ShotDir;
 	double ShotClock = 0.0;
+	bool bShotClockStarted = false;
 	int32 ShotsTaken = 0;
 	int32 StartCamera = 0;
 
@@ -454,6 +477,8 @@ private:
 	bool bPrefsLoaded = false;
 
 	bool bAuto = false;
+	/** -IceScript: the smoke test's pad script drives an ordinary run (stills of a program's end). */
+	bool bScripted = false;
 	bool bSmoke = false;
 	double SmokeSeconds = 0.0;
 	int32 SmokeStage = 0;

@@ -265,7 +265,9 @@ test("free skate's practice note is announced once, as main.gd does, in place of
   assert.match(main, /if str\(frame\.get\("mode",""\)\) != "free":\s+broadcast\.announce\("CLEAN LANDING"/);
   assert.match(mode, /TryGetObjectField\(TEXT\("practiceNote"\), Note\)/);
   assert.match(mode, /if \(int32\(Tick\) <= LastPracticeTick\)\s+\{\s+return;\s+\}\s+LastPracticeTick = int32\(Tick\);/);
-  assert.match(mode, /if \(Latest\.Mode != TEXT\("free"\)\)\s+\{[^}]*Announce\(bClean \? TEXT\("CLEAN LANDING"\)/);
+  // The scored line is the element call (PR #217) where the bridge sent one, main.gd's words otherwise; never in free skate.
+  assert.match(mode, /FString Title = bClean \? TEXT\("CLEAN LANDING"\) : TEXT\("FIND YOUR EDGE"\);/);
+  assert.match(mode, /if \(Latest\.Mode != TEXT\("free"\)\)\s+\{[^}]*Announce\(Title, Detail\);/);
   assert.match(mode, /SenseLanding\(\);\s+SensePractice\(\);/);
   // Each new run forgets the last note, as it forgets the last landing.
   assert.equal(main.match(/last_landing_tick = -1\s+last_practice_tick = -1/g)?.length, 1);
