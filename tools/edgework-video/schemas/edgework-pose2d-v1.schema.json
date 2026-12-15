@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edgework.local/schemas/edgework-pose2d-v1.schema.json",
+  "title": "edgework-pose2d/1",
+  "description": "Human 2D annotations in displayed image pixels: u right, v down, after container display rotation. Absolute frame indices address probe/frames.json. No 3D model joints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "shot", "annotator", "view", "frames"],
+  "dependentRequired": { "sourceSha256": ["framesSha256"], "framesSha256": ["sourceSha256"] },
+  "properties": {
+    "schema": { "const": "edgework-pose2d/1" },
+    "shot": { "$ref": "#/$defs/id" },
+    "annotator": { "$ref": "#/$defs/id" },
+    "note": { "type": "string" },
+    "sourceSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Bound automatically on import; checked on every metrics run." },
+    "framesSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of probe/frames.json; bound on import to prevent timeline drift." },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cameraRollDeg", "cameraRollErrorDeg", "offPerpendicularDeg", "steadySettleSec"],
+      "properties": {
+        "cameraRollDeg": {
+          "type": "number", "minimum": -180, "maximum": 180,
+          "description": "Signed apparent world-up angle from image up toward image right; subtracted from the measured body angle. Not the container rotation tag."
+        },
+        "cameraRollErrorDeg": { "type": "number", "minimum": 0, "maximum": 180 },
+        "offPerpendicularDeg": { "type": "number", "minimum": -180, "maximum": 180 },
+        "steadySettleSec": { "enum": [2.0, 5.0] }
+      }
+    },
+    "window": {
+      "description": "Optional on import; required for O1. Inclusive steady interval, at least 1 s after settling from lastInputChangeFrame. noSkid/noPush/noFall are human attestations over the interval from last input change through window end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startFrame", "endFrame", "lastInputChangeFrame", "noSkid", "noPush", "noFall"],
+      "properties": {
+        "startFrame": { "type": "integer", "minimum": 0 },
+        "endFrame": { "type": "integer", "minimum": 0 },
+        "lastInputChangeFrame": { "type": "integer", "minimum": 0 },
+        "noSkid": { "type": "boolean" },
+        "noPush": { "type": "boolean" },
+        "noFall": { "type": "boolean" }
+      }
+    },
+    "frames": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["frameIndex", "bladeContact", "hipL", "hipR", "shoulderL", "shoulderR"],
+        "properties": {
+          "frameIndex": { "type": "integer", "minimum": 0 },
+          "bladeContact": { "$ref": "#/$defs/uv" },
+          "hipL": { "$ref": "#/$defs/uv" },
+          "hipR": { "$ref": "#/$defs/uv" },
+          "shoulderL": { "$ref": "#/$defs/uv" },
+          "shoulderR": { "$ref": "#/$defs/uv" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "not": { "enum": [".", ".."] } },
+    "uv": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+  }
+}

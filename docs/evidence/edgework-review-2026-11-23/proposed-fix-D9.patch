@@ -1,0 +1,40 @@
+--- a/games/ice-run-godot/tools/export.mjs
++++ b/games/ice-run-godot/tools/export.mjs
+@@ -47,13 +47,25 @@
+ }
+ 
+ if (existsSync(out)) rmSync(out, {recursive: true, force: true});
++const runtimeDir = join(root, 'runtime');
++const runtimeAside = join(root, 'runtime.previous');
++// D9: move the prepared runtime aside instead of deleting it, so a failed prepare
++// (e.g. missing ffmpeg) restores it instead of leaving the source tree without a
++// runtime. prepare still builds into a clean directory, so stale modules never ship (D6).
++if (existsSync(runtimeAside)) rmSync(runtimeAside, {recursive: true, force: true});
++if (existsSync(runtimeDir)) renameSync(runtimeDir, runtimeAside);
+ process.on('exit', code => {
+-  if (code !== 0 && existsSync(out)) rmSync(out, {recursive: true, force: true});
++  if (code !== 0) {
++    if (existsSync(out)) rmSync(out, {recursive: true, force: true});
++    if (existsSync(runtimeAside)) {
++      if (existsSync(runtimeDir)) rmSync(runtimeDir, {recursive: true, force: true});
++      renameSync(runtimeAside, runtimeDir);
++    }
++  }
+ });
+-const runtimeDir = join(root, 'runtime');
+-if (existsSync(runtimeDir)) rmSync(runtimeDir, {recursive: true, force: true});
+ mkdirSync(out, {recursive: true});
+ execFileSync(process.execPath, [join(root, 'tools/prepare.mjs')], {stdio: 'inherit'});
++if (existsSync(runtimeAside)) rmSync(runtimeAside, {recursive: true, force: true});
+ runGodot(['--headless', '--path', root, '--editor', '--import', '--quit']);
+ runGodot(['--headless', '--path', root, '--export-release', 'Linux', join(out, 'ice-run.x86_64')]);
+ // Node cannot read Godot's PCK. Ship the original simulation beside the binary.
+--- a/games/ice-run-godot/.gitignore
++++ b/games/ice-run-godot/.gitignore
+@@ -1,5 +1,6 @@
+ .godot/
+ runtime/
++runtime.previous/
+ assets/generated/*
+ !assets/generated/skater.glb
+ !assets/generated/skater.glb.import

@@ -35,6 +35,19 @@ information. These are actual game captures, not concept art.
   native Elite paddle presets, and F11 fullscreen.
 - **Wardrobe:** Northlight joins Violet, Aurora and Solstice in the shared costume
   catalog. Saved costume choices are preserved; new native sessions use Northlight.
+- **Skates:** Settings → Skates picks boot colour and finish, blade, laces and heel from the
+  catalogue in `game/skates.ts`, or a named pair (Competition white, Midnight black, Tan to
+  the tights, Gold-plated blade, Practice greys…). Looks only: the choice never reaches Params,
+  physics, scores or replays. Kept in `preferences.json` as the optional `skates` field. The
+  athlete models draw boots, blade, laces and heel as separate materials; the first skater
+  model has no laces material and the Berserker keeps his own. Stills: `docs/presentation/skates/`
+  (`pose_clip.mjs --skates=<id>`, then `pose_lab.gd --view=boots`).
+- **Tights over the boot:** the competition skaters (athlete, builds, rivals) wear their skin-tone
+  tights pulled down over the white boot, heel, shaft and laces, leaving the toe box white, as
+  most women's competition photos show. It is the `Tights over boot` surface, in the leg's own
+  tone; a boot colour from Settings → Skates takes it off so the colour shows. Those models import
+  without generated LODs: the simplifier pushed the boot through the cover's 1.2 mm.
+  Still: `docs/presentation/skates/tights-over-the-boot.jpg`.
 
 ![Native game menu](../../docs/presentation/grand-prix-menu.png)
 
@@ -241,6 +254,9 @@ Its dress, sleeves and boots are cut from its own body surface. The crowd is one
 mesh, instanced (`tools/build_spectator.py`, `shaders/crowd.gdshader`). `skater.gd` reads each model's
 proportions from its skeleton, so the three older models still work. Its skirt is sixteen panels on
 springs, stepped in `swing_skirt`: they swing with the body, flare in a spin and are pushed aside by the legs.
+It is two layers on those panels: a sheer chiffon overskirt (`Chiffon overskirt`, `shaders/chiffon.gdshader`),
+gathered, with a handkerchief hem that differs per skater, over a plain opaque lining 2.2 cm shorter in the
+costume's fabric, so the lining's edge and the legs show through (`docs/presentation/chiffon-skirt.jpg`).
 It is not cloth simulation, and nothing reads it back into the solver. A spin's finish is authored on top of the sim: the free leg extends, and the arm on the shoulder leading the spin opens first, the other a quarter-turn behind. Painted skin keeps its paint, so a
 costume's skin tone does not apply to the athlete.
 

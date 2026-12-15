@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "IceBridge.h"
 #include "IceFrame.h"
+#include "IceInstantReplay.h"
 #include "IceRunGameMode.generated.h"
 
 class AIceSkater;
@@ -52,6 +53,8 @@ public:
 		bool bHeader = false;
 		/** A colour swatch before the label, when it has any alpha. */
 		FLinearColor Chip = FLinearColor(0, 0, 0, 0);
+		/** A stat bar under the label, 0..1, when not negative (create-a-skater, the skaters' stories). */
+		float Meter = -1.f;
 	};
 	/** A table line: standings, a protocol. */
 	struct FMenuRow
@@ -95,6 +98,10 @@ public:
 		FString RowsTitle;
 		TArray<FMenuRow> Rows;
 		FMenuStrip Strip;
+		/** The mode this page belongs to, in small capitals over the title (game/modes.ts). */
+		FString Kicker;
+		/** The page's accent: its edge, focus and headings. None (zero alpha) is the champagne every page had. */
+		FLinearColor Accent = FLinearColor(0, 0, 0, 0);
 	};
 
 	bool Paused() const { return bPaused; }
@@ -105,33 +112,61 @@ public:
 	bool Showcase() const { return (bPaused || (FinishedFor >= 0.0 && RevealsScores())) && !bShotsWithoutMenu; }
 
 	const FIceFrame& Frame() const { return Latest; }
+	/** scripts/instant_replay.gd: the slow-motion highlight, its camera and its HUD state. */
+	const FIceInstantReplay& InstantReplay() const { return Replay; }
+	/** main.gd photo mode: the sim holds while a free camera orbits the skater, the HUD hidden but for a toast. */
+	bool PhotoMode() const { return bPhotoMode; }
+	/** The photo camera's place and aim (cm), from the orbit about a point 1 m over the skater. */
+	bool PhotoShot(FVector& At, FVector& Look) const;
+	/** The photo toast's line, or empty: off while a save is being captured, so it stays out of the picture. */
+	FString PhotoToast() const { return bPhotoMode && PhotoToastTime > 0.0 && PhotoPending.IsEmpty() ? PhotoToastText : FString(); }
+	/** game/podium.ts: true, with the gold block's foot (cm), while a result's podium stands on the ice. */
+	bool PodiumFocus(FVector& Centre) const
+	{
+		// The kiss-and-cry is shot the way the podium is: from the ice in front, on the same spot (PODIUM_AT).
+		if (bKissRunning) { Centre = KissCentre; return true; }
+		Centre = PodiumCentre;
+		return PodiumSkaters.Num() > 0;
+	}
+	/** scripts/kiss_cry.gd frame_camera: true while the Kiss & Cry bench runs, with its centre (cm) and 0..1 progress. */
+	bool KissCryShot(FVector& Centre, double& Progress) const
+	{
+		Centre = KissCentre;
+		Progress = KissTotal > .001 ? FMath::Clamp(KissClock / KissTotal, 0.0, 1.0) : 0.0;
+		return bKissRunning;
+	}
+	/** scripts/result_reveal.gd: true while a live career result's Kiss & Cry score reveal owns the lower third. */
+	bool ResultRevealActive() const { return bKissRunning && bResultReveal; }
+	double KissCryClock() const { return KissClock; }
+	double KissCryMarksAt() const;
+	FString AthleteDisplayName() const;
 	/** The catalog's rink (minX, maxX, minY, maxY, corner, in sim metres), for the HUD's map. */
 	TSharedPtr<FJsonObject> RinkShape() const
 	{
 		const TSharedPtr<FJsonObject>* Found = nullptr;
 		return Catalog.IsValid() && Catalog->TryGetObjectField(TEXT("rink"), Found) ? *Found : nullptr;
 	}
+	TSharedPtr<FJsonObject> CatalogObject() const { return Catalog; }
 	/** The broadcast's announcement (main.gd broadcast.announce): a title, its detail, and the seconds it has left. */
 	const FString& AnnouncementTitle() const { return AnnounceTitle; }
 	/** The judges' GOE marks for the element just called, shown under it (empty otherwise). */
 	const TArray<double>& AnnouncementPanel() const { return AnnouncePanel; }
 	/** The animation just begun (game/choreo.ts's plan label: a landing's exit, a fall, a rise, the bow), and its seconds left. */
 	const FString& Caption() const { return CaptionText; }
-	/** Seconds since the scores began to be revealed after a program, or -1 (HUD). */
-	double RevealTime() const { return FinishedFor >= RevealStart && RevealsScores() ? FinishedFor - RevealStart : -1.0; }
-	/** A finished career or Composer program: the bow, then the scores revealed. */
+	/** A finished career or Composer program with its protocol: the hall rises and tributes come down. */
 	bool RevealsScores() const;
-	static constexpr double RevealStart = 3.0;
-	static constexpr double RevealEnd = 9.0;
 	double CaptionLeft() const { return CaptionTime; }
 	const FString& AnnouncementDetail() const { return AnnounceDetail; }
 	double AnnouncementLeft() const { return AnnounceLeft; }
+	/** Godot's photosensitivity policy: presentation flashes only; simulation and rumble are unchanged. */
+	bool FlashesEnabled() const { return bFlashesEnabled; }
 	const FString& Notice() const { return NoticeText; }
 	const FString& Setup() const { return SetupId; }
 	bool Operational() const { return bOperational; }
 	bool Faulted() const { return bFaulted; }
 	int32 CameraMode() const;
 	FString CameraName() const;
+	FString ElementTitle(const FString& Id) const;
 
 private:
 	void Configure();
@@ -139,6 +174,56 @@ private:
 	void OnReply(const FIceBridge::FReply& Reply);
 	void Fail(const FString& Message);
 	void Present(const FIceFrame& Frame, bool bSnap);
+	/** game/warmup.ts: each rival of the group in their own model and costume, posed from their own sim state. */
+	void PresentWarmup(bool bSnap);
+	/** game/aurora.ts & game/ghost.ts: live 3D Aurora constellation hologram partner or lesson/free-skate AI Ghost. */
+	void PresentCompanion(bool bSnap);
+	void StartFreeVenue(const FString& VenueId);
+	/** game/podium.ts: the result's top three on their blocks; cleared by the next run. */
+	void BuildPodium();
+	/** The podium from a list of rows (game/podium.ts PodiumPlace): a result's, or a preview's. */
+	void BuildPodiumFrom(const TArray<TSharedPtr<FJsonValue>>& Rows);
+	void ClearPodium();
+	/**
+	 * game/kisscry.ts, after scripts/kiss_cry.gd: you and coach Mara on the bench in front of its
+	 * board, waiting for the marks, then your reaction, then a wave; then the podium. From a career
+	 * result's kissAndCry (or a preview's). Each clip of its sequences plays for its seconds.
+	 */
+	void BuildKissCry(const TSharedPtr<FJsonObject>& KissCry);
+	/** Advances the bench's clock; when the last clip has played, the bench goes and the podium comes. */
+	void StepKissCry(float Dt);
+	void ClearKissCry();
+	/** scripts/main.gd finish_result_reveal: ends or skips the Kiss & Cry reveal onto the podium and full results. */
+	void FinishResultReveal();
+	/**
+	 * main.gd toggle_instant_replay: the run waits (and any menu stays under it) while the
+	 * highlight plays; the skater takes the live frame back after. A podium or bench on the
+	 * ice steps aside for it. False, with a notice, when nothing has been skated yet.
+	 */
+	bool StartReplay();
+	void StopReplay();
+	/** Plays the replay's snapshot on the skater, from Tick. */
+	void StepReplay(float Dt);
+	/**
+	 * main.gd enter_photo_mode: from the pause menu of a run that can resume, not during a replay,
+	 * the podium or the kiss-and-cry. The sim stays held and the menu waits underneath; the camera
+	 * starts where it was.
+	 */
+	void EnterPhotoMode();
+	/** main.gd exit_photo_mode: back to the pause menu, which owns the HUD from there. */
+	void ExitPhotoMode();
+	/** main.gd save_photo: a PNG under Saved/Photos, named by tick and count; only on the player's press. */
+	void SavePhoto();
+	/** main.gd step_photo: orbit, tilt and zoom from the sticks; the toast's clock; the save's result. */
+	void StepPhoto(float Dt);
+	/** game/cast.ts via the catalog: a rival's look (model and costume), or null. */
+	TSharedPtr<FJsonObject> RivalLook(const FString& Name) const;
+	/** Content/Generated/skaters.json: a skeletal mesh path by folder, or empty. */
+	FString SkaterAsset(const FString& Folder) const;
+	/** The player's own skater model (Settings), for when a run's skater wears no body of their own. */
+	FString OwnSkaterAsset() const;
+	/** A skater for the warm-up or the podium, in a rival's model and costume (or yours). */
+	AIceSkater* SpawnFieldSkater(const FString& Name, bool bYou);
 	void HandleMenus();
 	/** Opens the menu on a page (the bottom of its stack); the run waits underneath. */
 	void OpenMenu(const FString& PageId = TEXT("home"));
@@ -157,6 +242,10 @@ private:
 	void BuildComposer(FMenuPage& P);
 	void BuildWardrobe(FMenuPage& P);
 	void BuildDesign(FMenuPage& P);
+	/** game/skates.ts: the Skates page, the choice sent to the bridge, and the look worn on the skater. Cosmetic only. */
+	void BuildSkates(FMenuPage& P);
+	void PickSkates(const TSharedPtr<FJsonObject>& Choice);
+	void WearSkates();
 	void BuildLessons(FMenuPage& P);
 	void BuildSettings(FMenuPage& P);
 	void BuildResult(FMenuPage& P);
@@ -166,6 +255,27 @@ private:
 	void BuildGallery(FMenuPage& P);
 	/** main.gd's controller page: tuning, the feet layout, the bindings, defaults. */
 	void BuildController(FMenuPage& P);
+	// game/modes.ts, game/creator.ts, game/backstories.ts (2026-11-11): IceRunModes.cpp.
+	void BuildArcade(FMenuPage& P);
+	void BuildExhibition(FMenuPage& P);
+	void BuildCreation(FMenuPage& P);
+	void BuildCreate(FMenuPage& P);
+	void BuildCast(FMenuPage& P);
+	void BuildShowcase(FMenuPage& P);
+	void BuildDance(FMenuPage& P);
+	void BuildNewCareer(FMenuPage& P);
+	void BuildCareerStyle(FMenuPage& P);
+	/** The skater, program and dance pickers Exhibition and the showcase share. */
+	void AddPickers(FMenuPage& P, const FString& DefaultProgram);
+	/** A run with a skater, a program or a dance: the arcade's first round, an exhibition, a showcase. */
+	void StartWith(const FString& Mode, const TSharedRef<FJsonObject>& Extra);
+	void StartPicked(const FString& Mode);
+	void SheetOp(const TSharedRef<FJsonObject>& Options);
+	void StudioOp(const TSharedRef<FJsonObject>& Options);
+	/** Dress the skater as whoever skates this run: a rival's model and costume, or a created skater's costume. */
+	void WearWho();
+	/** The first empty slot on a Creation shelf (skaters, programs, dances), or -1. */
+	int32 FirstEmpty(const TCHAR* Shelf) const;
 	void TimelineOp(const TSharedRef<FJsonObject>& Options);
 	/** A few seconds of a track from a point in it, to hear where a bar falls. */
 	void PreviewMusic(int32 Track, double At);
@@ -181,10 +291,20 @@ private:
 	/** A catalog list by key, or empty. */
 	const TArray<TSharedPtr<FJsonValue>>& CatalogList(const TCHAR* Key) const;
 	TSharedPtr<FJsonObject> CareerObject() const;
-	FString ElementTitle(const FString& Id) const;
 	/** A lesson needs its setup in force first: the course and its words are that pad's (main.gd start_lesson). */
 	void StartLesson(const FString& Course, const FString& NeededSetup);
 	void StartMode(const FString& Mode, int32 Event = 0);
+	/** Options a picked run adds to start (character, program, dance); kept for "Skate it again". */
+	TSharedPtr<FJsonObject> RunExtra;
+	FString PickCharacter = TEXT("career");
+	int32 PickProgram = -1;
+	int32 PickDance = -1;
+	int32 SheetSlot = -1;
+	FString SheetFrom = TEXT("stamina");
+	int32 DanceSlot = -1;
+	TSharedPtr<FJsonObject> DanceDraft;
+	/** The last run dressed the skater as someone else (WearWho); the next run puts your own model back. */
+	bool bWearingWho = false;
 	void ChangeSetup(int32 By);
 	bool RunLive() const { return Latest.bValid && !Latest.bFinished; }
 	FString SetupName(const FString& Id) const;
@@ -196,6 +316,14 @@ private:
 	TSharedPtr<FJsonObject> Catalog;
 	FIceFrame Latest;
 	double TickDebt = 0.0;
+	// The debt clamp, counted (main.gd count_debt): ticks owed past the 12-tick cap are discarded,
+	// so the program clock falls behind the wall clock. Per run.
+	double DebtDropped = 0.0;  // sim ticks the clamp discarded
+	int32 DebtFrames = 0;      // frames on which it discarded any
+	double DebtHigh = 0.0;     // the highest debt reached, in ticks
+	double DebtEpisode = 0.0;  // ticks discarded by the saturation still going on
+	void CountDebt(double Lost);
+	void ResetDebt();
 	bool bOperational = false;
 	bool bFaulted = false;
 	bool bPlaying = false;
@@ -211,8 +339,12 @@ private:
 	int32 EventIndex = 0;
 	/** A lesson's course: "trust" (game/tutorial.ts) or a setup's own (game/padcourse.ts). */
 	FString Course = TEXT("trust");
+	/** Free skating's own ice (the bridge's options.venue, e.g. frozen-river): -IceVenue=. Empty is the mode's venue. */
+	FString FreeVenue;
 	/** The steadying hand (game/steady.ts): empty follows the setup's default, else off / light / firm. */
 	FString SteadyChoice;
+	/** game/motion/dance.ts: the style whose arms dress a run, empty for none (presentation only). */
+	FString DanceStyle;
 
 	bool bPaused = false;
 	FMenuPage MenuPage;
@@ -233,12 +365,18 @@ private:
 	/** The wardrobe: which skater model, which costume (presets first, then your designs). */
 	int32 CharacterIndex = 0;
 	int32 CostumeIndex = 0;
+	int32 SkatesPreset = 0;
+	/** The skates chosen (catalog.skates ids, kept in preferences as an optional field) and the look the bridge resolved. */
+	TSharedPtr<FJsonObject> SkatesChoice;
+	TSharedPtr<FJsonObject> SkatesLook;
 	/** Free skate's skater level (sim/profile.ts SAMPLE_PROFILES), sent as configure's profile. */
 	int32 ProfileIndex = 0;
 	/** Free skate's music (catalog tracks), sent as configure's track; the career plays its own. */
 	int32 TrackIndex = 0;
 	bool bMusicOn = true;
 	bool bMusicPaused = false;
+	/** game/motion/intro.ts: the music waits while she stands at her start spot before a program. */
+	bool bMusicWaiting = false;
 	/** Plays the run's own track from its start (the snapshot's track: a career program's laid music, else yours). */
 	void StartMusic();
 	USoundBase* TrackSound(int32 Track) const;
@@ -253,12 +391,39 @@ private:
 	FString RunPlace() const;
 	/** After each frame: a landing's thud, the crowd's swell, the pad's rumble, and its announcement (main.gd). */
 	void SenseLanding();
+	/** After each frame in free skate: the bridge's practice note (game/practicenote.ts), announced once. */
+	void SensePractice();
 	FString AnnounceTitle;
 	FString AnnounceDetail;
 	double AnnounceLeft = 0.0;
 	int32 LastLandingTick = -1;
+	int32 LastPracticeTick = -1;
+	FIceInstantReplay Replay;
+	/** What the replay hid or showed, to put back: the skater's own hidden state, the podium and bench. */
+	bool bReplaySkaterHidden = false;
+	/** A frame still in flight when the replay began posed the skater live; the replay poses it again. */
+	bool bReplayRepose = false;
+	/** -IceInstantReplay=<seconds>: start the replay that far into the run, for stills. */
+	double ReplayAtSeconds = -1.0;
+	/** main.gd's photo mode: the orbit (yaw and pitch in radians, distance in metres), the toast, the saves. */
+	bool bPhotoMode = false;
+	double PhotoYaw = 0.0;
+	double PhotoPitch = .35;
+	double PhotoDist = 6.0;
+	FString PhotoToastText;
+	double PhotoToastTime = 0.0;
+	int32 PhotoSaved = 0;
+	/** A save asked for: the toast stays off the captured frame, then reports the file. */
+	FString PhotoPending;
+	double PhotoWaited = 0.0;
+	/** -IcePhotoMode=<seconds>: pause and enter photo mode that far into the run, for stills. */
+	double PhotoAtSeconds = -1.0;
+	/** Then one save this many seconds later, as a press of A would (negative: none). */
+	double PhotoSaveIn = -1.0;
 	/** The pad shakes on a landing (main.gd rumble_enabled; Settings → Controller vibration). */
 	bool bRumbleOn = true;
+	/** Godot main.gd flashes_enabled: default on, affecting venue/celebration flashes only. */
+	bool bFlashesEnabled = true;
 	/** main.gd paddle_layout, kept here for the preferences and handed to the controller. */
 	int32 PaddleLayout = 0;
 	/** game/choreo.ts's style of movement: classical, contemporary, athletic, showman. Sent with configure. */
@@ -268,24 +433,10 @@ private:
 	FString CaptionText;
 	double CaptionTime = 0.0;
 	TArray<double> AnnouncePanel;
-	/** The scores' moment: the hall rises by the place, and tributes come down from the stands. */
+	/** The scores' moment (main's Kiss & Cry begins): the hall rises by the place, and tributes come down from the stands. */
 	void OnReveal();
-	/** The instant replay: the program's best element again, in slow motion, from its own inputs. */
-	void StartHighlight();
-	void EndHighlight();
-	bool bHighlight = false;
-	int32 HighlightTick = -1;
-	FString HighlightTitle;
-	/** The program's own result, to come back to when the highlight ends. */
-	FIceFrame HighlightReturn;
-public:
-	/** "INSTANT REPLAY" while the highlight plays, else empty (HUD). */
-	FString HighlightLabel() const { return bHighlight ? HighlightTitle : FString(); }
-	/** AUTHORED: the instant replay's speed, its run-up before the element, and how long it stays after. */
-	static constexpr double HighlightSpeed = .3;
-	static constexpr int32 HighlightLead = 150;
-	static constexpr int32 HighlightTail = 230;
-private:
+	/** OnReveal has run for this program (reset with each run). */
+	bool bTributesThrown = false;
 	int32 CaptionPlan = 0;
 	/**
 	 * The controller profile (game/controller.ts: stick deadzone and curve, lean and trigger
@@ -338,8 +489,47 @@ private:
 	/** The pairs partner (main.gd's partner: the sim skates them too), shown only in pairs. */
 	UPROPERTY()
 	TObjectPtr<AIceSkater> Partner;
+	/** game/warmup.ts: the group on the ice before a career program, by name. */
+	UPROPERTY()
+	TMap<FString, TObjectPtr<AIceSkater>> WarmupSkaters;
+	/** game/podium.ts: the three skaters and their blocks. */
+	UPROPERTY()
+	TArray<TObjectPtr<AIceSkater>> PodiumSkaters;
+	/** game/podium.ts: each podium skater's clip, by index; its baked track arrives by motionTrack. */
+	TArray<FString> PodiumClips;
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> PodiumBlocks;
+	FVector PodiumCentre = FVector::ZeroVector;
+	bool bPodiumBuilt = false;
+	/** game/kisscry.ts: you and Mara (KissCrew[0], [1]), the bench, its board and title. */
+	UPROPERTY()
+	TArray<TObjectPtr<AIceSkater>> KissCrew;
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> KissProps;
+	/** Each one's sequence: the clip and its seconds, in order (kissAndCry.sequence, .coachSequence). */
+	TArray<TPair<FString, double>> KissSequence[2];
+	/** The clip each one is playing, by index into their sequence; -1 before the first. */
+	int32 KissPlaying[2] = {-1, -1};
+	/** Baked clips by id, as they arrive (motionTrack); a clip due before its track starts when it lands. */
+	TMap<FString, TSharedPtr<FJsonObject>> KissTracks;
+	double KissClock = 0.0;
+	double KissTotal = 0.0;
+	double KissTrackWait = 0.0;
+	FVector KissCentre = FVector::ZeroVector;
+	bool bKissRunning = false;
+	bool bResultReveal = false;
+	/** This result's bench has been sat through: the podium follows, and the bench is not built again. */
+	bool bKissDone = false;
 	/** The next pairs run is the 90-second challenge. */
 	bool bPairsChallenge = false;
+	/** Selected Aurora reference pose pass (-1 = live constellation mirror, 0..N-1 = AURORA_REFERENCE_LIBRARY). */
+	int32 AuroraRefIndex = -1;
+	bool bGhostEnabled = false;
+	bool bCommentaryEnabled = true;
+	int32 CompanionKind = 0;
+
+	UPROPERTY()
+	TObjectPtr<AIceSkater> CompanionSkater;
 
 	UPROPERTY()
 	TObjectPtr<AIceRink> Rink;

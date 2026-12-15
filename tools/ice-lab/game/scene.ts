@@ -1,3 +1,5 @@
+import { StepArmBlend } from './motion/stepclips.ts';
+import type { MotionFrame } from './motion/player.ts';
 import { fallSide } from "./wear.ts";
 import { animeHead } from "./anime.ts";
 import { performancePose, SKINS } from "./appearance.ts";
@@ -17,6 +19,11 @@ import type { TutorialTarget } from "./tutorial.ts";
 import type { RookieCourse } from "./rookie.ts";
 import { Camera, VIEW } from "../app/camera.ts";
 import type { Ghost } from "./ghost.ts";
+import type { Stone } from "./venues.ts";
+import { AURORA_GATES } from "./aurora.ts";
+import type { AuroraCourse } from "./aurora.ts";
+import { CIRCUIT_NODES } from "./circuit.ts";
+import type { CircuitCourse } from "./circuit.ts";
 
 /** The ghost's costume: pale, so it reads as a guide and not a second player.
  *  Skin is the three wardrobe costumes' literal type; the drawing only reads
@@ -25,6 +32,8 @@ const GHOST_SKIN = { ...SKINS[0], bodice: "#cfeaff", highlight: "#ffffff", trim:
   sleeveShade: "#b4d6ea", skirt: "#e8f7ff", skirtShade: "#bcdcee", tights: "#a9c8de", tightsShade: "#8fb0c8", skin: "#f1f9ff", hair: "#cde4f3" } as unknown as Skin;
 
 export class SkateScene {
+  stepMotion: MotionFrame | null = null;
+  private stepArms = new StepArmBlend();
   /** Which hip each fallen skater is on, read once as the fall begins. */
   private fallSides = new WeakMap<object, number>();
   skin: Skin = SKINS[0];
@@ -34,7 +43,7 @@ export class SkateScene {
   readonly camera = new Camera();
   private map = new Camera();
   constructor() { this.camera.view = VIEW.Chase; this.camera.chaseElevation = 36; }
-  reset(s: SkaterState) { this.camera.snap(s); this.effects.reset(s); }
+  reset(s: SkaterState) { this.stepMotion = null; this.stepArms.reset(); this.camera.snap(s); this.effects.reset(s); }
   update(s: SkaterState, dt: number) { this.camera.update(s, dt); this.effects.update(s, dt); }
   /** A screen-space stick must rotate with the camera, not the spinning body. */
   worldAim(x: number, y: number) {
@@ -43,7 +52,12 @@ export class SkateScene {
   }
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, s: SkaterState, p: Params,
     trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null,
-    ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null) {
+    ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null,
+    venue: { tarn?: boolean; circuit?: boolean; stones?: readonly Stone[] } | null = null,
+    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null) {
+    const isTarn = Boolean(venue?.tarn);
+    const isCircuit = Boolean(venue?.circuit || circuit);
+    const isAurora = Boolean(aurora);
     const scale = this.overview ? Math.max(5, Math.min(w / 67, h / 45)) : Math.min(94, Math.max(48, h / 9)) * this.zoom;
     const cam = this.overview ? this.map : this.camera;
     if(this.overview) { cam.cx=0; cam.cy=18; }
@@ -52,59 +66,128 @@ export class SkateScene {
     const cx = cam.cx, cy = cam.cy;
     const project = (v: V3): [number, number] => cam.project(v.x,v.y,v.z);
     const ice = ctx.createLinearGradient(0, 0, 0, h);
-    ice.addColorStop(0, "#536c99"); ice.addColorStop(0.6, "#bedfee"); ice.addColorStop(1, "#7cbacc");
+    if (isAurora) {
+      ice.addColorStop(0, "#050b19"); ice.addColorStop(0.45, "#0d2438"); ice.addColorStop(1, "#0b1a2d");
+    } else if (isCircuit) {
+      ice.addColorStop(0, "#030d0b"); ice.addColorStop(0.55, "#092720"); ice.addColorStop(1, "#041411");
+    } else if (isTarn) {
+      ice.addColorStop(0, "#1c3152"); ice.addColorStop(0.55, "#c58d60"); ice.addColorStop(1, "#2a3b4c");
+    } else {
+      ice.addColorStop(0, "#536c99"); ice.addColorStop(0.6, "#bedfee"); ice.addColorStop(1, "#7cbacc");
+    }
     ctx.fillStyle = ice; ctx.fillRect(0, 0, w, h);
+    if (isAurora) {
+      ctx.save();
+      for (let i = 0; i < 64; i++) {
+        const sx2 = ((i * 197.3) % 1000) / 1000 * w, sy2 = ((i * 89.7) % 1000) / 1000 * h * .44;
+        ctx.fillStyle = i % 5 === 0 ? "#d9f4ffcc" : "#b8dcff88";
+        ctx.beginPath(); ctx.arc(sx2, sy2, i % 7 === 0 ? 1.6 : 1, 0, Math.PI * 2); ctx.fill();
+      }
+      const phase = this.effects.reducedMotion ? 0 : s.tick * .018;
+      for (let r = 0; r < 2; r++) {
+        const grad = ctx.createLinearGradient(0, h * .04, w, h * .34);
+        grad.addColorStop(0, r === 0 ? "#3df5c400" : "#8a7cff00");
+        grad.addColorStop(.5, r === 0 ? "#4affc842" : "#9c88ff36");
+        grad.addColorStop(1, "#3df5c400");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0, h * (.14 + r * .07));
+        for (let x = 0; x <= w; x += Math.max(40, w / 12)) {
+          ctx.lineTo(x, h * (.12 + r * .06) + Math.sin(x * .005 + phase + r * 1.6) * h * .045);
+        }
+        ctx.lineTo(w, h * (.30 + r * .06)); ctx.lineTo(0, h * (.30 + r * .06)); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
     ctx.save(); ctx.transform(...matrix);
-    // A dark apron frames a luminous sheet; all surface details stay in world space.
+    // A dark apron (or snowbank on the alpine tarn) frames the sheet; all surface details stay in world space.
     ctx.beginPath(); ctx.roundRect(-32, -14, 64, 64, 12);
-    ctx.fillStyle = "#45566f"; ctx.fill();
-    ctx.strokeStyle = "#72869f"; ctx.lineWidth = .22; ctx.stroke();
+    ctx.fillStyle = isCircuit ? "#0b221a" : isAurora ? "#101b32" : isTarn ? "#d8d3cc" : "#45566f"; ctx.fill();
+    ctx.strokeStyle = isCircuit ? "#e6b84c" : isAurora ? "#68f2d888" : isTarn ? "#e7c59d" : "#72869f"; ctx.lineWidth = .22; ctx.stroke();
     ctx.save();
     ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.clip();
     const surface = ctx.createLinearGradient(-28, -10, 28, 46);
-    surface.addColorStop(0, "#d5f5ff"); surface.addColorStop(.45, "#a8d5ef");
-    surface.addColorStop(.72, "#e6ddff"); surface.addColorStop(1, "#91cadc");
+    if (isCircuit) {
+      surface.addColorStop(0, "#051a13"); surface.addColorStop(.5, "#08291e");
+      surface.addColorStop(1, "#041610");
+    } else if (isAurora) {
+      surface.addColorStop(0, "#0d2238"); surface.addColorStop(.5, "#15364f");
+      surface.addColorStop(1, "#11243f");
+    } else if (isTarn) {
+      surface.addColorStop(0, "#0b1d2e"); surface.addColorStop(.5, "#112c3e");
+      surface.addColorStop(.82, "#193647"); surface.addColorStop(1, "#0d2233");
+    } else {
+      surface.addColorStop(0, "#d5f5ff"); surface.addColorStop(.45, "#a8d5ef");
+      surface.addColorStop(.72, "#e6ddff"); surface.addColorStop(1, "#91cadc");
+    }
     ctx.fillStyle = surface; ctx.fillRect(-28, -10, 56, 56);
-    for (const x of [-19, 0, 19]) {
-      const glow = ctx.createRadialGradient(x, 18, 0, x, 18, 20);
-      glow.addColorStop(0, "#ffffff70"); glow.addColorStop(1, "#ffffff00");
-      ctx.fillStyle = glow; ctx.fillRect(x - 20, -2, 40, 40);
-      ctx.save(); ctx.translate(x, 18); ctx.rotate(-.22);
-      ctx.fillStyle = "#ffffff28"; ctx.fillRect(-.3, -26, .6, 52);
-      ctx.fillStyle = "#ffffff14"; ctx.fillRect(-1.2, -26, 2.4, 52); ctx.restore();
+    if (isCircuit) {
+      // Emerald PCB gold trace grid & differential lanes.
+      ctx.strokeStyle = "#e6b84c55"; ctx.lineWidth = .09;
+      for (let gx = -24; gx <= 24; gx += 4) { ctx.beginPath(); ctx.moveTo(gx, -10); ctx.lineTo(gx, 46); ctx.stroke(); }
+      for (let gy = -8; gy <= 44; gy += 4) { ctx.beginPath(); ctx.moveTo(-28, gy); ctx.lineTo(28, gy); ctx.stroke(); }
+      ctx.strokeStyle = "#3ef2ff55"; ctx.lineWidth = .14;
+      ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(0, 46); ctx.moveTo(-28, 18); ctx.lineTo(28, 18); ctx.stroke();
+    } else if (isAurora) {
+      const auraGlow = ctx.createRadialGradient(0, 18, 2, 0, 18, 34);
+      auraGlow.addColorStop(0, "#4affc82a"); auraGlow.addColorStop(.6, "#9c88ff1e"); auraGlow.addColorStop(1, "#0d223800");
+      ctx.fillStyle = auraGlow; ctx.fillRect(-28, -10, 56, 56);
+    } else if (isTarn) {
+      // Golden-hour horizon sheen and trapped methane bubbles scattered beneath the black glass.
+      const sheen = ctx.createRadialGradient(-8, 30, 2, -4, 24, 38);
+      sheen.addColorStop(0, "#f2c18a28"); sheen.addColorStop(1, "#0a1c2a00");
+      ctx.fillStyle = sheen; ctx.fillRect(-28, -10, 56, 56);
+      ctx.fillStyle = "#cfe7f338";
+      for (let i = 0; i < 48; i++) {
+        const bx = ((i * 19.37) % 52) - 26, by = ((i * 13.71) % 52) - 8;
+        ctx.beginPath(); ctx.arc(bx, by, .12 + (i % 4) * .06, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      for (const x of [-19, 0, 19]) {
+        const glow = ctx.createRadialGradient(x, 18, 0, x, 18, 20);
+        glow.addColorStop(0, "#ffffff70"); glow.addColorStop(1, "#ffffff00");
+        ctx.fillStyle = glow; ctx.fillRect(x - 20, -2, 40, 40);
+        ctx.save(); ctx.translate(x, 18); ctx.rotate(-.22);
+        ctx.fillStyle = "#ffffff28"; ctx.fillRect(-.3, -26, .6, 52);
+        ctx.fillStyle = "#ffffff14"; ctx.fillRect(-1.2, -26, 2.4, 52); ctx.restore();
+      }
+      // Fixed resurfacing arcs avoid random shimmer as the camera moves.
+      ctx.lineWidth = .018; ctx.strokeStyle = "#527f9720";
+      for (let i = 0; i < 64; i++) {
+        const x = ((i * 17.31) % 56) - 28, y = ((i * 11.73) % 56) - 10;
+        ctx.beginPath(); ctx.ellipse(x, y, 2 + i % 5, .5 + i % 3, i * .7, .2, 2.5); ctx.stroke();
+      }
+      // Ice etchings, centre circle and boards establish scale and direction.
+      ctx.lineWidth = 0.015; ctx.strokeStyle = "#739daa25";
+      const radius = Math.max(w, h * 2) / scale;
+      for (let x = Math.floor(cx - radius); x < cx + radius; x += 2) {
+        ctx.beginPath(); ctx.moveTo(x, cy - radius); ctx.lineTo(x + 8, cy + radius); ctx.stroke();
+      }
+      ctx.strokeStyle = "#618d9c35"; ctx.lineWidth = 0.08;
+      ctx.beginPath(); ctx.arc(0, 18, 18, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([0.3, 0.8]); ctx.lineWidth = 0.025;
+      ctx.beginPath(); ctx.arc(0, 18, 22, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = "#839ab34a"; ctx.lineWidth = 0.12;
+      for (const y of [0, 18, 36]) { ctx.beginPath(); ctx.moveTo(-26, y); ctx.lineTo(26, y); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 18, 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.save(); ctx.translate(0, 18); ctx.scale(1, -1);
+      ctx.fillStyle = "#476c8a40"; ctx.textAlign = "center";
+      ctx.font = "700 1.15px system-ui"; ctx.fillText("E D G E W O R K", 0, .3);
+      ctx.font = "500 .35px system-ui"; ctx.fillText("T H E   I C E   R E M E M B E R S", 0, 1.2);
+      ctx.restore();
     }
-    // Fixed resurfacing arcs avoid random shimmer as the camera moves.
-    ctx.lineWidth = .018; ctx.strokeStyle = "#527f9720";
-    for (let i = 0; i < 64; i++) {
-      const x = ((i * 17.31) % 56) - 28, y = ((i * 11.73) % 56) - 10;
-      ctx.beginPath(); ctx.ellipse(x, y, 2 + i % 5, .5 + i % 3, i * .7, .2, 2.5); ctx.stroke();
-    }
-    // Ice etchings, centre circle and boards establish scale and direction.
-    ctx.lineWidth = 0.015; ctx.strokeStyle = "#739daa25";
-    const radius = Math.max(w, h * 2) / scale;
-    for (let x = Math.floor(cx - radius); x < cx + radius; x += 2) {
-      ctx.beginPath(); ctx.moveTo(x, cy - radius); ctx.lineTo(x + 8, cy + radius); ctx.stroke();
-    }
-    ctx.strokeStyle = "#618d9c35"; ctx.lineWidth = 0.08;
-    ctx.beginPath(); ctx.arc(0, 18, 18, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([0.3, 0.8]); ctx.lineWidth = 0.025;
-    ctx.beginPath(); ctx.arc(0, 18, 22, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = "#839ab34a"; ctx.lineWidth = 0.12;
-    for (const y of [0, 18, 36]) { ctx.beginPath(); ctx.moveTo(-26, y); ctx.lineTo(26, y); ctx.stroke(); }
-    ctx.beginPath(); ctx.arc(0, 18, 4, 0, Math.PI * 2); ctx.stroke();
-    ctx.save(); ctx.translate(0, 18); ctx.scale(1, -1);
-    ctx.fillStyle = "#476c8a40"; ctx.textAlign = "center";
-    ctx.font = "700 1.15px system-ui"; ctx.fillText("E D G E W O R K", 0, .3);
-    ctx.font = "500 .35px system-ui"; ctx.fillText("T H E   I C E   R E M E M B E R S", 0, 1.2);
-    ctx.restore();
     ctx.restore(); // Ice clipping; objects and blade trails keep their own bounds.
-    ctx.strokeStyle = "#526c8866"; ctx.lineWidth = 0.45;
+    ctx.strokeStyle = isTarn ? "#e7c59d77" : "#526c8866"; ctx.lineWidth = 0.45;
     ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.stroke();
-    ctx.strokeStyle = "#f9ffff"; ctx.lineWidth = 0.15; ctx.stroke();
+    ctx.strokeStyle = isTarn ? "#f3ebe2" : "#f9ffff"; ctx.lineWidth = 0.15; ctx.stroke();
     if(rookie) {
       ctx.beginPath();ctx.arc(0,18,18,-Math.PI/2,Math.PI/6);ctx.strokeStyle="#9f7acc20";ctx.lineWidth=7.2;ctx.stroke();
       ctx.setLineDash([.4,.6]);ctx.strokeStyle="#85659a88";ctx.lineWidth=.045;ctx.stroke();ctx.setLineDash([]);
-      if(!rookie.done){const g=rookie.target;ctx.beginPath();ctx.arc(g.x,g.y,3.3,0,Math.PI*2);ctx.fillStyle="#62bf8b28";ctx.fill();ctx.strokeStyle="#4a987b";ctx.lineWidth=.06;ctx.stroke();}
+      if(!rookie.done){
+        const g=rookie.target, pulse=3.3+Math.sin(s.tick*.045)*.45, jump=!!g.jump;
+        ctx.beginPath();ctx.arc(g.x,g.y,pulse,0,Math.PI*2);ctx.fillStyle=jump?"#d9a5f330":"#62bf8b28";ctx.fill();ctx.strokeStyle=jump?"#b48ed3":"#4a987b";ctx.lineWidth=.06;ctx.stroke();
+        ctx.beginPath();ctx.arc(g.x,g.y,pulse+1.1,0,Math.PI*2);ctx.strokeStyle=jump?"#e7c8ff55":"#b8f0ce44";ctx.lineWidth=.035;ctx.stroke();
+      }
     }
     if(playground) for(const goal of TARGETS){
       ctx.beginPath();ctx.arc(goal.x,goal.y,2.4,0,Math.PI*2);ctx.fillStyle="#f4c45c25";ctx.fill();ctx.strokeStyle="#b78735";ctx.lineWidth=.1;ctx.stroke();
@@ -117,12 +200,57 @@ export class SkateScene {
         if (v.contact && touching) ctx.lineTo(v.x,v.y); else ctx.moveTo(v.x,v.y);
         touching = v.contact;
       }
-      ctx.strokeStyle = "#458baf65"; ctx.lineWidth = 0.035; ctx.stroke();
-      ctx.strokeStyle = "#ffffff99"; ctx.lineWidth = 0.012; ctx.stroke();
+      ctx.strokeStyle = isTarn ? "#d8eef7b0" : "#458baf65"; ctx.lineWidth = isTarn ? 0.05 : 0.035; ctx.stroke();
+      ctx.strokeStyle = isTarn ? "#ffffffd8" : "#ffffff99"; ctx.lineWidth = isTarn ? 0.02 : 0.012; ctx.stroke();
     }
-    // A lesson's travel targets (game/tutorial.ts): each ring is the reach its step measures; a cone to go round.
+    // Natural-ice granite erratics (Venue.stones): frosted ice halo, granite body, and windward snow cap.
+    if (venue?.stones?.length) {
+      for (const st of venue.stones) {
+        ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 1.28, 0, Math.PI * 2);
+        ctx.fillStyle = "#dceaf222"; ctx.fill();
+        ctx.strokeStyle = "#d4e6f245"; ctx.lineWidth = 0.05; ctx.setLineDash([0.2, 0.35]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fillStyle = "#48515c"; ctx.fill();
+        ctx.strokeStyle = "#c9d4deaa"; ctx.lineWidth = 0.1; ctx.stroke();
+        ctx.beginPath(); ctx.arc(st.x - st.r * 0.18, st.y + st.r * 0.18, st.r * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = "#e6dfd488"; ctx.fill();
+      }
+    }
+    // A lesson's travel targets (game/tutorial.ts): each ring is the reach its step measures; a cone to go round;
+    // bubble targets render as frozen methane bubble clusters beneath the glass ice.
+    if (aurora) {
+      AURORA_GATES.forEach((g, i) => {
+        const active = i === aurora.index && !aurora.done;
+        ctx.beginPath(); ctx.arc(g.x, g.y, active ? 2.4 : 1.7, 0, Math.PI * 2);
+        ctx.fillStyle = i < aurora.index ? "#5bf2c835" : active ? "#74ffe455" : "#9c88ff24"; ctx.fill();
+        ctx.strokeStyle = i < aurora.index ? "#5bf2c8" : active ? "#a8fff0" : "#a898ff88"; ctx.lineWidth = active ? .18 : .09; ctx.stroke();
+      });
+    }
+    if (circuit) {
+      CIRCUIT_NODES.forEach((n, i) => {
+        const active = i === circuit.index && !circuit.done;
+        ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.fillStyle = i < circuit.index ? "#f0c25033" : active ? "#3ef2ff40" : "#227a6c22"; ctx.fill();
+        ctx.strokeStyle = i < circuit.index ? "#f0c250" : active ? (n.kind === "jump" ? "#ffbe42" : "#44f5ff") : "#368a7a88";
+        ctx.lineWidth = active ? .20 : .10; ctx.stroke();
+      });
+    }
     if (lesson) lesson.targets.forEach(t => {
-      const next = t === lesson.next, cone = t.kind === "cone";
+      const next = t === lesson.next, cone = t.kind === "cone", bubble = t.kind === "bubble";
+      if (bubble) {
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+        ctx.setLineDash([0.22, 0.34]);
+        ctx.strokeStyle = next ? "#f5d49acc" : "#cfe6f480"; ctx.lineWidth = next ? 0.14 : 0.08; ctx.stroke();
+        ctx.setLineDash([]);
+        const count = Math.max(10, Math.round(t.r * 5));
+        ctx.fillStyle = next ? "#fff0d6cc" : "#d9edf888";
+        for (let bi = 0; bi < count; bi++) {
+          const a = (bi / count) * Math.PI * 2 + (bi % 3) * 0.04;
+          const dr = t.r + ((bi % 3) - 1) * 0.16;
+          ctx.beginPath(); ctx.arc(t.x + Math.cos(a) * dr, t.y + Math.sin(a) * dr, 0.08 + (bi % 3) * 0.04, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
       ctx.beginPath(); ctx.arc(t.x, t.y, cone ? 0.35 : t.r, 0, Math.PI * 2);
       ctx.fillStyle = cone ? "#e3934ecc" : next ? "#e8ab4433" : "#7085a740"; ctx.fill();
       ctx.strokeStyle = cone ? "#a85a20" : next ? "#b77b28" : "#5d7390"; ctx.lineWidth = 0.08; ctx.stroke();
@@ -209,15 +337,18 @@ export class SkateScene {
     }
     // The figure, for the player and for the ghost (game/ghost.ts) alike.
     const figure = (s: SkaterState, skin: Skin, low: boolean) => {
-      const { body: b, elbows } = performancePose(s, p, this.effects.reducedMotion);
+      const rendered = performancePose(s, p, this.effects.reducedMotion);
+      if (skin === this.skin) this.stepArms.apply(rendered, s, this.stepMotion);
+      const { body: b, elbows } = rendered;
       if (low) {
-        // Pose overlay only: actual blade contacts and knee compression remain physical.
-        b.shoulder = { x:b.hip.x - s.heading.x * 0.48, y:b.hip.y - s.heading.y * 0.48, z:b.hip.z + 0.05 };
-        b.head = { x:b.shoulder.x - s.heading.x * 0.2, y:b.shoulder.y - s.heading.y * 0.2, z:b.shoulder.z + 0.07 };
+        // Keep the closing pose upright so the shoulders stay connected to the
+        // torso; the old cantilever put the shoulder line almost at hip height.
+        b.shoulder = { x:b.hip.x - s.heading.x * 0.16, y:b.hip.y - s.heading.y * 0.16, z:b.hip.z + 0.44 };
+        b.head = { x:b.shoulder.x - s.heading.x * 0.07, y:b.shoulder.y - s.heading.y * 0.07, z:b.shoulder.z + 0.23 };
         for (let i = 0; i < 2; i++) {
           const side = i ? -1 : 1;
           b.shoulders[i] = { x:b.shoulder.x - s.heading.y * side * 0.18, y:b.shoulder.y + s.heading.x * side * 0.18, z:b.shoulder.z };
-          b.hands[i] = { x:b.shoulders[i].x - s.heading.y * side * 0.45, y:b.shoulders[i].y + s.heading.x * side * 0.45, z:b.shoulder.z - 0.1 };
+          b.hands[i] = { x:b.shoulders[i].x - s.heading.y * side * 0.43, y:b.shoulders[i].y + s.heading.x * side * 0.43, z:b.shoulder.z + 0.04 };
         }
       }
       if (!s.fallen) this.fallSides.delete(s);
@@ -323,6 +454,31 @@ export class SkateScene {
       ctx.fillStyle = "#dff4ff"; ctx.fillText(label, gx, gy - 3); ctx.restore();
     }
     figure(s, this.skin, low);
+    if (aurora) {
+      // Translucent Aurora constellation hologram companion beside the skater.
+      const c = aurora.companion;
+      const dir = { x: Math.cos(c.heading), y: Math.sin(c.heading) };
+      const side = { x: -dir.y, y: dir.x };
+      const pt = (x: number, y: number, z: number): [number, number] => project({ x, y, z: z + c.z });
+      const leanOff = Math.max(-1.2, Math.min(1.2, c.lean)) * .22;
+      const head = pt(c.x + side.x * leanOff, c.y + side.y * leanOff, 1.55);
+      const chest = pt(c.x + side.x * leanOff * .45, c.y + side.y * leanOff * .45, .98);
+      const hips = pt(c.x, c.y, .62);
+      const lFoot = pt(c.x + side.x * .23 + dir.x * .28, c.y + side.y * .23 + dir.y * .28, .08);
+      const rFoot = pt(c.x - side.x * .23 - dir.x * .16, c.y - side.y * .23 - dir.y * .16, .08);
+      const reach = .35 + Math.max(0, Math.min(1.2, c.arms)) * .38;
+      const lHand = pt(c.x + side.x * reach + dir.x * .08, c.y + side.y * reach + dir.y * .08, 1.06);
+      const rHand = pt(c.x - side.x * reach + dir.x * .08, c.y - side.y * reach + dir.y * .08, 1.06);
+      ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = .62;
+      const stroke = (a: [number, number], b: [number, number], col: string, w0: number) => {
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w0 * scale); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      };
+      stroke(chest, hips, "#a9fff0", .12); stroke(chest, lHand, "#b5eaff", .08); stroke(chest, rHand, "#b5eaff", .08);
+      stroke(hips, lFoot, "#8fffe4", .1); stroke(hips, rFoot, "#8fffe4", .1);
+      ctx.fillStyle = "#d8ffff"; ctx.beginPath(); ctx.arc(head[0], head[1], Math.max(2, scale * .12), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
     const [sx, sy] = project({ ...s.pos, z: 0 });
     ctx.save();
     for (const particle of this.effects.particles) {
@@ -340,8 +496,8 @@ export class SkateScene {
     }
     ctx.restore();
     const lessonDest = lesson?.next && lesson.next.kind !== "cone" ? lesson.next : null;
-    if (target !== null || (rookie && !rookie.done) || lessonDest) {
-      const dest=lessonDest ?? (rookie && !rookie.done ? rookie.target : LIGHTS[target!]), [tx,ty]=project({...dest,z:.4});
+    if (target !== null || (rookie && !rookie.done) || (aurora && !aurora.done) || (circuit && !circuit.done) || lessonDest) {
+      const dest=lessonDest ?? (aurora && !aurora.done ? aurora.target : circuit && !circuit.done ? circuit.target : rookie && !rookie.done ? rookie.target : LIGHTS[target!]), [tx,ty]=project({...dest,z:.4});
       const ax=Math.max(35,Math.min(w-35,tx)), ay=Math.max(140,Math.min(h-160,ty));
       ctx.fillStyle="#95601b";ctx.textAlign="center";ctx.font="700 13px system-ui";
       ctx.fillText(`◆ ${Math.round(Math.hypot(dest.x-s.pos.x,dest.y-s.pos.y))} m`,ax,ay);
@@ -405,6 +561,8 @@ export class SkateScene {
       ctx.strokeStyle="#91b4c266";ctx.lineWidth=1;ctx.beginPath();ctx.arc(mx,my,42,0,Math.PI*2);ctx.stroke();
       if(playground){for(let i=0;i<SNOWFLAKES.length;i++){if(playground.flakes[i]>0)continue;const t=SNOWFLAKES[i];ctx.fillStyle="#a8edfa";ctx.fillRect(mx+t.x*2-1,my-(t.y-18)*2-1,3,3);}}
       if(rookie){ROOKIE_GATES.forEach((g,i)=>{ctx.fillStyle=i<rookie.index?"#7bccaa":g.jump?"#d9a5f3":"#9cadc4";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
+      if(aurora){AURORA_GATES.forEach((g,i)=>{ctx.fillStyle=i<aurora.index?"#8effdc":"#c4b5ff";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
+      if(circuit){CIRCUIT_NODES.forEach((n,i)=>{ctx.fillStyle=i<circuit.index?"#f0c250":"#44f5ff";ctx.beginPath();ctx.arc(mx+n.x*2,my-(n.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
       if(target!==null){const t=LIGHTS[target];ctx.fillStyle="#ffd082";ctx.beginPath();ctx.arc(mx+t.x*2,my-(t.y-18)*2,4,0,Math.PI*2);ctx.fill();}
       if(ghost&&ghost.alpha>.02){ctx.fillStyle="#dff4ffaa";ctx.beginPath();ctx.arc(mx+Math.max(-65,Math.min(65,ghost.s.pos.x*2)),my-Math.max(-53,Math.min(53,(ghost.s.pos.y-18)*2)),3.5,0,Math.PI*2);ctx.fill();}
       ctx.fillStyle="#d4c3ff";ctx.beginPath();ctx.arc(mx+Math.max(-65,Math.min(65,s.pos.x*2)),my-Math.max(-53,Math.min(53,(s.pos.y-18)*2)),4,0,Math.PI*2);ctx.fill();

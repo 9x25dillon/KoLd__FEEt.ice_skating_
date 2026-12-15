@@ -5,12 +5,31 @@ import {setupParams} from '../runtime/game/setups.js';
 import {CareerState} from '../runtime/game/career.js';
 import {createState,step} from '../runtime/sim/solver.js';
 import {IceGrid} from '../runtime/sim/ice.js';
-import {NEUTRAL_INPUT,MOVE,TURN_KIND} from '../runtime/sim/types.js';
+import {NEUTRAL_INPUT,MOVE,TURN_KIND,EVENT} from '../runtime/sim/types.js';
 import {verifyReplay,parseReplay} from '../runtime/sim/replay.js';
 import {JUMP_PHASE} from '../runtime/sim/jump.js';
 import {readFileSync} from 'node:fs';
 import {STEPS as STEPS_FOR_TESTS} from '../runtime/game/tutorial.js';
 import {createHash} from 'node:crypto';
+
+test('free skate says what happened after a landing or a fall (game/practicenote.ts), once each, and no other mode does',()=>{
+ const e=new IceEngine();
+ let f=e.start({mode:'free'});
+ assert.equal(f.practiceNote,null,'a run starts with nothing to say');
+ const t=e.state.tick;
+ e.state.landed={...e.state.landed,tick:t+1,turned:1.02,shortBy:0,fall:false,stepOut:false,twoFoot:false};
+ f=e.advance(emptyControls(),1);
+ assert.deepEqual(f.practiceNote,{tick:t+1,title:'CLEAN LANDING',detail:'1.02 rotations'});
+ e.state.fallen=true;e.state.fallReason=3;
+ f=e.advance(emptyControls(),1);
+ assert.deepEqual(f.practiceNote,{tick:e.state.tick,title:'DOWN',detail:'the toe pick caught the ice'});
+ const once=f.practiceNote.tick;
+ f=e.advance(emptyControls(),2);
+ assert.equal(f.practiceNote.tick,once,'still down is the same fall');
+ e.start({mode:'career',event:0});
+ e.state.landed={...e.state.landed,tick:e.state.tick+1};
+ assert.equal(e.advance(emptyControls(),1).practiceNote,null,'a program is not practice ice');
+});
 
 test('Godot host executes the exact Ice Lab solver across 240 input ticks',()=>{
  // A reference sheet of its own, the same shape engine.mjs gives its live
@@ -40,6 +59,22 @@ test('a completed spin reaches snapshot().spinLevel, the free-skate readout game
  assert.notEqual(e.state.move,MOVE.Spin,'the spin has been released and exited');
  const level=e.snapshot().spinLevel;
  assert.ok(level>=0&&level<=4,`spinLevel should be a real, scored level, got ${level}`);
+});
+
+test('the frame carries game/footprep.ts beside the support signal',()=>{
+ // Presentation only: skater.gd poses the free foot from it; nothing reads it back.
+ const e=new IceEngine();
+ for(let i=0;i<120;i++)e.tick({...NEUTRAL_INPUT,weight:0,lean:.3,knee:.5});
+ const snap=e.snapshot();
+ assert.ok(Array.isArray(snap.footPrep)&&snap.footPrep.length===2);
+ for(const p of snap.footPrep){
+  assert.ok(['none','beside','cross','under','held'].includes(p.pose));
+  assert.ok(p.weight>=0&&p.weight<=1&&Number.isFinite(p.at.x)&&Number.isFinite(p.at.y)&&Number.isFinite(p.lift));
+ }
+ // On one foot with nothing pushed, the carrying blade is never prepared.
+ assert.equal(snap.footPrep[0].pose,'none');
+ const json=JSON.parse(JSON.stringify(snap));
+ assert.deepEqual(json.footPrep,snap.footPrep,'survives the wire as plain JSON');
 });
 
 test("a turn's own kind reaches snapshot().move — the bridge used to say the bare 'Turn' for all six",()=>{
@@ -147,7 +182,8 @@ test('a step sequence is a real, composer-authorable element (sim/stepLevel.ts)'
  const hello=e.catalog();
  assert.ok(Object.hasOwn(hello.elements,'step'),'ELEMENTS.step must reach the catalog the Composer picker reads');
  // Costumes are the browser's own SKINS data, not a Godot copy: scripts/skater.gd recolours from these.
- assert.deepEqual(hello.skins.map(k=>k.id),['violet','aurora','solstice','northlight']);
+ // The four originals lead the list in order; the collections (#104) follow them.
+ assert.deepEqual(hello.skins.slice(0,4).map(k=>k.id),['violet','aurora','solstice','northlight']);
  for(const k of hello.skins)for(const f of ['bodice','skirt','sleeve','trim','hair','skin','tights'])assert.match(k[f],/^#[0-9a-f]{6}$/,`${k.id}.${f}`);
  const snap=e.start({mode:'composer',sequence:['step']});
  assert.equal(snap.routine.sequence[0],'step');
@@ -325,7 +361,8 @@ test('career prompts follow the setup, and every stat can be trained',()=>{
  assert.match(f.recover,/Snap a trigger/);
  e.configure({setup:'explorer'});
  assert.match(e.start({mode:'career',event:0}).routine.how,/A \/ Cross/);
- assert.deepEqual(e.snapshot().career.floors,[0,50.5,51.35,51.9,52.5]);
+ // Re-derived 2026-11-23 with the re-weighted overall (tools/ice-lab/game/career.ts EVENT_FLOORS).
+ assert.deepEqual(e.snapshot().career.floors,[0,50.45,51.15,51.65,52.15,52.6,53.1,53.35,53.8,54.3]);
  assert.equal(e.snapshot().career.locks[0],'');
  e.career.profile={...e.career.profile,xp:1000};
  e.train('stamina');assert.equal(e.career.profile.stats.stamina,51);
@@ -428,7 +465,10 @@ test('the season has its story: chapters in the catalog, the coach in the snapsh
  const story=e.catalog().story;
  assert.equal(story.chapters.length,e.catalog().events.length);
  assert.equal(story.coach.name,'Mara Ellison');
- assert.equal(story.cast[0].name,'Remi Castellan');
+ // Both seasons' field, best first: the national champion joins in season two.
+ assert.deepEqual(story.cast.slice(0,2).map(c=>[c.name,c.season]),[['Teodora Wynn',2],['Remi Castellan',1]]);
+ assert.deepEqual(story.seasons.map(x=>x.title),['Your first season','The Nationals season']);
+ assert.equal(e.snapshot().career.seasonNumber,1);
  const advice=e.snapshot().career.advice;
  assert.ok(Array.isArray(advice)&&advice.length>=1&&advice.length<=2,JSON.stringify(advice));
  // A career run that ends tells its chapter's ending; free skate tells none.
@@ -447,7 +487,7 @@ test('the choreographer dances on the snapshot: a landing names its exit and the
  e.start({mode:'free'});
  assert.equal(e.snapshot().choreo.style,'showman');
  assert.throws(()=>e.configure({style:'disco'}),/Unknown style/);
- assert.deepEqual(e.catalog().styles.map(s=>s.id),['classical','contemporary','athletic','showman']);
+ assert.deepEqual(e.catalog().choreoStyles.map(s=>s.id),['classical','contemporary','athletic','showman']);
  // A clean triple Lutz, as the solver would leave it: the exit, the call, the GOE.
  e.state.landed={...e.state.landed,tick:e.state.tick+1,kind:4,revolutions:3,turned:3,landingQuality:.92,takeoffQuality:.8,height:.3,airTime:.5};
  e.tick({...NEUTRAL_INPUT});
@@ -498,4 +538,236 @@ test('the instant replay: a program names its highlight, and a replay seeks to i
  assert.equal(s.state.tick,120);
  assert.ok(at>120);
  assert.throws(()=>new IceEngine().seek(10),/Start a replay first/);
+});
+test('season two: the gala places nobody, and its result carries season two\'s last words',()=>{
+ const e=new IceEngine();
+ // Season one done, and a skater whose overall clears every floor.
+ e.career.medals=e.career.medals.map((_,i)=>i<9?2:0);
+ e.career.profile={...e.career.profile,stats:{strength:60,spring:60,edgeControl:60,balance:60,stamina:60}};
+ assert.equal(e.career.unlocked,9);
+ assert.equal(e.snapshot().career.seasonNumber,2);
+ assert.equal(e.snapshot().career.season.length,7,'six rivals and you');
+ e.configure({setup:null,scheme:1,beginner:true,cruise:true});e.start({mode:'career',event:9});
+ // Finished by fiat: every element done, the program's time run out.
+ e.routine.index=e.routine.event.routine.length;e.routine.elapsed=e.routine.event.seconds;
+ e.advance(emptyControls(),1,false);
+ const r=e.snapshot().result;
+ assert.equal(r.standings,null,'an exhibition places nobody');
+ assert.equal(r.podium,null,'and stands nobody on a podium');
+ assert.ok(r.story.length>40);
+ assert.match(r.finale,/Grand Prix|Nationals|two seasons/i,r.finale);
+});
+
+test('the warm-up group: the field skates with you, no program runs, and the program starts fresh after',()=>{
+ const e=new IceEngine(),still={hardware:{axes:[0,0,0,0],buttons:Array(16).fill(0),keys:[],connected:true}};
+ e.configure({setup:'simulation',beginner:false,cruise:false});
+ let f=e.start({mode:'career',event:0,warmup:true,warmupSeconds:4});
+ assert.equal(f.warmup.skaters.length,5,'season one: five rivals');
+ assert.deepEqual(f.warmup.skaters.map(k=>k.name).sort(),['Ansa Merrow','Katya Vell','Lio Tarrant','Noor Ashdown','Remi Castellan']);
+ assert.equal(f.routine,null,'no program during the warm-up');
+ const at=f.warmup.skaters[0].state.pos;
+ f=e.advance(still,12,false);
+ assert.notDeepEqual(f.warmup.skaters[0].state.pos,at,'they skate');
+ for(let i=0;i<60&&e.warmup;i++)f=e.advance(still,12,false);
+ assert.equal(f.warmup,null,'it ends on its own');
+ assert.ok(f.routine,'and the program begins');
+ assert.equal(e.recorder.ticks,0,'its replay holds none of the warm-up');
+ // Season two's field has six, and a skipped warm-up starts the program at once.
+ e.career.medals=e.career.medals.map((_,i)=>i<5?2:0);
+ e.career.profile={...e.career.profile,stats:{strength:60,spring:60,edgeControl:60,balance:60,stamina:60}};
+ f=e.start({mode:'career',event:5,warmup:true});
+ assert.equal(f.warmup.skaters.length,6);
+ f=e.endWarmup();
+ assert.equal(f.warmup,null);assert.ok(f.routine);
+ assert.throws(()=>e.endWarmup(),/No warm-up/);
+ assert.equal(e.start({mode:'career',event:0}).warmup,null,'off unless asked');
+});
+
+test('the motion library reaches the client: its index in the catalog, a clip by id, a style laid over a track',()=>{
+ const e=new IceEngine(),m=e.catalog().motion;
+ assert.ok(m.counts.fall>=50&&m.counts.total>=300&&m.counts.styles>=15,JSON.stringify(m.counts));
+ assert.ok(m.clips.some(c=>c.id==='SP_Camel_Basic'));
+ const c=e.motionClip('fall.hip-slide.brace.left');
+ assert.ok(c.keys.length>=3&&c.keys.at(-1).pose.pelvis<0.3);
+ assert.throws(()=>e.motionClip('nope'),/Unknown motion clip/);
+ const laid=e.choreograph({style:'classical',track:0,seconds:150,seed:3});
+ assert.equal(laid.style,'classical');
+ assert.ok(laid.cues.length>10&&laid.cues.every(x=>m.clips.some(c=>c.id===x.clip)));
+ assert.ok(laid.cues.at(-1).at<150);
+ assert.equal(laid.suggested.length,5);
+ assert.throws(()=>e.choreograph({style:'nope'}),/Unknown dance style/);
+});
+
+test('a career result carries its podium: the top three as standing sim states on their blocks',()=>{
+ const e=new IceEngine();
+ e.configure({setup:null,scheme:1,beginner:true,cruise:true});e.start({mode:'career',event:0});
+ e.routine.index=e.routine.event.routine.length;e.routine.elapsed=e.routine.event.seconds;
+ e.advance(emptyControls(),1,false);
+ const p=e.snapshot().result.podium;
+ assert.deepEqual(p.map(x=>x.place),[1,2,3]);
+ assert.deepEqual(p.map(x=>x.name),e.snapshot().result.standings.slice(0,3).map(x=>x.name));
+ assert.ok(p.every(x=>x.height>0&&!x.state.fallen&&x.state.pos.y===18));
+});
+
+test('a career event wears its own dance style over the Settings one, and moves nothing in the sim',()=>{
+ const run=(dance)=>{const e=new IceEngine();e.configure({setup:null,scheme:1,beginner:true,cruise:true,danceStyle:'waltz'});
+  if(dance!==undefined)e.careerDance(0,dance);
+  e.start({mode:'career',event:0});
+  for(let i=0;i<60;i++)e.advance({...emptyControls(),ly:-1,knee:.6,push:i%10<5},2,false);
+  return e;};
+ const settings=run(),own=run('tango'),back=run(null);
+ assert.equal(settings.snapshot().runDance,'waltz');
+ assert.equal(own.snapshot().runDance,'tango');
+ assert.equal(back.snapshot().runDance,'waltz');
+ assert.deepEqual(own.state,settings.state);assert.ok(Math.hypot(own.state.vel.x,own.state.vel.y)>0.3,'the skater moved');
+ assert.deepEqual(own.snapshot().career.dances.slice(0,2),['tango',null]);
+ // Only its own event: a free skate and the next event keep the Settings style.
+ own.start({mode:'free'});assert.equal(own.snapshot().runDance,'waltz');
+});
+
+test('career dances: refused when unknown, saved with the career, ranked for each event\'s music',()=>{
+ const e=new IceEngine();
+ assert.throws(()=>e.careerDance(0,'moonwalk'),/Unknown career event or dance style/);
+ assert.throws(()=>e.careerDance(99,'tango'),/Unknown career event or dance style/);
+ e.careerDance(1,'swing');
+ assert.equal(CareerState.restore(e.career.serialize()).dances[1],'swing');
+ const c=e.catalog(),snap=e.snapshot().career;
+ assert.equal(c.danceFits.length,c.tracks.length);
+ assert.ok(c.danceFits.every(r=>r.length===c.motion.styles.length&&r.every((x,i)=>i===0||r[i-1].fit>=x.fit)));
+ assert.equal(snap.eventTracks.length,snap.dances.length);
+ e.configure({track:1});assert.ok(e.snapshot().career.eventTracks.every(t=>t===1));
+});
+
+test('the podium names a clip for each place, and the bridge bakes it for the client',()=>{
+ const e=new IceEngine();
+ const p=e.podiumPreview(0,30).podium;
+ assert.deepEqual(p.map(x=>x.clip),['podium.wave','podium.flowers.mirror','podium.medal']);
+ const t=e.motionTrack({id:p[0].clip});
+ assert.equal(t.id,'podium.wave');assert.equal(t.loop,true);assert.equal(t.fps,30);
+ assert.ok(t.poses.length>=30&&t.poses.every(x=>x.pelvis>0.8&&x.seg.upperArmR));
+ assert.throws(()=>e.motionTrack({id:'nope'}),/Unknown motion clip/);
+ assert.equal(e.motionTrack({id:'podium.wave',fps:500}).fps,60,'clamped');
+});
+
+test('a kiss-and-cry preview for stills: the reaction its place would bring, a state to sit from, and nothing changed',()=>{
+ const e=new IceEngine(),before=JSON.stringify(e.snapshot());
+ const reaction=place=>e.kissCryPreview(place).kissAndCry.reaction;
+ assert.deepEqual([1,2,3,4].map(reaction),['joy','relief','relief','disappointed']);
+ const k=e.kissCryPreview().kissAndCry;
+ assert.deepEqual(k.sequence.map(x=>x.clip),['kc.wait','kc.joy','kc.wave']);
+ assert.deepEqual(k.coachSequence.map(x=>x.seconds),k.sequence.map(x=>x.seconds),'Mara keeps the skater\'s timings');
+ assert.ok(Number.isFinite(k.state.pos.x)&&Number.isFinite(k.state.heading.y));
+ assert.throws(()=>e.kissCryPreview(0),/A place/);
+ assert.equal(JSON.stringify(e.snapshot()),before);
+});
+
+test('a career result carries its kiss-and-cry: the wait, a reaction read off the result, and a state to sit from',()=>{
+ const e=new IceEngine();
+ e.configure({setup:null,scheme:1,beginner:true,cruise:true});e.start({mode:'career',event:0});
+ e.routine.index=e.routine.event.routine.length;e.routine.elapsed=e.routine.event.seconds;
+ e.advance(emptyControls(),1,false);
+ const r=e.snapshot().result,k=r.kissAndCry,you=r.standings.find(x=>x.you).place;
+ assert.equal(k.sequence[0].clip,'kc.wait');
+ assert.equal(k.reaction,you===1?'joy':you<=3?'relief':'disappointed','a first completion: the place decides');
+ assert.equal(k.sequence[1].clip,`kc.${k.reaction}`);
+ assert.ok(!k.state.fallen&&k.state.pos.y===18);
+ // A free skate has none.
+ e.start({mode:'free'});assert.equal(e.snapshot().result,null);
+});
+test('the double loop lesson places the skater at its entry for each try, and the measured pad lands it',()=>{
+ // tools/ice-lab/test/jump-lesson.test.ts's script, through the engine: the edge 1.3 s, a 0.317 s load with B
+ // then X, hands off (off the ice at tick 195, down at 265), soft knees, B then X on the landing.
+ const e=new IceEngine();
+ e.configure({setup:'explorer'});
+ assert.throws(()=>e.start({mode:'lesson',course:'doubleloop'}),/needs its own setup/);
+ e.configure({setup:'experimental'});
+ assert.ok(e.catalog().courses.some(c=>c.id==='doubleloop'));
+ assert.equal(e.start({mode:'lesson',course:'doubleloop'}).tutorial.title,'The double loop');
+ const h={axes:[0,0,0,0],buttons:Array(16).fill(0),keys:[],connected:true};
+ // Placed on the music (the first track, 54.3 bpm: under a beat's wait), keeping the run's clock:
+ // a fresh skater at the entry, gliding backward.
+ const spawn=e.state;let waited=0;
+ while(e.state===spawn&&waited<200){e.advance({hardware:h},1);waited++;}
+ assert.ok(waited<=Math.ceil(120*60/54.3),`waited ${waited} ticks`);
+ assert.deepEqual([e.state.pos.x,e.state.pos.y,e.state.vel.x,e.state.tick],[10,38,-6.6,waited]);
+ const B=1,X=2,LT=6,RT=7;let took=false,landedAt=-1;
+ for(let k=0;k<700&&!e.finished;k++){
+  const t=k/120;h.buttons.fill(0);h.axes=[0,0,0,0];
+  if(landedAt>=0){h.buttons[RT]=0.5;h.buttons[B]=1;if((k-landedAt)/120>=0.15){h.buttons[LT]=0.5;h.buttons[X]=1;}}
+  else if(took)h.buttons[RT]=0.7;
+  else{
+   if(k<2)h.buttons[B]=1;
+   h.axes[0]=h.axes[2]=-Math.min(1,t/0.5);
+   if(t<1.3+3/120)h.buttons[RT]=0.55;else if(t<1.3+3/120+0.317-1/120){h.buttons[RT]=1;h.buttons[t-(1.3+3/120)<0.1?B:X]=1;}
+  }
+  e.advance({hardware:h},1);
+  took=took||e.events.some(x=>x.type===EVENT.Takeoff);
+  if(landedAt<0&&e.state.landed.tick>=0)landedAt=k;
+ }
+ assert.equal(e.finished,true);
+ assert.match(e.result.detail,/^1\/1 steps · without a fall/);
+ assert.ok(Math.abs(e.state.landed.turned-2.030)<0.002,`turned ${e.state.landed.turned}`);
+ assert.deepEqual(e.career.lessons,['doubleloop']);
+ // A placed run is not recorded: a clip starts from the spawn, and this skater did not.
+ assert.equal(JSON.parse(e.exportReplay()).frames.length,0);
+ // A try that falls (the load held 0.4 s) is put back at the entry a moment later, with nothing pressed.
+ e.start({mode:'lesson',course:'doubleloop'});
+ h.buttons.fill(0);h.axes=[0,0,0,0];
+ const again=e.state;let n=0;
+ while(e.state===again&&n<200){e.advance({hardware:h},1);n++;}
+ const first=e.state;let fell=false;
+ for(let k=0;k<700&&e.state===first;k++){
+  const t=k/120;h.buttons.fill(0);h.axes=[0,0,0,0];
+  if(!fell){
+   if(k<2)h.buttons[B]=1;
+   h.axes[0]=h.axes[2]=-Math.min(1,t/0.5);
+   if(t<1.3+3/120)h.buttons[RT]=0.55;else if(t<1.3+3/120+0.4){h.buttons[RT]=1;h.buttons[t-(1.3+3/120)<0.1?B:X]=1;}
+  }
+  e.advance({hardware:h},1);fell=fell||e.state.fallen;
+ }
+ assert.equal(fell,true);
+ assert.notEqual(e.state,first,'a fresh skater');
+ assert.deepEqual([e.state.pos.x,e.state.pos.y,e.state.vel.x,e.state.fallen],[10,38,-6.6,false]);
+ assert.equal(e.snapshot().tutorial.index,0,'still the same step');
+});
+
+test('broadcast commentary stays silent in Free Skate, speaks in Career, and never alters replay digests',()=>{
+ const a=new IceEngine(),b=new IceEngine();
+ assert.ok(a.catalog().booth.play&&a.catalog().booth.color,'catalog exposes two-person booth');
+ assert.ok(a.catalog().posterThemes.length>=4,'catalog exposes poster themes');
+ a.start({mode:'free'});
+ for(let i=0;i<30;i++)a.advance({push:i%15===0},4);
+ assert.equal(a.snapshot().commentary,null,'free skate stays quiet');
+ a.configure({commentary:true});b.configure({commentary:false});
+ a.start({mode:'career',event:0});b.start({mode:'career',event:0});
+ for(let i=0;i<30;i++){a.advance({push:i%15===0},4);b.advance({push:i%15===0},4);}
+ const snapA=a.snapshot(),snapB=b.snapshot();
+ assert.ok(snapA.commentary&&snapA.commentary.text.length>0,'career mode emits broadcast commentary');
+ assert.equal(snapB.commentary,null,'disabling commentary silences the booth');
+ assert.deepEqual(a.state,b.state,'commentary never alters solver state');
+ assert.equal(a.exportReplay(),b.exportReplay(),'commentary never alters replay recording');
+});
+
+test('The Line poster export records real blade travel and emits valid XML-safe SVG',()=>{
+ const e=new IceEngine();
+ e.start({mode:'career',event:0});
+ for(let i=0;i<40;i++)e.advance({lean:0.45,push:i%12===0},6);
+ const poster=e.exportPoster({title:'First <Ice> & Line'});
+ assert.ok(poster.sampleCount>10,'recorded trace samples');
+ assert.ok(poster.coverage.totalDistanceM>5,'measured real travel distance');
+ assert.ok(poster.svg.startsWith('<svg ')&&poster.svg.endsWith('</svg>'),'valid SVG document');
+ assert.ok(poster.svg.includes('First &lt;Ice&gt; &amp; Line'),'XML-escaped title');
+ assert.ok(poster.svg.includes('The ice remembers every line.'),'tagline preserved');
+});
+
+test('soundscape director exposes venue acoustics and stays inert to solver state',()=>{
+ const e=new IceEngine();
+ assert.ok(e.catalog().acoustics.championship.reverbTailSec>3.0,'championship acoustics listed');
+ e.start({mode:'free'});
+ const freeSnap=e.advance({lean:0.45,push:true},6);
+ assert.ok(freeSnap.soundscape,'free skate exposes soundscape');
+ assert.equal(freeSnap.soundscape.crowdGain,0,'free skate has zero crowd bed');
+ e.start({mode:'career',event:0});
+ const careerSnap=e.advance({lean:0.45,push:true},6);
+ assert.ok(careerSnap.soundscape&&careerSnap.soundscape.acoustics.id==='dawn-practice');
 });

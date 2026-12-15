@@ -1,0 +1,1790 @@
+{
+ "schema": "jpse-report/1",
+ "issue": 74,
+ "jump": "Lo",
+ "setup": "experimental",
+ "baselineSource": "test/backjump.test.ts, measured 2026-11-02; re-searched 2026-11-14 with weightTransferMode",
+ "provenance": {
+  "mirrorTolerance": {
+   "value": 1e-9,
+   "units": "m, rad",
+   "kind": "tuning",
+   "source": "floating-point headroom for an exact mirror; the measured deviation is reported beside it"
+  },
+  "sampleEvery": {
+   "value": 12,
+   "units": "ticks",
+   "kind": "tuning",
+   "source": "0.1 s at SIM_HZ 120, for the report's sampled paths only"
+  },
+  "minSpeedForGeometry": {
+   "value": 0.5,
+   "units": "m/s",
+   "kind": "tuning",
+   "source": "below this a curvature is noise over a few mm"
+  },
+  "baselineCurvature": {
+   "value": "g tan(phi) / v^2",
+   "units": "1/m",
+   "kind": "inferred",
+   "source": "quasi-steady carve, issue #74; a baseline the solver is compared to, never applied"
+  }
+ },
+ "candidates": [
+  {
+   "id": "canonical",
+   "transform": {
+    "mirror": false,
+    "reverse": false
+   },
+   "initialSpeed": -7,
+   "required": {
+    "jump": "Lo",
+    "takeoff": "RBO",
+    "toe": false,
+    "rotation": "ccw"
+   },
+   "entrance": {
+    "ticks": 231,
+    "loadStartTick": 181,
+    "loadLapsedTick": -1,
+    "edgeTimeline": [
+     {
+      "from": 1,
+      "to": 29,
+      "code": "RB-",
+      "mode": 2
+     },
+     {
+      "from": 30,
+      "to": 33,
+      "code": "RB-",
+      "mode": 1
+     },
+     {
+      "from": 34,
+      "to": 67,
+      "code": "RBI",
+      "mode": 1
+     },
+     {
+      "from": 68,
+      "to": 75,
+      "code": "RB-",
+      "mode": 1
+     },
+     {
+      "from": 76,
+      "to": 113,
+      "code": "RBO",
+      "mode": 1
+     },
+     {
+      "from": 114,
+      "to": 208,
+      "code": "RBO",
+      "mode": 2
+     },
+     {
+      "from": 209,
+      "to": 231,
+      "code": "RBO",
+      "mode": 1
+     }
+    ],
+    "comPath": [
+     [
+      -0.05831,
+      -0.000026
+     ],
+     [
+      -0.756264,
+      -0.000895
+     ],
+     [
+      -1.450978,
+      -0.002194
+     ],
+     [
+      -2.14222,
+      0.000547
+     ],
+     [
+      -2.829201,
+      0.031973
+     ],
+     [
+      -3.509795,
+      0.103199
+     ],
+     [
+      -4.184346,
+      0.197195
+     ],
+     [
+      -4.857508,
+      0.27546
+     ],
+     [
+      -5.53131,
+      0.300885
+     ],
+     [
+      -6.201064,
+      0.259908
+     ],
+     [
+      -6.864787,
+      0.167519
+     ],
+     [
+      -7.529452,
+      0.052872
+     ],
+     [
+      -8.187741,
+      -0.110665
+     ],
+     [
+      -8.813885,
+      -0.370684
+     ],
+     [
+      -9.338279,
+      -0.795029
+     ],
+     [
+      -9.729881,
+      -1.344792
+     ],
+     [
+      -10.040154,
+      -1.944455
+     ],
+     [
+      -10.362265,
+      -2.535494
+     ],
+     [
+      -10.588461,
+      -3.164452
+     ],
+     [
+      -10.640161,
+      -3.827013
+     ],
+     [
+      -10.631128,
+      -3.937412
+     ]
+    ],
+    "bladePath": [
+     [
+      -0.058263,
+      -0.112676
+     ],
+     [
+      -0.756444,
+      -0.020406
+     ],
+     [
+      -1.451578,
+      -0.003863
+     ],
+     [
+      -2.143237,
+      0.011555
+     ],
+     [
+      -2.827979,
+      0.074966
+     ],
+     [
+      -3.498223,
+      0.213119
+     ],
+     [
+      -4.159336,
+      0.397424
+     ],
+     [
+      -4.836233,
+      0.563105
+     ],
+     [
+      -5.537514,
+      0.652946
+     ],
+     [
+      -6.247706,
+      0.653437
+     ],
+     [
+      -6.929236,
+      0.526614
+     ],
+     [
+      -7.623774,
+      0.442494
+     ],
+     [
+      -8.335594,
+      0.334799
+     ],
+     [
+      -9.118817,
+      0.147665
+     ],
+     [
+      -9.815246,
+      -0.350163
+     ],
+     [
+      -10.219389,
+      -1.078063
+     ],
+     [
+      -10.590732,
+      -1.670048
+     ],
+     [
+      -10.920054,
+      -2.252419
+     ],
+     [
+      -11.19033,
+      -3.030756
+     ],
+     [
+      -11.240349,
+      -3.860839
+     ],
+     [
+      -11.22654,
+      -3.997685
+     ]
+    ],
+    "meanKappaCom": 0.128409,
+    "meanKappaBlade": 0.119142,
+    "meanKappaBaseline": 0.14403,
+    "meanKappaBaselineError": 0.090899,
+    "supportLoad": {
+     "oneFootTicks": 107,
+     "twoFootTicks": 124,
+     "meanRightShare": 0.883094,
+     "loadPhasePeak": 1.257069,
+     "loadPhasePeakRightShare": 1
+    },
+    "maxBladeSkew": 0.036127
+   },
+   "takeoff": {
+    "tick": 232,
+    "code": "RBO",
+    "regime": "CARVE",
+    "direction": "ccw",
+    "simCalls": "Lo",
+    "com": [
+     -10.631128,
+     -3.937412
+    ],
+    "vel": [
+     0.615146,
+     -6.61653
+    ],
+    "speed": 6.645064,
+    "lean": -0.984433,
+    "yawRate": 2.625452,
+    "blade": [
+     -11.22654,
+     -3.997685
+    ],
+    "bladeHeading": [
+     -0.092572,
+     0.995706
+    ],
+    "alpha": -3.141593,
+    "supportLoad": [
+     0,
+     611.245169
+    ],
+    "vz": 2.695068,
+    "angMomentum": 24.179188,
+    "quality": 0.770833,
+    "edgeError": 0
+   },
+   "flight": {
+    "airTime": 0.549453,
+    "height": 0.370203,
+    "peakOmega": 42.235496,
+    "comPath": [
+     [
+      -10.6248,
+      -3.9924
+     ],
+     [
+      -10.551353,
+      -4.630582
+     ],
+     [
+      -10.478179,
+      -5.266392
+     ],
+     [
+      -10.405277,
+      -5.899848
+     ],
+     [
+      -10.332643,
+      -6.530967
+     ],
+     [
+      -10.260276,
+      -7.159766
+     ],
+     [
+      -10.236213,
+      -7.368854
+     ]
+    ]
+   },
+   "landing": {
+    "tick": 297,
+    "simCalls": "Lo",
+    "direction": "ccw",
+    "turned": 1.981537,
+    "rotationCall": "clean",
+    "edgeCall": "clean",
+    "fall": false,
+    "twoFoot": false,
+    "stepOut": false,
+    "landingQuality": 0.55018,
+    "stoodTicks": 144
+   },
+   "gates": [
+    {
+     "gate": "finite-state",
+     "pass": true
+    },
+    {
+     "gate": "replay-deterministic",
+     "pass": true
+    },
+    {
+     "gate": "rotation-modelled",
+     "pass": true
+    },
+    {
+     "gate": "took-off",
+     "pass": true
+    },
+    {
+     "gate": "takeoff-edge",
+     "pass": true
+    },
+    {
+     "gate": "takeoff-contact",
+     "pass": true
+    },
+    {
+     "gate": "completed",
+     "pass": true
+    }
+   ],
+   "rejected": false,
+   "reasons": [],
+   "replay": {
+    "ticks": 441,
+    "digest": 1909856804,
+    "verified": true
+   }
+  },
+  {
+   "id": "mirror",
+   "transform": {
+    "mirror": true,
+    "reverse": false
+   },
+   "initialSpeed": -7,
+   "required": {
+    "jump": "Lo",
+    "takeoff": "LBO",
+    "toe": false,
+    "rotation": "cw"
+   },
+   "entrance": {
+    "ticks": 231,
+    "loadStartTick": 181,
+    "loadLapsedTick": -1,
+    "edgeTimeline": [
+     {
+      "from": 1,
+      "to": 29,
+      "code": "LB-",
+      "mode": 2
+     },
+     {
+      "from": 30,
+      "to": 33,
+      "code": "LB-",
+      "mode": 1
+     },
+     {
+      "from": 34,
+      "to": 67,
+      "code": "LBI",
+      "mode": 1
+     },
+     {
+      "from": 68,
+      "to": 75,
+      "code": "LB-",
+      "mode": 1
+     },
+     {
+      "from": 76,
+      "to": 113,
+      "code": "LBO",
+      "mode": 1
+     },
+     {
+      "from": 114,
+      "to": 208,
+      "code": "LBO",
+      "mode": 2
+     },
+     {
+      "from": 209,
+      "to": 231,
+      "code": "LBO",
+      "mode": 1
+     }
+    ],
+    "comPath": [
+     [
+      -0.05831,
+      0.000026
+     ],
+     [
+      -0.756264,
+      0.000894
+     ],
+     [
+      -1.450978,
+      0.002193
+     ],
+     [
+      -2.14222,
+      -0.000566
+     ],
+     [
+      -2.829203,
+      -0.031966
+     ],
+     [
+      -3.509792,
+      -0.103219
+     ],
+     [
+      -4.184306,
+      -0.197477
+     ],
+     [
+      -4.857454,
+      -0.275851
+     ],
+     [
+      -5.531263,
+      -0.301047
+     ],
+     [
+      -6.201005,
+      -0.259864
+     ],
+     [
+      -6.864692,
+      -0.167221
+     ],
+     [
+      -7.529288,
+      -0.052208
+     ],
+     [
+      -8.187456,
+      0.111781
+     ],
+     [
+      -8.813407,
+      0.372241
+     ],
+     [
+      -9.337485,
+      0.796962
+     ],
+     [
+      -9.728564,
+      1.347082
+     ],
+     [
+      -10.037966,
+      1.947177
+     ],
+     [
+      -10.358928,
+      2.538826
+     ],
+     [
+      -10.583797,
+      3.168246
+     ],
+     [
+      -10.634142,
+      3.830905
+     ],
+     [
+      -10.624913,
+      3.941285
+     ]
+    ],
+    "bladePath": [
+     [
+      -0.058263,
+      0.112676
+     ],
+     [
+      -0.756444,
+      0.020405
+     ],
+     [
+      -1.451578,
+      0.003863
+     ],
+     [
+      -2.143235,
+      -0.011595
+     ],
+     [
+      -2.827988,
+      -0.074951
+     ],
+     [
+      -3.498185,
+      -0.213147
+     ],
+     [
+      -4.159179,
+      -0.397966
+     ],
+     [
+      -4.836181,
+      -0.563925
+     ],
+     [
+      -5.537619,
+      -0.65352
+     ],
+     [
+      -6.247797,
+      -0.653817
+     ],
+     [
+      -6.929406,
+      -0.526738
+     ],
+     [
+      -7.623974,
+      -0.442164
+     ],
+     [
+      -8.335724,
+      -0.333883
+     ],
+     [
+      -9.118849,
+      -0.146129
+     ],
+     [
+      -9.815019,
+      0.352261
+     ],
+     [
+      -10.218669,
+      1.080736
+     ],
+     [
+      -10.58925,
+      1.673593
+     ],
+     [
+      -10.917353,
+      2.256883
+     ],
+     [
+      -11.185832,
+      3.035853
+     ],
+     [
+      -11.233995,
+      3.86583
+     ],
+     [
+      -11.219924,
+      4.002587
+     ]
+    ],
+    "meanKappaCom": -0.128547,
+    "meanKappaBlade": -0.119282,
+    "meanKappaBaseline": -0.144128,
+    "meanKappaBaselineError": 0.090923,
+    "supportLoad": {
+     "oneFootTicks": 107,
+     "twoFootTicks": 124,
+     "meanRightShare": 0.116906,
+     "loadPhasePeak": 1.257069,
+     "loadPhasePeakRightShare": 0
+    },
+    "maxBladeSkew": 0.036131
+   },
+   "takeoff": {
+    "tick": 232,
+    "code": "LBO",
+    "regime": "CARVE",
+    "direction": "cw",
+    "simCalls": "Lo",
+    "com": [
+     -10.624913,
+     3.941285
+    ],
+    "vel": [
+     0.626859,
+     6.615319
+    ],
+    "speed": 6.644953,
+    "lean": 0.983695,
+    "yawRate": -2.623682,
+    "blade": [
+     -11.219924,
+     4.002587
+    ],
+    "bladeHeading": [
+     -0.094336,
+     -0.99554
+    ],
+    "alpha": 3.141593,
+    "supportLoad": [
+     611.245169,
+     0
+    ],
+    "vz": 2.695052,
+    "angMomentum": -24.172527,
+    "quality": 0.770833,
+    "edgeError": 0
+   },
+   "flight": {
+    "airTime": 0.54945,
+    "height": 0.370199,
+    "peakOmega": 42.222908,
+    "comPath": [
+     [
+      -10.618488,
+      3.996262
+     ],
+     [
+      -10.543921,
+      4.634303
+     ],
+     [
+      -10.469631,
+      5.269972
+     ],
+     [
+      -10.395617,
+      5.903288
+     ],
+     [
+      -10.321875,
+      6.534268
+     ],
+     [
+      -10.248404,
+      7.162929
+     ],
+     [
+      -10.223974,
+      7.37197
+     ]
+    ]
+   },
+   "landing": {
+    "tick": 297,
+    "simCalls": "Lo",
+    "direction": "cw",
+    "turned": 1.980966,
+    "rotationCall": "clean",
+    "edgeCall": "clean",
+    "fall": false,
+    "twoFoot": false,
+    "stepOut": false,
+    "landingQuality": 0.548339,
+    "stoodTicks": 144
+   },
+   "gates": [
+    {
+     "gate": "finite-state",
+     "pass": true
+    },
+    {
+     "gate": "replay-deterministic",
+     "pass": true
+    },
+    {
+     "gate": "rotation-modelled",
+     "pass": true
+    },
+    {
+     "gate": "took-off",
+     "pass": true
+    },
+    {
+     "gate": "takeoff-edge",
+     "pass": true
+    },
+    {
+     "gate": "takeoff-contact",
+     "pass": true
+    },
+    {
+     "gate": "completed",
+     "pass": true
+    }
+   ],
+   "rejected": false,
+   "reasons": [],
+   "replay": {
+    "ticks": 441,
+    "digest": 1719986675,
+    "verified": true
+   }
+  },
+  {
+   "id": "reverse",
+   "transform": {
+    "mirror": false,
+    "reverse": true
+   },
+   "initialSpeed": 7,
+   "required": {
+    "jump": "Lo",
+    "takeoff": "RBO",
+    "toe": false,
+    "rotation": "ccw"
+   },
+   "entrance": {
+    "ticks": 441,
+    "loadStartTick": 181,
+    "loadLapsedTick": 214,
+    "edgeTimeline": [
+     {
+      "from": 1,
+      "to": 29,
+      "code": "RF-",
+      "mode": 2
+     },
+     {
+      "from": 30,
+      "to": 34,
+      "code": "RF-",
+      "mode": 1
+     },
+     {
+      "from": 35,
+      "to": 67,
+      "code": "RFI",
+      "mode": 1
+     },
+     {
+      "from": 68,
+      "to": 75,
+      "code": "RF-",
+      "mode": 1
+     },
+     {
+      "from": 76,
+      "to": 113,
+      "code": "RFO",
+      "mode": 1
+     },
+     {
+      "from": 114,
+      "to": 208,
+      "code": "RFO",
+      "mode": 2
+     },
+     {
+      "from": 209,
+      "to": 300,
+      "code": "RFO",
+      "mode": 1
+     },
+     {
+      "from": 301,
+      "to": 315,
+      "code": "RF-",
+      "mode": 1
+     },
+     {
+      "from": 316,
+      "to": 338,
+      "code": "RF-",
+      "mode": 2
+     },
+     {
+      "from": 339,
+      "to": 339,
+      "code": "---",
+      "mode": 2
+     },
+     {
+      "from": 340,
+      "to": 367,
+      "code": "R--",
+      "mode": 2
+     },
+     {
+      "from": 368,
+      "to": 385,
+      "code": "R-I",
+      "mode": 2
+     },
+     {
+      "from": 386,
+      "to": 396,
+      "code": "R--",
+      "mode": 2
+     },
+     {
+      "from": 397,
+      "to": 401,
+      "code": "R-O",
+      "mode": 2
+     },
+     {
+      "from": 402,
+      "to": 403,
+      "code": "RFO",
+      "mode": 2
+     },
+     {
+      "from": 404,
+      "to": 407,
+      "code": "RF-",
+      "mode": 2
+     },
+     {
+      "from": 408,
+      "to": 441,
+      "code": "RFI",
+      "mode": 2
+     }
+    ],
+    "comPath": [
+     [
+      0.05831,
+      0.000026
+     ],
+     [
+      0.756264,
+      0.000894
+     ],
+     [
+      1.450978,
+      0.002193
+     ],
+     [
+      2.142216,
+      0.006552
+     ],
+     [
+      2.829172,
+      0.038524
+     ],
+     [
+      3.509681,
+      0.110537
+     ],
+     [
+      4.184077,
+      0.20563
+     ],
+     [
+      4.85711,
+      0.284996
+     ],
+     [
+      5.530875,
+      0.311371
+     ],
+     [
+      6.20067,
+      0.271115
+     ],
+     [
+      6.864679,
+      0.179259
+     ],
+     [
+      7.530416,
+      0.064964
+     ],
+     [
+      8.191559,
+      -0.094947
+     ],
+     [
+      8.826866,
+      -0.339898
+     ],
+     [
+      9.366658,
+      -0.748421
+     ],
+     [
+      9.776856,
+      -1.287764
+     ],
+     [
+      10.130209,
+      -1.866277
+     ],
+     [
+      10.549449,
+      -2.385339
+     ],
+     [
+      11.02795,
+      -2.828643
+     ],
+     [
+      11.459107,
+      -3.31291
+     ],
+     [
+      11.847946,
+      -3.82816
+     ],
+     [
+      12.263156,
+      -4.316938
+     ],
+     [
+      12.715946,
+      -4.761923
+     ],
+     [
+      13.188886,
+      -5.170036
+     ],
+     [
+      13.672457,
+      -5.547903
+     ],
+     [
+      14.156464,
+      -5.916013
+     ],
+     [
+      14.63864,
+      -6.278002
+     ],
+     [
+      15.11836,
+      -6.635289
+     ],
+     [
+      15.595423,
+      -6.988752
+     ],
+     [
+      15.635058,
+      -7.018044
+     ],
+     [
+      15.635058,
+      -7.018044
+     ],
+     [
+      15.635058,
+      -7.018044
+     ],
+     [
+      15.635058,
+      -7.018044
+     ],
+     [
+      15.636193,
+      -7.017537
+     ],
+     [
+      15.657024,
+      -7.007954
+     ],
+     [
+      15.702345,
+      -6.985716
+     ],
+     [
+      15.769283,
+      -6.951122
+     ],
+     [
+      15.81667,
+      -6.924973
+     ]
+    ],
+    "bladePath": [
+     [
+      0.058364,
+      -0.112603
+     ],
+     [
+      0.756516,
+      -0.018005
+     ],
+     [
+      1.451582,
+      0.00175
+     ],
+     [
+      2.1432,
+      0.018721
+     ],
+     [
+      2.827882,
+      0.081952
+     ],
+     [
+      3.497936,
+      0.220535
+     ],
+     [
+      4.158718,
+      0.405959
+     ],
+     [
+      4.835361,
+      0.572858
+     ],
+     [
+      5.536637,
+      0.663749
+     ],
+     [
+      6.246977,
+      0.664988
+     ],
+     [
+      6.92889,
+      0.538672
+     ],
+     [
+      7.624502,
+      0.454882
+     ],
+     [
+      8.340333,
+      0.352193
+     ],
+     [
+      9.115894,
+      0.190836
+     ],
+     [
+      9.831022,
+      -0.286643
+     ],
+     [
+      10.260125,
+      -1.00486
+     ],
+     [
+      10.632427,
+      -1.492095
+     ],
+     [
+      10.961283,
+      -1.877952
+     ],
+     [
+      11.516574,
+      -2.336999
+     ],
+     [
+      12.022777,
+      -2.866627
+     ],
+     [
+      12.424791,
+      -3.39397
+     ],
+     [
+      12.787133,
+      -3.777522
+     ],
+     [
+      13.136891,
+      -4.111782
+     ],
+     [
+      13.510799,
+      -4.454806
+     ],
+     [
+      13.898402,
+      -4.793744
+     ],
+     [
+      14.246196,
+      -5.132387
+     ],
+     [
+      14.557534,
+      -5.474945
+     ],
+     [
+      14.932486,
+      -5.922537
+     ],
+     [
+      15.39293,
+      -6.299357
+     ],
+     [
+      15.66686,
+      -7.133753
+     ],
+     [
+      15.670025,
+      -7.132836
+     ],
+     [
+      15.675316,
+      -7.131089
+     ],
+     [
+      15.680311,
+      -7.129184
+     ],
+     [
+      15.686058,
+      -7.126687
+     ],
+     [
+      15.71091,
+      -7.115754
+     ],
+     [
+      15.759774,
+      -7.094432
+     ],
+     [
+      15.831479,
+      -7.062072
+     ],
+     [
+      15.882289,
+      -7.036924
+     ]
+    ],
+    "meanKappaCom": -0.005891,
+    "meanKappaBlade": -0.002848,
+    "meanKappaBaseline": -3.821623,
+    "meanKappaBaselineError": 3.850557,
+    "supportLoad": {
+     "oneFootTicks": 191,
+     "twoFootTicks": 250,
+     "meanRightShare": 0.804421,
+     "loadPhasePeak": 1.450532,
+     "loadPhasePeakRightShare": 1
+    },
+    "maxBladeSkew": 0.91501
+   },
+   "takeoff": null,
+   "flight": null,
+   "landing": null,
+   "gates": [
+    {
+     "gate": "finite-state",
+     "pass": true
+    },
+    {
+     "gate": "replay-deterministic",
+     "pass": true
+    },
+    {
+     "gate": "rotation-modelled",
+     "pass": true
+    },
+    {
+     "gate": "took-off",
+     "pass": false,
+     "reason": "takeoff:none"
+    },
+    {
+     "gate": "completed",
+     "pass": false,
+     "reason": "landing:none"
+    }
+   ],
+   "rejected": true,
+   "reasons": [
+    "takeoff:none",
+    "landing:none"
+   ],
+   "replay": {
+    "ticks": 441,
+    "digest": 132464485,
+    "verified": true
+   }
+  },
+  {
+   "id": "mirror+reverse",
+   "transform": {
+    "mirror": true,
+    "reverse": true
+   },
+   "initialSpeed": 7,
+   "required": {
+    "jump": "Lo",
+    "takeoff": "LBO",
+    "toe": false,
+    "rotation": "cw"
+   },
+   "entrance": {
+    "ticks": 441,
+    "loadStartTick": 181,
+    "loadLapsedTick": 214,
+    "edgeTimeline": [
+     {
+      "from": 1,
+      "to": 29,
+      "code": "LF-",
+      "mode": 2
+     },
+     {
+      "from": 30,
+      "to": 34,
+      "code": "LF-",
+      "mode": 1
+     },
+     {
+      "from": 35,
+      "to": 67,
+      "code": "LFI",
+      "mode": 1
+     },
+     {
+      "from": 68,
+      "to": 74,
+      "code": "LF-",
+      "mode": 1
+     },
+     {
+      "from": 75,
+      "to": 113,
+      "code": "LFO",
+      "mode": 1
+     },
+     {
+      "from": 114,
+      "to": 208,
+      "code": "LFO",
+      "mode": 2
+     },
+     {
+      "from": 209,
+      "to": 300,
+      "code": "LFO",
+      "mode": 1
+     },
+     {
+      "from": 301,
+      "to": 315,
+      "code": "LF-",
+      "mode": 1
+     },
+     {
+      "from": 316,
+      "to": 338,
+      "code": "LF-",
+      "mode": 2
+     },
+     {
+      "from": 339,
+      "to": 339,
+      "code": "---",
+      "mode": 2
+     },
+     {
+      "from": 340,
+      "to": 367,
+      "code": "R--",
+      "mode": 2
+     },
+     {
+      "from": 368,
+      "to": 385,
+      "code": "R-I",
+      "mode": 2
+     },
+     {
+      "from": 386,
+      "to": 394,
+      "code": "R--",
+      "mode": 2
+     },
+     {
+      "from": 395,
+      "to": 401,
+      "code": "R-I",
+      "mode": 2
+     },
+     {
+      "from": 402,
+      "to": 430,
+      "code": "RFI",
+      "mode": 2
+     },
+     {
+      "from": 431,
+      "to": 441,
+      "code": "RFO",
+      "mode": 2
+     }
+    ],
+    "comPath": [
+     [
+      0.05831,
+      -0.000026
+     ],
+     [
+      0.756264,
+      -0.000895
+     ],
+     [
+      1.450978,
+      -0.002194
+     ],
+     [
+      2.142216,
+      -0.006567
+     ],
+     [
+      2.829174,
+      -0.038509
+     ],
+     [
+      3.509678,
+      -0.110547
+     ],
+     [
+      4.183912,
+      -0.206777
+     ],
+     [
+      4.856865,
+      -0.28673
+     ],
+     [
+      5.530665,
+      -0.311826
+     ],
+     [
+      6.200326,
+      -0.269457
+     ],
+     [
+      6.864005,
+      -0.175262
+     ],
+     [
+      7.529318,
+      -0.058553
+     ],
+     [
+      8.189881,
+      0.103729
+     ],
+     [
+      8.824329,
+      0.350901
+     ],
+     [
+      9.362731,
+      0.76126
+     ],
+     [
+      9.771267,
+      1.301873
+     ],
+     [
+      10.122972,
+      1.881392
+     ],
+     [
+      10.540667,
+      2.401693
+     ],
+     [
+      11.017905,
+      2.846318
+     ],
+     [
+      11.447819,
+      3.331653
+     ],
+     [
+      11.8354,
+      3.847814
+     ],
+     [
+      12.249445,
+      4.337542
+     ],
+     [
+      12.701184,
+      4.783552
+     ],
+     [
+      13.173134,
+      5.19278
+     ],
+     [
+      13.655395,
+      5.572837
+     ],
+     [
+      14.137759,
+      5.944125
+     ],
+     [
+      14.618312,
+      6.309279
+     ],
+     [
+      15.096422,
+      6.669716
+     ],
+     [
+      15.571885,
+      7.026315
+     ],
+     [
+      15.611387,
+      7.055868
+     ],
+     [
+      15.611387,
+      7.055868
+     ],
+     [
+      15.611387,
+      7.055868
+     ],
+     [
+      15.611387,
+      7.055868
+     ],
+     [
+      15.612521,
+      7.055361
+     ],
+     [
+      15.633319,
+      7.045778
+     ],
+     [
+      15.678527,
+      7.023567
+     ],
+     [
+      15.745352,
+      6.988968
+     ],
+     [
+      15.792654,
+      6.962789
+     ]
+    ],
+    "bladePath": [
+     [
+      0.058364,
+      0.112603
+     ],
+     [
+      0.756516,
+      0.018004
+     ],
+     [
+      1.451582,
+      -0.00175
+     ],
+     [
+      2.143199,
+      -0.018755
+     ],
+     [
+      2.827893,
+      -0.081925
+     ],
+     [
+      3.497898,
+      -0.220549
+     ],
+     [
+      4.157918,
+      -0.408183
+     ],
+     [
+      4.835112,
+      -0.576514
+     ],
+     [
+      5.537419,
+      -0.665903
+     ],
+     [
+      6.248101,
+      -0.664447
+     ],
+     [
+      6.929674,
+      -0.535309
+     ],
+     [
+      7.624921,
+      -0.448606
+     ],
+     [
+      8.340285,
+      -0.343062
+     ],
+     [
+      9.115182,
+      -0.178809
+     ],
+     [
+      9.828495,
+      0.301149
+     ],
+     [
+      10.255107,
+      1.020502
+     ],
+     [
+      10.625974,
+      1.508801
+     ],
+     [
+      10.953674,
+      1.895676
+     ],
+     [
+      11.507658,
+      2.356097
+     ],
+     [
+      12.012553,
+      2.886781
+     ],
+     [
+      12.41326,
+      3.414977
+     ],
+     [
+      12.774652,
+      3.799323
+     ],
+     [
+      13.123593,
+      4.134362
+     ],
+     [
+      13.496625,
+      4.478262
+     ],
+     [
+      13.882952,
+      4.819163
+     ],
+     [
+      14.229108,
+      5.160687
+     ],
+     [
+      14.538797,
+      5.506063
+     ],
+     [
+      14.911876,
+      5.956618
+     ],
+     [
+      15.370586,
+      6.336569
+     ],
+     [
+      15.579805,
+      6.940098
+     ],
+     [
+      15.576602,
+      6.94102
+     ],
+     [
+      15.571268,
+      6.942773
+     ],
+     [
+      15.566213,
+      6.944695
+     ],
+     [
+      15.562691,
+      6.946198
+     ],
+     [
+      15.580635,
+      6.938542
+     ],
+     [
+      15.625979,
+      6.918966
+     ],
+     [
+      15.693441,
+      6.888788
+     ],
+     [
+      15.740847,
+      6.865455
+     ]
+    ],
+    "meanKappaCom": 0.00584,
+    "meanKappaBlade": 0.001561,
+    "meanKappaBaseline": 3.81686,
+    "meanKappaBaselineError": 3.846195,
+    "supportLoad": {
+     "oneFootTicks": 191,
+     "twoFootTicks": 250,
+     "meanRightShare": 0.195579,
+     "loadPhasePeak": 1.450532,
+     "loadPhasePeakRightShare": 0
+    },
+    "maxBladeSkew": 0.918843
+   },
+   "takeoff": null,
+   "flight": null,
+   "landing": null,
+   "gates": [
+    {
+     "gate": "finite-state",
+     "pass": true
+    },
+    {
+     "gate": "replay-deterministic",
+     "pass": true
+    },
+    {
+     "gate": "rotation-modelled",
+     "pass": true
+    },
+    {
+     "gate": "took-off",
+     "pass": false,
+     "reason": "takeoff:none"
+    },
+    {
+     "gate": "completed",
+     "pass": false,
+     "reason": "landing:none"
+    }
+   ],
+   "rejected": true,
+   "reasons": [
+    "takeoff:none",
+    "landing:none"
+   ],
+   "replay": {
+    "ticks": 441,
+    "digest": 300298472,
+    "verified": true
+   }
+  }
+ ],
+ "invariants": {
+  "mirror": {
+   "ticks": 180,
+   "maxPositionError": 0.0022604796869893917,
+   "maxLeanError": 0.000653092991706794,
+   "feetSwapped": true,
+   "divergesAtTick": 2,
+   "cause": "ice-grid",
+   "pass": false
+  },
+  "reverseMirror": {
+   "ticks": 180,
+   "maxPositionError": 0.014023651630861167,
+   "maxLeanError": 0.002474634464225356,
+   "feetSwapped": true,
+   "divergesAtTick": 2,
+   "cause": "ice-grid",
+   "pass": false
+  },
+  "mirrorControlled": {
+   "ticks": 180,
+   "maxPositionError": 0,
+   "maxLeanError": 0,
+   "feetSwapped": true,
+   "divergesAtTick": -1,
+   "cause": "",
+   "pass": true
+  },
+  "reverseMirrorControlled": {
+   "ticks": 180,
+   "maxPositionError": 0,
+   "maxLeanError": 0,
+   "feetSwapped": true,
+   "divergesAtTick": -1,
+   "cause": "",
+   "pass": true
+  },
+  "reverseCurvatureSense": {
+   "canonical": 0.128409,
+   "reverse": -0.005891,
+   "flipped": true
+  }
+ },
+ "solverHandedness": [
+  {
+   "id": "ice-grid",
+   "where": "sim/ice.ts IceGrid.cellAt",
+   "what": "the sheet's rows split at y = 0 (rinkHalfWidth 15 / ICE_CELL 0.12 = 125 rows) and y = 0 belongs to the row above; a mirrored skater starting on the line cuts onto fresh ice where the canonical cuts onto ice it has already marked",
+   "off": "iceGridMode 0"
+  },
+  {
+   "id": "fatigue-noise",
+   "where": "sim/solver.ts balance loop, staminaBalanceNoiseBase",
+   "what": "the fatigue wobble is seeded by the tick alone, so a mirrored skater gets the same push the same way, not its mirror",
+   "off": "staminaMode 0"
+  },
+  {
+   "id": "two-foot-tie",
+   "where": "sim/solver.ts supportFoot = weights[1] >= weights[0] ? Right : Left",
+   "what": "on two feet at exactly equal weight the support (and so the heading's) blade is the right one, for a mirrored skater too",
+   "off": "jumpDirMode 1: the tie keeps the foot that was carrying (2026-11-09)"
+  }
+ ],
+ "accepted": [
+  "canonical",
+  "mirror"
+ ]
+}

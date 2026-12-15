@@ -1,9 +1,13 @@
-import { CareerState, Choreography, CAREER_EVENTS, ELEMENTS, MEDALS } from "./career.ts";
+import { stepClipFrame } from './motion/stepclips.ts';
+import { CareerState, Choreography, CAREER_EVENTS, CUSTOM_STYLE, ELEMENTS, MEDALS, seasonEnds, seasonOf } from "./career.ts";
 import type { ElementId } from "./career.ts";
 import { addElement, canAdd, moveEarlier, planRows, removeAt } from "./programplan.ts";
 import { ARM_FOCUS, ArmDrill, armExpression, armParams } from "./armfocus.ts";
+import { STYLES, styleParams } from "./styles.ts";
+import { leanings, styleShares } from "./journal.ts";
 import { seasonTable, standings } from "./rivals.ts";
 import { BODY_REGIONS, FallWatch } from "./wear.ts";
+import { legsCue } from "./fatigue.ts";
 import { overall, xpToRaise } from "../sim/profile.ts";
 import { createState, step } from "../sim/solver.ts";
 import { SIM_DT } from "../sim/params.ts";
@@ -26,7 +30,7 @@ import { Practice, LESSONS } from "./practice.ts";
 import { BeginnerCoach, BEGINNER_PARAMS } from "./beginner.ts";
 import { Playground } from "./playground.ts";
 import { RookieCourse } from "./rookie.ts";
-import { Tutorial, STAGES, STEPS, tutorialGhost } from "./tutorial.ts";
+import { Tutorial, STAGES, STEPS, tutorialGhost, entryState, entryOnBeat } from "./tutorial.ts";
 import { SteadyHand, steadyDefault, steadyStrength, isSteadyLevel } from "./steady.ts";
 import type { SteadyLevel } from "./steady.ts";
 import { RustGate, JUMP_FAMILIES } from "./training.ts";
@@ -34,6 +38,10 @@ import { COURSES, courseSteps, howContext as padContext, elementHow } from "./pa
 import type { PadCourse } from "./padcourse.ts";
 import type { HowContext } from "./tutorial.ts";
 import { resolveRinkCollision } from "./rink.ts";
+import { venueById } from "./venues.ts";
+import { AuroraCourse, AURORA_REFERENCE_LIBRARY } from "./aurora.ts";
+import { CircuitCourse } from "./circuit.ts";
+import { LineRecorder, analyzeTrace, renderLinePoster, themeForVenue } from "./poster.ts";
 import { IceGrid } from "../sim/ice.ts";
 let careerMode = false, careerEvent = 0, choreography: Choreography | null = null;
 let armDrill: ArmDrill | null = null, drillNext = false;
@@ -42,6 +50,9 @@ const bodyNote = () => newInjuries.length ? ` ${newInjuries.join(" and ")}: too 
 let career = new CareerState();
 try { career = CareerState.restore(localStorage.getItem("edgework-career-v1")); } catch { /* Storage is optional. */ }
 let courseMode = false, rookie: RookieCourse | null = null;
+let auroraMode = false, aurora: AuroraCourse | null = null, auroraRefIdx = -1;
+let circuitMode = false, circuit: CircuitCourse | null = null;
+let lineRecorder = new LineRecorder();
 /** The Tutorial (game/tutorial.ts): balance, edges, travel, scrape & dig, air. */
 let rustGate = new RustGate({ toe: 0, edge: 0 });
 let tutorialMode = false, tutorial: Tutorial | null = null, lessonCourse: PadCourse | null = null;
@@ -103,6 +114,8 @@ function applyTrack(p: typeof params): void {
 }
 let coach = new BeginnerCoach(), playground = new Playground(), pendingTrick = false;
 let recorder = new ReplayRecorder(params, 4.5), playback: ReplayPlayer | null = null;
+/** A lesson placed the skater this run (Tutorial.entry): nothing more is recorded. */
+let unrecorded = false;
 let replayJson = "", technical = 0, scoredTick = -1, tables: ScoreTables | null = null;
 let replayNotice = "Recording your skating · first five minutes";
 let spinThresholds: SpinFeatureThresholds | null = null;
@@ -190,6 +203,10 @@ function start() {
   // Only career trades balance for line; every other mode has both at once (game/armfocus.ts).
   armDrill = drillNext ? new ArmDrill(career.armFocus) : null; drillNext = false;
   if (careerMode || armDrill) params = armParams(params, career.armFocus, career.armBest[career.armFocus]);
+  // The career skater's style (game/styles.ts): career only, like the arms' trade.
+  if (careerMode && career.activeStyle) params = styleParams(params, career.activeStyle, career.styleMastery[career.style] ?? 0);
+  // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial (the owner, 2026-11-27).
+  params = { ...params, boardsAssistMode: beginner || tutorialMode ? 1 : 0 };
   el("result-standings").hidden = true;
   fallWatch = careerMode || armDrill ? new FallWatch() : null; newInjuries = [];
   applyTrack(params);
@@ -198,7 +215,7 @@ function start() {
   coach = new BeginnerCoach(); playground = new Playground(); pendingTrick = false; rookie = courseMode ? new RookieCourse() : null;
   tutorial = tutorialMode ? new Tutorial(setup, 0, lessonCourse ? courseSteps(lessonCourse, setup) : STEPS) : null;
   document.body.dataset.tutorial = String(tutorial !== null);
-  recorder = new ReplayRecorder(params, 4.5); playback = null; replayJson = "";
+  recorder = new ReplayRecorder(params, 4.5); unrecorded = false; playback = null; replayJson = "";
   technical = 0; scoredTick = -1; replayNotice = "Recording your skating · first five minutes";
   skater = createState(params, 4.5); steering = newSchemeState(); run = new IceRun();
   ice = new IceGrid(params.rinkHalfLength, params.rinkHalfWidth);
@@ -217,6 +234,9 @@ function start() {
   trail.forEach(t => t.length = 0); accumulator = 0; flash = 0; pendingPush = false; mode = "playing";
   pendingToe = false; cantilever = false; elapsedSkate = 0;
   practice = new Practice(); scene.reset(skater);
+  aurora = auroraMode ? new AuroraCourse(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null) : null;
+  circuit = circuitMode ? new CircuitCourse() : null;
+  lineRecorder = new LineRecorder();
   ghost = tutorial ? tutorialGhost(tutorial.step, null, skater, ghostOn) : ghostOn ? new Ghost(skater) : null;
   el("overlay").hidden = true; el("pause").hidden = false;
   // A run's tick zero is the beat grid's phase origin (sim/music.ts): the
@@ -255,18 +275,46 @@ function finish() {
 }
 el("start").addEventListener("click", () => mode === "paused" && !playback?.done ? resume() : start());
 el("pause").addEventListener("click", pause);
-el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; cruise = setup === null; start(); });
-el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; cruise=setup === null; start(); });
-el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; cruise = false; start(); });
+el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; cruise = setup === null; start(); });
+el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; auroraMode = false; circuitMode = false; cruise=setup === null; start(); });
+el("circuit-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = true; cruise = setup === null; start(); });
+el("aurora-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; circuitMode = false; auroraMode = true; cruise = setup === null; start(); });
+el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; cruise = false; start(); });
+const auroraRefSelect = el("aurora-reference-select") as HTMLSelectElement;
+AURORA_REFERENCE_LIBRARY.forEach((ref, idx) => {
+  const opt = document.createElement("option"); opt.value = String(idx); opt.textContent = ref.name; auroraRefSelect.append(opt);
+});
+auroraRefSelect.addEventListener("change", () => {
+  auroraRefIdx = auroraRefSelect.value === "" ? -1 : Number(auroraRefSelect.value);
+  aurora?.setReference(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null);
+});
+el("save-poster").addEventListener("click", () => {
+  const v = activeVenue();
+  const theme = themeForVenue(v?.id ?? (circuitMode ? "silicon-bus" : "grand-prix"));
+  const svg = renderLinePoster(lineRecorder.samples, lineRecorder.markers, {
+    venueName: v?.name ?? (auroraMode ? "Aurora Night" : "Edgework Rink"),
+    mode: circuitMode ? "circuit" : auroraMode ? "aurora" : freeSkate ? "free" : "timed",
+    durationSeconds: elapsedSkate,
+    iceCoverage: ice.coverage(),
+    theme,
+    stones: v?.stones,
+  });
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `edgework-line-${theme}.svg`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 function startCourse(course: PadCourse | null) { lessonCourse = course; startTutorial(); }
 /** The courses this setup has: its own, and the paddles' where it reads them. */
 function renderCourses() {
   const mine = setup ? COURSES.filter(c => c.setups.includes(setup!)) : [];
-  const own = mine.find(c => c.id !== "paddles") ?? null, paddles = mine.find(c => c.id === "paddles") ?? null;
+  const own = mine.find(c => c.id !== "paddles" && c.id !== "doubleloop") ?? null, paddles = mine.find(c => c.id === "paddles") ?? null;
+  const loop = mine.find(c => c.id === "doubleloop") ?? null;
   el("course").hidden = !own; el("course").textContent = own ? `Controls course · ${own.title}` : "";
   el("course-paddles").hidden = !paddles; el("course-paddles").textContent = paddles ? paddles.title : "";
+  el("course-loop").hidden = !loop; el("course-loop").textContent = loop ? `Jump lesson · ${loop.title}` : "";
 }
-el("course").addEventListener("click", () => startCourse(COURSES.find(c => c.id !== "paddles" && setup !== null && c.setups.includes(setup)) ?? null));
+el("course-loop").addEventListener("click", () => startCourse(COURSES.find(c => c.id === "doubleloop") ?? null));
+el("course").addEventListener("click", () => startCourse(COURSES.find(c => c.id !== "paddles" && c.id !== "doubleloop" && setup !== null && c.setups.includes(setup)) ?? null));
 el("course-paddles").addEventListener("click", () => startCourse(COURSES.find(c => c.id === "paddles") ?? null));
 function startTutorial() { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = true; cruise = false; start(); }
 el("tutorial").addEventListener("click", () => startCourse(null));
@@ -400,6 +448,8 @@ window.addEventListener("keyup", e => { if (e.key.toLowerCase() === "u") lowHeld
 window.addEventListener("blur", () => { lowHeld = false; pushHeld = false; pause(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 
+const activeVenue = () => circuitMode ? venueById("silicon-bus") ?? null : tutorialMode && lessonCourse?.venue ? venueById(lessonCourse.venue) ?? null : null;
+
 function draw(_now: number) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (width !== innerWidth || height !== innerHeight || canvas.width !== Math.round(innerWidth * dpr)) {
@@ -407,7 +457,8 @@ function draw(_now: number) {
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null);
+  scene.stepMotion = stepClipFrame(skater, !playback && choreography && !choreography.done ? choreography.current : null);
+  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !aurora && !circuit ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, !playback ? activeVenue() : null, !playback ? aurora : null, !playback ? circuit : null);
   const note = el("ghost-note");
   note.hidden = !ghost || !!playback;
   if (ghost && !playback) {
@@ -428,7 +479,12 @@ function draw(_now: number) {
   el("replay-status").textContent = recorder.full && !playback ? "Five-minute recording full · export and reset for a new clip" : replayNotice;
   if(tables) el("technical").textContent = `Jump technical total · ${technical.toFixed(2)} (separate from practice points)`;
   el("music-credit").textContent = `Musical credit · ${skater.musicCredit.toFixed(0)}`;
-  el("stamina-label").textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${Math.round(skater.legs * 100)}%`;
+  const traceStats = analyzeTrace(lineRecorder.samples, lineRecorder.markers, ice.coverage());
+  el("line-trace").textContent = `Line · ${Math.round(traceStats.coverage * 100)}% ice · ${Math.round(traceStats.deepEdgeShare * 100)}% deep edge`;
+  const fatigue = legsCue(skater.legs, choreography && !choreography.done ? choreography.current : null);
+  const staminaEl = el("stamina-label");
+  staminaEl.textContent = `Wind ${Math.round(skater.wind * 100)}% · Legs ${fatigue.pct}%`;
+  staminaEl.dataset.legs = fatigue.level;
   el("hype-label").textContent = `Hype ${Math.round(skater.hype * 100)}%${skater.hypeStreak > 1 ? ` · ${skater.hypeStreak} in a row` : ""}`;
   el("edge-fill").style.width = `${skater.flow * 100}%`;
   el("edge-label").textContent = `EDGE ${Math.round(skater.flow * 100)} · clean, unskidded edges build it`;
@@ -527,7 +583,7 @@ function frame(now: number) {
     while (accumulator >= SIM_DT && mode === "playing") {
       if(playback) {
         playback.advance(); skater = playback.state; params = playback.params;
-        resolveRinkCollision(skater, playback.events);
+        resolveRinkCollision(skater, playback.events, params);
         elapsedSkate += SIM_DT; scene.update(skater, SIM_DT);
         traceBlades();
         if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
@@ -576,7 +632,7 @@ function frame(now: number) {
       else if (wasSpinning) {
         const segments = spinTracker.finish();
         if (spinThresholds) {
-          const result = scoreSpinLevel(segments, spinThresholds, spinTracker.footChanges);
+          const result = scoreSpinLevel(segments, spinThresholds, spinTracker.footChanges, spinTracker.variations);
           lastSpinLabel = `Last spin: level ${result.level > 0 ? result.level : "B"}`;
         }
         spinTracker.reset();
@@ -596,11 +652,24 @@ function frame(now: number) {
         if (at && tutorial.step !== at && career.recordLesson(at.id)) saveCareer();
         ghost = tutorialGhost(tutorial.step, ghost, skater, ghostOn);
         if (tutorial.done) finishTutorial();
+        // A step with an entry (game/tutorial.ts): a fresh skater at its place, on a fresh sheet, for each
+        // try, started on the music. The recording ends there: a clip starts from the spawn, and this skater did not.
+        else if (tutorial.entry && entryOnBeat(params, tutorial.entry, skater.tick)) {
+          skater = entryState(params, tutorial.entry, skater.tick); steering = newSchemeState();
+          ice = new IceGrid(params.rinkHalfLength, params.rinkHalfWidth);
+          recorder = new ReplayRecorder(params, 4.5); unrecorded = true;
+          replayNotice = "Not recorded · this lesson places you on the ice";
+          trail.forEach(t => t.length = 0); scene.reset(skater);
+          tutorial.entered(skater);
+        }
       }
       scene.update(skater, SIM_DT);
-      recorder.capture(input, params, skater, events, (["A","B","C","D"] as const)[scheme]);
+      if (aurora) aurora.sample(skater, SIM_DT);
+      if (circuit) circuit.sample(skater, SIM_DT);
+      lineRecorder.sample(skater);
+      if (!unrecorded) recorder.capture(input, params, skater, events, (["A","B","C","D"] as const)[scheme]);
       const wasUp = !skater.fallen;
-      resolveRinkCollision(skater, events);
+      resolveRinkCollision(skater, events, params, activeVenue()?.stones ?? []);
       if (sound && wasUp && skater.fallReason === FALL.Collision) audio.crash();
       if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
         scoredTick = skater.landed.tick; technical += scoreJump(tables, skater.landed)?.score ?? 0;
@@ -745,6 +814,38 @@ function refreshCareer() {
     drillNext = true; careerMode = false; courseMode = false; tutorialMode = false; freeSkate = true; cruise = setup === null;
     resumeAfterCareer = false; careerBoard.close(); start();
   }));
+  const styles = el("career-style"); styles.replaceChildren();
+  [{ title: "No style", blurb: "The skater as trained, nothing traded." }, ...STYLES].forEach((st, k) => {
+    const i = k - 1, chosen = i === career.style;
+    const row = document.createElement("div"); row.className = "arm-tier";
+    const mastery = i >= 0 ? ` · drilled ${Math.round(career.styleMastery[i] * 100)}%` : "";
+    const button = makeButton(`style-${i < 0 ? "none" : STYLES[i].id}`, `${chosen ? "● " : ""}${st.title}${mastery}`, () => { career.chooseStyle(i); saveCareer(); refreshCareer(); });
+    button.setAttribute("aria-pressed", String(chosen));
+    row.append(button, makeText("p", st.blurb));
+    styles.append(row);
+  });
+  // The custom style: forged from the first season, nudged by the player (game/journal.ts).
+  {
+    const row = document.createElement("div"); row.className = "arm-tier";
+    const lean = career.customLeanings ?? leanings(career.journal);
+    const shares = styleShares(lean, career.customNudge);
+    const mix = STYLES.map((st, i) => `${st.title} ${Math.round(shares[i] * 100)}%`).join(" · ");
+    if (career.customLeanings) {
+      const chosen = career.style === CUSTOM_STYLE;
+      const button = makeButton("style-custom", `${chosen ? "● " : ""}Your style · drilled ${Math.round(career.styleMastery[CUSTOM_STYLE] * 100)}%`,
+        () => { career.chooseStyle(CUSTOM_STYLE); saveCareer(); refreshCareer(); });
+      button.setAttribute("aria-pressed", String(chosen));
+      row.append(button, makeText("p", `Forged from how you skated your first season: ${mix}. Nudge it a little toward one:`));
+      [{ title: "No nudge" }, ...STYLES].forEach((st, k) => {
+        const i = k - 1;
+        row.append(makeButton(`nudge-${i < 0 ? "none" : STYLES[i].id}`, `${career.customNudge === i ? "● " : ""}${st.title}`,
+          () => { career.nudgeCustom(i); saveCareer(); refreshCareer(); }));
+      });
+    } else row.append(makeText("p", `Your own style is forged when you medal the Championship and finish your first season. How you skate until then is what it is made of — so far: ${mix}.`));
+    styles.append(row);
+  }
+  if (career.activeStyle) styles.append(makeButton("style-drill", `Drill ${career.activeStyle.title} · 1 week`,
+    () => { career.drillStyle(); saveCareer(); refreshCareer(); }, career.weeks < 1 || career.styleMastery[career.style] >= 1));
   const training = el("career-training"); training.replaceChildren();
   for (const [stat, label] of [["strength", "Push power"], ["spring", "Jump spring"], ["edgeControl", "Edge control"], ["balance", "Balance"], ["stamina", "Stamina"]] as const) {
     const value = career.profile.stats[stat], cost = xpToRaise(value);
@@ -765,7 +866,7 @@ function refreshCareer() {
       () => { career.rest(region.id); saveCareer(); refreshCareer(); }, career.weeks < 1 || wear <= 0), makeText("p", region.blurb));
     body.append(row);
   }
-  el("career-season").replaceChildren(standingsTable(seasonTable(career.best), (row: { points: number }) => String(row.points), "Points"));
+  el("career-season").replaceChildren(standingsTable(seasonTable(career.best, seasonOf(career.unlocked)), (row: { points: number }) => String(row.points), "Points"));
   el("career-save").textContent = `${career.weeks} training weeks left. ${saveNotice}`;
 
   if (key !== undefined) {
@@ -816,7 +917,9 @@ function drawCareer() {
   el("lesson-title").textContent = element?.title ?? "Program complete";
   // On a pad, the words for this setup's pad; the keyboard keeps the keyboard's.
   const padWords = setup && navigator.getGamepads?.().some(Boolean) && c.current ? elementHow(c.current, padContext(setup, controllerProfile)) : null;
-  el("lesson-tip").textContent = padWords ?? element?.hint ?? "Your choreography is complete. See your result and next event.";
+  const baseTip = padWords ?? element?.hint ?? "Your choreography is complete. See your result and next event.";
+  const fatigueTip = legsCue(skater.legs, c.done ? null : c.current).tip;
+  el("lesson-tip").textContent = fatigueTip ? `${baseTip} ${fatigueTip}` : baseTip;
   el("lesson-progress").textContent = `${c.index}/${c.event.routine.length} elements`;
   const status = `${c.event.title} · ${c.falls} falls · ${c.complete ? MEDALS[c.medal] : "Finish to unlock the next event"}`;
   if (el("routine-status").textContent !== status) el("routine-status").textContent = status;
@@ -828,7 +931,8 @@ function finishCareer() {
   mode = "done"; musicEl.pause();
   const c = choreography, xp = career.award(c); saveCareer();
   el("title").textContent = c.complete ? `${MEDALS[c.medal]} on ice.` : "One more rehearsal.";
-  const next = careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
+  const next = seasonEnds(careerEvent) && careerEvent < CAREER_EVENTS.length - 1 ? `Season ${seasonOf(careerEvent)} complete! Season ${seasonOf(careerEvent + 1)} opens with ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.`
+    : careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
   // sim/pcs.ts's own score, never shown anywhere before this — silently absent (rather than a
   // misleading "0.00") whenever finalizePcs left it null (no segmentRules/ice at construction).
   const pcs = c.pcsScore ? ` · PCS ${c.pcsScore.total.toFixed(2)} (Comp ${c.pcsScore.composition.toFixed(2)} / Pres ${c.pcsScore.presentation.toFixed(2)} / Skills ${c.pcsScore.skatingSkills.toFixed(2)})` : "";

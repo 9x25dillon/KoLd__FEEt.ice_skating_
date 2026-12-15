@@ -1,0 +1,22 @@
+--- a/games/ice-run-godot/tools/export.mjs
++++ b/games/ice-run-godot/tools/export.mjs
+@@ -10,6 +10,11 @@
+ // passes every check, so a failed export leaves it untouched.
+ const finalOut = join(root, 'exports/linux');
+ const out = join(root, 'exports/linux.staging');
++const previous = join(root, 'exports/linux.previous');
++// D8: a crash between the two swap renames leaves linux absent with the last good
++// package only in linux.previous. Restore it before building so a failed export
++// can never delete the sole surviving copy.
++if (!existsSync(finalOut) && existsSync(previous)) renameSync(previous, finalOut);
+ const godot = process.env.GODOT_BIN || 'godot4';
+ 
+ function tryExec(cmd, args, cwd = repo) {
+@@ -152,7 +157,6 @@
+ const checksumLines = files.map(rel => `${sha256File(join(out, rel))}  ${rel}`);
+ writeFileSync(join(out, 'SHA256SUMS'), checksumLines.join('\n') + '\n');
+ 
+-const previous = join(root, 'exports/linux.previous');
+ if (existsSync(previous)) rmSync(previous, {recursive: true, force: true});
+ if (existsSync(finalOut)) renameSync(finalOut, previous);
+ renameSync(out, finalOut);

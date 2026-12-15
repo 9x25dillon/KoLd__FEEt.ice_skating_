@@ -1,0 +1,26 @@
+D8/D9 independent verification — codex-2309 — 2026-11-23
+Frozen base e120f21 + r4-final.patch; D8 then D9 applied in review worktree only.
+
+D8_T1_STATE_BEFORE linux.previous linux.staging
+D8_T1_EXIT 1
+D8_T1_STATE_AFTER linux
+D8_T1_SHA_EXIT 0 OK_COUNT 218
+
+D8_T2_EXIT 1 BYTE_DIFF_EXIT 0 SHA_EXIT 0 OK_COUNT 218
+D8_T2_STATE_AFTER linux
+
+D8_T3_EXIT 0 SHA_EXIT 0 OK_COUNT 218
+D8_T3_STATE_AFTER linux
+Linux build ready: /home/kill/work/edgework-review-codex/games/ice-run-godot/exports/linux/ice-run.x86_64 (e120f21, 218 checksummed files)
+
+D9_T1_EXIT 1 RUNTIME_DIFF_EXIT 0 ASIDE_ABSENT_EXIT 0 PKG_SHA_EXIT 0 OK_COUNT 218
+D9_T1_ERROR Error: spawnSync ffmpeg ENOENT
+
+D9_T2_EXIT 1 RUNTIME_PRESENT_EXIT 0 ASIDE_ABSENT_EXIT 0 PKG_DIFF_EXIT 0 PKG_SHA_EXIT 0 OK_COUNT 218
+D9_T2_STATE_AFTER linux
+
+D9_T3_EXIT 0 ASIDE_ABSENT_EXIT 0 SOURCE_STALE_ABSENT_EXIT 0 PKG_STALE_ABSENT_EXIT 0 SUMS_RG_EXIT 1 PKG_SHA_EXIT 0 OK_COUNT 218
+D9_T3_STATE_AFTER linux
+Linux build ready: /home/kill/work/edgework-review-codex/games/ice-run-godot/exports/linux/ice-run.x86_64 (e120f21, 218 checksummed files)
+
+Exit-code convention: *_ABSENT_EXIT=0 means the asserted absence test passed; SUMS_RG_EXIT=1 means no stale-module match was found.

@@ -14,7 +14,7 @@
 //   node app/build.mjs && node app/serve.mjs
 
 import { stripTypeScriptTypes } from "node:module";
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,13 +23,20 @@ const out = join(root, "build");
 
 function emit(dir) {
   mkdirSync(join(out, dir), { recursive: true });
-  for (const file of readdirSync(join(root, dir))) {
-    if (!file.endsWith(".ts")) continue;
-    const src = readFileSync(join(root, dir, file), "utf8");
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      // Recurse into nested TypeScript packages (e.g. game/motion/) so the
+      // browser build never 404s on relative module imports.
+      if (entry.name === "art" || entry.name === "audio") continue;
+      emit(join(dir, entry.name));
+      continue;
+    }
+    if (!entry.name.endsWith(".ts")) continue;
+    const src = readFileSync(join(root, dir, entry.name), "utf8");
     const js = stripTypeScriptTypes(src, { mode: "strip" })
       .replace(/(from\s*["'])(\.[^"']*?)\.ts(["'])/g, "$1$2.js$3")
       .replace(/(import\s*["'])(\.[^"']*?)\.ts(["'])/g, "$1$2.js$3");
-    writeFileSync(join(out, dir, file.replace(/\.ts$/, ".js")), js);
+    writeFileSync(join(out, dir, entry.name.replace(/\.ts$/, ".js")), js);
   }
 }
 
@@ -99,7 +106,19 @@ function bundle(modules) {
 emit("sim");
 emit("app");
 emit("game");
+emit("showcase");
 for (const page of ["index.html", "controller.html"]) copyFileSync(join(root, "game", page), join(out, "game", page));
+for (const asset of ["index.html", "style.css"]) copyFileSync(join(root, "showcase", asset), join(out, "showcase", asset));
+mkdirSync(join(out, "showcase/media"), { recursive: true });
+const showcaseMedia = [
+  ["docs/presentation/edgework-now.png", "edgework-now.png"],
+  ["docs/presentation/venues/championship-high.png", "championship-high.png"],
+  ["docs/presentation/telemetry/godot-jump-card.png", "godot-jump-card.png"],
+];
+for (const [srcRel, dstName] of showcaseMedia) {
+  const srcPath = join(root, "..", "..", srcRel);
+  if (existsSync(srcPath)) copyFileSync(srcPath, join(out, "showcase/media", dstName));
+}
 mkdirSync(join(out, "game/art"), { recursive: true });
 for (const file of readdirSync(join(root, "game/art"))) {
   if (/\.(png|webp|jpg)$/.test(file)) copyFileSync(join(root, "game/art", file), join(out, "game/art", file));
@@ -117,26 +136,34 @@ for (const f of readdirSync(join(root, "game/audio"))) {
 // The scoring tables, as data beside the page rather than code inside it
 // (convention 3.2). The lab fetches them to score a landed jump; a host that
 // cannot serve them — the single-file bundle — simply shows no score.
+// assist-tiers.json is the Figure Eight's tier router (app/router.ts, D4);
+// without it the panel simply makes no recommendation.
 mkdirSync(join(out, "data"), { recursive: true });
-for (const f of ["scale-of-values.csv", "calls-and-deductions.csv", "spin-features.json", "step-features.json", "segment-rules.csv"]) {
+for (const f of ["scale-of-values.csv", "calls-and-deductions.csv", "spin-features.json", "step-features.json", "segment-rules.csv",
+  "assist-tiers.json"]) {
   copyFileSync(join(root, "..", "..", "data", f), join(out, "data", f));
 }
 
-// A root entry point, because the page lives at build/app/ and its own script
-// tag is `./lab.js`. Served at "/", that resolves to /lab.js and 404s, and the
-// rink comes up blank with no error anywhere a user can see — which is exactly
-// what happened. serve.mjs redirects; a static host like GitHub Pages cannot,
-// so the redirect ships as a file.
+// Root entry point for static hosts (GitHub Pages): opens the one-click
+// presentation showcase immediately, with direct fallback links to the full
+// browser game and the Ice Lab physics instrument.
 writeFileSync(join(out, "index.html"), `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ice Lab</title>
-<meta http-equiv="refresh" content="0; url=./app/">
-<link rel="canonical" href="./app/">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EDGEWORK — Physics-First Figure Skating</title>
+<meta http-equiv="refresh" content="0; url=./showcase/">
+<link rel="canonical" href="./showcase/">
 </head>
-<body style="background:#0b0f14;color:#c8d3dd;font:14px system-ui;margin:0;padding:2rem">
-<p><a href="./app/" style="color:#e2a94e">Ice Lab &rarr;</a></p>
+<body style="background:#0a1524;color:#e6f1f8;font:15px/1.6 system-ui,sans-serif;margin:0;padding:3rem">
+<h1 style="margin:0 0 0.5rem;letter-spacing:0.14em;font-size:1.2rem">EDGEWORK</h1>
+<p style="margin:0 0 1rem;color:#9eb6cb">Opening the one-click playable showcase…</p>
+<p style="display:flex;gap:1.25rem;flex-wrap:wrap">
+  <a href="./showcase/" style="color:#e6c57a">One-Click Showcase &rarr;</a>
+  <a href="./game/" style="color:#7fc4ff">Full Browser Game &rarr;</a>
+  <a href="./app/" style="color:#9eb6cb">Ice Lab Physics Instrument &rarr;</a>
+</p>
 </body>
 </html>
 `);
@@ -152,5 +179,7 @@ for (const dir of ["sim", "app"]) {
 }
 writeFileSync(join(out, "ice-lab.bundle.js"), bundle(single));
 
+console.log(`built -> ${out}/showcase/index.html`);
+console.log(`built -> ${out}/game/index.html`);
 console.log(`built -> ${out}/app/index.html`);
 console.log(`bundle -> ${out}/ice-lab.bundle.js`);

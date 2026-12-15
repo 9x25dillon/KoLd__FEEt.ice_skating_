@@ -6,6 +6,7 @@
 #include "IceRunHUD.h"
 #include "IceRunPlayerController.h"
 #include "IceSound.h"
+#include "IceNativeSolver.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
@@ -25,7 +26,7 @@ namespace
 {
 	/** The setups in the order Tab steps through them; "" is the original schemes with the coach. */
 	const TCHAR* const Setups[] = {TEXT("explorer"), TEXT("simulation"), TEXT("experimental"), TEXT("diggate"), TEXT("repertoire"), TEXT("")};
-	const TCHAR* const Modes[] = {TEXT("free"), TEXT("lesson"), TEXT("career"), TEXT("rookie"), TEXT("timed")};
+	const TCHAR* const Modes[] = {TEXT("free"), TEXT("lesson"), TEXT("career"), TEXT("rookie"), TEXT("timed"), TEXT("circuit"), TEXT("aurora")};
 
 	/** The career smoke's stage limit, in sim seconds: the event runs 75. */
 	constexpr double SmokeLimit = 100.0;
@@ -58,6 +59,11 @@ FString AIceRunGameMode::CameraName() const
 void AIceRunGameMode::StartPlay()
 {
 	Super::StartPlay();
+	const FIceNativeSolver::FStatus NativeStatus = FIceNativeSolver::Status();
+	UE_LOG(LogIceRun, Log, TEXT("Native solver: %s (%s, %s)"),
+		NativeStatus.bAvailable ? TEXT("available") : TEXT("not available"),
+		*NativeStatus.Implementation,
+		*NativeStatus.Reason);
 	const TCHAR* Line = FCommandLine::Get();
 	bSmoke = FParse::Param(Line, TEXT("IceSmoke"));
 	bMenuTest = FParse::Param(Line, TEXT("IceMenuTest"));
@@ -74,7 +80,22 @@ void AIceRunGameMode::StartPlay()
 	bScripted = FParse::Param(Line, TEXT("IceScript"));
 	FParse::Value(Line, TEXT("IceEvent="), EventIndex);
 	FParse::Value(Line, TEXT("IceCourse="), Course);
+	FParse::Value(Line, TEXT("IceVenue="), FreeVenue);
 	FParse::Value(Line, TEXT("IceSteady="), SteadyChoice);
+	FParse::Value(Line, TEXT("IceDanceStyle="), DanceStyle);
+	FString Program;
+	if (FParse::Value(Line, TEXT("IceProgram="), Program, false))
+	{
+		// For stills: the computer skates these elements (a showcase), e.g. -IceProgram=glide,jump,spin,pose.
+		TArray<FString> Ids;
+		Program.ParseIntoArray(Ids, TEXT(","));
+		TArray<TSharedPtr<FJsonValue>> Values;
+		for (const FString& Id : Ids) Values.Add(MakeShared<FJsonValueString>(Id));
+		RunExtra = MakeShared<FJsonObject>();
+		RunExtra->SetStringField(TEXT("character"), TEXT("career"));
+		RunExtra->SetArrayField(TEXT("program"), Values);
+		RunMode = TEXT("showcase");
+	}
 	FParse::Value(Line, TEXT("IceSkater="), SkaterName);
 	FParse::Value(Line, TEXT("IceModel="), ModelPath);
 	if (ModelPath.IsEmpty())
@@ -133,9 +154,12 @@ void AIceRunGameMode::StartPlay()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Rink = GetWorld()->SpawnActor<AIceRink>(Params);
+	if (Rink) Rink->SetFlashPolicy(bFlashesEnabled ? 1.0 : 0.0);
 	Skater = GetWorld()->SpawnActor<AIceSkater>(Params);
 	Partner = GetWorld()->SpawnActor<AIceSkater>(Params);
 	Partner->SetActorHiddenInGame(true);
+	CompanionSkater = GetWorld()->SpawnActor<AIceSkater>(Params);
+	if (CompanionSkater) CompanionSkater->SetActorHiddenInGame(true);
 	ShotCamera = GetWorld()->SpawnActor<AIceShotCamera>(Params);
 	Music = NewObject<UAudioComponent>(this);
 	Music->bAutoActivate = false;
@@ -208,6 +232,35 @@ void AIceRunGameMode::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
+// main.gd count_debt: the same counters, the same log lines.
+void AIceRunGameMode::CountDebt(double Lost)
+{
+	DebtHigh = FMath::Max(DebtHigh, TickDebt);
+	if (Lost > 0.0)
+	{
+		DebtDropped += Lost;
+		DebtFrames++;
+		DebtEpisode += Lost;
+	}
+	else if (DebtEpisode > 0.0)
+	{
+		UE_LOG(LogIceRun, Warning, TEXT("Tick debt: the clamp dropped %.1f sim ticks (%.0f ms of the program); %.1f this run, on %d frames."), DebtEpisode, DebtEpisode * 1000.0 / 120.0, DebtDropped, DebtFrames);
+		DebtEpisode = 0.0;
+	}
+}
+
+void AIceRunGameMode::ResetDebt()
+{
+	if (DebtDropped > 0.0)
+	{
+		UE_LOG(LogIceRun, Warning, TEXT("Tick debt: the last run lost %.1f sim ticks (%.0f ms of the program) on %d frames; highest debt %.1f of 12."), DebtDropped, DebtDropped * 1000.0 / 120.0, DebtFrames, DebtHigh);
+	}
+	DebtDropped = 0.0;
+	DebtFrames = 0;
+	DebtHigh = 0.0;
+	DebtEpisode = 0.0;
+}
+
 void AIceRunGameMode::Fail(const FString& Message)
 {
 	bFaulted = true;
@@ -261,6 +314,8 @@ void AIceRunGameMode::Configure()
 	{
 		Options->SetStringField(TEXT("steady"), SteadyChoice);
 	}
+	if (DanceStyle.IsEmpty()) Options->SetField(TEXT("danceStyle"), MakeShared<FJsonValueNull>());
+	else Options->SetStringField(TEXT("danceStyle"), DanceStyle);
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetObjectField(TEXT("options"), Options);
 	Bridge.Send(TEXT("configure"), Payload);
@@ -268,6 +323,11 @@ void AIceRunGameMode::Configure()
 
 void AIceRunGameMode::StartRun()
 {
+	if (bWearingWho)
+	{
+		bWearingWho = false;
+		LoadSkaterModel();
+	}
 	TSharedRef<FJsonObject> Options = MakeShared<FJsonObject>();
 	Options->SetStringField(TEXT("mode"), RunMode);
 	Options->SetNumberField(TEXT("event"), EventIndex);
@@ -279,12 +339,44 @@ void AIceRunGameMode::StartRun()
 	{
 		Options->SetBoolField(TEXT("pairsChallenge"), bPairsChallenge);
 	}
+	// engine.mjs: free skating may choose its ice (the frozen river); every other mode skates its own venue.
+	if (RunMode == TEXT("free") && !FreeVenue.IsEmpty())
+	{
+		Options->SetStringField(TEXT("venue"), FreeVenue);
+	}
+	if (RunMode == TEXT("aurora"))
+	{
+		Options->SetNumberField(TEXT("auroraReference"), AuroraRefIndex);
+	}
 	if (RunMode == TEXT("composer"))
 	{
 		TArray<TSharedPtr<FJsonValue>> Ids;
 		for (const FString& Id : Sequence) Ids.Add(MakeShared<FJsonValueString>(Id));
 		Options->SetArrayField(TEXT("sequence"), Ids);
 	}
+	// A career program opens with its warm-up group (game/warmup.ts); the smoke run and stills skate straight in.
+	if (RunMode == TEXT("career") && !bSmoke && (ShotTimes.Num() == 0 || FParse::Param(FCommandLine::Get(), TEXT("IceWarmup"))))
+	{
+		Options->SetBoolField(TEXT("warmup"), true);
+	}
+	// The moment before the music (game/motion/intro.ts): she stands at her start spot. The smoke run and stills skate straight in unless -IceIntro is passed.
+	if (!bSmoke && (ShotTimes.Num() == 0 || FParse::Param(FCommandLine::Get(), TEXT("IceIntro"))))
+	{
+		Options->SetBoolField(TEXT("intro"), true);
+	}
+	// game/modes.ts: a picked skater, program and dance (IceRunModes.cpp StartWith).
+	if (RunExtra.IsValid())
+	{
+		for (const auto& Pair : RunExtra->Values) Options->SetField(FString(*Pair.Key), Pair.Value);
+	}
+	StopReplay();
+	Replay.Clear();
+	ExitPhotoMode();
+	ClearPodium();
+	ClearKissCry();
+	bKissDone = false;
+	bResultReveal = false;
+	bTributesThrown = false;
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetObjectField(TEXT("options"), Options);
 	bPlaying = false;
@@ -327,8 +419,20 @@ void AIceRunGameMode::StartLesson(const FString& LessonCourse, const FString& Ne
 	CloseMenu();
 }
 
+void AIceRunGameMode::StartFreeVenue(const FString& VenueId)
+{
+	RunExtra.Reset();
+	FreeVenue = VenueId;
+	RunMode = TEXT("free");
+	EventIndex = 0;
+	StartRun();
+	CloseMenu();
+}
+
 void AIceRunGameMode::StartMode(const FString& Mode, int32 Event)
 {
+	// Only an exhibition and a showcase carry picks; every other mode starts plain.
+	if (Mode != TEXT("exhibition") && Mode != TEXT("showcase")) RunExtra.Reset();
 	RunMode = Mode;
 	EventIndex = Event;
 	StartRun();
@@ -366,6 +470,15 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 		CaptionText = Latest.Top.Label;
 		CaptionTime = 3.0;
 	}
+	if (Replay.Active())
+	{
+		bReplayRepose = true;
+	}
+	else if (bPlaying && !bPaused && RunLive())
+	{
+		// main.gd: the replay keeps what was skated, not what a menu or a result shows.
+		Replay.Record(Latest);
+	}
 	// main.gd apply_partner: the partner's own sim state, carried up by the lift's height.
 	const TSharedPtr<FJsonObject>* Pairs = nullptr;
 	const bool bPairs = Latest.Raw->TryGetObjectField(TEXT("pairs"), Pairs) && Pairs->IsValid();
@@ -373,12 +486,16 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	{
 		if (bPairs && !Partner->HasModel())
 		{
-			// main.gd CHARACTERS[2]: the Black Berserker skates with you.
+			// main.gd: the pairs man (tools/build_athlete.py --partner) skates with you; the Black
+			// Berserker stood in until 2026-12-02, and still does where his model isn't imported.
 			FString Manifest, Path;
 			TSharedPtr<FJsonObject> Skaters;
 			if (FFileHelper::LoadFileToString(Manifest, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Generated/skaters.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Manifest), Skaters) && Skaters.IsValid())
 			{
-				Skaters->TryGetStringField(TEXT("Berserker"), Path);
+				if (!Skaters->TryGetStringField(TEXT("skater-partner"), Path) || Path.IsEmpty())
+				{
+					Skaters->TryGetStringField(TEXT("Berserker"), Path);
+				}
 			}
 			if (!Path.IsEmpty())
 			{
@@ -399,6 +516,8 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 			}
 		}
 	}
+	PresentWarmup(bSnap);
+	PresentCompanion(bSnap);
 	Rink->AddTraces(Latest.Trace, Skater->LiftedBlade());
 	// A lesson's travel targets (game/tutorial.ts), the next one glowing, and an arrow on the ice toward it.
 	TArray<FIceTarget> Targets;
@@ -428,17 +547,48 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 	Rink->SetTutorialTargets(Targets, Next);
 	// No arrow at a cone: the point is to go round it, not at it.
 	const bool bPoint = Targets.IsValidIndex(Next) && Targets[Next].Kind != TEXT("cone") && !Latest.bFinished;
-	Rink->PointArrow(Skater->GetActorLocation(), bPoint ? TOptional<FVector2D>(FVector2D(Targets[Next].X, Targets[Next].Y)) : TOptional<FVector2D>());
-	// The course's next marker glows: the rookie's gate, the light course's light.
+	TOptional<FVector2D> ArrowAim = bPoint ? TOptional<FVector2D>(FVector2D(Targets[Next].X, Targets[Next].Y)) : TOptional<FVector2D>();
+	// The course's next marker glows and breathes: the rookie's gate, the light course's light, Silicon Bus nodes, or Aurora star gates.
 	const TSharedPtr<FJsonObject>* Progress = nullptr;
+	const double Seconds = GetWorld()->GetRealTimeSeconds();
+	double CircuitChargeNorm = .25;
+	bool bCircuitOverload = false;
 	if (Latest.Mode == TEXT("rookie") && Latest.Raw->TryGetObjectField(TEXT("rookie"), Progress))
 	{
-		Rink->SetTarget(int32((*Progress)->GetNumberField(TEXT("index"))));
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
 	}
 	else if (Latest.Mode == TEXT("timed") && Latest.Raw->TryGetObjectField(TEXT("run"), Progress))
 	{
-		Rink->SetTarget(int32((*Progress)->GetNumberField(TEXT("collected"))));
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("collected"))), Seconds);
 	}
+	else if (Latest.Mode == TEXT("circuit") && Latest.Raw->TryGetObjectField(TEXT("circuit"), Progress) && Progress->IsValid())
+	{
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
+		double Charge = 25.0;
+		(*Progress)->TryGetNumberField(TEXT("charge"), Charge);
+		CircuitChargeNorm = FMath::Clamp(Charge / 100.0, 0.0, 1.0);
+		(*Progress)->TryGetBoolField(TEXT("overloaded"), bCircuitOverload);
+		bool bCircuitDone = false;
+		(*Progress)->TryGetBoolField(TEXT("done"), bCircuitDone);
+		const TSharedPtr<FJsonObject>* CTarget = nullptr;
+		if (!bCircuitDone && !ArrowAim.IsSet() && (*Progress)->TryGetObjectField(TEXT("target"), CTarget) && CTarget->IsValid())
+		{
+			ArrowAim = FVector2D((*CTarget)->GetNumberField(TEXT("x")), (*CTarget)->GetNumberField(TEXT("y")));
+		}
+	}
+	else if (Latest.Mode == TEXT("aurora") && Latest.Raw->TryGetObjectField(TEXT("aurora"), Progress) && Progress->IsValid())
+	{
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
+		bool bAuroraDone = false;
+		(*Progress)->TryGetBoolField(TEXT("done"), bAuroraDone);
+		const TSharedPtr<FJsonObject>* ATarget = nullptr;
+		if (!bAuroraDone && !ArrowAim.IsSet() && (*Progress)->TryGetObjectField(TEXT("target"), ATarget) && ATarget->IsValid())
+		{
+			ArrowAim = FVector2D((*ATarget)->GetNumberField(TEXT("x")), (*ATarget)->GetNumberField(TEXT("y")));
+		}
+	}
+	Rink->PointArrow(Skater->GetActorLocation(), ArrowAim);
+	Rink->UpdateSpecialVenue(Seconds, CircuitChargeNorm, bCircuitOverload);
 }
 
 void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
@@ -514,19 +664,41 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 				if (Skins[I]->AsObject()->GetStringField(TEXT("id")) == TEXT("northlight")) CostumeIndex = I;
 			}
 		}
+		if (SkatesChoice.IsValid()) PickSkates(SkatesChoice);
 		WearCostume();
 	}
-	else if (Reply.Op == TEXT("start"))
+	else if (Reply.Op == TEXT("start") || Reply.Op == TEXT("endWarmup") || Reply.Op == TEXT("arcade"))
 	{
+		if (Reply.Op == TEXT("endWarmup"))
+		{
+			for (const TPair<FString, TObjectPtr<AIceSkater>>& K : WarmupSkaters) if (K.Value) K.Value->Destroy();
+			WarmupSkaters.Empty();
+		}
 		Rink->ClearTraces();
 		Rink->ClearTributes();
 		Rink->SetCourse(RunMode, Catalog);
+		// tools/ice-lab/game/venues.ts: the room this run is skated in, from the snapshot. Rebuilt only when it changes.
+		FString Venue = TEXT("grand-prix");
+		Reply.Data->TryGetStringField(TEXT("venue"), Venue);
+		if (Venue != Rink->VenueId()) Rink->ApplyVenueById(Venue, Catalog);
 		Present(FIceFrame::Parse(Reply.Data), true);
+		WearWho();
 		bPlaying = true;
 		TickDebt = 0.0;
+		ResetDebt();
 		LastLandingTick = -1;
-		StartMusic();
-		Announce(TEXT("TAKE THE ICE"), RunPlace());
+		LastPracticeTick = -1;
+		const TSharedPtr<FJsonObject>* IntroObj = nullptr;
+		bMusicWaiting = Reply.Data->TryGetObjectField(TEXT("intro"), IntroObj) && IntroObj->IsValid();
+		if (bMusicWaiting)
+		{
+			if (Music) Music->Stop();
+		}
+		else
+		{
+			StartMusic();
+			Announce(TEXT("TAKE THE ICE"), RunPlace());
+		}
 		UE_LOG(LogIceRun, Log, TEXT("Skating: mode %s, setup %s, scheme %d."), *RunMode, SetupId.IsEmpty() ? TEXT("(original schemes)") : *SetupId, Scheme);
 		FString OpenPage;
 		if (ShotTimes.Num() > 0 && FParse::Value(FCommandLine::Get(), TEXT("IceOpenMenu="), OpenPage))
@@ -552,6 +724,34 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			OpenMenu(TEXT("home"));
 		}
 		bTitleShown = true;
+		if (Reply.Op == TEXT("start") && FParse::Param(FCommandLine::Get(), TEXT("IcePodiumPreview")))
+		{
+			// For a still of the podium without a scripted program skated clean: this event's, at three times its baseline.
+			TSharedRef<FJsonObject> Ask = MakeShared<FJsonObject>();
+			Ask->SetNumberField(TEXT("event"), EventIndex);
+			Ask->SetNumberField(TEXT("score"), 60.0);
+			Bridge.Send(TEXT("podiumPreview"), Ask);
+		}
+		double ReplayAt = -1.0;
+		if (Reply.Op == TEXT("start") && FParse::Value(FCommandLine::Get(), TEXT("IceInstantReplay="), ReplayAt))
+		{
+			// For stills of the instant replay: it starts this many seconds into the run.
+			ReplayAtSeconds = ReplayAt;
+		}
+		double PhotoAt = -1.0;
+		if (Reply.Op == TEXT("start") && FParse::Value(FCommandLine::Get(), TEXT("IcePhotoMode="), PhotoAt))
+		{
+			// For stills of photo mode: the run pauses and the free camera takes over this many seconds in.
+			PhotoAtSeconds = PhotoAt;
+		}
+		int32 KissPlace = 1;
+		if (Reply.Op == TEXT("start") && (FParse::Param(FCommandLine::Get(), TEXT("IceKissCryPreview")) || FParse::Value(FCommandLine::Get(), TEXT("IceKissCryPreview="), KissPlace)))
+		{
+			// For a still of the kiss-and-cry: the bench as a finish in this place would have it (1 joy, 2-3 relief, else disappointed).
+			TSharedRef<FJsonObject> Ask = MakeShared<FJsonObject>();
+			Ask->SetNumberField(TEXT("place"), FMath::Max(1, KissPlace));
+			Bridge.Send(TEXT("kissCryPreview"), Ask);
+		}
 		int32 Skips = 0;
 		if (RunMode == TEXT("lesson") && FParse::Value(FCommandLine::Get(), TEXT("IceSkipSteps="), Skips))
 		{
@@ -562,13 +762,60 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			}
 		}
 	}
+	else if (Reply.Op == TEXT("kissCryPreview"))
+	{
+		const TSharedPtr<FJsonObject>* KissCry = nullptr;
+		if (Reply.Data->TryGetObjectField(TEXT("kissAndCry"), KissCry))
+		{
+			BuildKissCry(*KissCry);
+		}
+	}
+	else if (Reply.Op == TEXT("podiumPreview"))
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (Reply.Data->TryGetArrayField(TEXT("podium"), Rows))
+		{
+			BuildPodiumFrom(*Rows);
+		}
+	}
 	else if (Reply.Op == TEXT("frame"))
 	{
 		Present(FIceFrame::Parse(Reply.Data), false);
+		const TSharedPtr<FJsonObject>* IntroObj = nullptr;
+		const bool bIntroNow = Reply.Data->TryGetObjectField(TEXT("intro"), IntroObj) && IntroObj->IsValid();
+		if (bIntroNow && !bMusicWaiting)
+		{
+			bMusicWaiting = true;
+			if (Music) Music->Stop();
+		}
+		else if (!bIntroNow && bMusicWaiting)
+		{
+			bMusicWaiting = false;
+			StartMusic();
+		}
 		SenseLanding();
+		SensePractice();
 		if (Latest.bFinished)
 		{
 			bPlaying = false;
+			// game/kisscry.ts: a career result's bench and marks first; the podium once it has run.
+			const TSharedPtr<FJsonObject>* Result = nullptr;
+			const TSharedPtr<FJsonObject>* KissCry = nullptr;
+			if (!bKissDone && !bKissRunning && Latest.Raw.IsValid() && Latest.Raw->TryGetObjectField(TEXT("result"), Result) && (*Result)->TryGetObjectField(TEXT("kissAndCry"), KissCry))
+			{
+				BuildKissCry(*KissCry);
+			}
+			if (!bKissRunning)
+			{
+				BuildPodium();
+			}
+			bResultReveal = bKissRunning && !bSmoke && !bMenuTest && ShotTimes.Num() == 0;
+			if (!bTributesThrown && RevealsScores())
+			{
+				// A career or Composer program's scores are in: the hall rises by the place, and tributes come down.
+				bTributesThrown = true;
+				OnReveal();
+			}
 			// The program is over: the music lets go.
 			if (Music && Music->IsPlaying())
 			{
@@ -582,22 +829,24 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		Reply.Data->TryGetStringField(TEXT("path"), Path);
 		NoticeText = FString::Printf(TEXT("Replay saved: %s"), *Path);
 	}
-	else if (Reply.Op == TEXT("replay") && bHighlight)
+	else if (Reply.Op == TEXT("poster"))
 	{
-		// The highlight's replay is loaded; the seek that follows carries it to the element.
-		Rink->ClearTraces();
-		Present(FIceFrame::Parse(Reply.Data), true);
+		FString Path;
+		Reply.Data->TryGetStringField(TEXT("path"), Path);
+		NoticeText = FString::Printf(TEXT("The Line poster (.svg) saved: %s"), *Path);
+		if (bPaused)
+		{
+			PageNotice = NoticeText;
+			RebuildPage();
+		}
 	}
-	else if (Reply.Op == TEXT("seek"))
+	else if (Reply.Op == TEXT("ghost") || Reply.Op == TEXT("commentary") || Reply.Op == TEXT("auroraReference"))
 	{
-		// The instant replay: from just before the element, in slow motion, without the music.
-		Present(FIceFrame::Parse(Reply.Data), true);
-		bPlaying = true;
-		FinishedFor = -1.0;
-		LastLandingTick = Latest.State.Tick;
-		CloseMenu();
-		if (Music) Music->Stop();
-		Announce(TEXT("INSTANT REPLAY"), HighlightTitle);
+		Present(FIceFrame::Parse(Reply.Data), false);
+		if (bPaused)
+		{
+			RebuildPage();
+		}
 	}
 	else if (Reply.Op == TEXT("replay"))
 	{
@@ -607,6 +856,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		bPlaying = true;
 		FinishedFor = -1.0;
 		LastLandingTick = -1;
+		LastPracticeTick = -1;
 		CloseMenu();
 		StartMusic();
 		Announce(TEXT("THE REPLAY"), RunPlace());
@@ -636,6 +886,20 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 		if (bPaused)
 		{
 			RebuildPage();
+		}
+	}
+	else if (Reply.Op == TEXT("motionTrack") && Reply.Data.IsValid())
+	{
+		// A baked podium clip: every podium skater that asked for it plays it.
+		const FString Id = Reply.Data->GetStringField(TEXT("id"));
+		// The bench's clips are kept until their turn comes (StepKissCry), and only while it runs.
+		if (bKissRunning && (KissSequence[0].ContainsByPredicate([&Id](const TPair<FString, double>& X) { return X.Key == Id; }) || KissSequence[1].ContainsByPredicate([&Id](const TPair<FString, double>& X) { return X.Key == Id; })))
+		{
+			KissTracks.Add(Id, Reply.Data);
+		}
+		for (int32 I = 0; I < PodiumSkaters.Num(); ++I)
+		{
+			if (PodiumSkaters[I] && PodiumClips.IsValidIndex(I) && PodiumClips[I] == Id) PodiumSkaters[I]->PlayTrack(Reply.Data);
 		}
 	}
 	else if (Reply.Op == TEXT("dress"))
@@ -673,6 +937,13 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			WearCostume();
 			SavePreferences();
 		}
+		if (Reply.Op == TEXT("skates"))
+		{
+			// game/skates.ts: the look the bridge resolved from the choice.
+			const TSharedPtr<FJsonObject>* Look = nullptr;
+			if (Reply.Data->TryGetObjectField(TEXT("skates"), Look)) SkatesLook = *Look;
+			WearSkates();
+		}
 		if (bPaused)
 		{
 			PageNotice.Reset();
@@ -700,7 +971,7 @@ void AIceRunGameMode::HandleMenus()
 		Settings->SetFullscreenMode(Settings->GetFullscreenMode() == EWindowMode::Windowed ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
 		Settings->ApplyResolutionSettings(false);
 	}
-	if (Presses.bCycleCamera && Latest.bValid)
+	if (Presses.bCycleCamera && Latest.bValid && !Replay.Active() && !bPhotoMode)
 	{
 		ShotCamera->Cycle(Latest.State);
 	}
@@ -718,6 +989,35 @@ void AIceRunGameMode::HandleMenus()
 	}
 	if (!bOperational || bSmoke)
 	{
+		return;
+	}
+	if (bPhotoMode)
+	{
+		// main.gd _input in photo mode: A or F12 saves; B, Menu or Esc go back to the pause menu.
+		if (Presses.bPhotoExit)
+		{
+			ExitPhotoMode();
+			return;
+		}
+		if (Presses.bPhotoSave)
+		{
+			SavePhoto();
+		}
+		return;
+	}
+	if (Replay.Active())
+	{
+		// main.gd _unhandled_key_input / _input while the replay plays: Esc, F9, Backspace, B or the pad's
+		// B or Menu leave it; Space or A pauses; V or View changes the angle; left and right scrub.
+		if (Presses.bReplay || Presses.bReplayExit || Presses.bPause || Presses.bBack)
+		{
+			StopReplay();
+			return;
+		}
+		if (Presses.bAccept) Replay.TogglePause();
+		if (Presses.bCycleCamera) Replay.CycleAngle();
+		if (Presses.bLeft) Replay.Scrub(-FIceInstantReplay::ScrubSeconds);
+		if (Presses.bRight) Replay.Scrub(FIceInstantReplay::ScrubSeconds);
 		return;
 	}
 	if (bPaused)
@@ -757,9 +1057,22 @@ void AIceRunGameMode::HandleMenus()
 		}
 		return;
 	}
+	if (bResultReveal && bKissRunning)
+	{
+		if (Presses.bAccept || Presses.bBack || Presses.bPause || Presses.bReplayExit)
+		{
+			FinishResultReveal();
+		}
+		return;
+	}
 	if (Presses.bPause)
 	{
 		OpenMenu();
+		return;
+	}
+	if (Presses.bReplay)
+	{
+		StartReplay();
 		return;
 	}
 	if (Presses.bCycleSetup)
@@ -780,10 +1093,6 @@ void AIceRunGameMode::HandleMenus()
 	{
 		StartRun();
 	}
-	if (Presses.bExport)
-	{
-		Bridge.Send(TEXT("export"));
-	}
 }
 
 void AIceRunGameMode::Tick(float DeltaSeconds)
@@ -795,6 +1104,11 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	for (const FIceBridge::FReply& Reply : Replies)
 	{
 		OnReply(Reply);
+	}
+	if (!Replay.Active())
+	{
+		// The bench waits while a replay has the ice.
+		StepKissCry(DeltaSeconds);
 	}
 	if (bFaulted)
 	{
@@ -811,6 +1125,24 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		return;
 	}
 	HandleMenus();
+	if (ReplayAtSeconds >= 0.0 && RunLive() && Latest.Elapsed >= ReplayAtSeconds && StartReplay())
+	{
+		ReplayAtSeconds = -1.0;
+	}
+	StepReplay(DeltaSeconds);
+	if (PhotoAtSeconds >= 0.0 && RunLive() && Latest.Elapsed >= PhotoAtSeconds)
+	{
+		PhotoAtSeconds = -1.0;
+		OpenMenu();
+		EnterPhotoMode();
+		PhotoSaveIn = 1.5;
+	}
+	if (PhotoSaveIn >= 0.0 && bPhotoMode)
+	{
+		PhotoSaveIn -= DeltaSeconds;
+		if (PhotoSaveIn < 0.0) SavePhoto();
+	}
+	StepPhoto(DeltaSeconds);
 	if (PreviewLeft > 0.0)
 	{
 		PreviewLeft -= DeltaSeconds;
@@ -822,11 +1154,58 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	{
 		// main.gd fill_audio's inputs: the blade's level by speed (quiet in the air, down, or under a menu), the slip's scrape.
 		const FIceState& S = Latest.State;
-		const bool bLive = bPlaying && !bPaused;
+		const bool bLive = bPlaying && !bPaused && !Replay.Active();
 		const float Speed = float(S.Vel.Size());
 		const float Level = bLive && S.JumpPhase != IceJumpPhase::Air && !S.bFallen ? FMath::Clamp(Speed / 12.f, 0.f, .55f) : 0.f;
 		const float Scrape = FMath::Clamp(float(S.Blade[0].LatSlipAccel + S.Blade[1].LatSlipAccel), 0.f, 4.f) * .08f;
 		IceSound->Set(Speed, Level, Scrape, bLive);
+		const TSharedPtr<FJsonObject>* Soundscape = nullptr;
+		if (Latest.Raw->TryGetObjectField(TEXT("soundscape"), Soundscape) && Soundscape->IsValid())
+		{
+			auto SoundValue = [Soundscape](const TCHAR* Key, double Fallback = 0.0)
+			{
+				double Value = Fallback;
+				return (*Soundscape)->TryGetNumberField(Key, Value) ? Value : Fallback;
+			};
+			IceSound->SetSoundscape(float(SoundValue(TEXT("musicDuckDb"))), float(SoundValue(TEXT("anticipationHush"))), float(SoundValue(TEXT("fallSilence"))), float(SoundValue(TEXT("interiority"))), float(SoundValue(TEXT("edgeToneGain"))), float(SoundValue(TEXT("edgeToneHz"), 520.0)), float(SoundValue(TEXT("clothRush"))), float(SoundValue(TEXT("breathGain"))), float(SoundValue(TEXT("breathRateHz"), .35)), float(SoundValue(TEXT("toePickImpulse"))), float(SoundValue(TEXT("clapPulse"))));
+			double ReverbWet = .12, ReverbTail = .4;
+			const TSharedPtr<FJsonObject>* Acoustics = nullptr;
+			if ((*Soundscape)->TryGetObjectField(TEXT("acoustics"), Acoustics) && Acoustics->IsValid())
+			{
+				(*Acoustics)->TryGetNumberField(TEXT("reverbWet"), ReverbWet);
+				(*Acoustics)->TryGetNumberField(TEXT("reverbTailSec"), ReverbTail);
+			}
+			FString VenueStr;
+			Latest.Raw->TryGetStringField(TEXT("venue"), VenueStr);
+			const int32 VKind = VenueStr == TEXT("frozen-river") ? 1
+				: VenueStr == TEXT("alpine-tarn") ? 2
+				: VenueStr == TEXT("glacier-fjord") ? 3
+				: VenueStr == TEXT("aurora-lake") ? 4
+				: VenueStr == TEXT("silicon-bus") ? 5 : 0;
+			double ChargeVal = 25.0;
+			bool bOverloadNow = false;
+			const TSharedPtr<FJsonObject>* CircuitObj = nullptr;
+			if (Latest.Raw->TryGetObjectField(TEXT("circuit"), CircuitObj) && CircuitObj->IsValid())
+			{
+				(*CircuitObj)->TryGetNumberField(TEXT("charge"), ChargeVal);
+				(*CircuitObj)->TryGetBoolField(TEXT("overloaded"), bOverloadNow);
+			}
+			const double ChargeNorm = FMath::Clamp(ChargeVal / 100.0, 0.0, 1.0);
+			IceSound->SetStudioMix(float(SoundValue(TEXT("skidGain"))), float(ReverbWet), float(ReverbTail), VKind, float(ChargeNorm));
+			if (Rink && GetWorld())
+			{
+				Rink->UpdateSpecialVenue(GetWorld()->GetRealTimeSeconds(), ChargeNorm, bOverloadNow);
+			}
+			if (Music)
+			{
+				const float DuckDb = FMath::Clamp(float(SoundValue(TEXT("musicDuckDb"))), -10.5f, 0.f);
+				Music->SetVolumeMultiplier(FMath::Pow(10.f, DuckDb / 20.f));
+			}
+		}
+		else if (Music)
+		{
+			Music->SetVolumeMultiplier(1.f);
+		}
 	}
 	if (AIceRunPlayerController* PC = Player())
 	{
@@ -835,7 +1214,7 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 	}
 	if (Partner)
 	{
-		Partner->SetEffects(bPlaying && !bPaused);
+		Partner->SetEffects(bPlaying && !bPaused && !Replay.Active());
 	}
 	if (Skater)
 	{
@@ -844,42 +1223,31 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 		Rink->StepTributes(DeltaSeconds);
 	}
 	// The music waits with the run while a menu is up.
-	const bool bHold = bPaused && RunLive();
+	const bool bHold = (bPaused || Replay.Active()) && RunLive();
 	if (Music && bHold != bMusicPaused)
 	{
 		bMusicPaused = bHold;
 		Music->SetPaused(bHold);
 	}
-	if (Latest.bValid && Latest.bFinished && !bPaused && !bSmoke)
+	if (Latest.bValid && Latest.bFinished && !bPaused && !Replay.Active() && (!bKissRunning || bMenuTest) && !bSmoke && ShotTimes.Num() == 0)
 	{
-		// The result stays on the ice a moment, then the menu offers what is next. A career or
-		// Composer program first plays out its bow, then reveals its scores (the HUD), the hall
-		// rising and tributes coming down; other runs keep main.gd's 2.5 s.
-		const double Was = FinishedFor;
+		// The result stays on the ice a moment, then the menu offers what is next.
 		FinishedFor = FinishedFor < 0.0 ? 0.0 : FinishedFor + DeltaSeconds;
-		const bool bReveal = RevealsScores();
-		if (bReveal && Was < RevealStart && FinishedFor >= RevealStart)
-		{
-			OnReveal();
-		}
-		if (FinishedFor > (bReveal ? RevealEnd : 2.5) && ShotTimes.Num() == 0)
+		if (FinishedFor > 2.5)
 		{
 			OpenMenu(TEXT("result"));
 		}
 	}
-	if (!bPlaying || !bOperational || bPaused)
+	if (!bPlaying || !bOperational || bPaused || Replay.Active())
 	{
 		TickDebt = 0.0;
 	}
 	else
 	{
 		// main.gd _physics_process: 120 Hz owed, at most 12 at once, one request in flight.
-		// The instant replay runs slow; everything else at the sim's own 120 Hz.
-		TickDebt = FMath::Min(12.0, TickDebt + DeltaSeconds * 120.0 * (bHighlight ? HighlightSpeed : 1.0));
-		if (bHighlight && Latest.bValid && (Latest.State.Tick >= HighlightTick + HighlightTail || Latest.bFinished))
-		{
-			EndHighlight();
-		}
+		const double Owed = TickDebt + DeltaSeconds * 120.0;
+		TickDebt = FMath::Min(12.0, Owed);
+		CountDebt(Owed - TickDebt);
 		const int32 Ticks = FMath::Min(12, FMath::FloorToInt32(TickDebt));
 		AIceRunPlayerController* PC = Player();
 		if (!Bridge.Busy() && Ticks >= 1 && PC)
@@ -1331,6 +1699,27 @@ FString AIceRunGameMode::RunPlace() const
 	return TEXT("Free skate");
 }
 
+void AIceRunGameMode::SensePractice()
+{
+	// game/practicenote.ts via the bridge: free skate's one line on a landing or a fall, each shown once (main.gd).
+	const TSharedPtr<FJsonObject>* Note = nullptr;
+	if (!Latest.bValid || !Latest.Raw->TryGetObjectField(TEXT("practiceNote"), Note) || !Note->IsValid())
+	{
+		return;
+	}
+	double Tick = -1.0;
+	(*Note)->TryGetNumberField(TEXT("tick"), Tick);
+	if (int32(Tick) <= LastPracticeTick)
+	{
+		return;
+	}
+	LastPracticeTick = int32(Tick);
+	FString Title, Detail;
+	(*Note)->TryGetStringField(TEXT("title"), Title);
+	(*Note)->TryGetStringField(TEXT("detail"), Detail);
+	Announce(Title, Detail);
+}
+
 void AIceRunGameMode::SenseLanding()
 {
 	// main.gd: a landing the engine has not reported before (its tick), clean or not.
@@ -1396,15 +1785,24 @@ void AIceRunGameMode::SenseLanding()
 			Title = Tier.ToUpper();
 		}
 	}
-	Announce(Title, Detail);
-	if (Element && int32(ElementTick) == LastLandingTick)
+	if (Latest.Mode != TEXT("free"))
 	{
-		// The panel's own marks, one per judge, shown under the call.
-		const TArray<TSharedPtr<FJsonValue>>* Marks = nullptr;
-		if ((*Element)->TryGetArrayField(TEXT("panel"), Marks))
+		// Free skate says what happened instead (SensePractice), and no score.
+		Announce(Title, Detail);
+		if (Element && int32(ElementTick) == LastLandingTick)
 		{
-			for (const TSharedPtr<FJsonValue>& V : *Marks) AnnouncePanel.Add(V->AsNumber());
+			// The panel's own marks, one per judge, shown under the call.
+			const TArray<TSharedPtr<FJsonValue>>* Marks = nullptr;
+			if ((*Element)->TryGetArrayField(TEXT("panel"), Marks))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *Marks) AnnouncePanel.Add(V->AsNumber());
+			}
 		}
+	}
+	if (bClean)
+	{
+		// main.gd: a clean landing is the highlight, once its check-out has been skated.
+		Replay.MarkHighlight(TEXT("CLEAN LANDING"), Detail);
 	}
 	AIceRunPlayerController* PC = Player();
 	if (bRumbleOn && PC)
@@ -1414,47 +1812,6 @@ void AIceRunGameMode::SenseLanding()
 		PC->PlayDynamicForceFeedback(bClean ? .30f : .7f, For, true, false, true, false);
 		PC->PlayDynamicForceFeedback(bClean ? .18f : .48f, For, false, true, false, true);
 	}
-}
-
-void AIceRunGameMode::StartHighlight()
-{
-	const TSharedPtr<FJsonObject>* Result = nullptr;
-	const TSharedPtr<FJsonObject>* Best = nullptr;
-	if (!Latest.Raw->TryGetObjectField(TEXT("result"), Result) || !(*Result)->TryGetObjectField(TEXT("highlight"), Best))
-	{
-		return;
-	}
-	double Tick = -1.0;
-	FString Name, Label;
-	(*Best)->TryGetNumberField(TEXT("tick"), Tick);
-	(*Best)->TryGetStringField(TEXT("name"), Name);
-	(*Best)->TryGetStringField(TEXT("label"), Label);
-	if (Tick < 0.0)
-	{
-		return;
-	}
-	HighlightTick = int32(Tick);
-	HighlightTitle = FString::Printf(TEXT("%s   %s   ·   slow motion"), *Name.ToUpper(), *Label);
-	HighlightReturn = Latest;
-	bHighlight = true;
-	// The run again from its own inputs (the same states), carried on to just before the element.
-	SendOp(TEXT("export"), MakeShared<FJsonObject>());
-	SendOp(TEXT("replay"), MakeShared<FJsonObject>());
-	TSharedRef<FJsonObject> Seek = MakeShared<FJsonObject>();
-	Seek->SetNumberField(TEXT("tick"), FMath::Max(0, HighlightTick - HighlightLead));
-	SendOp(TEXT("seek"), Seek);
-	UE_LOG(LogIceRun, Log, TEXT("Instant replay: %s at tick %d."), *HighlightTitle, HighlightTick);
-}
-
-void AIceRunGameMode::EndHighlight()
-{
-	bHighlight = false;
-	bPlaying = false;
-	TickDebt = 0.0;
-	// Back to the program's own result: the bridge has the replay now, but the page is the program's.
-	Latest = HighlightReturn;
-	OpenMenu(TEXT("result"));
-	UE_LOG(LogIceRun, Log, TEXT("Instant replay: done."));
 }
 
 bool AIceRunGameMode::RevealsScores() const

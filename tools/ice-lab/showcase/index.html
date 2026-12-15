@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EDGEWORK — Physics-First Figure Skating Showcase</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="rink" aria-label="Live 120 Hz figure skating physics simulation"></canvas>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">EDGEWORK</span>
+    <span class="brand-sub">120 Hz Blade–Ice Simulation · Edges, Not Buttons</span>
+  </div>
+  <nav class="topnav" aria-label="Showcase navigation">
+    <button id="btn-camera" class="pill-btn" type="button" title="Toggle camera (V)">Chase Cam</button>
+    <button id="btn-sound" class="pill-btn" type="button" aria-pressed="false" title="Toggle synthesized blade audio">Sound Off</button>
+    <button id="btn-about" class="pill-btn accent" type="button">3D &amp; Fidelity</button>
+    <a class="pill-link" href="../game/">Full Game ↗</a>
+    <a class="pill-link" href="../app/">Ice Lab ↗</a>
+  </nav>
+</header>
+
+<nav class="scenario-bar" aria-label="One-click physics scenarios">
+  <button class="scenario-tab" data-scenario="carve" type="button" aria-pressed="true">
+    <span class="tab-num">01</span>
+    <span class="tab-text"><strong>Carve &amp; Trace</strong><small>Outside &amp; inside arcs</small></span>
+  </button>
+  <button class="scenario-tab" data-scenario="jump" type="button" aria-pressed="false">
+    <span class="tab-num">02</span>
+    <span class="tab-text"><strong>Triple Toe Loop</strong><small>No-jump-button takeoff</small></span>
+  </button>
+  <button class="scenario-tab" data-scenario="spin" type="button" aria-pressed="false">
+    <span class="tab-num">03</span>
+    <span class="tab-text"><strong>Spin &amp; Inertia</strong><small>Pull in to accelerate</small></span>
+  </button>
+  <button class="scenario-tab" data-scenario="free" type="button" aria-pressed="false">
+    <span class="tab-num">04</span>
+    <span class="tab-text"><strong>Free Skate</strong><small>Open ice sandbox</small></span>
+  </button>
+</nav>
+
+<aside class="telemetry-panel" aria-label="Live broadcast physics readout">
+  <div class="panel-head">
+    <span class="eyebrow" id="mode-badge">LIVE PHYSICS DEMO</span>
+    <span class="hz-pill">120 Hz</span>
+  </div>
+  <div class="edge-banner">
+    <div class="edge-code" id="hud-edge" data-edge="flat">RF-</div>
+    <div class="edge-meta">
+      <div id="hud-move" class="move-name">Glide</div>
+      <div id="hud-regime" class="regime-name">GLIDE</div>
+    </div>
+  </div>
+  <div class="metrics-grid">
+    <div class="metric">
+      <label>Speed</label>
+      <strong id="hud-speed">0.0</strong>
+      <small id="hud-speed-ms">0.0 m/s</small>
+    </div>
+    <div class="metric">
+      <label>Body Lean</label>
+      <strong id="hud-lean">0°</strong>
+      <small id="hud-eq">eq 0°</small>
+    </div>
+    <div class="metric">
+      <label>Spin Rate</label>
+      <strong id="hud-spin">0.0</strong>
+      <small>rev/s</small>
+    </div>
+    <div class="metric">
+      <label>Inertia I<sub>z</sub></label>
+      <strong id="hud-inertia">—</strong>
+      <small id="hud-load">load 50/50</small>
+    </div>
+  </div>
+  <div class="balance-strip">
+    <div class="balance-labels">
+      <span>Left Edge</span>
+      <span id="hud-balance-note">Balanced</span>
+      <span>Right Edge</span>
+    </div>
+    <div class="balance-track">
+      <div class="balance-safe" id="hud-safe-band"></div>
+      <div class="balance-pin" id="hud-lean-pin"></div>
+    </div>
+  </div>
+  <div class="legend-row" aria-label="Ice tracing key">
+    <span class="dot outside"></span>Outside edge
+    <span class="dot inside"></span>Inside edge
+    <span class="dot skid"></span>Skid
+  </div>
+
+  <section id="element-card" class="element-card" aria-live="polite" hidden>
+    <div class="card-head">
+      <div>
+        <div class="card-name" id="card-name">TRIPLE TOE LOOP</div>
+        <div class="card-call" id="card-call">CLEAN</div>
+      </div>
+      <div class="card-score" id="card-score" hidden></div>
+    </div>
+    <dl class="card-rows" id="card-rows"></dl>
+    <div class="card-tags" id="card-tags"></div>
+  </section>
+</aside>
+
+<section class="stage-dock" aria-label="Interactive controls">
+  <div class="caption-bar">
+    <span class="caption-dot" id="caption-dot"></span>
+    <span id="stage-caption">Loading 120 Hz blade–ice simulation…</span>
+  </div>
+
+  <div id="demo-controls" class="control-row">
+    <button id="btn-take-control" class="cta-btn" type="button">Take Control — Skate Now</button>
+    <div class="speed-group" role="group" aria-label="Playback speed">
+      <button class="speed-btn" data-rate="0.25" type="button" aria-pressed="false">0.25×</button>
+      <button class="speed-btn" data-rate="0.5" type="button" aria-pressed="false">0.5×</button>
+      <button class="speed-btn" data-rate="1" type="button" aria-pressed="true">1×</button>
+    </div>
+    <button id="btn-replay" class="ghost-btn" type="button">Replay Demo</button>
+  </div>
+
+  <div id="play-controls" class="control-row" hidden>
+    <div class="pad-buttons" role="group" aria-label="On-screen skating controls">
+      <button class="hold-btn" data-act="left" type="button"><kbd>A</kbd> Left Edge</button>
+      <button class="hold-btn" data-act="right" type="button"><kbd>D</kbd> Right Edge</button>
+      <button class="hold-btn" data-act="push" type="button"><kbd>Space</kbd> Push</button>
+      <button class="hold-btn accent" data-act="load" type="button"><kbd>Shift</kbd> Load → Jump</button>
+      <button class="hold-btn" data-act="spin" type="button"><kbd>Y</kbd> Spin</button>
+      <button class="hold-btn" data-act="turn" type="button"><kbd>B</kbd> Turn</button>
+    </div>
+    <div class="play-meta">
+      <button id="btn-setup" class="ghost-btn" type="button" title="Toggle assisted vs manual two-blade physics">Blade Explorer</button>
+      <button id="btn-clear-ice" class="ghost-btn" type="button" title="Reset ice & tracings (R)">Clean Ice</button>
+      <button id="btn-watch-demo" class="ghost-btn" type="button">Watch Demo</button>
+    </div>
+  </div>
+
+  <div class="input-hint" id="input-hint">
+    Keyboard, mouse/touch buttons above, or plug in any Xbox / USB gamepad. Press <kbd>R</kbd> to reset · <kbd>V</kbd> camera.
+  </div>
+</section>
+
+<dialog id="about-dialog" aria-labelledby="about-title">
+  <div class="dialog-head">
+    <div>
+      <span class="eyebrow">EDGEWORK · ARCHITECTURE &amp; FIDELITY</span>
+      <h2 id="about-title">One Deterministic 120 Hz Solver, Three Clients</h2>
+    </div>
+    <button id="btn-close-about" class="ghost-btn" type="button" autofocus>Close</button>
+  </div>
+  <p class="dialog-lede">
+    What you are skating right now is the exact same zero-dependency 120 Hz TypeScript blade–ice solver
+    (<code>sim/solver.ts</code>) that drives the native <strong>Godot 4</strong> and <strong>Unreal Engine 5.8</strong> 3D builds.
+    Every turn radius emerges from <code>tan &theta; = v&sup2; / (g &middot; r)</code>, every jump leaves the ice on knee release
+    with no jump button, and ISU scores read directly from data tables in <code>data/</code>.
+  </p>
+
+  <div class="media-grid">
+    <figure>
+      <img src="./media/edgework-now.png" alt="Godot 4 render of Northlight Arena carving, spin, and broadcast camera" loading="lazy">
+      <figcaption><strong>Godot 4 · Northlight Arena</strong> — real-time carving, spin inertia acceleration, persistent ice tracings.</figcaption>
+    </figure>
+    <figure>
+      <img src="./media/godot-jump-card.png" alt="Broadcast element telemetry card and live controller overlay" loading="lazy">
+      <figcaption><strong>Broadcast Telemetry</strong> — height, air time, rotation rate, and tuck ratio read directly from solver state.</figcaption>
+    </figure>
+    <figure>
+      <img src="./media/championship-high.png" alt="Nationals Coliseum venue with Kiss and Cry booth and clean blade traces" loading="lazy">
+      <figcaption><strong>Six Venues, One Ice Sheet</strong> — Nationals Coliseum with Kiss &amp; Cry; presentation never alters physics.</figcaption>
+    </figure>
+  </div>
+
+  <div class="honesty-box">
+    <h3>Honest Scientific Status</h3>
+    <p>
+      <strong>Pre-production solo project · Fidelity gate not yet met.</strong>
+      Five external literature cases currently pass (jump air time against Bruening 2018 &amp; Koga 2025; glide deceleration
+      against Federolf 2008), while 25 footage/literature cases remain unsourced stubs and two-sided diagnostics flag jump
+      over-flight. Inspect every number live in the <a href="../app/">Ice Lab Physics Instrument</a> or explore the
+      <a href="../game/">Full Browser Game</a>.
+    </p>
+  </div>
+</dialog>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>

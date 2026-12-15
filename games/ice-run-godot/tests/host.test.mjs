@@ -105,3 +105,29 @@ test('rest goes through the real host: a saved injury costs a week to rest, and 
   assert.equal(again.data.frame.career.injured.hip, true);
   assert.equal(again.data.frame.career.weeks, 2);
 });
+
+test('poster RPC writes The Line SVG to disk and commentary toggle roundtrips cleanly', {timeout: 10000}, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ice-poster-host-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const send = host(t, dir);
+  const hello = await send('hello');
+  assert.equal(hello.ok, true);
+  assert.ok(hello.data.catalog.booth && hello.data.catalog.acoustics);
+  await send('start', {options: {mode: 'career', event: 0}});
+  for (let i = 0; i < 15; i++) {
+    const f = await send('frame', {ticks: 12, controls: {lean: 0.4, push: i % 5 === 0}});
+    assert.equal(f.ok, true);
+    assert.ok(f.data.soundscape && f.data.soundscape.acoustics);
+  }
+  const muted = await send('configure', {options: {commentary: false}});
+  assert.equal(muted.ok, true);
+  assert.equal(muted.data.commentaryEnabled, false);
+  assert.equal(muted.data.commentary, null);
+  const res = await send('poster', {options: {theme: 'blueprint'}});
+  assert.equal(res.ok, true);
+  assert.equal(res.data.path, join(dir, 'the-line-poster.svg'));
+  assert.equal(res.data.theme, 'blueprint');
+  const svg = readFileSync(res.data.path, 'utf8');
+  assert.ok(svg.startsWith('<svg ') && svg.endsWith('</svg>'));
+  assert.ok(svg.includes('The ice remembers every line.'));
+});

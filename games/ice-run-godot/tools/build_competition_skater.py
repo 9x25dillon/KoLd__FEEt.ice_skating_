@@ -205,7 +205,11 @@ for side,sgn in [('L',-1),('R',1)]:
   radius=.045*(1-t)+.018*t
   radii.append((radius,radius*.95))
  articulated_surface('Continuous sleeve '+side,centers,radii,'Arm'+side,'Forearm'+side,meshmat)
- ellipsoid('Shoulder blend '+side,shoulder,(.047,.049,.052),meshmat,'Arm'+side)
+ # A short weighted yoke carries the sleeve root from the torso into the arm.
+ # The blend avoids a rigid ball or a gap when the closing pose opens the arms.
+ yoke_centers=[(sgn*.06,0,1.35),(sgn*.12,0,1.355),(sgn*.18,0,1.35)]
+ yoke_radii=[(.062,.055),(.058,.052),(.052,.049)]
+ articulated_surface('Shoulder yoke '+side,yoke_centers,yoke_radii,'Spine','Arm'+side,meshmat)
  ellipsoid('Hand '+side,(sgn*.624,-.026,1.064),(.031,.013,.020),skin,'Forearm'+side)
  for finger in range(4):
   y=-.04+finger*.009;length=[.037,.046,.044,.034][finger]

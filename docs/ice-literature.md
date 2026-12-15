@@ -299,11 +299,109 @@ are **not** to be entered as `expected` until checked.
   corpus's existing jump script: a pass, and about 2.5 SD above this population's mean, which only
   footage of specific jumps can judge. The same paper's in-air peak rotation (1,273 deg/s doubles,
   1,465 triples, no spread) has no gate observable yet.
+- **`air-time-{waltz-jump,single-axel,double-axel}-koga2025`** — O5 `air_time_s`, *added 2026-11-15*. Koga et al.
+  2025 (Front Bioeng Biotechnol 13:1606817, PMC12434041, CC BY, read in full): 11 youth skaters, 37.02 kg,
+  1.47 m, 3D video at 100 Hz. Table 2 flight time 0.36 ± 0.10 s (waltz), 0.40 ± 0.07 (single axel), 0.51 ±
+  0.04 (double axel, n = 3, exploratory). One-sided, `at_least`, on the cohort's body. All three pass. The
+  same table's **take-off vertical velocity**, 1.77 ± 0.46, 2.24 ± 0.42 and 2.73 ± 0.31 m/s, is the finding:
+  on that body the model's clean takeoff leaves at 3.575 m/s and flies 0.725 s, because `jumpImpulse` scales
+  by √(55 / mass). Lighter skaters jump higher in the model, and these measurements show no such trend.
+  Bruening 2018 (0.44 s) and Yamaguchi & Sakurai 2025 (0.443 s, 46.9 kg) sit at the same flight time. Not
+  cased: the gate has no v<sub>z</sub> observable, and a one-sided air time cannot see a model that flies too
+  long. Both are gate decisions.
 - **`glide-curve-ratio-dekoning1992`** — curve against straight μ, about 1.28. An L2 directional check
   on `muEdgeGain`. Likely stays unsourced for figure skates.
 - **`rut-depth-hockey-lever2022`** — rut depth 0.18 ± 0.08 mm, width 4.16 ± 0.47 mm, primary
   ([LEVER] Table 3). **No current observable.** Ice Lab does not model penetration. Recorded for the
   tracing renderer and for any future ice-state grid.
+- **`carve-lean-speedskate-curve-{right,left}-kimura2024`** — O1 `carve_lean_deg`, *added 2026-11-14*.
+  Kimura and Yokozawa 2024 (Frontiers in Sports and Active Living, open access, read in full): fourteen
+  world-class women in a long-track curve, body tilt 32.18 ± 1.79° at 12.37 m/s on a 26.14 m
+  centre-of-mass radius (right stroke) and 28.00 ± 1.95° at 12.41 m/s on 28.22 m (left). Primary, and
+  **unmodelled**: speed skates, stroking, at a speed and radius the model's figure blade cannot hold.
+  The measured tilts agree with atan(a / g) to within 2.7° on all six rows of the paper. See
+  [divergences/speedskate-curve-out-of-envelope.md](divergences/speedskate-curve-out-of-envelope.md).
+- **`axel-rotation-king1993`**: not cased, *read 2026-12-08*. King, Arnold and Smith 1993, "A
+  biomechanical comparison of single, double, and triple axels", ISBS 11 Conference Proceedings
+  pp. 138–141 (open archive, ojs.ub.uni-konstanz.de/cpa/article/view/1695; authors keep copyright). Read
+  in full.
+  - **Cohort and method:** five elite men, body mass and height not reported. Three 60 Hz cameras with a
+    1/500 shutter; PEAK 3D, twelve-segment model, digitised by hand. Each skater's best jump of each type
+    was analysed, and the authors ran no statistics ("limited number of subjects and trials").
+  - **Table 3, in-air rotation velocity:** single axel 2.9 rev/s, double 4.3, triple 4.9 (means of the
+    five rows, which the text confirms). The highest per skater is 5.4 rev/s.
+  - **Table 2, take-off vertical velocity:** 3.24, 3.38 and 3.32 m/s (means of the five rows; range 2.8 to
+    3.6). The paper reports no trend across jump types. Table 3's jump heights (0.53 to 0.81 m) are
+    "determined by vertical velocity at take-off", so they are derived, not measured, and flight time
+    is not reported.
+  - **Moment of inertia:** "neither angular momentum or moment of inertia were directly measured".
+  - **Why it is not cased:**
+    - The rotation rates are flight averages over a whole jump, not a named position held over whole
+      revolutions, so they are not O6 `spin_rate_rps`.
+    - There is no open/tucked pair, so they are not `pull_in_ratio`.
+    - They are not air time, so they are not O5.
+    - The gate has no v<sub>z</sub> observable.
+  - **For the open v<sub>z</sub> question in the Koga entry:** elite adult men leave the ice at about 3.3 m/s
+    on every axel type. That sits near the model's 3.575 m/s for a clean takeoff, while Koga's youth
+    sit 0.85 to 1.8 m/s below it. This adds a second, independent population to that gate decision. It
+    is not a case: the masses are not reported and the cohort's body cannot be set.
+- **O6 spin literature, searched 2026-12-08:** no open-access primary source found that measures
+  revolution rate in a named spin position, a pull-in ratio, or spin decay.
+  - **Searched:** PMC, MDPI, Frontiers, Human Kinetics, Taylor & Francis and the ISBS archives.
+  - **Secondary only:** the Cabell and Bateman chapter ("Biomechanics in figure skating") quotes about
+    1 rev/s for an upright spin and up to 3 rev/s for a sit spin, which is not usable as `expected`.
+  - **Not read:** the ISBS paper "Effective use of angular momentum for rotations about the longitudinal
+    axis" (commons.nmu.edu, ISBS article 1698) returned HTTP 403. A secondary quote gives a jump
+    inertia of 1.7 ± 0.28 kg·m² in the air and 1.3 ± 0.3 over the last 0.20 s, which is unchecked.
+  - **Next:** O6 still looks footage-first ([fidelity-video-intake.md](fidelity-video-intake.md)).
+
+- **`air-time-double-{axel,loop,salchow,lutz,flip,toeloop}-yamaguchi2025`** — O5 `air_time_s`, *added 2026-12-09*.
+  Yamaguchi and Sakurai 2025 (Front Sports Act Living 7:1597598, PMC12426178, CC BY, read in full):
+  seven Japanese national-level women, 20.0 ± 1.4 years, 1.55 ± 0.04 m, 46.9 ± 3.7 kg; six double-jump
+  types, one successful jump per skater per type, judged by another skilled skater; Vicon MX/T-20S and a
+  Fastec camera, both 500 Hz, synchronized; flight time by frame inspection, blade-off to blade-contact —
+  the gate's own definition. Table 2 flight time (s): axel 0.493 ± 0.030, loop 0.443 ± 0.025,
+  salchow 0.419 ± 0.014, lutz 0.481 ± 0.043, flip 0.479 ± 0.043, toe loop 0.471 ± 0.028.
+  All six cased one-sided on the cohort's mean body; scripts derived from test/entries.test.ts's six
+  entries by test/yamaguchi-case-scripts.ts, only the whip chosen, to turn the named revolutions.
+  All pass: the model flies 0.617–0.683 s, 0.14–0.24 s over the cohort means — the same flies-too-long
+  question the Koga entry records; a one-sided case cannot see it. O5 now has ten external passing
+  cases from three independent sources (Bruening, Koga, Yamaguchi).
+  - **Not cased:** Table 2's rotational angle (shoulders in air: axel 700.6 ± 34.0°, loop 470.5 ± 23.9,
+    salchow 463.4 ± 25.6, lutz 487.0 ± 31.7, flip 489.2 ± 30.4, toe loop 476.7 ± 27.7) and rotational
+    velocity (axel 1422.6 ± 61.8 deg/s, the other five 1013–1109): shoulder rotation is not the blade or
+    hip orientation `revolutions_turned` reads, and in-air rate has no observable. Table 3's whole-body
+    angular momentum at takeoff (normalized, ×10⁻³ s⁻¹: axel 152.1 ± 7.1, loop 140.2 ± 11.2,
+    salchow 143.7 ± 7.1, lutz 138.7 ± 9.8, flip 134.8 ± 10.7, toe loop 133.4 ± 10.5): no gate observable.
+    The paper's finding: whole-body angular momentum is similar across the six types; the generation
+    strategy differs by body part (free-leg transfer dominates except in the axel).
+- **O2/O3/O7 literature search, 2026-12-09:** no open-access primary source found that measures a
+  turn's cusp geometry, a per-stroke speed gain at a given starting speed, or a figure tracing radius.
+  - **Searched:** Europe PMC title survey "figure skating" (53 hits) and (TITLE:"ice hockey" OR
+    TITLE:skating) AND (crossover OR stride OR acceleration OR push-off); the ISBS archive
+    (figure skating turn, skating turns, twizzle — twizzle: zero hits).
+  - **Read, not usable:**
+    - **IceSense** (Ridge et al 2020, Sensors 20:7082, CC BY, read in full): instrumented figure blade;
+      the first measured on-ice jump landing force, a double flip at about 4× body weight. Calibration
+      is the paper's subject. No gate observable reads force.
+    - **Khandan** et al 2022 (Sci Rep 12:22280, CC BY, read in full): hockey stride IMU methods on 14 m
+      of synthetic ice; reports relative errors only (stride time 3 ± 3%, contact time 4 ± 3%, stride
+      length 2 ± 6%, stride velocity 2 ± 8%), no absolute per-stride values; cohort speed 1.71 ± 0.61 m/s.
+    - **Buckeridge** et al 2015 (PLoS One 10:e0127324, CC BY, read in full): on-ice hockey 30 m, 2nd vs
+      6th stride; plantar force, EMG, joint angles. Performance is 10 m split times (high caliber
+      1.93 ± 0.03 s acceleration, 1.14 ± 0.02 s steady state), not per-stride gains.
+    - **Glaude-Roy** et al 2024 (Eur J Sport Sci 24:1414, CC BY, read in full): hockey 44.8 m radar
+      sprint force–velocity profiles; F0/V0/Pmax are mono-exponential fit extrapolations (males
+      F0 4.65 ± 0.41 N/kg, V0 9.83 ± 0.46 m/s), not measured per-stride gains.
+    - **Jablonka** et al 2026 (Sports 14:290, CC BY, abstract and methods read): hockey 20 m continuous
+      velocity (1080 Sprint, 333 Hz); the reported outcomes are segment velocities and split times,
+      no per-stride resolution.
+  - **Federolf 2008 abstract re-read** (primary for what it states): the flared CT Edge blades (4°, 6°, 8°)
+    friction about 13%, 21%, 22% below the standard 0.0071; no spread reported for the flared blades, so
+    no u_m can be sourced; recorded, not cased. Friction decreased with increasing load.
+  - **Next:** O2/O3/O7 look footage-first, like O6 ([fidelity-video-intake.md](fidelity-video-intake.md)).
+    The gate's O7 stub already says two-sided gains need a source reporting effort; the hockey F–V
+    literature reports effort as a fit, not a per-push measurement.
 
 ---
 

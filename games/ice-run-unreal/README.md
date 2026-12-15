@@ -4,8 +4,10 @@ An Unreal Engine 5.8 presentation of the same Ice Lab engine the browser and God
 It is a client of `games/ice-run-godot/bridge/host.mjs`: one local Node process runs the solver
 at 120 ticks per second, and Unreal sends it the pad and keyboard and draws what comes back.
 The renderer never writes physics, so a run here is the same run, tick for tick, as in the
-other two games. A native C++ port of the solver is a separate, later track, verified against
-recorded replays.
+other two games. A native C++ port of the solver is a separate track, verified against recorded
+replays. The Unreal module exposes its capability and build identity, but remains bridge-first
+until the native kernel is linked and its replay parity gate passes; startup logs the status rather
+than silently changing the simulation source.
 
 This follows the owner's choice of 3 November 2026 ("bridge-first is fine") under D2 in
 [`docs/open-decisions.md`](../../docs/open-decisions.md) (Unreal Engine 5.4+). It carries the
@@ -85,6 +87,9 @@ its ops, so the career, the plans and the wardrobe live where they always have (
 - **Wardrobe**: four skaters, the costumes, and the atelier: a design in a slot (bodice, skirt,
   sleeves, trim and crystals, tights, hair colour, skin tone, then the fabric and how many
   crystals), previewed on the skater and worn when kept.
+  Wardrobe → Skates picks boot colour and finish, blade, laces and heel (`game/skates.ts`; looks
+  only). The choice is the optional `skates` field of `preferences.json`; the colours come from the
+  bridge's `skates` op and land on the model's boot, blade, laces and heel materials.
 - **Settings**: setup, steadying hand, Explorer assistance, skater level, music track and on or
   off, controller vibration, Elite paddles, camera, display. Kept in `Saved/IceRun/preferences.json`.
 - **Controller tuning** (Settings →): `game/controller.ts`'s profile through the bridge's
@@ -163,6 +168,7 @@ For stills without anyone at the machine: `-RenderOffscreen -IceShots=2,4,6 -Ice
 writes PNGs at those seconds of the run and quits. `-IceOpenMenu=<page>` stills a menu page
 (`season`, `training`, `wardrobe`, `music`, …), `-IceSkipSteps=N` a later lesson step, and
 `-IceOnMusic` (with `-IceMode=career`) a career program laid on its music.
+`-IceProgram=glide,spin,jump,pose` has the computer skate those elements (a showcase), for the element cards (docs/element-telemetry.md).
 
 ## How it is built
 

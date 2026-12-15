@@ -1,0 +1,2997 @@
+diff --git a/README.md b/README.md
+index 71f603c..e1f3a99 100644
+--- a/README.md
++++ b/README.md
+@@ -110,7 +110,7 @@ them at a fixed commit, with the command for each, see
+ | Check | Command | Result |
+ | --- | --- | --- |
+ | Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1148 tests: 1147 pass, 0 fail, 1 todo |
+-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 78 tests: 78 pass, 0 fail |
++| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 83 tests: 83 pass, 0 fail |
+ | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 11 tests: 9 pass, 0 fail, 2 skipped |
+ | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
+ | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 38 cases: 11 pass, 0 fail, 25 unsourced, 2 unmodelled |
+diff --git a/docs/controller-acceptance-checklist.md b/docs/controller-acceptance-checklist.md
+new file mode 100644
+index 0000000..0b2c737
+--- /dev/null
++++ b/docs/controller-acceptance-checklist.md
+@@ -0,0 +1,103 @@
++# EDGEWORK — Controller Acceptance Checklist (Xbox Elite Series 2)
++
++Status: **Hardware acceptance pending.** Software-level navigation, focus, pause, persistence, and disconnect/reconnect defects were addressed in `games/ice-run-godot/scripts/main.gd`; physical hardware validation must still be performed hands-on with an actual Xbox Elite Series 2 controller.
++
++---
++
++## 1. Environment & Hardware Record (fill in during physical run)
++
++| Field | Value to record |
++| --- | --- |
++| Date & Git revision | `git rev-parse --short HEAD` |
++| Launch target | Source (`npm start`) or Exported binary (`./ice-run.x86_64`) |
++| OS & kernel | `uname -a` |
++| Connection type | Wired USB-C / Xbox Wireless Adapter / Bluetooth |
++| Controller profile slot | Default (profile LEDs off) / Profile 1 / 2 / 3 (note any Xbox Accessories remaps) |
++| Exposed button IDs | Capture via `godot4 --path games/ice-run-godot --script res://tools/pad_check.gd -- --out=/tmp/pad-check.jsonl` |
++| Selected skating setup | Blade Explorer / Simulation / Experimental / Dig Gate / Full Repertoire |
++| Elite paddles setting | Controller's own profile / Footwork / Moves / Game layer |
++| Vibration setting | On / Off |
++
++### Reference measurement (2026-11-01, wired Elite 2, default profile, Linux xpad, Godot 4.7.2)
++
++Recorded in `games/ice-run-godot/scripts/pad_map.gd` (re-verify if firmware, kernel, or connection type changes):
++
++- Top-right (`BTN_GRIPR`, `b12`) → `JOY_BUTTON_PADDLE1` → sim button `18`
++- Top-left (`BTN_GRIPL`, `b11`) → `JOY_BUTTON_PADDLE2` → sim button `20`
++- Bottom-right (`BTN_GRIPR2`, `b14`) → `JOY_BUTTON_PADDLE3` → sim button `19`
++- Bottom-left (`BTN_GRIPL2`, `b13`) → `JOY_BUTTON_PADDLE4` → sim button `21`
++
++Note: On Linux with a wired Elite 2 (`vendor_id=1118`, `product_id=2816`), `PadMap.relaunch_for_paddles()` relaunches once with `SDL_GAMECONTROLLERCONFIG` set so paddles expose independently. Bluetooth or stored on-controller profiles behave differently and must be recorded separately.
++
++---
++
++## 2. Explicit Native vs Browser Mapping Contract
++
++| Action | Native Godot (`games/ice-run-godot`) | Browser (`tools/ice-lab/game`) |
++| --- | --- | --- |
++| Select in menus | `A` (`ui_accept`) | `A` |
++| Back / cancel popup | `B` (`ui_cancel` / back) | `B` |
++| Navigate menus | D-pad / Left stick | D-pad / Left stick |
++| Pause / resume | `Menu` (`Start`) | `Menu` (`Start`) |
++| `View` (`Back`) | **Cycles cameras** (Tracking → Broadcast → Rink → Blade); **blocked while airborne** (`jump.phase == 2`) | **Restarts run** |
++| Skater movement / setups | Shared 120 Hz Ice Lab solver via `full_hardware` (`setupInput`) | Shared 120 Hz Ice Lab solver (`setupInput`) |
++
++Preserve the native airborne camera-switch block unless an explicit design change is approved.
++
++---
++
++## 3. Full No-Mouse Acceptance Sequence
++
++Run the entire sequence **without touching the mouse or keyboard**. Use an isolated save directory if preserving an active career save.
++
++1. **Launch**
++   - [ ] Title overlay opens with clear focus highlight on the first action (`Career / The main game →`).
++   - [ ] Controller status footer shows the connected controller name and Elite 2 paddle status (`paddles ready` when wired with default profile).
++   - [ ] Pressing `B` or `Menu` on the initial launch screen (before starting a skate) does **not** enter an unconfigured, silent free skate.
++   - [ ] No spurious `"Controller profile saved"` toast appears on startup.
++
++2. **Controller Navigation → Free Skate**
++   - [ ] Navigate with D-pad to `Exhibition & Free skate →` → `Free skate / Quiet ice` and press `A`.
++   - [ ] Gameplay starts cleanly with HUD and audio active; no menu control retains focus.
++   - [ ] Press D-pad directions (e.g., bracket/feet) and press `A` repeatedly to push: verify `A` **never** accidentally triggers `Camera · V` or `Menu · Esc`.
++   - [ ] Press `View` while gliding: cycles through Tracking → Broadcast → Rink → Blade.
++   - [ ] Jump and press `View` mid-air: camera does **not** switch while airborne.
++
++3. **Pause → Setup Change → Settings & Controller Tuning**
++   - [ ] Press `Menu` during free skate: gameplay pauses, vibration stops, home menu focuses `Continue skating →`.
++   - [ ] Navigate to `Controls, music & assists` (`Settings`).
++   - [ ] Change setup (e.g., Blade Explorer → Simulation, or Dig Gate): focus stays on the selected setup button and scroll position does **not** jump back to the top.
++   - [ ] Toggle `Controller vibration` Off and On, cycle `Elite paddles`, and open an `OptionButton` picker (`Skater` or `Soundtrack`):
++     - [ ] Pressing `B` while the dropdown is open closes **only** the dropdown and keeps you in Settings.
++     - [ ] Selecting an item keeps scroll/focus stable.
++   - [ ] Open `Controller tuning & bindings`:
++     - [ ] Adjust `Stick deadzone` and `Trigger deadzone` with D-pad Left/Right; label highlights while focused and value updates.
++     - [ ] Press `Save controller tuning`: saves tuning **without** overwriting your selected setup to Full Repertoire.
++     - [ ] Press `B`: returns to `Settings` (not `Home`).
++   - [ ] Press `B` from `Settings`: returns to `Home` with changes already persisted to `preferences.json`.
++   - [ ] Confirm `Home` shows `Restart with <New Setup> →` beside `Continue skating →`.
++
++4. **Career Routine → Results**
++   - [ ] From `Home`, navigate to `Career / The main game →`, open an unlocked event, and press `Skate this program →`.
++   - [ ] Complete (or pause/skip warm-up if active) and skate the program to completion.
++   - [ ] Confirm Kiss & Cry → Podium → Results sheet renders cleanly.
++   - [ ] On a long protocol / results screen, navigate down with D-pad to reach bottom action buttons (`Continue your career →`, `Skate again`, `Return to the rink menu`) with `ScrollContainer` following focus.
++
++5. **Disconnect & Safe Reconnect**
++   - [ ] While actively skating, unplug USB (or power off wireless controller).
++   - [ ] Verify gameplay immediately pauses, rumble stops, and notice shows `"Controller disconnected — game paused. Reconnect to continue."`
++   - [ ] Reconnect the controller.
++   - [ ] Verify status updates with controller name, reconnect notice appears, menu focus is restored, and pressing `A` on `Continue skating →` (or `Menu`) resumes skating cleanly with no stuck push/trigger inputs.
++
++6. **Triggers, Paddles, and Vibration**
++   - [ ] Verify LT/RT analog range (light bend vs deep knee load vs snap release) and configured trigger deadzone feel.
++   - [ ] **Duplicate-button stored profile** (Profile 1–3 on controller): set `Elite paddles: Controller's own profile` and verify paddles act as their mapped buttons.
++   - [ ] **Separately exposed paddles** (Default profile, LEDs off, wired USB): verify `Footwork`, `Moves`, and `Game layer` presets in `Simulation` / `Experimental`.
++   - [ ] **Vibration On**: verify clean landing vs fall/step-out rumble pulse is felt and stops promptly.
++   - [ ] **Vibration Off**: verify zero rumble occurs on landings or falls.
++
++7. **Save and Resume (Persistence Across Relaunch)**
++   - [ ] Navigate to `Quit` and exit cleanly.
++   - [ ] Relaunch the game.
++   - [ ] Open `Settings` and `Controller tuning & bindings`: verify the chosen setup (including `Dig Gate`), `assistance`, `vibration`, `paddles`, `music`, `skater`/`costume`, and `controller_profile` deadzone/sensitivity values all persisted.
++   - [ ] Open `Career`: verify earned medals, XP, training weeks, and wear persisted from `career-v1.json`.
+diff --git a/docs/distribution-linux.md b/docs/distribution-linux.md
+new file mode 100644
+index 0000000..5f224be
+--- /dev/null
++++ b/docs/distribution-linux.md
+@@ -0,0 +1,237 @@
++# EDGEWORK / Grand Prix — Linux Distribution & Release Preparation
++
++This document covers packaging, runtime prerequisites, save locations, troubleshooting, upgrade/rollback, asset provenance, unresolved distribution questions, and release gates for the native Linux Godot client (`games/ice-run-godot/`).
++
++> **Release posture:** EDGEWORK is an active development build, **not** a finished or physically validated release. Historical and pending acceptance gates are tracked separately in §8.
++
++---
++
++## 1. Prerequisites
++
++### Build prerequisites (to create or refresh the Linux package)
++
++| Dependency | Version / Requirement | Notes |
++| --- | --- | --- |
++| Node.js | **24.19+ or 26** (CI tests Node 24 & 26) | Runs `tools/prepare.mjs` (uses `node:module` `stripTypeScriptTypes`) and `tools/export.mjs`. No `npm install` required. |
++| Godot 4 | **4.7.2** (tested) + matching Linux export templates | Set `GODOT_BIN` if the binary is not on `PATH` as `godot4`. Export templates must be installed for `--export-release Linux`. |
++| FFmpeg | Any build with `libvorbis` | Needed by `tools/prepare.mjs` (without `--engine-only`) to convert the 5 music tracks to `.ogg`. |
++| GPU / OS | Linux x86_64 | Godot Forward+ renderer (Vulkan). Blender is only required if modifying `.blend` athlete sources. |
++
++### Runtime prerequisites (to play the exported Linux package)
++
++| Dependency | Requirement | Notes |
++| --- | --- | --- |
++| Node.js | **24.19+ or 26** on `PATH` (or via `ICE_RUN_NODE`) | **Not bundled** inside the export. Required to execute `bridge/host.mjs` and the 120 Hz `runtime/` solver. |
++| GPU | Vulkan-capable GPU (Godot 4 Forward+) | Compatibility/low-end OpenGL-only GPUs are not targeted. |
++| Adjacent package files | `ice-run.x86_64`, `ice-run.pck`, `bridge/`, `runtime/` | Must stay in the same directory. Godot, FFmpeg, and Blender are **not** required to play. |
++| Network | None | Fully local; no network service or account required. |
++
++---
++
++## 2. Package Layout, Version Manifest, and Checksums
++
++Build command (from repository root, after all source edits are finished):
++
++```sh
++npm run build:native
++```
++
++Output directory: `games/ice-run-godot/exports/linux/` (git-ignored build artifact).
++
++Expected files:
++
++```text
++exports/linux/
++├── ice-run.x86_64               # Godot Linux x86_64 executable
++├── ice-run.pck                  # Packed Godot scenes, scripts, shaders, generated models & audio
++├── bridge/
++│   ├── engine.mjs               # Native engine adapter around prepared Ice Lab modules
++│   └── host.mjs                 # JSON-over-stdio process launched by engine_link.gd
++├── runtime/                     # Prepared JS mirror of tools/ice-lab/{sim,app,game,game/motion} + data/
++│   ├── package.json
++│   ├── source-manifest.json     # SHA-256 of every source TypeScript module prepared
++│   ├── tracks.json
++│   ├── data/
++│   └── {sim,app,game}/
++├── package-manifest.json        # Versioned package provenance (edgework-linux-package/1)
++├── SHA256SUMS                   # SHA-256 checksums for every shipped file
++├── README.txt                   # Quick-start user instructions
++├── LICENSE / LICENSE-CODE / LICENSE-font.txt
++└── docs/                        # Build notes, audio notes, MakeHuman CC0 provenance, distribution & controller docs
++```
++
++### Verify package integrity before shipping or launching
++
++```sh
++cd games/ice-run-godot/exports/linux
++sha256sum -c SHA256SUMS
++```
++
++Every line must report `OK`. `package-manifest.json` records the exact Git commit SHA, branch, dirty flag, UTC build timestamp, build Node version, Godot version, prepared module count, and `source-manifest.json` digest.
++
++---
++
++## 3. Save Locations & Compatibility
++
++### Live player save directory (Linux)
++
++Godot stores player data in `OS.get_user_data_dir()`, which resolves on Linux (project name `EDGEWORK · Ice Run`) to:
++
++```text
++~/.local/share/godot/app_userdata/EDGEWORK · Ice Run/
++```
++
++Files written there:
++
++| File | Owner | Contents |
++| --- | --- | --- |
++| `preferences.json` | `scripts/main.gd` | Skating setup (`simulation`/`explorer`/`experimental`/`diggate`/`repertoire`), assistance, steadying hand, dance style, controller profile, track, free-skate profile, character, costume, skates, cruise, AI ghost toggle (`ghost`), music, rumble, paddle layout, Composer sequence. |
++| `career-v1.json` | `bridge/host.mjs` | Career progression: medals, XP, stats, training weeks, rust, wear, injuries, arm focus/bests, custom event plans, music timelines, event dance styles, career skater sheet, style mastery. |
++| `career-v1-before-<timestamp>.json` | `bridge/host.mjs` | Automatic dated backup written whenever the player begins a new career; previous career is never overwritten. |
++| `wardrobe-v1.json` | `bridge/host.mjs` | Atelier custom costume designs (slots). |
++| `studio-v1.json` | `bridge/host.mjs` | Creation shelves (created skaters, saved programs, dance sequences). |
++| `arcade-v1.json` | `bridge/host.mjs` | Arcade high-score board. |
++| `ice-run-replay.json` | `bridge/host.mjs` | Last exported performance replay (`/39` format or `edgework-pairs/1`). |
++| `session-metrics.json` | `bridge/host.mjs` | Last exported session telemetry summary. |
++
++### Isolated saves for smoke tests and captures
++
++Passing `-- --smoke-test` or `-- --capture` automatically redirects saves to:
++
++```text
++~/.local/share/godot/app_userdata/EDGEWORK · Ice Run/test-runs/<pid>/
++```
++
++and disables writing `preferences.json`, keeping player saves untouched.
++
++### Compatibility notes
++
++- `bridge/host.mjs` writes save files atomically (`*.tmp` + `renameSync`).
++- Older `career-v1.json` files lacking newer optional fields (`armFocus`, `armBest`, `dances`, `style`, `wear`, etc.) fall back to safe defaults inside `CareerState.restore()`.
++- Older `preferences.json` files lacking `skates`, `steady`, `danceStyle`, or `diggate` remain loadable without losing earlier settings.
++- Replay format stays pinned at `/39`; presentation or packaging updates must never alter solver replay digests.
++
++---
++
++## 4. Launch, Troubleshooting, Upgrade, and Rollback
++
++### Launch
++
++```sh
++cd /path/to/edgework-linux
++./ice-run.x86_64
++```
++
++If Node 24.19+ / 26 is installed outside default `PATH` (for example via `nvm`, `fnm`, or `volta`):
++
++```sh
++# bash / sh
++ICE_RUN_NODE=/absolute/path/to/node ./ice-run.x86_64
++
++# fish
++env ICE_RUN_NODE=/absolute/path/to/node ./ice-run.x86_64
++```
++
++### Troubleshooting common startup errors
++
++| Symptom / Startup error | Cause | Fix |
++| --- | --- | --- |
++| `Ice Lab exited before answering ["hello"] … Could not create child process: <path>` or `Could not launch Node (...)` | `node` is not on `PATH`, `ICE_RUN_NODE` points to a missing/non-executable binary, Node is too old (< 24.19), or a file in `runtime/` is corrupt. (On Linux, `OS.execute_with_pipe` spawns a child process that reports the exec error on stderr before exiting.) | Install Node.js 24.19+ or 26 (check `node -v`), set `ICE_RUN_NODE` to its absolute path, and verify `sha256sum -c SHA256SUMS`. |
++| `Missing bridge file (...)` or `Missing simulation runtime file (...)` | `ice-run.x86_64` was moved without its adjacent `bridge/` or `runtime/` directory (or `tools/prepare.mjs` was not run in a source checkout). | Keep `ice-run.x86_64`, `ice-run.pck`, `bridge/`, and `runtime/` together; in source checkouts run `node games/ice-run-godot/tools/prepare.mjs`. |
++| Wired Xbox Elite Series 2 paddles not detected | SDL's default Linux mapping omits Elite 2 back paddles unless `SDL_GAMECONTROLLERCONFIG` is set at process launch. | Use the controller's default profile (profile LEDs off). On launch `PadMap.relaunch_for_paddles()` relaunches once with the mapping set. |
++| Black screen or Vulkan startup failure | GPU/driver lacks Vulkan support required by Godot Forward+. | Verify Vulkan drivers (`vulkaninfo --summary`); Forward+ does not fall back to Compatibility on desktop. |
++
++### Upgrade procedure
++
++1. Back up `~/.local/share/godot/app_userdata/EDGEWORK · Ice Run/` before replacing a working build.
++2. Extract the new release into a **new versioned directory** (e.g., `edgework-<short-sha>/`) rather than overwriting the previous build in place.
++3. Run `sha256sum -c SHA256SUMS` inside the new directory.
++4. Run an isolated smoke test first:
++   ```sh
++   ./ice-run.x86_64 --headless -- --smoke-test
++   ```
++5. Launch interactively and confirm saves load cleanly.
++
++### Rollback procedure
++
++1. Close the new executable.
++2. Restore the backed-up save directory if you want pre-upgrade career/preferences state (`cp -a <backup> ~/.local/share/godot/app_userdata/"EDGEWORK · Ice Run"/`).
++3. Launch the previous versioned directory's `./ice-run.x86_64` (kept side by side).
++4. In source development, roll back a delivery branch with a standard revert commit or by switching back to the last verified `origin/main` tag/commit (never force-push or reset shared history).
++
++---
++
++## 5. Asset Provenance
++
++| Asset / Subsystem | Source & Authoring Pipeline | License / Status |
++| --- | --- | --- |
++| 120 Hz skating simulation & gameplay logic (`tools/ice-lab/`) | Repo-authored TypeScript; prepared to `runtime/*.js` via `tools/prepare.mjs` with SHA-256 `source-manifest.json`. | Project code license (`LICENSE-CODE`); design bible & world (`LICENSE`, CC BY-NC-ND). |
++| Default Athlete & Rival anatomy/skins/hair (`assets/source/makehuman/`) | MakeHuman CC0 system assets (`hm08` base mesh, targets, MH2 CC0 skins/eyes/hair); built by `tools/build_athlete.py` and `tools/build_spectator.py`. No MakeHuman AGPL code used. | CC0 1.0 (`assets/source/makehuman/README.md`). |
++| Competition Athlete, Violet, Berserker models (`assets/source/skater-*.blend`) | Repo-authored Blender sources & Python builders (`build_competition_skater.py`, `build_skater.py`, `build_berserker.py`). | Project assets (`LICENSE`). |
++| Arena, shaders, procedural audio, HUD (`scripts/`, `shaders/`) | Repo-native GDScript and GDShader; procedural blade/crowd/landing audio and procedural reflections/skirt flutter (approximations, not mocap/cloth/recorded crowd). | Project code/assets. |
++| Music tracks (`tools/ice-lab/game/audio/`, converted to `.ogg`) | Five operator-supplied original recordings (`Moon Ray Glide`, `Tongues That Flee`, `摩擦の水面`, `Borrowed Eyes`, `Moonlit Alibi`). BPM/offset are `aubiotrack` estimates. | Operator-supplied; verify distribution rights & beat grids before public release. |
++| Title & UI fonts (`assets/fonts/`) | Bitstream Vera / DejaVu / Arev derived font (`assets/fonts/LICENSE`). | Permissive Bitstream Vera / Public Domain (retain `LICENSE-font.txt`). |
++| ISU scoring tables (`data/*.csv`, `data/*.json`) | Transcribed from published sport regulations for interoperability. | Facts not copyrightable; must be verified against current ISU publications before content lock. |
++
++---
++
++## 6. Unresolved Distribution Questions
++
++1. **Node.js bundling:** Should future Linux releases bundle a pinned Node 24/26 runtime (or ship an AppImage/Flatpak wrapper) so players do not need a matching system Node install?
++2. **Additional platforms:** Windows and macOS exports are not configured or tested yet.
++3. **Exported package testing in CI:** `.github/workflows/ice-lab-checks.yml` runs Ice Lab, Godot bridge (`prepare.mjs --engine-only`), Unreal bridge contract, fidelity gate, and README status checks on Ubuntu Node 24/26, but has no Godot binary, so `--smoke-test`, `--capture`, and `npm run build:native` currently run locally only.
++4. **Trademark & legal review:** Protecting the name "Edgework" and confirming public redistribution rights for the five operator-supplied audio tracks remain open before any public release.
++5. **Beat-grid authoring:** `tools/ice-lab/game/audio/tracks.json` still uses unverified `aubiotrack` estimates.
++6. **Hardware/FPS bar:** Target resolution, GPU baseline, and sustained frame-time percentile targets (Milestone C) have not yet been formally agreed with the owner.
++
++---
++
++## 7. Validation Sequence (when authorized to execute checks)
++
++Run in strict dependency order from the worktree root:
++
++```sh
++# 1. Prepare bridge runtime from final TypeScript sources
++node games/ice-run-godot/tools/prepare.mjs --engine-only
++
++# 2. Simulation & replay checks
++(cd tools/ice-lab && node --test test/*.test.ts && node replay/verify.ts test/fixtures/replay-v1.json)
++
++# 3. Godot bridge/host & Unreal contract checks
++node --test --test-isolation=none games/ice-run-godot/tests/*.test.mjs
++node --test games/ice-run-unreal/tests/*.test.mjs
++
++# 4. Godot source smoke test (isolated saves)
++godot4 --headless --path games/ice-run-godot -- --smoke-test
++
++# 5. Export Linux package (requires Godot 4.7.2 + Linux export templates + FFmpeg)
++npm run build:native
++
++# 6. Validate exported artifact independently (checksums + isolated smoke test)
++(cd games/ice-run-godot/exports/linux && sha256sum -c SHA256SUMS && ./ice-run.x86_64 --headless -- --smoke-test)
++```
++
++---
++
++## 8. Release Readiness Checklist
++
++### Completed in this slice (code/docs written on `feat/edgework-vertical-slice`, base `e120f21`)
++
++- [x] Verified authoritative delivery source (`grand-prix-presentation` merged in PR #52 `6154e62`; `origin/main` at `e120f21`, PR #132) and created isolated worktree `/home/kill/work/edgework-vertical-slice`.
++- [x] Fixed concrete native controller-flow defects in `games/ice-run-godot/scripts/main.gd` (focus isolation from top-right HUD buttons, launch-screen unconfigured resume guard, settings/controller persistence including `diggate`, non-destructive controller tuning save, popup-safe `B` back routing, scroll/focus preservation, high-contrast focus visibility, disconnect/reconnect notices & vibration cleanup).
++- [x] Added immediate startup file/Node diagnostics and early-exit stderr reporting in `games/ice-run-godot/scripts/engine_link.gd`.
++- [x] Added versioned `package-manifest.json`, `SHA256SUMS`, MakeHuman CC0 provenance copy, and updated `README.txt` to `games/ice-run-godot/tools/export.mjs`.
++- [x] Documented reproducible Xbox Elite Series 2 hardware checklist (`docs/controller-acceptance-checklist.md`) and Linux distribution/rollback guide (`docs/distribution-linux.md`).
++
++### Known historical / open defects (inherited, not claimed resolved)
++
++- [ ] **Physical double-loop landing remains unresolved** (replay contract `/39` unfinished; `/40` canonicalization separate; do not disguise with parameter tweaks).
++- [ ] **Fidelity / test baseline:** On `origin/main` (`e120f21`), recorded Nov 20 counts are Ice Lab `1148` (`1147 pass`, `1 todo`: discretisation floor), Godot bridge `78/78`, Unreal `9 + 2 skipped` (superseding the older Sept 27 8-failure baseline from `0392bf0`). Not yet re-executed on this branch.
++
++### Pending gates (must pass before release readiness can be claimed)
++
++- [ ] **Automated checks on `feat/edgework-vertical-slice`:** Pending owner authorization (standing build-forward rule: test suites not run in this turn).
++- [ ] **Source & exported Linux artifact smoke tests:** Pending Godot 4.7.2 execution + Linux export templates verification (`npm run build:native`, `sha256sum -c SHA256SUMS`, exported `--smoke-test`).
++- [ ] **Physical Xbox Elite Series 2 acceptance:** Pending hands-on run against `docs/controller-acceptance-checklist.md` (USB/Bluetooth, trigger ranges, dead zones, paddles, vibration, disconnect/reconnect).
++- [ ] **Visual & performance acceptance (Milestone C):** Pending agreed reference screenshot, hardware/resolution/FPS target, gameplay captures, and frame-time percentile measurements.
++- [ ] **Workstream selection (Milestone D vs F):** Pending owner decision on next native feature increment (note: Dig Gate and Tutorial/Lessons are already in native `origin/main`; AI Ghost remains browser-only) vs independent physics investigation.
+diff --git a/docs/ghost-parity.md b/docs/ghost-parity.md
+new file mode 100644
+index 0000000..6fae95d
+--- /dev/null
++++ b/docs/ghost-parity.md
+@@ -0,0 +1,76 @@
++# EDGEWORK — Native AI Ghost Parity Contract (Milestone D)
++
++**Scope:** Port the existing browser AI Ghost (`tools/ice-lab/game/ghost.ts` + `tutorialGhost` in `tools/ice-lab/game/tutorial.ts`) into the native Godot client (`games/ice-run-godot/`) through the shared Ice Lab bridge without creating a competing solver or decorative replay.
++
++---
++
++## 1. What the Browser AI Ghost Actually Does
++
++Verified directly in `tools/ice-lab/game/ghost.ts`, `tools/ice-lab/game/tutorial.ts`, `tools/ice-lab/game/main.ts`, `tools/ice-lab/game/scene.ts`, and `tools/ice-lab/test/ghost.test.ts`:
++
++1. **Shared Physics, Virtual Controller:** `Ghost` creates a second `SkaterState` on the exact same 120 Hz Ice Lab solver (`step()`), using `setupParams(trick.setup)` and driving a virtual `ControllerHardware` through `setupInput()` with `defaultControllerProfile()`. Nothing it performs is baked animation: every stroke, edge, turn, dig, spin, snowplow, or jump is performed or refused by the solver under the same rules as the player.
++2. **Authored Routine Set (`TRICKS`):** Six deterministic routines pinned in `tools/ice-lab/test/ghost.test.ts`:
++   - `strokes` (`experimental`, `entry: "stride"`) — Stroking (LT/RT alternating snaps)
++   - `dig` (`diggate`, `entry: "stride"`) — Dig (Dig Gate: strokes → RFI>RBO three-turn → LB+RB dig)
++   - `loop` (`experimental`, spawn-at-entry `5.25 m/s`) — Backward double loop (known narrow timing window; kept separate from physical double-loop investigation)
++   - `snowplow` (`simulation`, `entry: "stride"`) — Snowplow stop (pushes → LB+RB + L3+D-pad left → sticks apart)
++   - `spin` (`experimental`, `entry: "stride"`) — Upright spin (strokes → LFO edge → hold Y 3 s → RBO checkout)
++   - `three` (`experimental`, `entry: "stride"`) — Three-turn (strokes → LFO edge → tap A → LBI back glide)
++3. **Spawning & Lifecycle:**
++   - Spawns `GHOST_BESIDE = 2.5 m` to the player's right (or left if `rinkHit(x, y)`), aligned with the player's travel direction.
++   - Stride routines match the player's speed (clamped `[GHOST_GLIDE = 1.0, GHOST_TOP = 8.0] m/s`, starting at `1.0 m/s` if standing). Spawn-at-entry routines (`loop`) spawn at their entry velocity (`5.25 m/s`) aligned to the player's travel.
++   - Fades in over `0.4 s` (`alpha: 0 → 1`), runs until done / fallen / step `max` exceeded / duration reached, lingers for `GHOST_LINGER = 1.2 s` while fading out (`alpha: 1 → 0`), and respawns beside the player on the next routine (or immediately if it hits the boards).
++4. **Tutorial Integration (`tutorialGhost`):** In `lesson` mode, `tutorialGhost(step, ghost, player, on)` shows only the current step's designated `step.ghost` routine on a loop (`push → strokes`, `plow → snowplow`, `dig → dig`, `spin → loop`), and clears the ghost (`null`) on steps without `step.ghost`.
++5. **Browser Presentation & Toggle:**
++   - Pale icy-cyan translucent figure (`alpha * 0.5`), world-anchored label `GHOST · <trick.name>`, HUD readout (`#ghost-note`: trick name + live `padWords` `pressing` + `how`), and cyan dot on the rink minimap.
++   - Toggled with `/` (`KEY_SLASH`) or the Settings checkbox, persisted in `localStorage["edgework-ghost"]`.
++   - Hidden during replay playback.
++
++---
++
++## 2. Native Godot Parity Contract
++
++### 2.1 Shared Architecture (Zero Competing Solver)
++- `games/ice-run-godot/bridge/engine.mjs` directly imports `Ghost`, `TRICKS` from `../runtime/game/ghost.js` and `tutorialGhost` from `../runtime/game/tutorial.js` (generated from `tools/ice-lab/game/` by `tools/prepare.mjs`).
++- `games/ice-run-godot/bridge/host.mjs` exposes `op: "ghost"` (`{enabled: boolean}`) in addition to `configure({options: {ghost: boolean}})`.
++- `games/ice-run-godot/scripts/skater.gd` poses the native 3D ghost using the **exact same IK rig** (`Skater.apply_frame()` consuming `frame.ghost.state`, `support`, `footPrep`) with a translucent pale-cyan hologram material override (`TRANSPARENCY_ALPHA_DEPTH_PRE_PASS`, no shadows, no ice-mirror pollution, no snow spray, no contact shadow).
++
++### 2.2 Supported vs. Unsupported Modes & Setups (Explicit Handling)
++
++| Context | Supported? | Native Behavior |
++| --- | --- | --- |
++| **Free Skate + `experimental`** | **Yes** | Cycles `TRICKS` for Experimental (`strokes`, `loop`, `spin`, `three`). |
++| **Free Skate + `simulation`** | **Yes** | Runs `TRICKS` for Simulation (`snowplow`). |
++| **Free Skate + `diggate`** | **Yes** | Runs `TRICKS` for Dig Gate (`dig`). |
++| **Free Skate + `explorer` / `repertoire` / legacy (`null`)** | **No (explicit)** | `frame.ghost` stays `null`. `frame.ghostStatus` reports `supported: false, setupSupported: false` with a plain-word `reason` naming the supported setups (`Experimental`, `Simulation`, `Dig Gate`). Settings, Pause menu, and the broadcast HUD display this reason clearly when Ghost is enabled. |
++| **Lessons (`lesson` mode)** | **Yes (per step)** | Uses `tutorialGhost(lesson.step, ghost, state, enabled)` verbatim. Steps with `step.ghost` loop their matching trick; steps without `step.ghost` report `supported: true, stepHasGhost: false` with `frame.ghost === null`. |
++| **Career, Arcade, Exhibition, Showcase, Composer, Pairs, Arm Drill, Rookie, Ice Run** | **No (explicit)** | `frame.ghost` stays `null`; `frame.ghostStatus` reports `supported: false, modeSupported: false, reason: "AI Ghost is available in Free Skate and Lessons only."` |
++| **Replay Playback (`player != null`)** | **No (explicit)** | `frame.ghost` stays `null`; `frame.ghostStatus` reports `supported: false, reason: "AI Ghost is disabled during replay playback."` |
++
++*Intentional native refinement vs. browser:* In Free Skate, the browser's `new Ghost(skater)` cycles all 6 `TRICKS` regardless of the player's current setup (showing Experimental pad prompts even on Explorer/Repertoire/Simulation). In native Godot, Free Skate filters `TRICKS` to the player's active setup and explicitly reports unsupported setups (`explorer`, `repertoire`, legacy) so every live pad prompt (`pressing` + `how`) matches the controls the player actually holds.
++
++### 2.3 Strict Isolation & Determinism Invariants
++1. `ghost.tick(this.state)` executes strictly **after** player `step()`, `recorder.capture()`, `meter.sample()`, `elements.sample()`, `resolveRinkCollision()`, and `lesson.sample()`.
++2. `Ghost` treats `this.state` as read-only and maintains its own isolated `SkaterState`, `Params`, and `GameControlState`. It never writes to player `state`, `ice`, `recorder`, `technical`, `spinLevel`, `career`, `routine`, or `meter`.
++3. Running identical inputs with `ghost: false` vs `ghost: true` produces **byte-identical** player `state`, scores, career progression, and `/39` replay JSON (`verifyReplay` passes with zero divergence).
++4. Ghost never writes blade traces to `arena.add_traces()` and never ticks while paused, finished, in `ProgramIntro`, or during replay playback.
++
++### 2.4 Controls, HUD Feedback & Persistence
++- **Toggle points:**
++  1. **Settings** (`AI Ghost: On / Off` button + live setup compatibility note).
++  2. **Home Pause menu** during `free` or `lesson` (`AI Ghost: On / Off` button or explicit unsupported-setup note).
++  3. **Keyboard shortcut:** `/` (`KEY_SLASH`) during live skating (matches browser `main.ts:408`).
++- **Persistence:** Stored as `"ghost": bool` in `user://preferences.json` alongside existing settings (`setup`, `music`, `rumble`, `cruise`). Defaults to `false` on a fresh native profile so automated tests, career sessions, and first-time default `explorer` launches stay uncluttered until opted in; once toggled, persists across restarts.
++- **Readable visual feedback:**
++  - Translucent icy-cyan 3D athlete (`skater.gd` `set_ghost_mode(true)`) fading cleanly with `ghost.alpha`.
++  - World-space billboard `Label3D` (`GHOST · <trick.name>`) floating above the ghost (`y + 2.25 m`), fading with `ghost.alpha`.
++  - Top-center PS3-broadcast HUD plate (`broadcast.gd`) showing trick name, setup tag, live virtual pad inputs (`pressing`), and wrapped plain-word instructions (`how`) — plus an explicit top-center notice when enabled on an unsupported Free Skate setup.
++  - Pale-cyan dot on the `YOUR LINE` rink navigator (`broadcast.gd`) showing the ghost's live position and heading relative to the player's gold dot.
++
++### 2.5 Lifecycle Verification Matrix
++- **Enable → skate:** Spawns beside player, poses via IK, updates live pad words and minimap dot.
++- **Pause / resume:** Freezes cleanly on pause, hides HUD/overlay properly, resumes without teleport or state drift.
++- **Restart (`R` / `Restart with <Setup>`):** Respawns cleanly beside fresh player start pose with snapped transform.
++- **Setup change:** Switching between supported and unsupported setups immediately updates `ghostStatus` and spawns/clears `ghost_skater`.
++- **Disable:** Immediately clears `frame.ghost`, hides `ghost_skater` + label + HUD plate, returns to normal skating.
++- **Mode exit / scene exit / controller disconnect:** Clears cleanly on switching to unsupported modes or quitting; pauses cleanly on active controller disconnect and resumes cleanly on reconnect.
+diff --git a/docs/performance-visual-review.md b/docs/performance-visual-review.md
+new file mode 100644
+index 0000000..6e45ee5
+--- /dev/null
++++ b/docs/performance-visual-review.md
+@@ -0,0 +1,165 @@
++# EDGEWORK — Milestone C Visual & Performance Review (RTX 2080 SUPER, 1080p)
++
++**Branch / Worktree:** `feat/edgework-vertical-slice` (`/home/kill/work/edgework-vertical-slice`, base `origin/main` `e120f21`)  
++**Date:** 2026-11-22  
++**Status:** Measured on target hardware (RTX 2080 SUPER, 1920×1080 fullscreen). Steady gameplay meets the 60 FPS acceptance budget with large GPU headroom; menu transition stalls were identified, profiled, and reduced by ~10× in `games/ice-run-godot/scripts/main.gd`.
++
++---
++
++## 1. Hardware, Renderer & Capture Configuration
++
++| Parameter | Value |
++| --- | --- |
++| **GPU** | NVIDIA GeForce RTX 2080 SUPER (8,192 MiB VRAM) |
++| **Driver** | NVIDIA `620.73.04` (Vulkan API `1.4.357`) |
++| **CPU** | Intel(R) Core(TM) i9-9900K @ 3.60 GHz (8 cores / 16 threads) |
++| **Engine & Renderer** | Godot `4.7.2-stable (official)` · Vulkan `forward_plus` |
++| **Display Server & Refresh** | X11 (XWayland default) · `1920×1080` fullscreen (`--fullscreen`) · `99.90 Hz` (also verified `100.00 Hz` on native `--display-driver wayland`) |
++| **VSync & Frame Cap** | `VSYNC_ENABLED` · `Engine.max_fps = 0` (uncapped beyond VSync) |
++| **Viewport / Framebuffer** | Logical viewport `1440×900` (`window/stretch/mode="canvas_items"`), window `1920×1080`, actual GPU framebuffer `2073×1296` (~2.69M pixels, 30% higher pixel count than raw 1080p due to desktop display scaling) |
++| **Graphics Features Active** | 4× MSAA (`msaa_3d = 2`), SSAO (`radius 1.2`, `intensity 1.6`), SSIL (`intensity 0.7`), Volumetric Fog + depth Fog, Filmic tonemapping + Glow, 25 roof `SpotLight3D`s (Northlight Arena), 3 `DirectionalLight3D`s, interior box-projected `ReflectionProbe`, live `640×360` planar ice-mirror `SubViewport` (`MSAA_DISABLED`, screen effects off), instanced animated crowd (`86%` Northlight / `90%` Gala), `MultiMesh` blade tracings (up to 18,000 segments) |
++| **GPU Isolation & Thermals** | Verified idle before start (`ollama ps` empty, `579 MiB / 8,192 MiB`, `31.7 °C`, `0%` util). Peak VRAM during 5-min run: `1,144.2 MiB` (14%). End temperature after 5-min sustained run: `71.0 °C` (well below the 95 °C thermal alert). |
++| **Capture Method** | Repeatable `SceneTree` harness (`bench_1080p.gd`) launching `res://scenes/main.tscn` with isolated `XDG_DATA_HOME` and `--no-relaunch`. Per-frame wall-clock interval (`Time.get_ticks_usec()`), Godot measured render GPU/CPU time (`RenderingServer.viewport_set_measure_render_time(vp_rid, true)`), draw calls, primitives, VRAM, trace count, and `tick_debt` recorded to JSON/CSV. Visual PNG screenshots captured in a separate post-measurement phase so PNG encoding never contaminates frame-time distributions. |
++
++---
++
++## 2. Acceptance Budget Check
++
++Target budget (RTX 2080 SUPER, 1920×1080, sustained 60 FPS):
++- **Steady gameplay P99 frame time ≤ 16.7 ms:** **PASS** — `10.73 ms` across 29,994 frames (5-minute baseline) and `10.72 ms` across 6,001 frames (post-polish).
++- **No recurring gameplay stalls > 33.3 ms:** **PASS** — 1 isolated non-recurring frame (`89.30 ms` at `t = 146.46 s`, `0.003%` of frames, with `gpu_ms = 3.89 ms`, `cpu_ms = 0.38 ms`) in the 5-minute baseline; `0` frames > 16.7 ms in the 60-second post-polish verification; `0.0` sim ticks dropped by the tick-debt clamp.
++- **Loading, shader warm-up, and menu transitions reported separately:** Documented below.
++
++---
++
++## 3. Repeatable 5-Minute Steady Gameplay Workload (Baseline, 29,994 Frames)
++
++Workload structure (5 × 60 s blocks = 300.0 s after warm-up; all 4 cameras cycled every 14.5 s while grounded, never mid-air):
++1. **Block 0 (0–60 s):** Free Skate (`experimental`, `outdoor-night` Lakeside rink — string lights, 14 `OmniLight3D`s, pines, stars) — stroking, deep edges, turns, spins, jumps, snow spray.
++2. **Block 1 (60–120 s):** Showcase (`simulation` pilot, `gala` venue — 90% crowd + 3 colored wash spotlights) — jumps, spins, crossovers, poses, element cards, live on-screen pad overlay.
++3. **Block 2 (120–180 s):** Career Event 0 (`simulation`, `dawn-practice` venue) — real career choreography routine, HUD progression, music clock.
++4. **Block 3 (180–240 s):** Exhibition in **Northlight Arena** (`grand-prix` venue — 86% crowd, 25 roof spotlights, full haze/fog/SSAO/SSIL) — jumps, spins, sustained blade trace accumulation (up to 2,921 trace segments).
++5. **Block 4 (240–300 s):** Pairs in **Northlight Arena** (`grand-prix` venue, `diggate` setup) — **two** rigged athletes simultaneously plus full arena presentation.
++
++### 3.1 Overall 5-Minute Distribution (29,994 Frames)
++
++| Metric | Min | Mean | P50 | P90 | P95 | P99 | P99.9 | Max | > 16.7 ms | > 33.3 ms |
++| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
++| **Wall-clock `dt_ms`** | 3.99 | 10.00 | 10.00 | 10.33 | 10.43 | **10.73** | 11.55 | 89.30 | 5 (0.02%) | 1 (0.003%) |
++| **GPU render (`gpu_ms`)** | 3.36 | 4.42 | 4.49 | 5.30 | 5.47 | **5.51** | 5.60 | 8.24 | 0 (0.00%) | 0 (0.00%) |
++| **CPU render (`cpu_ms`)** | 0.17 | 0.36 | 0.32 | 0.59 | 0.63 | **0.70** | 0.91 | 1.70 | 0 (0.00%) | 0 (0.00%) |
++
++Peak scene counters across the 5 minutes: `1,179` draw calls, `1,120,644` primitives, `2,921` active blade trace quads, `1,144.2 MiB` VRAM, `0.0` tick debt dropped (`debt_high = 4.0 / 12.0`).
++
++### 3.2 Breakdown by Camera (Wall-Clock `dt_ms`)
++
++| Camera | Frames | Mean FPS | P50 | P95 | P99 | Max | > 16.7 ms | > 33.3 ms |
++| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
++| `0` Tracking | 8,235 | 100.0 | 9.99 ms | 10.42 ms | 10.73 ms | 26.96 ms | 2 (0.02%) | 0 |
++| `1` Broadcast | 7,249 | 99.9 | 10.00 ms | 10.44 ms | 10.72 ms | 89.30 ms | 2 (0.03%) | 1 (0.01%) |
++| `2` Rink (overhead cutaway) | 7,255 | 100.0 | 10.00 ms | 10.46 ms | 10.73 ms | 21.93 ms | 1 (0.01%) | 0 |
++| `3` Blade (low close-up) | 7,255 | 100.0 | 10.00 ms | 10.41 ms | 10.72 ms | 13.27 ms | 0 (0.00%) | 0 |
++
++### 3.3 Breakdown by Venue (Wall-Clock `dt_ms`)
++
++| Venue | Frames | P50 | P95 | P99 | Max | > 16.7 ms | > 33.3 ms |
++| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
++| `grand-prix` (Northlight Arena) | 12,000 | 9.99 ms | 10.44 ms | 10.76 ms | 21.93 ms | 1 (0.01%) | 0 |
++| `gala` (Exhibition Gala) | 6,001 | 10.01 ms | 10.41 ms | 10.65 ms | 13.76 ms | 0 (0.00%) | 0 |
++| `outdoor-night` (Lakeside Night) | 6,002 | 10.00 ms | 10.44 ms | 10.71 ms | 26.96 ms | 2 (0.03%) | 0 |
++| `dawn-practice` (Career Event 0) | 5,991 | 10.00 ms | 10.43 ms | 10.74 ms | 89.30 ms | 2 (0.03%) | 1 (0.02%) |
++
++---
++
++## 4. Loading, Shader Warm-up & First-Use Stutters (Reported Separately)
++
++Players still encounter noticeable one-time cold-start and first-use compilation stutters:
++
++- **Scene load & instantiate (`main.tscn`):** `197.3 ms` (`scene_load_ms = 197.0 ms`, `scene_instantiate_ms = 0.23 ms`).
++- **Engine `hello` & initial Vulkan pipeline compile:** `4,795.5 ms` on X11 (`1,955.2 ms` on native Wayland), containing a single `3,284.3 ms` first-frame shader/mesh compilation stall and a `961.2 ms` secondary stall before the opening menu becomes interactive.
++- **First gameplay start (`warmup_0`, first run + mirror/audio/outdoor shader activation):** `231.1 ms` wall-clock (`cpu_ms = 75.4 ms`, `gpu_ms = 4.6 ms`).
++- **Remaining minor warning in stderr:** `Sub-surface scattering is not supported in viewports with a transparent background. Disabling SSS in transparent viewport.` emitted by Godot when rendering the MakeHuman athlete into `arena.gd`'s transparent `mirror_view` `SubViewport` (harmless visually; planar ice reflection stays intact).
++
++---
++
++## 4a. Cold Start Re-measured and the Boot Screen (2026-11-23)
++
++Measured with `--startup-probe` (engine start → first menu, longest frame before and after it) on the
++exported package, RTX 2080 SUPER, each cold run on a brand-new `XDG_DATA_HOME` (no Godot user cache):
++
++| Build | Cold: menu at | Cold: longest frame before menu | Cold: longest frame after menu | Warm: menu at |
++|---|---|---|---|---|
++| Before (no boot screen) | 11.2–11.6 s (3 runs) | 7.9–8.2 s | 2.9–3.1 s | 2.95 s |
++| Shader baker on (non-headless export) | 10.2–10.4 s (3 runs) | 7.5–7.6 s | 3.0–3.7 s | 3.04 s |
++| Boot screen (this change), 3 cold + 3 warm | 11.1–12.6 s | 8.0–9.0 s, under the cover | 2.6–3.7 s, under the cover | 2.82–3.05 s |
++
++The total is unchanged, but the player never sees a frozen game: the boot screen's first frame appears at 2.2 s cold
++(0.8 s warm) and stays on top until the menu's first frame has drawn. Verified with probe screenshots at frames 2 and 179 after
++the menu was built: the cover at frame 2, the menu at frame 179.
++
++What the time is:
++- **The Vulkan pipeline cache, not shader translation.** A cold Godot cache with a warm `vulkan/` folder reached the menu
++  in 4.3 s; a warm `shader_cache/` with a cold `vulkan/` took 9.5 s. The NVIDIA driver's own disk cache made no measurable
++  difference. The pipeline cache is per GPU and driver (`pipelines.forward_plus.<gpu>.cache`, 20 MB here), so it
++  cannot ship with the package.
++- **The shader baker** (`shader_baker/enabled` in the export preset) needs a GPU at export time; `tools/export.mjs` exports
++  `--headless`, where it silently does nothing. Run non-headless it baked 424 steps (+4 MB pck) and saved ~1 s. Not adopted:
++  it would make the export depend on a display. Revisit if the export moves to a machine with one.
++
++What changed: `scenes/boot.tscn` (`scripts/boot.gd`) is now the main scene. It draws a 2D title before `main.tscn` loads.
++On a first launch it says the ice is being prepared and takes about ten seconds; otherwise "Loading the rink...". The game is
++added beside it (not swapped in), and the cover, a `CanvasLayer` at layer 120 that swallows input, is freed two drawn frames after
++the bridge's `hello` has built the menu. The marker
++`user://pipelines-warm.txt` (GPU name, Vulkan API version and renderer) is written by main.gd once the menu is up, so a new card
++or driver shows the first-launch message again. Headless runs skip the wait for a drawn frame.
++
++Still open: the wait itself. Each player pays it once per GPU and driver; only a cache shipped per GPU, or a lighter first
++scene, would shorten it.
++
++## 5. Menu Transitions — Bottleneck Identified & Fixed (Before vs. After)
++
++Measuring 23 consecutive menu transitions (`home → career → event → career → settings → controller → settings → atelier → skates → settings → exhibition → creation → showcase → home`, repeated) exposed a severe **CPU-side UI stall** on every single page switch, even while GPU time remained `3.7 ms`:
++
++- **Root cause (confirmed via micro-profiler):** `ThemeDB.fallback_font` (Godot's built-in OpenSans `FontFile`) lacks UI glyphs used extensively in EDGEWORK menus (`→`, `●`, `·`, `♪`, `✓`). On Linux systems with large font libraries (e.g. hundreds of Noto font files under `/usr/share/fonts/noto/`), Godot's `TextServer` invoked `fontconfig` system-fallback scans repeatedly whenever new `Label`/`Button` nodes entered the tree (`925.15 ms` for 50 Unicode labels vs `6.95 ms` for identical ASCII labels — **133× slower**). Every `button()` call also allocated three fresh `StyleBoxFlat` instances and triggered repeated label shaping by setting `text` before `font_size` / `autowrap_mode`.
++- **Targeted fix (`games/ice-run-godot/scripts/main.gd`):**
++  1. `init_ui_font_fallback()` loads one local sans `FontFile` containing `→` and `●` (e.g. `DejaVu Sans`, falling back cleanly to `Liberation Sans` / `FreeSans` / `Noto Sans Symbols`) once at `_ready()` onto `ThemeDB.fallback_font.fallbacks` (and disables repeated system fallback scans only when both required glyphs are verified in RAM).
++  2. `_init_button_styles()` shares 6 prebuilt `StyleBoxFlat` resources across all buttons instead of allocating 3 per button on every rebuild.
++  3. `label()`, `paragraph()`, and `button()` configure font/style overrides and `autowrap_mode` **before** assigning `.text`.
++
++### Before vs. After (Same 23 Menu Transitions + 60 s Steady Verification)
++
++| Measurement | Before (`baseline5m`) | After (`after60`) | Change |
++| --- | ---: | ---: | ---: |
++| **Menu transitions — Max** | `347.16 ms` | **`33.61 ms`** | **10.3× faster** |
++| **Menu transitions — P99** | `337.92 ms` | **`33.20 ms`** | **10.2× faster** |
++| **Menu transitions — Mean** | `100.00 ms` | **`18.53 ms`** | **5.4× faster** |
++| **Menu transitions — P50** | `64.16 ms` | **`15.53 ms`** | **4.1× faster** (under 16.7 ms) |
++| **Menu transitions > 33.3 ms** | `18 / 23` (`78.26%`) | **`1 / 23`** (`4.35%`) | **−94% stalls** |
++| `home → career` / `event → career` | `332 – 347 ms` | **`31.7 – 33.6 ms`** | **~10.5× faster** |
++| `controller → settings` / `career → settings` | `64 – 78 ms` | **`22.1 – 24.7 ms`** | **~3× faster** |
++| `settings → home` / `showcase → home` | `31 – 40 ms` | **`10.1 – 10.5 ms`** | **~3.5× faster** (0 dropped frames) |
++| **Menu steady (all frames incl. transitions)** | Mean `83.2 FPS`, P99 `64.97 ms` | **Mean `100.0 FPS`, P99 `22.13 ms`** | +16.8 FPS |
++| **Steady gameplay (all 5 blocks & 4 cameras)** | P99 `10.73 ms`, GPU P99 `5.51 ms` | **P99 `10.72 ms`, GPU P99 `5.50 ms`, Max `13.17 ms`, `0` frames > 16.7 ms** | Zero regression |
++
++---
++
++## 6. Visual Reference Comparison & Polish
++
++### Provisional Visual Reference
++- **Primary Northlight Arena reference:** `docs/presentation/grand-prix-gameplay.png` (classic Northlight Arena gameplay frame showing skater, resurfaced ice, stadium lighting/banners, and the 3-plate PS3-inspired broadcast HUD + rink navigator).
++- **Updated MakeHuman Athlete / COIL HUD reference:** `docs/presentation/telemetry/godot-jump-card.png`.
++
++### Comparable Current Captures & Improvements Verified
++Compared directly against `docs/presentation/grand-prix-gameplay.png` at 1920×1080 fullscreen (`after60-northlight-tracking.png`, `after60-northlight-broadcast.png`, `after60-northlight-rink.png`, `after60-northlight-blade.png`, `after60-showcase-pad.png`, `after60-menu-home.png`, `after60-menu-settings.png`, `after60-menu-controller.png`):
++
++1. **Athlete & Ice Presentation:** The MakeHuman Athlete (`skater-athlete.glb`) reads substantially cleaner than the older primitive skater in `grand-prix-gameplay.png` — natural shoulder/elbow/knee silhouette, crisp blade contact and continuous tracing line on the ice, legible specular ice reflection, and consistent Northlight Arena lighting across all 4 cameras (`Tracking`, `Broadcast`, `Rink`, `Blade`).
++2. **HUD Text Overlap Fixed (`coach_box`):** In `sanity-showcase-pad.png`, long multi-line jump/lesson prompts in `coach_tip` overflowed past `y = 265` and collided with `coach_progress` at `y = 275`. Wrapping `coach_title`, `coach_tip`, and `coach_progress` in a `VBoxContainer` (`coach_box`) eliminated all overlap (`after60-showcase-pad.png`).
++3. **Menu Overlay Header Bleed Fixed:** Previously, gameplay top-left `EDGEWORK / GRAND PRIX / FIGURE SKATING` labels remained visible underneath the menu overlay and collided with `"THE GRAND PRIX COLLECTION / 01"`. Hiding `hud_brand` and `hud_edition` while `overlay.visible` is true keeps menu overlays clean (`after60-menu-settings.png`, `after60-menu-home.png`).
++4. **Broadcast Clock Legibility Improved:** Added a dark outline (`outline_size = 5`) to top-right `hud_time` so the clock stays readable over the bright white Northlight Arena fascia line (`after60-northlight-tracking.png`).
++5. **Controller Focus & Pause CTA Clarity:** High-contrast gold (`#f0d494`) / white (`#ffffff`) focus outlines on buttons/pickers, gold title highlight on focused sliders (`after60-menu-controller.png`), and a single primary gold CTA (`Continue skating →`) when paused from an active run.
++
++### Visual Approximations & Open Items Kept Honest
++- Skater movement is driven by the deterministic 120 Hz Ice Lab solver, while upper-body style, facial gaze/blinking, and skirt panel springs (`skater.gd`) are presentation-only approximations.
++- Ice reflection uses a `640×360` planar mirror `SubViewport` blended via Fresnel over a single box-projected `ReflectionProbe` (appropriate for the PS3-era broadcast aesthetic; soft at close range).
++- During `showcase`, the bottom-left broadcast plate prints the player's currently configured setup label while the computer pilot runs Simulation (existing bridge `snapshot().setup` behavior on `e120f21`).
++- Cold-start Vulkan pipeline compilation is now covered by a boot screen (section 4a); the time itself is unchanged and is one-time per GPU and driver.
+diff --git a/games/ice-run-godot/bridge/engine.mjs b/games/ice-run-godot/bridge/engine.mjs
+index 3270c85..236d4b8 100644
+--- a/games/ice-run-godot/bridge/engine.mjs
++++ b/games/ice-run-godot/bridge/engine.mjs
+@@ -20,7 +20,8 @@ import {gameInput,GAME_PARAMS} from '../runtime/game/controls.js';
+ import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel} from '../runtime/game/full-controls.js';
+ import {BeginnerCoach,BEGINNER_PARAMS} from '../runtime/game/beginner.js';
+ import {CareerState,Choreography,CAREER_EVENTS,ELEMENTS,MEDALS,EVENT_FLOORS,LESSON_XP,PLAN_EXTRA,SEASONS,seasonOf,seasonEnds} from '../runtime/game/career.js';
+-import {Tutorial,STEPS as TRUST_STEPS,STAGES as TRUST_STAGES,entryState,entryOnBeat} from '../runtime/game/tutorial.js';
++import {Tutorial,STEPS as TRUST_STEPS,STAGES as TRUST_STAGES,entryState,entryOnBeat,tutorialGhost} from '../runtime/game/tutorial.js';
++import {Ghost,TRICKS} from '../runtime/game/ghost.js';
+ import {SteadyHand,STEADY_LEVELS,steadyDefault,isSteadyLevel,steadyStrength,steadyName,safeLean,SAFE_SHARE} from '../runtime/game/steady.js';
+ import {SEASON,SEASONS_STORY,CHAPTERS,COACH,cast,outcome,finale,coachAdvice,STAT_TITLES} from '../runtime/game/story.js';
+ import {RustGate,JUMP_FAMILIES} from '../runtime/game/training.js';
+@@ -73,6 +74,8 @@ export class IceEngine {
+   this.controllerProfile=defaultControllerProfile();this.setup=null;this.assistance=.75;
+   this.career=CareerState.restore(save); this.track=0; this.scheme=1; this.beginner=true;
+   this.profile=0; this.cruise=true; this.sequence=['glide','edge','jump','spin','pose'];
++  // game/ghost.ts: opt-in native AI Ghost; zero coupling to player state, ice, replay or score.
++  this.ghostEnabled=false; this.ghost=null;
+   // game/steady.ts: null follows the setup's own default (the owner's pick); a level is the player's choice.
+   this.steadyChoice=null; this.hand=new SteadyHand(steadyStrength(this.steadyLevel()));
+   this.start({mode:'free'});
+@@ -174,8 +177,64 @@ export class IceEngine {
+   // Off unless asked, so every scripted run (tests, rival_baseline.mjs) starts exactly as before.
+   this.introWanted=options.intro??this.introWanted??false;
+   this.intro=this.introWanted&&this.routine&&!this.warmup?new ProgramIntro(dance?dance.seed:index+1):null;
++  this.syncGhost(true);
+   return this.snapshot();
+  }
++ /** Setups that have authored routines in game/ghost.ts TRICKS. */
++ ghostAvailableSetups(){return [...new Set(TRICKS.map(t=>t.setup))];}
++ /** Routines in TRICKS matching the active setup for Free Skate. */
++ ghostTricks(){return this.setup?TRICKS.filter(t=>t.setup===this.setup):[];}
++ /** Explicit AI Ghost support & status contract for the client UI. */
++ ghostSupport(){
++  const availableSetups=this.ghostAvailableSetups();
++  if(this.player){
++   return {enabled:this.ghostEnabled,active:false,supported:false,modeSupported:false,setupSupported:false,stepHasGhost:false,mode:this.mode,setup:this.setup,availableSetups,reason:'AI Ghost is disabled during replay playback.'};
++  }
++  if(this.mode==='lesson'){
++   const step=this.lesson?.step??null;
++   const stepHasGhost=Boolean(step?.ghost&&TRICKS.some(t=>t.id===step.ghost));
++   const active=Boolean(this.ghostEnabled&&this.ghost&&!this.finished);
++   return {enabled:this.ghostEnabled,active,supported:true,modeSupported:true,setupSupported:true,stepHasGhost,mode:this.mode,setup:this.setup,availableSetups,reason:stepHasGhost?'':'This lesson step has no ghost demonstration.'};
++  }
++  if(this.mode!=='free'){
++   return {enabled:this.ghostEnabled,active:false,supported:false,modeSupported:false,setupSupported:false,stepHasGhost:false,mode:this.mode,setup:this.setup,availableSetups,reason:'AI Ghost is available in Free Skate and Lessons only.'};
++  }
++  const tricks=this.ghostTricks();
++  if(!tricks.length){
++   const label=this.setup?(SETUPS.find(s=>s.id===this.setup)?.name??this.setup):'Legacy controls';
++   return {enabled:this.ghostEnabled,active:false,supported:false,modeSupported:true,setupSupported:false,stepHasGhost:false,mode:this.mode,setup:this.setup,availableSetups,reason:`AI Ghost has no routines for ${label} yet. Switch to Experimental, Simulation, or Dig Gate.`};
++  }
++  const active=Boolean(this.ghostEnabled&&this.ghost&&!this.finished);
++  return {enabled:this.ghostEnabled,active,supported:true,modeSupported:true,setupSupported:true,stepHasGhost:true,mode:this.mode,setup:this.setup,availableSetups,reason:''};
++ }
++ /** Spawn, keep, or clear the isolated Ghost instance for the current mode/setup. */
++ syncGhost(respawn=false){
++  if(!this.ghostEnabled||this.player||this.finished){this.ghost=null;return;}
++  if(this.mode==='lesson'){
++   this.ghost=tutorialGhost(this.lesson?.step??null,respawn?null:this.ghost,this.state,true);
++   return;
++  }
++  if(this.mode==='free'){
++   const tricks=this.ghostTricks();
++   if(!tricks.length){this.ghost=null;return;}
++   const same=!respawn&&this.ghost&&this.ghost.routine.length===tricks.length&&this.ghost.routine.every((t,i)=>t.id===tricks[i].id);
++   if(!same)this.ghost=new Ghost(this.state,0,tricks);
++   return;
++  }
++  this.ghost=null;
++ }
++ setGhost(enabled){
++  if(typeof enabled!=='boolean')throw Error('Invalid ghost choice');
++  this.ghostEnabled=enabled;
++  this.syncGhost(false);
++  return this.snapshot();
++ }
++ ghostView(){
++  const g=this.ghost;
++  if(!g||!this.ghostEnabled||this.player||this.finished)return null;
++  const sup=supportSignal(g.s);
++  return {id:g.trick.id,name:g.trick.name,how:g.trick.how,setup:g.trick.setup,pressing:g.pressing,alpha:g.alpha,t:g.t,over:g.over,failed:g.failed,state:g.s,support:sup,footPrep:footPrep(g.s,sup),low:false};
++ }
+  /** game/motion/track.ts: a clip baked into poses at `fps`, for a client to play with no sim state under it (the podium). */
+  motionTrack(o={}){const c=CLIP_BY_ID.get(o.id);if(!c)throw Error('Unknown motion clip');const fps=Number.isFinite(o.fps)?Math.max(5,Math.min(60,o.fps)):TRACK_FPS;return bakeTrack(c,fps);}
+  /** game/motion: one clip of the motion library, keys and all, by id. */
+@@ -277,12 +336,14 @@ export class IceEngine {
+   if(o.cruise!==undefined)this.cruise=Boolean(o.cruise);
+   if(o.track!==undefined){if(!Number.isInteger(o.track)||!tracks[o.track])throw Error('Unknown track');this.track=o.track;}
+   if(o.profile!==undefined){if(!Number.isInteger(o.profile)||!SAMPLE_PROFILES[o.profile])throw Error('Unknown profile');this.profile=o.profile;}
+-  if(this.setup){this.scheme=3;if(this.setup!=='repertoire')this.beginner=false;if(this.setup==='simulation'||this.setup==='experimental')this.cruise=false;}
++  if(this.setup){this.scheme=3;if(this.setup!=='repertoire')this.beginner=false;if(this.setup==='simulation'||this.setup==='experimental'||this.setup==='diggate')this.cruise=false;}
+   if(o.steady!==undefined)this.steadyChoice=o.steady;
+   // game/motion/dance.ts: the style whose arms dress a run (presentation only), or null for none.
+   if(o.danceStyle!==undefined){if(o.danceStyle!==null&&!styleById(o.danceStyle))throw Error('Unknown dance style');this.danceStyle=o.danceStyle;}
++  if(o.ghost!==undefined){if(typeof o.ghost!=='boolean')throw Error('Invalid ghost choice');this.ghostEnabled=o.ghost;}
+   // At once, mid-run too: it is a hand on the input, nothing in the params.
+   this.hand.strength=steadyStrength(this.steadyLevel());
++  this.syncGhost(false);
+  }
+  /** The steadying hand in force: the player's choice, else the setup's default. */
+  steadyLevel(){return this.steadyChoice??steadyDefault(this.setup);}
+@@ -396,11 +457,16 @@ export class IceEngine {
+    if(this.mode==='showcase'){this.result.title=`${this.showcase.name} skated it`;this.result.story=this.showcase.left.length?`Left out: ${this.showcase.left.map(id=>ELEMENTS[id].title).join(', ')}. The computer has no measured way to skate those yet.`:'Every element was the computer\'s, through the same pad and physics you skate with.';}
+   } else if(this.drill?.done&&!this.finished){const gained=this.career.recordDrill(this.drill.focus,this.drill.score);this.finished=true;this.result={title:`${ARM_FOCUS[this.drill.focus].title} drill: ${this.drill.score} / 100`,body:this.bodyNote(),detail:gained>0?`A new best, up ${gained}. Your arms give up less for ${ARM_FOCUS[this.drill.focus].title} now.`:`Your best stays ${this.career.armBest[this.drill.focus]}.`,complete:true};
+   } else if(this.mode==='timed'&&this.run.done){this.finished=true;this.result={title:'Your lines, recorded',detail:`${this.run.score} points · ${this.run.collected} lights · ${this.run.falls} falls`,complete:true};}
++  // game/ghost.ts: tick strictly after player solver, recorder, ice, score and lesson updates.
++  // Reads player state only; never writes player state, ice, replay or score.
++  if(this.mode==='lesson')this.ghost=tutorialGhost(this.lesson?.step??null,this.ghost,this.state,this.ghostEnabled&&!this.finished);
++  if(this.ghost&&!this.finished)this.ghost.tick(this.state);
++  else if(this.finished)this.ghost=null;
+  }
+  finishLesson(){
+   const l=this.lesson,title=this.course==='trust'?'You trust the ice.':'Your hands know the way.';
+   const skipped=l.skipped.map(id=>l.steps.find(x=>x.id===id)?.title).filter(Boolean);
+-  this.finished=true;
++  this.finished=true;this.ghost=null;
+   this.result={title,detail:`${l.steps.length-skipped.length}/${l.steps.length} steps${l.falls?` · ${l.falls} fall${l.falls>1?'s':''} you got up from`:' · without a fall'}${skipped.length?` · skipped: ${skipped.join(', ')}`:''}`,xp:this.lessonXp,lesson:true,complete:true};
+  }
+  /** Put a lesson try at its measured entry, on a fresh sheet and outside replay recording. */
+@@ -409,16 +475,17 @@ export class IceEngine {
+   this.ice=new IceGrid(this.params.rinkHalfLength,this.params.rinkHalfWidth);
+   this.recorder=new ReplayRecorder(this.params,4.5);this.unrecorded=true;
+   this.lesson.entered(this.state);
++  this.syncGhost(true);
+  }
+  /** The player moves past a step. It pays nothing. */
+- skipStep(){if(!this.lesson||this.finished)throw Error('No lesson is running');this.lesson.skip();if(this.lesson.done)this.finishLesson();return this.snapshot();}
++ skipStep(){if(!this.lesson||this.finished)throw Error('No lesson is running');this.lesson.skip();if(this.lesson.done)this.finishLesson();else this.syncGhost(false);return this.snapshot();}
+  replay(json){
+   if(typeof json!=='string'||json.length>MAX_REPLAY_BYTES)throw Error('Replay is too large');
+   const root=JSON.parse(json),paired=root?.format==='edgework-pairs/1';
+   const clip=parseReplay(paired?JSON.stringify(root.solo):json);
+   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
+    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
+-  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.state=this.player.state;this.params=this.player.params;
++  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;
+   if(paired){this.mode='pairs';this.pairs=new PairsSession(this.state,this.params,root.challenge);this.pairPlayback=root.partners;}
+   return this.snapshot();
+  }
+@@ -489,7 +556,7 @@ export class IceEngine {
+   return {venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
+    arcade:this.arcade?{character:this.arcade.character,round:this.arcade.round,rounds:this.arcade.rounds.map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title})),lives:this.arcade.lives,points:this.arcade.points,over:this.arcade.over,cleared:this.arcade.cleared}:null,board:this.board.entries,
+    showcase:this.showcase,pilotPad:this.pilot?this.pilotShown:null,who:this.who?{id:this.who.id,name:this.who.name,costume:this.who.costume,model:this.who.model??null}:null,
+-   motion:this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
++   motion:this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
+    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
+    recover:recoverHow(words),
+    tutorial:l?{unproven:l.step?.id==='spin'&&this.setup==='explorer'?UNPROVEN_AIR:'',course:this.course,index:l.index,total:l.steps.length,title:l.step?.title??'',
+@@ -504,6 +571,6 @@ export class IceEngine {
+    armStyle:this.armStyle,drill:this.drill?{title:this.drill.title,hint:this.drill.hint,seconds:this.drill.seconds,score:this.drill.score,focus:this.drill.focus}:null,
+    rookie:{index:this.rookie.index,cleared:this.rookie.cleared,title:this.rookie.title,hint:this.rookie.hint,target:this.rookie.target},
+    run:{seconds:this.run.seconds,score:this.run.score,collected:this.run.collected,target:this.run.target},
+-   career:{skater:this.career.skater,style:this.career.style,styleMastery:this.career.styleMastery,advice:coachAdvice({xp:this.career.profile.xp,weeks:this.career.weeks,unlocked:this.career.unlocked,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)])),rust:this.career.rust,wear:this.career.wear,injured:this.career.injured}),wear:this.career.wear,injured:this.career.injured,weeks:this.career.weeks,rust:this.career.rust,plans:this.career.plans,timelines:this.career.timelines,dances:this.career.dances,eventTracks:this.eventTracks(),best:this.career.best,field:CAREER_EVENTS.map((_,i)=>standings(i,this.career.best[i])),season:seasonTable(this.career.best,seasonOf(this.career.unlocked)),seasonNumber:seasonOf(this.career.unlocked),overall:overall(this.career.profile),floors:EVENT_FLOORS,locks:CAREER_EVENTS.map((_,i)=>this.career.lockReason(i)),lessons:this.career.lessons,armFocus:this.career.armFocus,armBest:this.career.armBest,medals:this.career.medals,unlocked:this.career.unlocked,xp:this.career.profile.xp,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)]))}};
++   career:{skater:this.career.skater,style:this.career.style,styleMastery:this.career.styleMastery,advice:coachAdvice({xp:this.career.profile.xp,weeks:this.career.weeks,outOfWeeks:this.career.outOfWeeks,unlocked:this.career.unlocked,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)])),rust:this.career.rust,wear:this.career.wear,injured:this.career.injured}),wear:this.career.wear,injured:this.career.injured,weeks:this.career.weeks,rust:this.career.rust,plans:this.career.plans,timelines:this.career.timelines,dances:this.career.dances,eventTracks:this.eventTracks(),best:this.career.best,field:CAREER_EVENTS.map((_,i)=>standings(i,this.career.best[i])),season:seasonTable(this.career.best,seasonOf(this.career.unlocked)),seasonNumber:seasonOf(this.career.unlocked),overall:overall(this.career.profile),floors:EVENT_FLOORS,locks:CAREER_EVENTS.map((_,i)=>this.career.lockReason(i)),lessons:this.career.lessons,armFocus:this.career.armFocus,armBest:this.career.armBest,medals:this.career.medals,unlocked:this.career.unlocked,xp:this.career.profile.xp,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)]))}};
+  }
+ }
+diff --git a/games/ice-run-godot/bridge/host.mjs b/games/ice-run-godot/bridge/host.mjs
+index d3272fe..c893d55 100644
+--- a/games/ice-run-godot/bridge/host.mjs
++++ b/games/ice-run-godot/bridge/host.mjs
+@@ -27,6 +27,7 @@ lines.on('line',line=>{
+    case 'start':data=engine.start(req.options);break;
+    case 'controller':engine.configure({controllerProfile:req.profile});data={profile:engine.controllerProfile};break;
+    case 'configure':engine.configure(req.options);data=engine.snapshot();break;
++   case 'ghost':data=engine.setGhost(req.enabled);break;
+    case 'frame':data=engine.advance(req.controls,req.ticks,req.low);break;
+    case 'train':engine.train(req.stat);data=engine.snapshot();break;
+    case 'armFocus':engine.setArmFocus(req.focus);data=engine.snapshot();break;
+diff --git a/games/ice-run-godot/project.godot b/games/ice-run-godot/project.godot
+index 47f3bdf..59e6c82 100644
+--- a/games/ice-run-godot/project.godot
++++ b/games/ice-run-godot/project.godot
+@@ -1,12 +1,26 @@
++; Engine configuration file.
++; It's best edited using the editor UI and not directly,
++; since the parameters that go here are not all obvious.
++;
++; Format:
++;   [section] ; section goes between []
++;   param=value ; assign values to parameters
++
+ config_version=5
+ 
++[animation]
++
++compatibility/default_parent_skeleton_in_mesh_instance_3d=true
++
+ [application]
++
+ config/name="EDGEWORK · Ice Run"
+-run/main_scene="res://scenes/main.tscn"
+-config/features=PackedStringArray("4.4", "GL Compatibility")
+ config/description="The ice remembers every line. Ice Lab simulation, Godot presentation."
++run/main_scene="res://scenes/boot.tscn"
++config/features=PackedStringArray("4.7", "GL Compatibility")
+ 
+ [display]
++
+ window/size/viewport_width=1440
+ window/size/viewport_height=900
+ window/size/window_width_override=1280
+@@ -14,14 +28,7 @@ window/size/window_height_override=800
+ window/stretch/mode="canvas_items"
+ 
+ [rendering]
+-renderer/rendering_method="forward_plus"
++
+ renderer/rendering_method.mobile="gl_compatibility"
+-textures/default_filters/use_nearest_mipmap_filter=false
+ anti_aliasing/quality/msaa_3d=2
+ environment/defaults/default_clear_color=Color(0.016, 0.028, 0.045, 1)
+-
+-[physics]
+-common/physics_ticks_per_second=60
+-
+-[audio]
+-driver/enable_input=false
+diff --git a/games/ice-run-godot/scenes/boot.tscn b/games/ice-run-godot/scenes/boot.tscn
+new file mode 100644
+index 0000000..86ff8a1
+--- /dev/null
++++ b/games/ice-run-godot/scenes/boot.tscn
+@@ -0,0 +1,12 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="Script" path="res://scripts/boot.gd" id="1"]
++
++[node name="Boot" type="Control"]
++layout_mode = 3
++anchors_preset = 15
++anchor_right = 1.0
++anchor_bottom = 1.0
++grow_horizontal = 2
++grow_vertical = 2
++script = ExtResource("1")
+diff --git a/games/ice-run-godot/scripts/boot.gd b/games/ice-run-godot/scripts/boot.gd
+new file mode 100644
+index 0000000..b6da67b
+--- /dev/null
++++ b/games/ice-run-godot/scripts/boot.gd
+@@ -0,0 +1,84 @@
++extends Control
++## A 2D boot screen that draws before the 3D game exists.
++## On a graphics card's first launch Godot builds its Vulkan pipelines (measured 2026-11-23 on the
++## RTX 2080 SUPER: ~10 s to the menu with a cold cache, ~3 s warm). That cache is per GPU and driver,
++## so it can't ship with the game. This screen is what stays on screen while it builds, instead of a
++## black or frozen window.
++
++const MAIN := "res://scenes/main.tscn"
++
++const WARM_MARKER := "user://pipelines-warm.txt"
++
++## Godot makes user://vulkan and writes ~3 MB of its own pipelines before any script runs, so the
++## cache folder says nothing. main.gd writes this marker once the menu is up; it names the GPU and
++## driver, so a new card or driver counts as a first launch again.
++static func warm_key() -> String:
++	return "%s|%s|%s" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_api_version(), ProjectSettings.get_setting("rendering/renderer/rendering_method")]
++
++static func pipelines_cached() -> bool:
++	return FileAccess.file_exists(WARM_MARKER) and FileAccess.get_file_as_string(WARM_MARKER).strip_edges() == warm_key()
++
++static func mark_pipelines_warm() -> void:
++	if DisplayServer.get_name() == "headless" or pipelines_cached(): return
++	var f := FileAccess.open(WARM_MARKER, FileAccess.WRITE)
++	if f != null: f.store_string(warm_key() + "\n")
++
++func _ready() -> void:
++	var first_launch := not pipelines_cached()
++	var cover := CanvasLayer.new()
++	cover.layer = 120
++	add_child(cover)
++	var bg := ColorRect.new()
++	bg.color = Color(.035,.06,.09)
++	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
++	cover.add_child(bg)
++	var box := VBoxContainer.new()
++	box.set_anchors_preset(Control.PRESET_CENTER)
++	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
++	box.grow_vertical = Control.GROW_DIRECTION_BOTH
++	box.alignment = BoxContainer.ALIGNMENT_CENTER
++	cover.add_child(box)
++	var title := Label.new()
++	title.text = "EDGEWORK"
++	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	title.add_theme_font_override("font", load("res://assets/fonts/title.ttf"))
++	title.add_theme_font_size_override("font_size", 64)
++	title.add_theme_color_override("font_color", Color("d5c29a"))
++	box.add_child(title)
++	var status := Label.new()
++	# ASCII only: the UI font fallback is set up later by main.gd, and a missing glyph here
++	# would send Godot on a system font scan before the first frame.
++	status.text = ("Preparing the ice for this graphics card.\nThe first launch takes about ten seconds; after that it starts in a few."
++		if first_launch else "Loading the rink...")
++	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	status.add_theme_font_size_override("font_size", 20)
++	status.add_theme_color_override("font_color", Color("c5b08e"))
++	box.add_child(status)
++	# Present the boot frame (twice, for a swapchain that is double-buffered) before the heavy load.
++	# Headless never draws, so frame_post_draw would never fire there.
++	if DisplayServer.get_name() != "headless":
++		await RenderingServer.frame_post_draw
++		await RenderingServer.frame_post_draw
++	else:
++		await get_tree().process_frame
++	if "--startup-probe" in OS.get_cmdline_user_args():
++		print("BOOT_PROBE first_frame_ms=%d first_launch=%s" % [Time.get_ticks_msec(), first_launch])
++		if DisplayServer.get_name() != "headless":
++			get_viewport().get_texture().get_image().save_png("user://boot-probe.png")
++	# The game goes in beside this screen rather than replacing it: on a cold cache its first menu
++	# frame compiles for ~3 s more (2026-11-23), and the cover stays up until that frame has drawn.
++	var game: Node = load(MAIN).instantiate()
++	get_tree().root.add_child(game)
++	get_tree().current_scene = game
++	if DisplayServer.get_name() != "headless":
++		var started := Time.get_ticks_msec()
++		while (game.get("frame") as Dictionary).is_empty() and Time.get_ticks_msec() - started < 60000:
++			await get_tree().process_frame
++		await RenderingServer.frame_post_draw
++		await RenderingServer.frame_post_draw
++	queue_free()
++
++# While the cover is up, presses must not reach a menu the player cannot see yet.
++func _input(event: InputEvent) -> void:
++	if not (event is InputEventMouseMotion):
++		get_viewport().set_input_as_handled()
+diff --git a/games/ice-run-godot/scripts/boot.gd.uid b/games/ice-run-godot/scripts/boot.gd.uid
+new file mode 100644
+index 0000000..b2e7fdd
+--- /dev/null
++++ b/games/ice-run-godot/scripts/boot.gd.uid
+@@ -0,0 +1 @@
++uid://3pnbaqjemqt7
+diff --git a/games/ice-run-godot/scripts/broadcast.gd b/games/ice-run-godot/scripts/broadcast.gd
+index 6fc3559..10b168c 100644
+--- a/games/ice-run-godot/scripts/broadcast.gd
++++ b/games/ice-run-godot/scripts/broadcast.gd
+@@ -19,9 +19,11 @@ var card: Dictionary = {}
+ var card_key := ""
+ var card_time := 99.0
+ const INK := Color(.035,.065,.10,.9)
++const GHOST_INK := Color(.035,.085,.135,.88)
+ const WHITE := Color("e5edf0")
+ const MUTED := Color("9fb6c3")
+ const GOLD := Color("d9bc84")
++const GHOST_CYAN := Color("8fd0ff")
+ var font: Font
+ 
+ func _ready() -> void:
+@@ -128,6 +130,14 @@ func _draw() -> void:
+ 		var points := PackedVector2Array()
+ 		for p in rink_path: points.append(map_pos+p*2.12)
+ 		draw_polyline(points,Color(.6,.77,.83,.4),1,true)
++	var ghost_data = data.get("ghost")
++	if ghost_data is Dictionary and ghost_data.has("state"):
++		var ga := clampf(float(ghost_data.get("alpha",1.0)),0.0,1.0)
++		if ga > 0.02:
++			var gs: Dictionary = ghost_data.state
++			var gp := map_pos+plan(gs.pos)*2.12
++			draw_circle(gp,3.0,Color(GHOST_CYAN,0.88*ga))
++			draw_line(gp,gp+Vector2(float(gs.heading.x),-float(gs.heading.y))*8.0,Color("dff4ff",0.88*ga),1.3,true)
+ 	var current := map_pos+plan(s.pos)*2.12
+ 	draw_circle(current,3,GOLD)
+ 	draw_line(current,current+Vector2(s.heading.x,-float(s.heading.y))*9,WHITE,1.5,true)
+@@ -149,8 +159,61 @@ func _draw() -> void:
+ 		plate(Rect2(x,105,380,77),true)
+ 		text(Vector2(x+20,135),announcement,22,GOLD)
+ 		text(Vector2(x+20,163),announcement_detail,13)
++	draw_ghost_plate()
+ 	draw_element_card()
+ 
++func _wrap_lines(value: String, max_w: float, height: int, max_lines: int) -> PackedStringArray:
++	var lines := PackedStringArray()
++	var current := ""
++	var words := value.split(" ", false)
++	for i in words.size():
++		var word := words[i]
++		var candidate := word if current.is_empty() else current + " " + word
++		if not current.is_empty() and font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x > max_w:
++			if lines.size() + 1 >= max_lines:
++				lines.append(current + "…")
++				return lines
++			lines.append(current)
++			current = word
++		else:
++			current = candidate
++	if not current.is_empty():
++		lines.append(current)
++	return lines
++
++func draw_ghost_plate() -> void:
++	var g = data.get("ghost")
++	var w := 520.0
++	var x := size.x * 0.5 - w * 0.5
++	var y := 20.0
++	if g is Dictionary:
++		var ga := clampf(float(g.get("alpha", 1.0)), 0.0, 1.0)
++		var pressing := str(g.get("pressing", ""))
++		var how_lines := _wrap_lines(str(g.get("how", "")), w - 28.0, 11, 3)
++		var h := 54.0 + how_lines.size() * 14.0
++		var fade := 0.55 + 0.45 * ga
++		draw_rect(Rect2(x, y, w, h), Color(GHOST_INK.r, GHOST_INK.g, GHOST_INK.b, GHOST_INK.a * fade))
++		draw_line(Vector2(x, y), Vector2(x + w, y), Color(GHOST_CYAN, fade), 2.0)
++		var header := "AI GHOST  /  %s  ·  %s" % [str(g.get("name", "")).to_upper(), str(g.get("setup", "")).to_upper()]
++		text(Vector2(x + 14, y + 18), header, 10, Color(GHOST_CYAN, fade))
++		text(Vector2(x + 14, y + 38), pressing if not pressing.is_empty() else "Gliding / settling", 14, Color(WHITE, fade))
++		var ly := y + 54.0
++		for line in how_lines:
++			text(Vector2(x + 14, ly), line, 11, Color(MUTED, fade))
++			ly += 14.0
++		return
++	var gs = data.get("ghostStatus")
++	if gs is Dictionary and bool(gs.get("enabled", false)) and str(data.get("mode", "")) == "free" and not bool(gs.get("setupSupported", true)):
++		var reason_lines := _wrap_lines(str(gs.get("reason", "")), w - 28.0, 11, 3)
++		var h := 34.0 + reason_lines.size() * 14.0
++		draw_rect(Rect2(x, y, w, h), GHOST_INK)
++		draw_line(Vector2(x, y), Vector2(x + w, y), Color(MUTED, 0.7), 2.0)
++		text(Vector2(x + 14, y + 18), "AI GHOST  /  UNSUPPORTED SETUP", 10, GHOST_CYAN)
++		var ly := y + 34.0
++		for line in reason_lines:
++			text(Vector2(x + 14, ly), line, 11, MUTED)
++			ly += 14.0
++
+ # Slides in from the right edge, holds, slides out. Display only: it never touches a score.
+ func draw_element_card() -> void:
+ 	if card.is_empty() or card_time>=CARD_HOLD+CARD_SLIDE*2: return
+diff --git a/games/ice-run-godot/scripts/engine_link.gd b/games/ice-run-godot/scripts/engine_link.gd
+index 7010bbc..5fcf64a 100644
+--- a/games/ice-run-godot/scripts/engine_link.gd
++++ b/games/ice-run-godot/scripts/engine_link.gd
+@@ -4,6 +4,7 @@ signal failed(message: String)
+ var pipe: FileAccess
+ var error_pipe: FileAccess
+ var process_id := -1
++var node_cmd := "node"
+ var serial := 0
+ var pending: Dictionary = {}
+ var buffer := PackedByteArray()
+@@ -15,18 +16,24 @@ func _ready() -> void:
+ 	var node_path := OS.get_environment("ICE_RUN_NODE")
+ 	if node_path.is_empty():
+ 		node_path = "node"
+-	var host := ProjectSettings.globalize_path("res://bridge/host.mjs")
+-	if not OS.has_feature("editor"):
+-		host = OS.get_executable_path().get_base_dir().path_join("bridge/host.mjs")
++	node_cmd = node_path
++	var is_editor := OS.has_feature("editor")
++	var base_dir := ProjectSettings.globalize_path("res://") if is_editor else OS.get_executable_path().get_base_dir()
++	var host := base_dir.path_join("bridge/host.mjs")
+ 	if not FileAccess.file_exists(host):
+-		fail("Game runtime is missing. Run tools/prepare.mjs before starting.")
++		fail("Missing bridge file (%s). %s" % [host, "Run `node games/ice-run-godot/tools/prepare.mjs` in the repository before starting." if is_editor else "Keep bridge/, runtime/ and ice-run.pck alongside ice-run.x86_64."])
+ 		return
++	for rel in ["runtime/sim/solver.js", "runtime/tracks.json", "runtime/source-manifest.json"]:
++		var required := base_dir.path_join(rel)
++		if not FileAccess.file_exists(required):
++			fail("Missing simulation runtime file (%s). %s" % [required, "Run `node games/ice-run-godot/tools/prepare.mjs` before starting." if is_editor else "Keep the full runtime/ folder alongside ice-run.x86_64 and check SHA256SUMS."])
++			return
+ 	var save_dir := OS.get_user_data_dir()
+ 	if "--smoke-test" in OS.get_cmdline_user_args() or "--capture" in OS.get_cmdline_user_args():
+ 		save_dir = save_dir.path_join("test-runs/%d" % OS.get_process_id())
+ 	var task := OS.execute_with_pipe(node_path, [host, save_dir], false)
+ 	if task.is_empty():
+-		fail("Ice Lab could not start. Install Node 26 or set ICE_RUN_NODE to its executable.")
++		fail("Could not launch Node (`%s`). Install Node.js 24.19+ or 26 on PATH, or set ICE_RUN_NODE to an absolute node executable." % node_path)
+ 		return
+ 	pipe = task.stdio
+ 	error_pipe = task.stderr
+@@ -80,9 +87,12 @@ func _process(_dt: float) -> void:
+ 			received.emit(op, value.data)
+ 	if buffer.size() > 1048576:
+ 		fail("Engine response exceeded its limit.")
++	elif busy() and process_id > 0 and not OS.is_process_running(process_id):
++		var details := error_pipe.get_buffer(4096).get_string_from_utf8().strip_edges() if error_pipe != null else ""
++		fail("Ice Lab exited before answering %s (Node `%s`; Node.js 24.19+ or 26 required). %s" % [str(pending.values()), node_cmd, details.left(400)])
+ 	elif busy() and Time.get_ticks_msec() - last_reply > 10000:
+-		var details := error_pipe.get_buffer(4096).get_string_from_utf8()
+-		fail("Ice Lab did not respond to %s. %s" % [str(pending.values()), details.left(400)])
++		var details := error_pipe.get_buffer(4096).get_string_from_utf8().strip_edges() if error_pipe != null else ""
++		fail("Ice Lab did not respond to %s (Node `%s`). %s" % [str(pending.values()), node_cmd, details.left(400)])
+ 
+ func fail(message: String) -> void:
+ 	faulted = true
+diff --git a/games/ice-run-godot/scripts/main.gd b/games/ice-run-godot/scripts/main.gd
+index 1e1f6a4..41632c9 100644
+--- a/games/ice-run-godot/scripts/main.gd
++++ b/games/ice-run-godot/scripts/main.gd
+@@ -29,6 +29,11 @@ var kiss_cry_done := false
+ # game/warmup.ts: the event's field on the ice before a career program, by name.
+ var warmup_skaters := {}
+ var partner: Node3D
++var ghost_skater: Node3D
++var ghost_label: Label3D
++var ghost_enabled := false
++var last_ghost_id := ""
++var last_ghost_t := 999.0
+ var pair_hold_pending := false
+ var pair_lift_pending := false
+ var camera: Camera3D
+@@ -41,12 +46,22 @@ var audio_phase := 0.0
+ var rng := RandomNumberGenerator.new()
+ var ui: CanvasLayer
+ var root: Control
++var hud_brand: Label
++var hud_edition: Label
++var top_buttons: HBoxContainer
+ var overlay: ColorRect
+ var menu: VBoxContainer
+ var menu_scroll: ScrollContainer
++var coach_box: VBoxContainer
+ var coach_title: Label
+ var coach_tip: Label
+ var coach_progress: Label
++var _style_btn_normal: StyleBoxFlat
++var _style_btn_hover: StyleBoxFlat
++var _style_btn_primary: StyleBoxFlat
++var _style_btn_primary_hover: StyleBoxFlat
++var _style_focus_normal: StyleBoxFlat
++var _style_focus_primary: StyleBoxFlat
+ var hud_time: Label
+ var hud_move: Label
+ var hud_technical: Label
+@@ -65,8 +80,14 @@ const PADDLE_LAYER := 3
+ var lesson_course := "trust"
+ ## The event the briefing page shows, and the layout being edited there.
+ var focus_event := 0
+-## The button a page wants focused first, if not its first one.
+-var preferred_focus: Button
++## The control a page wants focused first, if not its first one.
++var preferred_focus: Control
++var controller_dirty := false
++var startup_controller_sync := false
++var paused_by_disconnect := false
++var active_joy := -1
++var session_active := false
++var benchmark_hardware: Dictionary = {}
+ var blade_filter := 0.0
+ var crowd_filter := 0.0
+ var crowd_swell := 0.0
+@@ -138,9 +159,39 @@ var settings_path := "user://preferences.json"
+ # Every costume slot on Violet's model (skater.gd SKIN_SLOTS), each one surface.
+ const SKIN_SURFACES := 7
+ 
++# --startup-probe: measures cold start (engine start -> first menu, and the longest frame on the way)
++# for docs/performance-visual-review.md, then quits. Off unless the flag is passed.
++var probe_on := false
++var probe_last_us := 0
++var probe_max_before_ms := 0.0
++var probe_max_after_ms := 0.0
++var probe_menu_ms := -1
++var probe_frames_after := 0
++var probe_max_after_at := 0
++
++func probe_tick() -> void:
++	var now := Time.get_ticks_usec()
++	if probe_last_us > 0:
++		var ms := (now - probe_last_us) / 1000.0
++		if probe_menu_ms < 0: probe_max_before_ms = maxf(probe_max_before_ms, ms)
++		elif ms > probe_max_after_ms:
++			probe_max_after_ms = ms
++			probe_max_after_at = probe_frames_after
++	probe_last_us = now
++	if probe_menu_ms >= 0:
++		probe_frames_after += 1
++		if probe_frames_after in [2, 179] and DisplayServer.get_name() != "headless":
++			get_viewport().get_texture().get_image().save_png("user://probe-frame-%d.png" % probe_frames_after)
++		if probe_frames_after >= 180:
++			print("STARTUP_PROBE menu_ms=%d max_frame_before_menu_ms=%.1f max_frame_after_menu_ms=%.1f at_frame=%d" % [probe_menu_ms, probe_max_before_ms, probe_max_after_ms, probe_max_after_at])
++			get_tree().quit()
++
+ func _ready() -> void:
+ 	boot_test = "--smoke-test" in OS.get_cmdline_user_args()
++	probe_on = "--startup-probe" in OS.get_cmdline_user_args()
++	init_ui_font_fallback()
+ 	accept_with_pad()
++	cancel_with_pad()
+ 	if boot_test:
+ 		var a := InputEventJoypadButton.new()
+ 		a.button_index = JOY_BUTTON_A
+@@ -154,7 +205,7 @@ func _ready() -> void:
+ 		beginner = true
+ 		cruise = true
+ 	screenshot_test = "--capture" in OS.get_cmdline_user_args()
+-	if not boot_test and not screenshot_test and DisplayServer.get_name() != "headless":
++	if not boot_test and not screenshot_test and not ("--no-relaunch" in OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless":
+ 		# A wired Elite's paddles need SDL configured at launch: scripts/pad_map.gd. Joypads list after the first frames.
+ 		get_tree().create_timer(.25).timeout.connect(func():
+ 			if PadMap.relaunch_for_paddles(): get_tree().quit())
+@@ -166,7 +217,7 @@ func _ready() -> void:
+ 		scheme = 3
+ 		if skating_setup != "repertoire":
+ 			beginner = false
+-		if skating_setup in ["simulation","experimental"]:
++		if skating_setup in ["simulation","experimental","diggate"]:
+ 			cruise = false
+ 	for arg in OS.get_cmdline_user_args():
+ 		if arg.begins_with("--costume="):
+@@ -184,6 +235,23 @@ func _ready() -> void:
+ 	partner.model_path = CHARACTERS[2].path
+ 	partner.visible = false
+ 	add_child(partner)
++	ghost_skater = Skater.new()
++	ghost_skater.model_path = CHARACTERS[0].path
++	ghost_skater.ghost_mode = true
++	ghost_skater.effects_active = false
++	ghost_skater.visible = false
++	add_child(ghost_skater)
++	ghost_skater.set_ghost_mode(true, 1.0)
++	ghost_label = Label3D.new()
++	ghost_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	ghost_label.font_size = 44
++	ghost_label.pixel_size = 0.0028
++	ghost_label.modulate = Color(0.87, 0.96, 1.0, 1.0)
++	ghost_label.outline_size = 10
++	ghost_label.outline_modulate = Color(0.03, 0.08, 0.14, 0.92)
++	ghost_label.layers = 1
++	ghost_label.visible = false
++	add_child(ghost_label)
+ 	camera = Camera3D.new()
+ 	camera.fov = 40
+ 	camera.near = .08
+@@ -208,9 +276,7 @@ func _ready() -> void:
+ 		blade_audio.play()
+ 		generator = blade_audio.get_stream_playback()
+ 	build_ui()
+-	Input.joy_connection_changed.connect(func(_device: int, connected: bool):
+-		if not connected and playing: pause_game()
+-		update_controller_status())
++	Input.joy_connection_changed.connect(on_joy_connection_changed)
+ 	link = EngineLink.new()
+ 	link.received.connect(on_engine)
+ 	link.failed.connect(on_error)
+@@ -220,52 +286,120 @@ func _ready() -> void:
+ 			pause_game())
+ 	show_page("home")
+ 
++# Pre-load one local sans FontFile carrying UI arrows/bullets/symbols (→ · ● ♪ ✓)
++# onto ThemeDB.fallback_font so Linux TextServer resolves them from RAM instead of
++# rescanning fontconfig on every menu rebuild (cuts Career transition ~347 ms -> <25 ms).
++func init_ui_font_fallback() -> void:
++	if DisplayServer.get_name() == "headless":
++		return
++	var base: Font = ThemeDB.fallback_font
++	if base == null or not base.fallbacks.is_empty():
++		return
++	var fallbacks: Array[Font] = []
++	var has_arrow := false
++	var has_bullet := false
++	for family in ["DejaVu Sans", "Liberation Sans", "FreeSans", "Noto Sans Symbols", "Noto Sans Symbols 2"]:
++		var font_path := OS.get_system_font_path(family)
++		if font_path.is_empty() or not FileAccess.file_exists(font_path):
++			continue
++		var ff := FontFile.new()
++		if ff.load_dynamic_font(font_path) != OK:
++			continue
++		ff.allow_system_fallback = false
++		fallbacks.append(ff)
++		has_arrow = has_arrow or ff.has_char(0x2192)
++		has_bullet = has_bullet or ff.has_char(0x25cf)
++		if has_arrow and has_bullet:
++			break
++	if has_arrow and has_bullet:
++		if base is FontFile:
++			(base as FontFile).allow_system_fallback = false
++		base.fallbacks = fallbacks
++
++func _init_button_styles() -> void:
++	_style_btn_normal = StyleBoxFlat.new()
++	_style_btn_normal.bg_color = Color(.06,.10,.15,.86)
++	_style_btn_normal.content_margin_left = 17
++	_style_btn_normal.content_margin_right = 17
++	_style_btn_normal.content_margin_top = 9
++	_style_btn_normal.content_margin_bottom = 9
++	_style_btn_normal.border_width_bottom = 1
++	_style_btn_normal.border_color = Color("354653")
++	_style_btn_hover = _style_btn_normal.duplicate() as StyleBoxFlat
++	_style_btn_hover.bg_color = Color("273f52")
++	_style_btn_primary = _style_btn_normal.duplicate() as StyleBoxFlat
++	_style_btn_primary.bg_color = Color("d5c29a")
++	_style_btn_primary_hover = _style_btn_normal.duplicate() as StyleBoxFlat
++	_style_btn_primary_hover.bg_color = Color("f0dfbd")
++	_style_focus_normal = StyleBoxFlat.new()
++	_style_focus_normal.draw_center = false
++	_style_focus_normal.bg_color = Color(0,0,0,0)
++	_style_focus_normal.border_width_left = 4
++	_style_focus_normal.border_width_top = 2
++	_style_focus_normal.border_width_right = 2
++	_style_focus_normal.border_width_bottom = 2
++	_style_focus_normal.border_color = Color("f0d494")
++	_style_focus_primary = _style_focus_normal.duplicate() as StyleBoxFlat
++	_style_focus_primary.border_color = Color("ffffff")
++
+ func label(text: String, size: int, color: Color = Color("e6edef")) -> Label:
+ 	var l := Label.new()
+-	l.text = text
+ 	l.add_theme_font_size_override("font_size",size)
+ 	l.add_theme_color_override("font_color",color)
+ 	# Bright ice runs behind much of this type.
+ 	l.add_theme_color_override("font_shadow_color",Color(.02,.05,.09,.85))
+ 	l.add_theme_constant_override("shadow_offset_x",1)
+ 	l.add_theme_constant_override("shadow_offset_y",1)
++	l.text = text
+ 	return l
+ 
+ func paragraph(text: String, size: int = 16) -> Label:
+-	var l := label(text,size,Color("9eafb9"))
++	var l := Label.new()
++	l.add_theme_font_size_override("font_size",size)
++	l.add_theme_color_override("font_color",Color("9eafb9"))
++	l.add_theme_color_override("font_shadow_color",Color(.02,.05,.09,.85))
++	l.add_theme_constant_override("shadow_offset_x",1)
++	l.add_theme_constant_override("shadow_offset_y",1)
+ 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	l.text = text
+ 	return l
+ 
+ func button(text: String, action: Callable, primary: bool = false) -> Button:
++	if _style_btn_normal == null:
++		_init_button_styles()
+ 	var b := Button.new()
+-	b.text = text
+ 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+ 	b.custom_minimum_size.y = 48
+ 	b.add_theme_font_size_override("font_size",16)
+-	var normal := StyleBoxFlat.new()
+-	normal.bg_color = Color("d5c29a") if primary else Color(.06,.10,.15,.86)
+-	normal.content_margin_left = 17
+-	normal.content_margin_right = 17
+-	normal.content_margin_top = 9
+-	normal.content_margin_bottom = 9
+-	normal.border_width_bottom = 1
+-	normal.border_color = Color("354653")
+-	b.add_theme_stylebox_override("normal",normal)
+-	var hover: StyleBoxFlat = normal.duplicate()
+-	hover.bg_color = Color("f0dfbd") if primary else Color("273f52")
++	b.add_theme_stylebox_override("normal",_style_btn_primary if primary else _style_btn_normal)
++	var hover := _style_btn_primary_hover if primary else _style_btn_hover
+ 	b.add_theme_stylebox_override("hover",hover)
+ 	b.add_theme_stylebox_override("pressed",hover)
+ 	b.add_theme_color_override("font_color",Color("152430") if primary else Color("dce7e9"))
+ 	b.add_theme_color_override("font_hover_color",Color("152430") if primary else Color("ffffff"))
+ 	b.add_theme_color_override("font_focus_color",Color("152430") if primary else Color("ffffff"))
+-	var focused := StyleBoxFlat.new()
+-	focused.bg_color = Color(0,0,0,0)
+-	focused.border_width_left = 3
+-	focused.border_color = Color("d9bc84")
+-	b.add_theme_stylebox_override("focus",focused)
++	apply_focus_box(b,primary)
++	b.text = text
+ 	b.pressed.connect(action)
+ 	return b
+ 
++func apply_focus_box(control: Control, primary: bool = false) -> void:
++	if _style_focus_normal == null:
++		_init_button_styles()
++	control.add_theme_stylebox_override("focus",_style_focus_primary if primary else _style_focus_normal)
++
++func style_picker(picker: OptionButton) -> OptionButton:
++	picker.custom_minimum_size.y = 44
++	picker.add_theme_font_size_override("font_size",15)
++	apply_focus_box(picker,false)
++	return picker
++
++func bind_slider_focus(slider: HSlider, title_label: Label) -> void:
++	slider.focus_entered.connect(func():
++		title_label.add_theme_color_override("font_color",Color("f0d494")))
++	slider.focus_exited.connect(func():
++		title_label.add_theme_color_override("font_color",Color("e6edef")))
++
+ func build_ui() -> void:
+ 	ui = CanvasLayer.new()
+ 	add_child(ui)
+@@ -286,30 +420,44 @@ func build_ui() -> void:
+ 	texture.fill_to = Vector2(.5,1)
+ 	shade.texture = texture
+ 	root.add_child(shade)
+-	var brand := label("E D G E W O R K",19)
+-	brand.position = Vector2(40,27)
+-	root.add_child(brand)
+-	var edition := label("GRAND PRIX     /     FIGURE SKATING",10,Color("d5c29a"))
+-	edition.position = Vector2(42,57)
+-	root.add_child(edition)
+-	var top_buttons := HBoxContainer.new()
++	hud_brand = label("E D G E W O R K",19)
++	hud_brand.position = Vector2(40,27)
++	root.add_child(hud_brand)
++	hud_edition = label("GRAND PRIX     /     FIGURE SKATING",10,Color("d5c29a"))
++	hud_edition.position = Vector2(42,57)
++	root.add_child(hud_edition)
++	# Mouse-only HUD shortcuts; FOCUS_NONE prevents D-pad/A gameplay input from hijacking camera or pause.
++	top_buttons = HBoxContainer.new()
+ 	top_buttons.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+ 	top_buttons.position = Vector2(-360,25)
+ 	top_buttons.size = Vector2(320,43)
+ 	top_buttons.add_theme_constant_override("separation",8)
+-	top_buttons.add_child(button("Camera · V",cycle_camera))
+-	top_buttons.add_child(button("Menu · Esc",pause_game))
++	var cam_button := button("Camera · V",cycle_camera)
++	cam_button.focus_mode = Control.FOCUS_NONE
++	var menu_button := button("Menu · Esc",pause_game)
++	menu_button.focus_mode = Control.FOCUS_NONE
++	top_buttons.add_child(cam_button)
++	top_buttons.add_child(menu_button)
+ 	root.add_child(top_buttons)
++	coach_box = VBoxContainer.new()
++	coach_box.position = Vector2(42,126)
++	coach_box.custom_minimum_size.x = 370
++	coach_box.size = Vector2(370,220)
++	coach_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	coach_box.add_theme_constant_override("separation",6)
++	root.add_child(coach_box)
+ 	coach_title = label("",23)
+-	coach_title.position = Vector2(42,130)
+-	root.add_child(coach_title)
++	coach_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	coach_box.add_child(coach_title)
+ 	coach_tip = paragraph("",14)
+-	coach_tip.position = Vector2(42,170)
+-	coach_tip.size = Vector2(350,95)
+-	root.add_child(coach_tip)
++	coach_tip.custom_minimum_size.x = 370
++	coach_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	coach_box.add_child(coach_tip)
+ 	coach_progress = label("",13,Color("c5b08e"))
+-	coach_progress.position = Vector2(42,275)
+-	root.add_child(coach_progress)
++	coach_progress.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	coach_progress.custom_minimum_size.x = 370
++	coach_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	coach_box.add_child(coach_progress)
+ 	# Lessons are read while skating, over a busy crowd.
+ 	for coach_label in [coach_title,coach_tip,coach_progress]:
+ 		coach_label.add_theme_color_override("font_outline_color",Color(0.03,0.06,0.1,.9))
+@@ -319,6 +467,8 @@ func build_ui() -> void:
+ 	hud_time.position = Vector2(-240,95)
+ 	hud_time.size = Vector2(200,30)
+ 	hud_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
++	hud_time.add_theme_color_override("font_outline_color",Color(0.03,0.06,0.1,.92))
++	hud_time.add_theme_constant_override("outline_size",5)
+ 	root.add_child(hud_time)
+ 	hud_move = label("",13,Color("b5c6cf"))
+ 	hud_move.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+@@ -401,21 +551,106 @@ func build_ui() -> void:
+ 	menu.add_theme_constant_override("separation",12)
+ 	menu_scroll.add_child(menu)
+ 
++func primary_joypad() -> int:
++	var devices := Input.get_connected_joypads()
++	if devices.is_empty():
++		return -1
++	for d in devices:
++		if PadMap.wired_elite(int(d)):
++			return int(d)
++	for d in devices:
++		if Input.is_joy_known(int(d)):
++			return int(d)
++	return int(devices[0])
++
++func stop_all_vibration() -> void:
++	for d in Input.get_connected_joypads():
++		Input.stop_joy_vibration(int(d))
++
++func on_joy_connection_changed(device: int, connected: bool) -> void:
++	if not connected and playing:
++		if active_joy >= 0 and device == active_joy:
++			var remaining := primary_joypad()
++			paused_by_disconnect = true
++			pause_game()
++			if remaining >= 0:
++				active_joy = remaining
++				var fallback_name := Input.get_joy_name(remaining)
++				notice.text = "Controller disconnected — game paused. Using %s; press Continue or Menu." % (fallback_name if not fallback_name.is_empty() else "secondary gamepad")
++			else:
++				active_joy = -1
++				notice.text = "Controller disconnected — game paused. Reconnect or use keyboard to continue."
++	elif connected:
++		var pad_name := Input.get_joy_name(device)
++		if active_joy < 0 or PadMap.wired_elite(device):
++			active_joy = primary_joypad()
++		if paused_by_disconnect:
++			paused_by_disconnect = false
++			notice.text = "Controller connected (%s) — press Continue or Menu to resume." % (pad_name if not pad_name.is_empty() else "gamepad")
++		if overlay != null and overlay.visible:
++			call_deferred("focus_menu")
++	update_controller_status()
++
+ func update_controller_status() -> void:
+ 	if controller_status == null: return
+-	var devices := Input.get_connected_joypads()
+-	controller_status.text = "XBOX CONTROLS  /  A select · B back · Menu pause\nD-pad navigate · View change camera" if not devices.is_empty() else "KEYBOARD  /  Enter select · Esc pause\nA / D carve · Space push · Shift load / release"
+-	if not devices.is_empty() and PadMap.wired_elite(devices[0]):
+-		controller_status.text += "\nElite 2  /  "+("paddles ready" if PadMap.paddles_mapped() else "paddles off until the game restarts")
++	var joy := primary_joypad()
++	if joy >= 0:
++		var pad_name := Input.get_joy_name(joy)
++		var header := ("CONTROLLER (%s)" % pad_name) if not pad_name.is_empty() else "XBOX CONTROLS"
++		controller_status.text = header+"  /  A select · B back · Menu pause\nD-pad navigate · View change camera"
++		if PadMap.wired_elite(joy):
++			controller_status.text += "\nElite 2  /  "+("paddles ready" if PadMap.paddles_mapped() else "paddles off until the game restarts")
++	else:
++		controller_status.text = "KEYBOARD  /  Enter select · Esc pause\nA / D carve · Space push · Shift load / release"
++
++func can_resume() -> bool:
++	return session_active and not frame.is_empty() and not frame.finished
++
++func clear_pending_inputs() -> void:
++	push_pending = false
++	toe_pending = false
++	trick_pending = false
++	pair_hold_pending = false
++	pair_lift_pending = false
++	previous_lt = false
++	lt_time = 0.0
++
++func setup_title(id: String) -> String:
++	for entry in catalog.get("setups",[]):
++		if str(entry.id) == id:
++			return str(entry.name)
++	return id.capitalize()
++
++func ghost_setup_supported(setup_id: String) -> bool:
++	return setup_id in ["experimental", "simulation", "diggate"]
++
++func ghost_setup_note() -> String:
++	if ghost_setup_supported(skating_setup):
++		return "Free Skate and Lessons only. Runs a second skater through the real 120 Hz physics with live pad prompts; never alters your score, save, or replay. Press / during skating to toggle."
++	var current_name := setup_title(skating_setup) if not skating_setup.is_empty() else "Legacy controls"
++	return "Unsupported on %s in Free Skate (no authored routines for this setup yet). Switch to Experimental, Simulation, or Dig Gate, or use in Lessons where a step has a demonstration." % current_name
++
++func toggle_ghost(from_menu: bool = false) -> void:
++	ghost_enabled = not ghost_enabled
++	save_preferences()
++	if link != null and link.operational:
++		link.send("ghost", {"enabled": ghost_enabled})
++	else:
++		if not ghost_enabled:
++			apply_ghost(true)
++		if from_menu and overlay != null and overlay.visible and current_page in ["home", "settings"]:
++			show_page(current_page)
+ 
+-func clear_menu(title: String, subtitle: String) -> void:
++func clear_menu(title: String, subtitle: String, keep_scroll: bool = false) -> void:
++	preferred_focus = null
+ 	for child in menu.get_children():
+ 		menu.remove_child(child)
+ 		child.queue_free()
+ 	menu.add_child(label(title,30))
+ 	menu.add_child(paragraph(subtitle,14))
+ 	menu.add_child(HSeparator.new())
+-	menu_scroll.scroll_vertical = 0
++	if not keep_scroll:
++		menu_scroll.scroll_vertical = 0
+ 
+ # Godot 4.7's default ui_accept is Enter, Kp Enter and Space only: the D-pad moved focus
+ # but A pressed nothing (found in play, 2026-11-02). A joins it, for buttons and popups alike.
+@@ -427,22 +662,81 @@ static func accept_with_pad() -> void:
+ 	a.device = -1
+ 	InputMap.action_add_event("ui_accept",a)
+ 
++# Ensure B also acts as ui_cancel so OptionButton popups and dialogs dismiss cleanly on a pad.
++static func cancel_with_pad() -> void:
++	for e in InputMap.action_get_events("ui_cancel"):
++		if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_B: return
++	var b := InputEventJoypadButton.new()
++	b.button_index = JOY_BUTTON_B
++	b.device = -1
++	InputMap.action_add_event("ui_cancel",b)
++
+ func unfocus_disabled(node: Node) -> void:
+ 	for child in node.get_children():
++		# D4: never promote a deliberate FOCUS_NONE (mouse-only shortcuts). Only buttons this
++		# function demoted are restored when they become enabled again.
+ 		if child is BaseButton:
+-			child.focus_mode = Control.FOCUS_NONE if child.disabled else Control.FOCUS_ALL
++			if child.disabled:
++				if child.focus_mode != Control.FOCUS_NONE:
++					child.set_meta("_auto_unfocused", true)
++					child.focus_mode = Control.FOCUS_NONE
++			elif child.has_meta("_auto_unfocused"):
++				child.remove_meta("_auto_unfocused")
++				child.focus_mode = Control.FOCUS_ALL
+ 		unfocus_disabled(child)
+ 
++func _first_focusable(node: Node) -> Control:
++	for child in node.get_children():
++		if child is BaseButton:
++			var btn := child as BaseButton
++			if btn.is_visible_in_tree() and not btn.disabled and btn.focus_mode != Control.FOCUS_NONE:
++				return btn
++		if child is Slider:
++			var sld := child as Slider
++			if sld.is_visible_in_tree() and sld.editable and sld.focus_mode != Control.FOCUS_NONE:
++				return sld
++		var nested := _first_focusable(child)
++		if nested != null:
++			return nested
++	return null
++
+ func focus_menu() -> void:
+ 	if not overlay.visible: return
+ 	unfocus_disabled(menu)
+-	if is_instance_valid(preferred_focus) and preferred_focus.is_inside_tree() and not preferred_focus.disabled:
+-		preferred_focus.grab_focus()
+-		return
+-	for child in menu.get_children():
+-		if child is Button and not child.disabled:
+-			child.grab_focus()
++	if is_instance_valid(preferred_focus) and preferred_focus.is_inside_tree() and preferred_focus.is_visible_in_tree() and preferred_focus.focus_mode != Control.FOCUS_NONE:
++		if not (preferred_focus is BaseButton and (preferred_focus as BaseButton).disabled):
++			preferred_focus.grab_focus()
+ 			return
++	var first := _first_focusable(menu)
++	if first != null:
++		first.grab_focus()
++
++func _close_open_popup(node: Node = self) -> bool:
++	if node is FileDialog:
++		var dlg := node as FileDialog
++		if dlg.visible:
++			dlg.hide()
++			dlg.queue_free()
++			return true
++	if node is OptionButton:
++		var picker := node as OptionButton
++		var popup: PopupMenu = picker.get_popup()
++		if popup != null and popup.visible:
++			popup.hide()
++			picker.grab_focus()
++			return true
++	for child in node.get_children():
++		if _close_open_popup(child):
++			return true
++	return false
++
++func _has_open_file_dialog(node: Node = self) -> bool:
++	if node is FileDialog and (node as FileDialog).visible:
++		return true
++	for child in node.get_children():
++		if _has_open_file_dialog(child):
++			return true
++	return false
+ 
+ func show_page(page: String) -> void:
+ 	# The demonstration's controller belongs to the ice, never over a menu.
+@@ -453,17 +747,45 @@ func show_page(page: String) -> void:
+ 	if page != "result" and kiss_cry and kiss_cry.visible:
+ 		kiss_cry.clear()
+ 		skater.visible = true
++	var same_page := overlay.visible and current_page == page
++	var prev_scroll := menu_scroll.scroll_vertical if same_page else 0
++	if not same_page:
++		focus_key = ""
+ 	current_page = page
+ 	if page != "music" and preview: preview.stop()
++	if top_buttons: top_buttons.hide()
++	if hud_brand: hud_brand.hide()
++	if hud_edition: hud_edition.hide()
++	if ghost_skater: ghost_skater.visible = false
++	if ghost_label: ghost_label.visible = false
+ 	overlay.show()
+ 	playing = false
+ 	music.stream_paused = true
+ 	broadcast.hide()
+-	get_tree().create_timer(.05).timeout.connect(focus_menu)
++	# D3 fix: focus_menu MUST flush before deferred scroll restoration so ScrollContainer.follow_focus
++	# on unsorted VBox children does not clobber prev_scroll back to 0.
++	call_deferred("focus_menu")
++	if same_page and prev_scroll > 0:
++		menu_scroll.set_deferred("scroll_vertical",prev_scroll)
++	else:
++		menu_scroll.scroll_vertical = 0
++		menu_scroll.set_deferred("scroll_vertical",0)
+ 	if page == "home":
+ 		clear_menu("Your time on the ice", "One rink. Every edge. A season to make your own.")
+-		if not frame.is_empty() and not frame.finished and int(frame.state.tick)>0:
++		var resumable := can_resume()
++		if resumable:
+ 			menu.add_child(button("Continue skating →",resume_game,true))
++			var running_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
++			if not skating_setup.is_empty() and running_setup != skating_setup:
++				menu.add_child(button("Restart with %s →" % setup_title(skating_setup),func():start_game(active_mode,event_index)))
++			if active_mode in ["free", "lesson"]:
++				var gs = frame.get("ghostStatus")
++				var can_ghost := true if active_mode == "lesson" else ghost_setup_supported(running_setup)
++				if can_ghost:
++					menu.add_child(keyed(button("AI Ghost: " + ("On" if ghost_enabled else "Off"), func(): toggle_ghost(true)), "home-ghost"))
++				else:
++					var why := str(gs.get("reason", "")) if gs is Dictionary and not str(gs.get("reason", "")).is_empty() else "AI Ghost is unavailable on this setup (switch to Experimental, Simulation, or Dig Gate)."
++					menu.add_child(paragraph(why, 12))
+ 			if frame.get("tutorial") != null:
+ 				menu.add_child(button("Skip this step   /   earns no XP",func():link.send("skipStep")))
+ 			if frame.get("warmup") != null:
+@@ -472,7 +794,7 @@ func show_page(page: String) -> void:
+ 		for m in catalog.get("modes",[{"id":"career","title":"The Season   /   Career","tagline":""}]):
+ 			var id := str(m.id)
+ 			var target := "career" if id == "career" else id
+-			menu.add_child(button("%s   /   %s →" % [str(m.title),str(m.get("tagline",""))],func():show_page(target),id == "career"))
++			menu.add_child(button("%s   /   %s →" % [str(m.title),str(m.get("tagline",""))],func():show_page(target),id == "career" and not resumable))
+ 		menu.add_child(button("Watch a demonstration   /   the computer skates, the controls on screen",func():start_game("showcase",0,false,{"character":"career","program":["glide","crossover","edge","jump","spin","pose"]})))
+ 		menu.add_child(button("Learn your controls   /   A course for each setup",func():show_page("learn")))
+ 		menu.add_child(button("The skaters   /   Where they come from",func():show_page("cast")))
+@@ -709,11 +1031,15 @@ func show_page(page: String) -> void:
+ 	elif page == "skates":
+ 		show_skates_page()
+ 	elif page == "settings":
+-		clear_menu("Your skating setup", "Changes apply to your next skate. Keyboard and analog controller are supported. Face buttons request moves; the physics decides what is possible.")
++		clear_menu("Your skating setup", "Setup changes save immediately and apply to your next skate. Keyboard and analog controller are supported. Face buttons request moves; the physics decides what is possible.",same_page)
++		if can_resume():
++			var running_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
++			if not skating_setup.is_empty() and running_setup != skating_setup:
++				menu.add_child(label("Pending setup: %s  /  applies to your next skate or Restart" % setup_title(skating_setup),14,Color("d5bd96")))
+ 		for entry in catalog.get("setups",[]):
+ 			var setup_id: String = entry.id
+-			menu.add_child(button(("• " if skating_setup == setup_id else "")+str(entry.name),func():
+-				skating_setup=setup_id;scheme=3;beginner=setup_id=="repertoire";cruise=false;show_page("settings")))
++			menu.add_child(keyed(button(("• " if skating_setup == setup_id else "")+str(entry.name),func():
++				skating_setup=setup_id;scheme=3;beginner=setup_id=="repertoire";cruise=false;save_preferences();show_page("settings")),"setup-%s" % setup_id))
+ 			if skating_setup == setup_id:
+ 				menu.add_child(paragraph(str(entry.description),14))
+ 		if skating_setup == "explorer":
+@@ -721,16 +1047,19 @@ func show_page(page: String) -> void:
+ 			menu.add_child(assist_label)
+ 			var assist_slider := HSlider.new()
+ 			assist_slider.min_value=.5;assist_slider.max_value=1;assist_slider.step=.05;assist_slider.value=assistance
+-			assist_slider.value_changed.connect(func(value: float):assistance=value;assist_label.text="Balance & lean assistance: %d%%" % roundi(value*100))
+-			menu.add_child(assist_slider)
++			assist_slider.value_changed.connect(func(value: float):assistance=value;assist_label.text="Balance & lean assistance: %d%%" % roundi(value*100);save_preferences())
++			bind_slider_focus(assist_slider,assist_label)
++			menu.add_child(keyed(assist_slider,"settings-assist"))
+ 		if skating_setup.is_empty() or skating_setup == "repertoire":
+-			menu.add_child(button("Landing coach: "+("On" if beginner else "Off"),func():beginner=not beginner;show_page("settings")))
++			menu.add_child(keyed(button("Landing coach: "+("On" if beginner else "Off"),func():beginner=not beginner;save_preferences();show_page("settings")),"settings-coach"))
+ 		var steady_default := str(catalog.get("steady",{}).get("defaults",{}).get(skating_setup,"light"))
+ 		var steady_names := {"":"Setup default (%s)" % steady_default.capitalize(),"off":"Off","light":"Light","firm":"Firm"}
+-		menu.add_child(button("Steadying hand: "+str(steady_names[steady_choice]),func():
++		menu.add_child(keyed(button("Steadying hand: "+str(steady_names[steady_choice]),func():
+ 			var order := ["","off","light","firm"]
+-			steady_choice=order[(order.find(steady_choice)+1)%order.size()];save_preferences();show_page("settings")))
++			steady_choice=order[(order.find(steady_choice)+1)%order.size()];save_preferences();show_page("settings")),"settings-steady"))
+ 		menu.add_child(paragraph("A hand on your stick, never the physics: it keeps the lean you ask for to what your speed can carry. Off by default where a setup promises minimal assistance.",12))
++		menu.add_child(keyed(button("AI Ghost: "+("On" if ghost_enabled else "Off"),func():toggle_ghost(true)),"settings-ghost"))
++		menu.add_child(paragraph(ghost_setup_note(),12))
+ 		# game/motion/dance.ts: cycle the dance styles; their arms dress a run while hers are free.
+ 		var styles: Array = catalog.get("motion",{}).get("styles",[])
+ 		var style_ids: Array = [""]
+@@ -738,27 +1067,35 @@ func show_page(page: String) -> void:
+ 		var style_name := "None"
+ 		for st in styles:
+ 			if str(st.id) == dance_style: style_name = str(st.name)
+-		menu.add_child(button("Dance style: "+style_name,func():
+-			dance_style = str(style_ids[(style_ids.find(dance_style)+1)%style_ids.size()]);save_preferences();show_page("settings")))
++		menu.add_child(keyed(button("Dance style: "+style_name,func():
++			dance_style = str(style_ids[(style_ids.find(dance_style)+1)%style_ids.size()]);save_preferences();show_page("settings")),"settings-dance"))
+ 		for st in styles:
+ 			if str(st.id) == dance_style:
+ 				menu.add_child(paragraph("%s  ·  %d–%d bpm  ·  %s" % [str(st.blurb),int(st.tempo.min),int(st.tempo.max),str(st.music)],12))
+-		menu.add_child(button("Legacy override: "+["Lean & load","Assisted steering","Two-foot control","Full repertoire"][scheme],func():skating_setup="";scheme=(scheme+1)%4;show_page("settings")))
+-		menu.add_child(button("Controller tuning & bindings",func():show_page("controller")))
+-		if skating_setup not in ["simulation","experimental"]:
+-			menu.add_child(button("Cruise: "+("On" if cruise else "Off"),func():cruise=not cruise;show_page("settings")))
+-		menu.add_child(button("Music: "+("On" if music_enabled else "Off"),func():music_enabled=not music_enabled;show_page("settings")))
+-		menu.add_child(button("Controller vibration: "+("On" if rumble_enabled else "Off"),func():rumble_enabled=not rumble_enabled;show_page("settings")))
+-		menu.add_child(button("Elite paddles: "+["Controller's own profile","Footwork · LB / RB / A / R3","Moves · X / B / A / Y","Game layer · feet, free leg or weight"][paddle_layout],func():paddle_layout=(paddle_layout+1)%4;show_page("settings")))
++		menu.add_child(keyed(button("Legacy override: "+["Lean & load","Assisted steering","Two-foot control","Full repertoire"][scheme],func():skating_setup="";scheme=(scheme+1)%4;save_preferences();show_page("settings")),"settings-legacy"))
++		menu.add_child(keyed(button("Controller tuning & bindings",func():show_page("controller")),"settings-controller"))
++		if skating_setup not in ["simulation","experimental","diggate"]:
++			menu.add_child(keyed(button("Cruise: "+("On" if cruise else "Off"),func():cruise=not cruise;save_preferences();show_page("settings")),"settings-cruise"))
++		menu.add_child(keyed(button("Music: "+("On" if music_enabled else "Off"),func():music_enabled=not music_enabled;save_preferences();show_page("settings")),"settings-music"))
++		menu.add_child(keyed(button("Controller vibration: "+("On" if rumble_enabled else "Off"),func():
++			rumble_enabled=not rumble_enabled
++			if not rumble_enabled: stop_all_vibration()
++			save_preferences();show_page("settings")),"settings-rumble"))
++		menu.add_child(keyed(button("Elite paddles: "+["Controller's own profile","Footwork · LB / RB / A / R3","Moves · X / B / A / Y","Game layer · feet, free leg or weight"][paddle_layout],func():paddle_layout=(paddle_layout+1)%4;save_preferences();show_page("settings")),"settings-paddles"))
+ 		menu.add_child(paragraph("Presets and the game layer need the Elite on its default profile, profile LEDs off: a stored profile sends the paddles as ordinary buttons, which Controller's own profile uses as they are. View changes camera; Menu pauses.",12))
+-		menu.add_child(button("Display: "+("Fullscreen" if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else "Windowed")+" · F11",toggle_fullscreen))
++		menu.add_child(keyed(button("Display: "+("Fullscreen" if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else "Windowed")+" · F11",func():toggle_fullscreen();show_page("settings")),"settings-display"))
+ 		menu.add_child(label("Skater",16))
+-		var character_picker := OptionButton.new()
++		var character_picker := style_picker(OptionButton.new())
+ 		for entry in CHARACTERS:
+ 			character_picker.add_item(str(entry.name))
+ 		character_picker.selected = character
+-		character_picker.item_selected.connect(func(index: int):character=index;show_page("settings"))
+-		menu.add_child(character_picker)
++		character_picker.item_selected.connect(func(index: int):
++			character=index
++			skater.load_model(CHARACTERS[character].path)
++			skater.apply_skin(current_skin())
++			save_preferences()
++			show_page("settings"))
++		menu.add_child(keyed(character_picker,"settings-character"))
+ 		if not catalog.is_empty() and character != 1:
+ 			menu.add_child(label("Costume",16))
+ 			var worn := costume_skins()
+@@ -767,10 +1104,10 @@ func show_page(page: String) -> void:
+ 			for w in worn:
+ 				if w != null and not groups.has(str(w.get("collection","Yours"))): groups.append(str(w.get("collection","Yours")))
+ 			var now_group := str(worn[costume].get("collection","Yours")) if costume >= 0 and costume < worn.size() and worn[costume] != null else str(groups[0])
+-			var group_picker := OptionButton.new()
++			var group_picker := style_picker(OptionButton.new())
+ 			for g in groups: group_picker.add_item(g)
+ 			group_picker.selected = maxi(groups.find(now_group),0)
+-			var costume_picker := OptionButton.new()
++			var costume_picker := style_picker(OptionButton.new())
+ 			for i in worn.size():
+ 				if worn[i] != null and str(worn[i].get("collection","Yours")) == str(groups[group_picker.selected]):
+ 					costume_picker.add_item("%s — %s" % [worn[i].name, worn[i].description],i)
+@@ -782,28 +1119,28 @@ func show_page(page: String) -> void:
+ 						break
+ 				skater.apply_skin(current_skin());save_preferences();show_page("settings"))
+ 			costume_picker.item_selected.connect(func(index: int):costume=costume_picker.get_item_id(index);skater.apply_skin(current_skin());save_preferences())
+-			menu.add_child(group_picker)
+-			menu.add_child(costume_picker)
++			menu.add_child(keyed(group_picker,"settings-costume-group"))
++			menu.add_child(keyed(costume_picker,"settings-costume"))
+ 			menu.add_child(button("Atelier  /  make your own costume →",func():show_page("atelier")))
+ 		if not catalog.is_empty() and character != 1:
+ 			menu.add_child(button("Skates  /  boots, blades and laces →",func():show_page("skates")))
+ 		if not catalog.is_empty():
+ 			menu.add_child(label("Soundtrack",16))
+-			var track_picker := OptionButton.new()
++			var track_picker := style_picker(OptionButton.new())
+ 			for song in catalog.tracks:
+ 				track_picker.add_item(str(song.title))
+ 			track_picker.selected = track
+-			track_picker.item_selected.connect(func(index: int):track=index)
+-			menu.add_child(track_picker)
++			track_picker.item_selected.connect(func(index: int):track=index;save_preferences())
++			menu.add_child(keyed(track_picker,"settings-track"))
+ 			menu.add_child(label("Free skate profile",16))
+-			var profile_picker := OptionButton.new()
++			var profile_picker := style_picker(OptionButton.new())
+ 			for name in catalog.profiles:
+ 				profile_picker.add_item(str(name))
+ 			profile_picker.selected = profile
+-			profile_picker.item_selected.connect(func(index: int):profile=index)
+-			menu.add_child(profile_picker)
+-		if skating_setup == "experimental":
+-			menu.add_child(paragraph("Experimental: one trigger per leg. Pump to push, load and release the skating leg to jump. Sticks shape each blade. X/B shift weight; L3/R3 toe pick. A requests turns; Y requests rotation; bumpers change the move family. D-pad adjusts the feet.",14))
++			profile_picker.item_selected.connect(func(index: int):profile=index;save_preferences())
++			menu.add_child(keyed(profile_picker,"settings-profile"))
++		if skating_setup in ["experimental","diggate"]:
++			menu.add_child(paragraph("Experimental / Dig Gate: one trigger per leg. Pump to push, load and release the skating leg to jump. Sticks shape each blade. X/B shift weight; L3/R3 toe pick. A requests turns; Y requests rotation; bumpers change the move family (hold LB+RB in Dig Gate to dig). D-pad adjusts the feet.",14))
+ 		elif skating_setup in ["simulation","explorer"]:
+ 			menu.add_child(paragraph("Manual turns: tap B for three-turn; transfer foot for mohawk; hold B for loop; reverse lean for rocker. Transfer and reverse for choctaw. D-pad down requests bracket; hold and reverse lean for counter. X twizzles; Y spins; R3 plants the toe. RT loads/releases; LT brakes. LB/RB retain foot selection. Modifier + X/Y/A: Ina Bauer/spiral/cantilever. Simulation uses one stick per blade; hold the modifier for right-stick arms. Explorer uses left-stick lean and pressure, right-stick arms.",14))
+ 		else:
+@@ -813,7 +1150,7 @@ func show_page(page: String) -> void:
+ 		menu.add_child(button("Export session measurements",func():link.send("metrics")))
+ 		menu.add_child(button("Save settings & back",func():save_preferences();show_page("home")))
+ 	elif page == "controller":
+-		clear_menu("Controller tuning", "Sensitivity applies to all three setups. Move shortcuts apply to Full Repertoire; Simulation and Explorer use manual turn gestures.")
++		clear_menu("Controller tuning", "Sensitivity, deadzones and feet layout apply to all setups. Move shortcuts apply to Full Repertoire; Simulation, Explorer, Experimental and Dig Gate use manual turn gestures.",same_page)
+ 		if controller_profile.is_empty():
+ 			menu.add_child(paragraph("Waiting for the skating engine."))
+ 		else:
+@@ -827,8 +1164,10 @@ func show_page(page: String) -> void:
+ 				slider.value = float(controller_profile[setting.key])
+ 				slider.value_changed.connect(func(value: float):
+ 					controller_profile[setting.key]=value
++					controller_dirty=true
+ 					title.text=str(setting.label)+": %.2f" % value)
+-				menu.add_child(slider)
++				bind_slider_focus(slider,title)
++				menu.add_child(keyed(slider,"ctrl-%s" % str(setting.key)))
+ 			var mapping := ""
+ 			for action in catalog.controller.actions:
+ 				var binding: Dictionary = controller_profile.bindings[action.id]
+@@ -837,16 +1176,16 @@ func show_page(page: String) -> void:
+ 			menu.add_child(paragraph("Left stick leans; RT loads/releases a jump; LT brakes. LB/RB retain a foot; both share weight. Right stick opens the arms and selects camel in a spin. RT selects sit. Turns need speed and an edge.\n\nBrowser workshop: run node tools/ice-lab/app/serve.mjs, then open localhost:8123/game/controller.html.",13))
+ 			var feet_now := str(controller_profile.get("feet","dpad"))
+ 			var feet_names := {"dpad":"D-pad","stickY":"Sticks up and down","modifier":"Modifier + left stick"}
+-			menu.add_child(button("Feet layout: "+str(feet_names[feet_now]),func():
++			menu.add_child(keyed(button("Feet layout: "+str(feet_names[feet_now]),func():
+ 				controller_profile["feet"]={"dpad":"stickY","stickY":"modifier","modifier":"dpad"}[feet_now]
+-				save_preferences()
+-				show_page("controller")))
++				apply_controller_profile()),"ctrl-feet"))
+ 			menu.add_child(paragraph("Where the feet live in Simulation, Experimental and Dig Gate. Sticks up and down leaves the paddles nothing to turn. The lessons' words follow this.",12))
+-			menu.add_child(button("Import controller profile",func():controller_file(false)))
+-			menu.add_child(button("Export controller profile",func():controller_file(true)))
+-			menu.add_child(button("Restore controller defaults",func():controller_profile=catalog.controller.profile.duplicate(true);show_page("controller")))
+-			menu.add_child(button("Use Full repertoire & save",func():skating_setup="repertoire";scheme=3;beginner=true;cruise=false;link.send("controller",{"profile":controller_profile})))
+-		menu.add_child(button("← Settings",func():show_page("settings")))
++			menu.add_child(keyed(button("Save controller tuning",func():apply_controller_profile(),true),"ctrl-save"))
++			menu.add_child(keyed(button("Switch to Full Repertoire & save",func():skating_setup="repertoire";scheme=3;beginner=true;cruise=false;apply_controller_profile()),"ctrl-repertoire"))
++			menu.add_child(keyed(button("Import controller profile",func():controller_file(false)),"ctrl-import"))
++			menu.add_child(keyed(button("Export controller profile",func():controller_file(true)),"ctrl-export"))
++			menu.add_child(keyed(button("Restore controller defaults",func():controller_profile=catalog.controller.profile.duplicate(true);apply_controller_profile()),"ctrl-defaults"))
++		menu.add_child(button("← Settings",leave_controller_page))
+ 	elif page == "result":
+ 		clear_menu(str(frame.result.title),str(frame.result.detail))
+ 		# game/kisscry.ts: the bench and the marks first, then (present_podium, when it has run) the podium.
+@@ -968,10 +1307,25 @@ func preview_music(track_index: int, at: float) -> void:
+ 	if DisplayServer.get_name() != "headless":
+ 		preview.play(maxf(0.0,at-.5))
+ 
+-func keyed(b: Button, key: String) -> Button:
+-	if key == focus_key: preferred_focus = b
+-	b.focus_entered.connect(func():focus_key=key)
+-	return b
++func keyed(c: Control, key: String) -> Control:
++	if key == focus_key: preferred_focus = c
++	c.focus_entered.connect(func():focus_key=key)
++	return c
++
++func apply_controller_profile() -> void:
++	startup_controller_sync = false
++	controller_dirty = false
++	if link != null and link.operational and not controller_profile.is_empty():
++		link.send("controller",{"profile":controller_profile})
++	else:
++		save_preferences()
++		if overlay != null and overlay.visible and current_page == "controller":
++			show_page("controller")
++
++func leave_controller_page() -> void:
++	if controller_dirty and not controller_profile.is_empty():
++		apply_controller_profile()
++	show_page("settings")
+ 
+ func timeline_strip(d: Dictionary) -> Control:
+ 	var strip := Control.new()
+@@ -1501,8 +1855,14 @@ func show_mode_page(page: String) -> void:
+ 		menu.add_child(h_label)
+ 		var h := HSlider.new()
+ 		h.min_value = float(creator.height.min); h.max_value = float(creator.height.max); h.step = float(creator.height.step); h.value = float(sh.heightM)
++		var initial_height := float(sh.heightM)
+ 		h.value_changed.connect(func(v: float):h_label.text = "Height %.2f m" % v)
+-		h.drag_ended.connect(func(_changed: bool):link.send("sheet",{"options":{"action":"set","field":"heightM","value":h.value}}))
++		h.drag_ended.connect(func(_changed: bool):initial_height = h.value; link.send("sheet",{"options":{"action":"set","field":"heightM","value":h.value}}))
++		h.focus_exited.connect(func():
++			if absf(h.value - initial_height) > 0.001:
++				initial_height = h.value
++				link.send("sheet",{"options":{"action":"set","field":"heightM","value":h.value}}))
++		bind_slider_focus(h,h_label)
+ 		menu.add_child(h)
+ 		var builds: Array = []
+ 		for b in creator.builds: builds.append(str(b.id))
+@@ -1568,7 +1928,9 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
+ 	skater.load_model(CHARACTERS[character].path)
+ 	skater.apply_skin(current_skin())
+ 	partner.visible = false
+-	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null}})
++	if ghost_skater: ghost_skater.visible = false
++	if ghost_label: ghost_label.visible = false
++	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled}})
+ 	# A career program opens with its warm-up group (game/warmup.ts); the tests skate straight in.
+ 	var warm := mode == "career" and not boot_test and (not screenshot_test or "--capture-warmup" in OS.get_cmdline_user_args())
+ 	# The moment before the music (game/motion/intro.ts): she stands at her start spot. The tests skate straight in.
+@@ -1582,6 +1944,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
+ 
+ func on_engine(op: String, data: Dictionary) -> void:
+ 	if op == "hello":
++		session_active = false
+ 		catalog = data.catalog
+ 		frame = data.frame
+ 		if not skates.is_empty():
+@@ -1592,10 +1955,16 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 			get_tree().quit(1)
+ 		controller_profile = catalog.controller.profile.duplicate(true)
+ 		if not saved_controller_profile.is_empty():
++			startup_controller_sync = true
+ 			link.send("controller",{"profile":saved_controller_profile})
+-		frame = data.frame
++		if not boot_test and not screenshot_test:
++			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+ 		skater.apply_frame(frame,true)
+ 		show_page(current_page)
++		if probe_on and probe_menu_ms < 0:
++			probe_menu_ms = Time.get_ticks_msec()
++		# The menu has drawn behind the overlay: this GPU's pipelines are cached (scripts/boot.gd).
++		preload("res://scripts/boot.gd").mark_pipelines_warm.call_deferred()
+ 		if boot_test:
+ 			for page in ["career","composer","settings","atelier","skates","controller","home"]:
+ 				show_page(page)
+@@ -1606,8 +1975,12 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 		return
+ 	if op == "controller":
+ 		controller_profile = data.profile
++		controller_dirty = false
++		if startup_controller_sync:
++			startup_controller_sync = false
++			return
+ 		save_preferences()
+-		notice.text = "Controller profile saved. Full repertoire uses these settings."
++		notice.text = "Controller tuning saved."
+ 		if overlay.visible and current_page == "controller":
+ 			show_page("controller")
+ 		return
+@@ -1648,6 +2021,21 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 		return
+ 	if op == "configure":
+ 		return
++	if op == "ghost":
++		apply_ghost(true)
++		var g_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
++		broadcast.update_state(frame,g_setup if not g_setup.is_empty() else "custom",["TRACKING","BROADCAST","RINK","BLADE"][camera_mode])
++		var gs = frame.get("ghostStatus")
++		if overlay.visible and current_page in ["home", "settings"]:
++			show_page(current_page)
++		elif not ghost_enabled:
++			notice.text = "AI Ghost off."
++		elif gs is Dictionary and not bool(gs.get("active", false)):
++			var why := str(gs.get("reason", ""))
++			notice.text = why if not why.is_empty() else "AI Ghost enabled (waiting for a supported step)."
++		else:
++			notice.text = "AI Ghost on — skating beside you."
++		return
+ 	# game/creator.ts and game/modes.ts menus: back to the page that asked.
+ 	if op == "sheet":
+ 		show_page("create")
+@@ -1664,13 +2052,15 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 		show_page("event")
+ 		return
+ 	if op == "newCareer":
++		session_active = false
+ 		notice.text = "A new career begins. Your last one is kept beside the save, dated."
+ 		show_page("career")
+ 		return
+ 	if op == "start" or op == "replay" or op == "endWarmup" or op == "arcade":
+-		push_pending = false
+-		toe_pending = false
+-		trick_pending = false
++		session_active = true
++		active_joy = primary_joypad()
++		clear_pending_inputs()
++		paused_by_disconnect = false
+ 		tick_debt = 0.0
+ 		reset_debt()
+ 		arena.clear_traces()
+@@ -1679,6 +2069,7 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 		skater.apply_frame(frame,true)
+ 		apply_partner(true)
+ 		apply_warmup(true)
++		apply_ghost(true)
+ 		last_result_tick = -1
+ 		last_landing_tick = -1
+ 		music.stream = load("res://assets/generated/audio/"+str(catalog.tracks[int(frame.track)].file))
+@@ -1688,6 +2079,10 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 		music.stream_paused = not music_enabled
+ 		playing = true
+ 		overlay.hide()
++		if top_buttons: top_buttons.show()
++		if hud_brand: hud_brand.show()
++		if hud_edition: hud_edition.show()
++		get_viewport().gui_release_focus()
+ 		broadcast.show()
+ 		if not music_waiting:
+ 			broadcast.announce("TAKE THE ICE", "Northlight Arena  /  "+active_mode.capitalize())
+@@ -1701,6 +2096,7 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 			broadcast.announce("THE GROUP LEAVES THE ICE","Your program  /  "+str(frame.routine.title) if frame.routine != null else "Your program")
+ 		apply_partner(false)
+ 		apply_warmup(false)
++		apply_ghost(false)
+ 		# Out of a warm-up the program's intro begins inside a batch: the music starts again after it.
+ 		if frame.get("intro") != null and not music_waiting:
+ 			music_waiting = true
+@@ -1714,7 +2110,8 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 	arena.add_traces(frame.trace)
+ 	arena.update_course(frame)
+ 	ribbon.update_state(frame)
+-	broadcast.update_state(frame,skating_setup if not skating_setup.is_empty() else "custom",["TRACKING","BROADCAST","RINK","BLADE"][camera_mode])
++	var active_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
++	broadcast.update_state(frame,active_setup if not active_setup.is_empty() else "custom",["TRACKING","BROADCAST","RINK","BLADE"][camera_mode])
+ 	var landed: Dictionary = frame.state.landed
+ 	if int(landed.tick)>last_landing_tick and int(landed.tick)>=0:
+ 		last_landing_tick = int(landed.tick)
+@@ -1723,12 +2120,13 @@ func on_engine(op: String, data: Dictionary) -> void:
+ 		crowd_swell = 1.0 if clean else .35
+ 		arena.react(1.0 if clean else .12)
+ 		broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
+-		var pads := Input.get_connected_joypads()
+-		if rumble_enabled and not pads.is_empty():
+-			Input.start_joy_vibration(pads[0],.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
++		var joy := primary_joypad()
++		if rumble_enabled and joy >= 0:
++			Input.start_joy_vibration(joy,.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
+ 	update_hud()
+ 	pad_overlay.update_pad(null if overlay.visible else frame.get("pilotPad"))
+ 	if frame.finished and last_result_tick != int(frame.state.tick):
++		session_active = false
+ 		last_result_tick = int(frame.state.tick)
+ 		show_page("result")
+ 
+@@ -1765,10 +2163,37 @@ func apply_partner(snap: bool) -> void:
+ 	partner.lift_height = float(pairs.lift.height)
+ 	partner.apply_frame(pairs,snap)
+ 
++func apply_ghost(snap: bool) -> void:
++	if ghost_skater == null or ghost_label == null:
++		return
++	var g = frame.get("ghost") if not frame.is_empty() else null
++	if g == null or not (g is Dictionary) or not ghost_enabled or overlay.visible or (podium != null and podium.visible) or (kiss_cry != null and kiss_cry.visible):
++		ghost_skater.visible = false
++		ghost_label.visible = false
++		last_ghost_id = ""
++		last_ghost_t = 999.0
++		return
++	var alpha := clampf(float(g.get("alpha", 1.0)), 0.0, 1.0)
++	var g_id := str(g.get("id", ""))
++	var g_t := float(g.get("t", 0.0))
++	var respawned := snap or g_id != last_ghost_id or g_t < last_ghost_t - 0.05
++	last_ghost_id = g_id
++	last_ghost_t = g_t
++	ghost_skater.visible = alpha > 0.02
++	ghost_skater.update_ghost_alpha(alpha)
++	ghost_skater.apply_frame(g, respawned)
++	ghost_label.visible = alpha > 0.05
++	ghost_label.text = "GHOST · %s" % str(g.get("name", ""))
++	ghost_label.modulate = Color(0.87, 0.96, 1.0, alpha)
++	ghost_label.outline_modulate = Color(0.03, 0.08, 0.14, 0.92 * alpha)
++	ghost_label.position = ghost_skater.position + Vector3(0.0, 2.22, 0.0)
++
+ func on_error(message: String) -> void:
++	startup_controller_sync = false
+ 	notice.text = message
+ 	push_warning(message)
+ 	if link != null and link.faulted:
++		session_active = false
+ 		playing = false
+ 		show_page("home")
+ 		menu.add_child(paragraph(message))
+@@ -1777,17 +2202,36 @@ func on_error(message: String) -> void:
+ 
+ func pause_game() -> void:
+ 	if overlay.visible:
+-		if not frame.is_empty() and not frame.finished:
++		if can_resume():
+ 			resume_game()
+ 	else:
++		stop_all_vibration()
++		clear_pending_inputs()
+ 		show_page("home")
+ 
+ func resume_game() -> void:
+-	if frame.is_empty() or frame.finished:
++	if not can_resume():
+ 		return
++	_close_open_popup()
++	if preview: preview.stop()
++	if current_page == "design":
++		skater.apply_skin(current_skin())
++	if current_page == "controller" and controller_dirty and not controller_profile.is_empty():
++		apply_controller_profile()
++	elif current_page == "settings":
++		save_preferences()
++	if link != null and link.operational:
++		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
++	clear_pending_inputs()
++	paused_by_disconnect = false
+ 	overlay.hide()
++	if top_buttons: top_buttons.show()
++	if hud_brand: hud_brand.show()
++	if hud_edition: hud_edition.show()
++	get_viewport().gui_release_focus()
+ 	playing = true
+ 	broadcast.show()
++	apply_ghost(true)
+ 	music.stream_paused = not music_enabled
+ 
+ func cycle_camera() -> void:
+@@ -1903,6 +2347,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
+ 		KEY_R:
+ 			if not overlay.visible:
+ 				start_game(active_mode,event_index)
++		KEY_SLASH:
++			if not overlay.visible:
++				toggle_ghost(false)
+ 		KEY_SPACE: push_pending = true
+ 		KEY_F: toe_pending = true
+ 		KEY_G: pair_hold_pending = true
+@@ -1921,8 +2368,10 @@ func shaped_stick(raw: Vector2) -> Vector2:
+ 	return Vector2.ZERO if length<.22 else raw.normalized()*pow((length-.22)/.78,1.35)
+ 
+ func controls(dt: float) -> Dictionary:
+-	var devices := Input.get_connected_joypads()
+-	var joy := int(devices[0]) if not devices.is_empty() else -1
++	var joy := primary_joypad()
++	active_joy = joy
++	if not benchmark_hardware.is_empty() and scheme == 3:
++		return {"hardware":benchmark_hardware}
+ 	var left := Vector2.ZERO
+ 	var right := Vector2.ZERO
+ 	var rt := 0.0
+@@ -2009,18 +2458,43 @@ func controller_file(exporting: bool) -> void:
+ func pad(joy: int, code: JoyButton) -> bool:
+ 	return joy>=0 and Input.is_joy_button_pressed(joy,code)
+ 
++func navigate_back() -> void:
++	if current_page == "home":
++		if can_resume(): resume_game()
++	elif current_page == "music":
++		timeline_edit({"action":"close"})
++	elif current_page == "design":
++		skater.apply_skin(current_skin())
++		show_page("atelier")
++	elif current_page == "atelier" or current_page == "skates":
++		save_preferences()
++		show_page("settings")
++	elif current_page == "controller":
++		leave_controller_page()
++	elif current_page == "settings":
++		save_preferences()
++		show_page("home")
++	elif current_page == "event":
++		show_page("career")
++	elif current_page in ["dance","showcase","create"]:
++		show_page("creation")
++	elif current_page == "newcareer":
++		show_page("create")
++	else:
++		show_page("home")
++
+ func _input(event: InputEvent) -> void:
+ 	if event is InputEventJoypadButton and event.pressed:
+ 		if overlay.visible:
+ 			if event.button_index == JOY_BUTTON_B:
+-				if current_page == "home": resume_game()
+-				elif current_page == "music": timeline_edit({"action":"close"})
+-				elif current_page == "design": skater.apply_skin(current_skin()); show_page("atelier")
+-				elif current_page == "atelier" or current_page == "skates": show_page("settings")
+-				else: show_page("career" if current_page == "event" else "home")
++				if not _close_open_popup():
++					navigate_back()
+ 				get_viewport().set_input_as_handled()
+ 			elif event.button_index == JOY_BUTTON_START:
+-				resume_game()
++				if _has_open_file_dialog():
++					_close_open_popup()
++				elif can_resume():
++					resume_game()
+ 				get_viewport().set_input_as_handled()
+ 			return
+ 		match event.button_index:
+@@ -2066,8 +2540,8 @@ func _physics_process(dt: float) -> void:
+ 		return
+ 	tick_debt -= ticks
+ 	var c := controls(dt)
+-	var devices := Input.get_connected_joypads()
+-	var low := scheme != 3 and (pressed(KEY_U) or (not devices.is_empty() and pad(int(devices[0]),JOY_BUTTON_DPAD_DOWN)))
++	var joy := primary_joypad()
++	var low := scheme != 3 and (pressed(KEY_U) or (joy >= 0 and pad(joy,JOY_BUTTON_DPAD_DOWN)))
+ 	if boot_test and not frame.is_empty():
+ 		var index := int(frame.routine.index) if frame.routine != null else 0
+ 		if scheme == 3:
+@@ -2087,6 +2561,7 @@ func _physics_process(dt: float) -> void:
+ 	pair_lift_pending = false
+ 
+ func _process(dt: float) -> void:
++	if probe_on: probe_tick()
+ 	presentation_clock += dt
+ 	# The kiss-and-cry has run its sequence: off the bench, onto the podium.
+ 	if kiss_cry.finished:
+@@ -2097,10 +2572,10 @@ func _process(dt: float) -> void:
+ 	if not frame.is_empty():
+ 		wear_venue()
+ 		update_camera(dt)
++		if ghost_skater != null and ghost_skater.visible and ghost_label != null and ghost_label.visible:
++			ghost_label.position = ghost_skater.position + Vector3(0.0, 2.22, 0.0)
+ 		fill_audio()
+-		coach_title.visible = not overlay.visible
+-		coach_tip.visible = not overlay.visible
+-		coach_progress.visible = not overlay.visible
++		if coach_box: coach_box.visible = not overlay.visible
+ 		hud_time.visible = not overlay.visible
+ 	if boot_test:
+ 		test_seconds += dt
+@@ -2514,6 +2989,7 @@ func fill_audio() -> void:
+ 		generator.push_frame(Vector2(blade+crowd+thud,blade*.92+crowd+thud))
+ 
+ func _exit_tree() -> void:
++	stop_all_vibration()
+ 	if music:
+ 		music.stop()
+ 		music.stream = null
+@@ -2529,7 +3005,7 @@ func load_preferences() -> void:
+ 	if not saved is Dictionary:
+ 		return
+ 	skating_setup = str(saved.get("setup",""))
+-	if skating_setup not in ["simulation","explorer","experimental","repertoire"]:
++	if skating_setup not in ["simulation","explorer","experimental","diggate","repertoire"]:
+ 		skating_setup = ""
+ 	assistance = clampf(float(saved.get("assistance",.75)),.5,1)
+ 	steady_choice = str(saved.get("steady",""))
+@@ -2548,6 +3024,7 @@ func load_preferences() -> void:
+ 	if saved.get("skates") is Dictionary:
+ 		skates = saved.skates
+ 	cruise = bool(saved.get("cruise",true))
++	ghost_enabled = bool(saved.get("ghost",false))
+ 	music_enabled = bool(saved.get("music",true))
+ 	rumble_enabled = bool(saved.get("rumble",true))
+ 	paddle_layout = clampi(int(saved.get("paddles",0)),0,PADDLE_LAYER)
+@@ -2562,8 +3039,9 @@ func load_preferences() -> void:
+ func save_preferences() -> void:
+ 	if boot_test or screenshot_test:
+ 		return
++	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
+ 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
+ 	if file:
+-		file.store_string(JSON.stringify({"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":controller_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"music":music_enabled,"rumble":rumble_enabled,"paddles":paddle_layout,"sequence":sequence}))
++		file.store_string(JSON.stringify({"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"paddles":paddle_layout,"sequence":sequence}))
+ 	else:
+ 		on_error("Preferences could not be saved.")
+diff --git a/games/ice-run-godot/scripts/skater.gd b/games/ice-run-godot/scripts/skater.gd
+index 1a4ff9a..5fb625e 100644
+--- a/games/ice-run-godot/scripts/skater.gd
++++ b/games/ice-run-godot/scripts/skater.gd
+@@ -165,6 +165,8 @@ var contact_slide: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
+ var free_feet: Array[Vector3] = [Vector3(-.15,.16,.22),Vector3(.15,.16,.22)]
+ var arm_targets: Array[Vector3] = [Vector3(-.25,-.14,-.05),Vector3(-.43,-.19,-.12),Vector3(.25,-.14,-.05),Vector3(.43,-.19,-.12)]
+ var effects_active := true
++var ghost_mode := false
++var _ghost_material: StandardMaterial3D
+ # The face. Eyes reach a new target first and the head catches up, so how far they lead
+ # comes from the head's own lag. Fixations and blink timing are presentation, not sim.
+ const EYE_DOME := .0156 # m, the eye's radius in build_athlete.py
+@@ -283,8 +285,12 @@ func load_model(path: String) -> void:
+ 	# Align before solving bones, so the blade rocker is not rotated upside down.
+ 	model.rotation.y = PI
+ 	add_child(model)
+-	recolour(model)
+-	reflect_in_ice(model)
++	if ghost_mode:
++		_ensure_ghost_material()
++		_apply_ghost_materials(model)
++	else:
++		recolour(model)
++		reflect_in_ice(model)
+ 	skeleton = find_skeleton(model)
+ 	if skeleton:
+ 		for i in skeleton.get_bone_count():
+@@ -426,10 +432,65 @@ func swing_skirt(dt: float, hip: Vector3, spine: Vector3, legs: Array[Vector3])
+ 
+ func reflect_in_ice(node: Node) -> void:
+ 	if node is MeshInstance3D:
+-		node.layers = REFLECTED_LAYERS
++		node.layers = 1 if ghost_mode else REFLECTED_LAYERS
+ 	for child in node.get_children():
+ 		reflect_in_ice(child)
+ 
++func _ensure_ghost_material() -> void:
++	if _ghost_material != null:
++		return
++	_ghost_material = StandardMaterial3D.new()
++	_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
++	_ghost_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
++	_ghost_material.albedo_color = Color(0.76, 0.93, 1.0, 0.52)
++	_ghost_material.emission_enabled = true
++	_ghost_material.emission = Color(0.45, 0.80, 1.0)
++	_ghost_material.emission_energy_multiplier = 0.55
++	_ghost_material.rim_enabled = true
++	_ghost_material.rim = 0.75
++	_ghost_material.rim_tint = 0.85
++	_ghost_material.roughness = 0.35
++	_ghost_material.metallic = 0.0
++
++func _apply_ghost_materials(node: Node) -> void:
++	if node == null:
++		return
++	if node is MeshInstance3D:
++		var mesh_inst := node as MeshInstance3D
++		mesh_inst.layers = 1
++		mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
++		if mesh_inst.mesh:
++			for i in mesh_inst.mesh.get_surface_count():
++				mesh_inst.set_surface_override_material(i, null)
++		mesh_inst.material_override = _ghost_material if ghost_mode else null
++	for child in node.get_children():
++		_apply_ghost_materials(child)
++
++func set_ghost_mode(enabled: bool, alpha: float = 1.0) -> void:
++	ghost_mode = enabled
++	if enabled:
++		effects_active = false
++		_ensure_ghost_material()
++		update_ghost_alpha(alpha)
++		if contact_shadow:
++			contact_shadow.visible = false
++	else:
++		if contact_shadow:
++			contact_shadow.visible = true
++	if model:
++		_apply_ghost_materials(model)
++		if not enabled:
++			recolour(model)
++			reflect_in_ice(model)
++
++func update_ghost_alpha(alpha: float) -> void:
++	if not ghost_mode:
++		return
++	_ensure_ghost_material()
++	var a := clampf(alpha, 0.0, 1.0)
++	_ghost_material.albedo_color = Color(0.76, 0.93, 1.0, clampf(a * 0.52, 0.0, 0.55))
++	_ghost_material.emission_energy_multiplier = 0.55 * a
++
+ func apply_skin(next: Dictionary) -> int:
+ 	skin = next
+ 	cloth_materials.clear()
+@@ -719,6 +780,7 @@ func _process(dt: float) -> void:
+ 	var truth := SimSpace.point(state.pos.x,state.pos.y,maxf(0,float(state.jump.z)+rise*frame_age)+lift_height)+velocity*frame_age
+ 	position = (position+(velocity+Vector3.UP*rise)*dt).lerp(truth,1.0-exp(-18*dt)) if initialized else truth
+ 	initialized = true
++	contact_shadow.visible = not ghost_mode
+ 	contact_shadow.position.y = .022-position.y
+ 	contact_shadow.scale = Vector3.ONE*(1+position.y*.3)
+ 	contact_shadow.transparency = clampf(position.y*.25,0,.8)
+diff --git a/games/ice-run-godot/tests/ghost.test.mjs b/games/ice-run-godot/tests/ghost.test.mjs
+new file mode 100644
+index 0000000..31b707e
+--- /dev/null
++++ b/games/ice-run-godot/tests/ghost.test.mjs
+@@ -0,0 +1,224 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {spawn} from 'node:child_process';
++import {createInterface} from 'node:readline';
++import {mkdtempSync, rmSync} from 'node:fs';
++import {tmpdir} from 'node:os';
++import {join} from 'node:path';
++import {fileURLToPath} from 'node:url';
++import {IceEngine} from '../bridge/engine.mjs';
++import {TRICKS, GHOST_BESIDE} from '../runtime/game/ghost.js';
++import {parseReplay, ReplayPlayer} from '../runtime/sim/replay.js';
++
++function hw(axes = [0, 0, 0, 0], buttons = {}) {
++  const b = Array(16).fill(0);
++  for (const [k, v] of Object.entries(buttons)) b[Number(k)] = v;
++  return {hardware: {axes, buttons: b, keys: [], connected: true}};
++}
++
++function host(t, dir) {
++  const child = spawn(process.execPath, [fileURLToPath(new URL('../bridge/host.mjs', import.meta.url)), dir], {stdio: ['pipe', 'pipe', 'pipe']});
++  const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
++  let serial = 0;
++  t.after(() => child.kill());
++  return async (op, options = {}) => {
++    child.stdin.write(JSON.stringify({id: ++serial, op, ...options}) + '\n');
++    const line = await lines.next();
++    assert.equal(line.done, false, 'host must respond');
++    const reply = JSON.parse(line.value);
++    assert.equal(reply.id, serial);
++    return reply;
++  };
++}
++
++test('AI Ghost supports experimental, simulation and diggate in Free Skate using shared game/ghost.ts routines', () => {
++  const cases = [
++    ['experimental', 'strokes'],
++    ['simulation', 'snowplow'],
++    ['diggate', 'dig'],
++  ];
++  for (const [setup, firstTrick] of cases) {
++    const engine = new IceEngine();
++    engine.configure({setup, ghost: true});
++    const startSnap = engine.start({mode: 'free'});
++    assert.equal(startSnap.ghostStatus.supported, true, `${setup} supported`);
++    assert.equal(startSnap.ghostStatus.active, true, `${setup} active`);
++    assert.equal(startSnap.ghostStatus.reason, '');
++    assert.ok(startSnap.ghost, `${setup} spawned ghost`);
++    assert.equal(startSnap.ghost.id, firstTrick);
++    assert.equal(startSnap.ghost.setup, setup);
++    const dist = Math.hypot(
++      startSnap.ghost.state.pos.x - startSnap.state.pos.x,
++      startSnap.ghost.state.pos.y - startSnap.state.pos.y,
++    );
++    assert.ok(Math.abs(dist - GHOST_BESIDE) < 1e-6, `${setup} spawns beside player (${dist})`);
++
++    let sawPressing = false;
++    let snap = startSnap;
++    for (let i = 0; i < 60; i++) {
++      snap = engine.advance(hw([0.2, 0, 0.2, 0]), 6);
++      if (snap.ghost?.pressing) sawPressing = true;
++    }
++    assert.ok(snap.ghost, `${setup} ghost remains active after 360 ticks`);
++    assert.ok(snap.ghost.alpha > 0.5, `${setup} ghost faded in`);
++    assert.ok(snap.ghost.t > 2.0, `${setup} ghost clock advanced`);
++    assert.ok(sawPressing, `${setup} ghost surfaced live virtual pad pressing words`);
++    assert.ok(snap.ghost.how.length > 10, `${setup} ghost surfaced plain-word instructions`);
++    assert.ok(snap.ghost.support && Array.isArray(snap.ghost.footPrep), `${setup} ghost exposes IK support and footPrep`);
++  }
++});
++
++test('AI Ghost handles unsupported Free Skate setups and unsupported modes explicitly with ghost=null', () => {
++  for (const setup of ['explorer', 'repertoire', null]) {
++    const engine = new IceEngine();
++    engine.configure({setup, ghost: true});
++    const snap = engine.start({mode: 'free'});
++    assert.equal(snap.ghost, null, `setup=${setup} must not spawn mismatched ghost`);
++    assert.equal(snap.ghostStatus.enabled, true);
++    assert.equal(snap.ghostStatus.supported, false);
++    assert.equal(snap.ghostStatus.modeSupported, true);
++    assert.equal(snap.ghostStatus.setupSupported, false);
++    assert.equal(snap.ghostStatus.active, false);
++    assert.match(snap.ghostStatus.reason, /Experimental, Simulation, or Dig Gate/i);
++  }
++
++  for (const mode of ['career', 'pairs', 'showcase', 'exhibition', 'composer', 'rookie', 'timed', 'armdrill']) {
++    const engine = new IceEngine();
++    engine.configure({setup: 'experimental', ghost: true});
++    const snap = engine.start({mode});
++    assert.equal(snap.ghost, null, `mode=${mode} must keep ghost null`);
++    assert.equal(snap.ghostStatus.supported, false);
++    assert.equal(snap.ghostStatus.modeSupported, false);
++    assert.equal(snap.ghostStatus.active, false);
++    assert.match(snap.ghostStatus.reason, /Free Skate and Lessons only/i);
++  }
++});
++
++test('AI Ghost in Lessons uses tutorialGhost per step and clears on steps without demonstrations', () => {
++  const engine = new IceEngine();
++  engine.configure({setup: 'experimental', ghost: true});
++  const glideSnap = engine.start({mode: 'lesson', course: 'trust'});
++  assert.equal(glideSnap.ghostStatus.supported, true);
++  assert.equal(glideSnap.ghostStatus.stepHasGhost, false, 'first trust step (glide) has no ghost');
++  assert.equal(glideSnap.ghost, null);
++
++  // Skip from glide -> push (which has step.ghost === 'strokes')
++  const pushSnap = engine.skipStep();
++  assert.equal(pushSnap.ghostStatus.stepHasGhost, true);
++  assert.equal(pushSnap.ghostStatus.active, true);
++  assert.equal(pushSnap.ghost?.id, 'strokes');
++
++  // Tick through the push step; ghost ticks cleanly
++  const ticked = engine.advance(hw([0, 0, 0, 0]), 12);
++  assert.equal(ticked.ghost?.id, 'strokes');
++  assert.ok(ticked.ghost.t > 0);
++
++  // Disable ghost during lesson -> clears immediately
++  const offSnap = engine.setGhost(false);
++  assert.equal(offSnap.ghost, null);
++  assert.equal(offSnap.ghostStatus.active, false);
++});
++
++test('AI Ghost never alters player physical state, scoring, career saves, or replay determinism', () => {
++  for (const setup of ['experimental', 'simulation', 'diggate']) {
++    const run = (ghostOn) => {
++      const e = new IceEngine();
++      e.configure({setup, ghost: ghostOn});
++      e.start({mode: 'free'});
++      for (let i = 0; i < 100; i++) {
++        const pushBtn = i % 10 === 0 ? {6: 1} : i % 10 === 5 ? {7: 1} : {};
++        e.advance(hw([0.35, 0, 0.35, 0], pushBtn), 6);
++      }
++      return {
++        state: e.state,
++        technical: e.technical,
++        spinLevel: e.spinLevel,
++        career: e.career.serialize(),
++        replay: e.exportReplay(),
++        ghost: e.snapshot().ghost,
++      };
++    };
++
++    const off = run(false);
++    const on = run(true);
++    assert.equal(off.ghost, null);
++    assert.ok(on.ghost, `${setup} ghost actually ran during determinism proof`);
++    assert.deepEqual(on.state, off.state, `${setup} player SkaterState must be byte-identical`);
++    assert.equal(on.technical, off.technical, `${setup} technical score must be identical`);
++    assert.equal(on.spinLevel, off.spinLevel, `${setup} spinLevel must be identical`);
++    assert.equal(on.career, off.career, `${setup} career state must be identical`);
++    assert.equal(on.replay, off.replay, `${setup} exported replay JSON must be byte-identical`);
++
++    // Verify the replay from the ghost-enabled run plays back with zero divergence and ghost disabled
++    const clip = parseReplay(on.replay);
++    const player = new ReplayPlayer(clip);
++    while (!player.done) player.advance();
++    assert.equal(player.divergence, null, `${setup} replay must verify cleanly`);
++
++    const playbackEngine = new IceEngine();
++    playbackEngine.configure({setup, ghost: true});
++    const replaySnap = playbackEngine.replay(on.replay);
++    assert.equal(replaySnap.ghost, null, 'ghost must be disabled during replay playback');
++    assert.equal(replaySnap.ghostStatus.supported, false);
++    assert.match(replaySnap.ghostStatus.reason, /replay playback/i);
++  }
++});
++
++test('real host supports complete native AI Ghost flow: enable, skate, restart, setup switch, disable, validation', {timeout: 15000}, async t => {
++  const dir = mkdtempSync(join(tmpdir(), 'ice-ghost-host-'));
++  t.after(() => rmSync(dir, {recursive: true, force: true}));
++  const send = host(t, dir);
++
++  const hello = await send('hello');
++  assert.equal(hello.ok, true);
++  assert.equal(hello.data.frame.ghost, null, 'fresh native engine starts with ghost off');
++
++  // Supported setup -> enable ghost -> skate
++  assert.equal((await send('configure', {options: {setup: 'experimental'}})).ok, true);
++  assert.equal((await send('start', {options: {mode: 'free'}})).ok, true);
++  const enabled = await send('ghost', {enabled: true});
++  assert.equal(enabled.ok, true);
++  assert.equal(enabled.data.ghost?.id, 'strokes');
++  assert.equal(enabled.data.ghostStatus.active, true);
++
++  let stepReply;
++  for (let i = 0; i < 15; i++) {
++    stepReply = await send('frame', {ticks: 8, controls: hw([0.3, 0, 0.3, 0])});
++    assert.equal(stepReply.ok, true);
++  }
++  const tBeforeRestart = stepReply.data.ghost.t;
++  assert.ok(tBeforeRestart >= 0.9, 'ghost advanced over 120 ticks');
++
++  // Restart -> ghost respawns cleanly at t=0
++  const restarted = await send('start', {options: {mode: 'free'}});
++  assert.equal(restarted.ok, true);
++  assert.equal(restarted.data.ghost?.t, 0);
++  assert.equal(restarted.data.ghost?.id, 'strokes');
++
++  // Switch to unsupported setup -> ghost clears with explicit reason
++  const unsupported = await send('configure', {options: {setup: 'explorer'}});
++  assert.equal(unsupported.ok, true);
++  assert.equal(unsupported.data.ghost, null);
++  assert.equal(unsupported.data.ghostStatus.supported, false);
++  assert.match(unsupported.data.ghostStatus.reason, /Blade Explorer/i);
++
++  // Switch to diggate -> dig ghost spawns cleanly
++  const dig = await send('configure', {options: {setup: 'diggate'}});
++  assert.equal(dig.ok, true);
++  assert.equal(dig.data.ghost?.id, 'dig');
++
++  // Disable ghost -> clears immediately, normal skating continues
++  const disabled = await send('ghost', {enabled: false});
++  assert.equal(disabled.ok, true);
++  assert.equal(disabled.data.ghost, null);
++  assert.equal(disabled.data.ghostStatus.enabled, false);
++  const normal = await send('frame', {ticks: 6, controls: hw([0.2, 0, 0.2, 0])});
++  assert.equal(normal.ok, true);
++  assert.equal(normal.data.ghost, null);
++
++  // Invalid ghost payload rejected cleanly without breaking host
++  assert.equal((await send('ghost', {enabled: 'yes'})).ok, false);
++  assert.equal((await send('configure', {options: {ghost: 1}})).ok, false);
++  assert.equal((await send('frame', {ticks: 2, controls: hw()})).ok, true);
++  assert.ok(TRICKS.length >= 6);
++});
+diff --git a/games/ice-run-godot/tools/export.mjs b/games/ice-run-godot/tools/export.mjs
+index 858f3aa..e7f04f6 100644
+--- a/games/ice-run-godot/tools/export.mjs
++++ b/games/ice-run-godot/tools/export.mjs
+@@ -1,15 +1,61 @@
+-import {cpSync, mkdirSync, writeFileSync} from 'node:fs';
+-import {execFileSync} from 'node:child_process';
++import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
++import {createHash} from 'node:crypto';
++import {execFileSync, spawnSync} from 'node:child_process';
+ import {fileURLToPath} from 'node:url';
+-import {dirname, join} from 'node:path';
++import {dirname, join, relative} from 'node:path';
+ 
+ const root = dirname(dirname(fileURLToPath(import.meta.url)));
+-const out = join(root, 'exports/linux');
++const repo = join(root, '../..');
++// D7: build into a staging folder; the previous good package is replaced only after the new one
++// passes every check, so a failed export leaves it untouched.
++const finalOut = join(root, 'exports/linux');
++const out = join(root, 'exports/linux.staging');
+ const godot = process.env.GODOT_BIN || 'godot4';
++
++function tryExec(cmd, args, cwd = repo) {
++  try {
++    return execFileSync(cmd, args, {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim();
++  } catch {
++    return null;
++  }
++}
++
++function sha256File(path) {
++  return createHash('sha256').update(readFileSync(path)).digest('hex');
++}
++
++function listFiles(dir, base = dir) {
++  const results = [];
++  for (const name of readdirSync(dir)) {
++    const full = join(dir, name);
++    const st = statSync(full);
++    if (st.isDirectory()) results.push(...listFiles(full, base));
++    else results.push(relative(base, full).replaceAll('\\', '/'));
++  }
++  return results.sort();
++}
++
++function runGodot(args) {
++  const r = spawnSync(godot, args, {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
++  if (r.stdout) process.stdout.write(r.stdout);
++  if (r.stderr) process.stderr.write(r.stderr);
++  if (r.error) throw r.error;
++  if (r.status !== 0) throw new Error(`Godot exited with status ${r.status}: ${args.join(' ')}`);
++  if (/SCRIPT ERROR:|Parse Error:|Failed to load script/.test(r.stderr ?? '')) {
++    throw new Error(`Godot reported a script error during ${args.join(' ')}; aborting export.`);
++  }
++}
++
++if (existsSync(out)) rmSync(out, {recursive: true, force: true});
++process.on('exit', code => {
++  if (code !== 0 && existsSync(out)) rmSync(out, {recursive: true, force: true});
++});
++const runtimeDir = join(root, 'runtime');
++if (existsSync(runtimeDir)) rmSync(runtimeDir, {recursive: true, force: true});
+ mkdirSync(out, {recursive: true});
+ execFileSync(process.execPath, [join(root, 'tools/prepare.mjs')], {stdio: 'inherit'});
+-execFileSync(godot, ['--headless', '--path', root, '--editor', '--import', '--quit'], {stdio: 'inherit'});
+-execFileSync(godot, ['--headless', '--path', root, '--export-release', 'Linux', join(out, 'ice-run.x86_64')], {stdio: 'inherit'});
++runGodot(['--headless', '--path', root, '--editor', '--import', '--quit']);
++runGodot(['--headless', '--path', root, '--export-release', 'Linux', join(out, 'ice-run.x86_64')]);
+ // Node cannot read Godot's PCK. Ship the original simulation beside the binary.
+ for (const folder of ['bridge', 'runtime']) {
+   cpSync(join(root, folder), join(out, folder), {
+@@ -17,27 +63,99 @@ for (const folder of ['bridge', 'runtime']) {
+     filter: source => !source.endsWith('.import') && !source.endsWith('.translation'),
+   });
+ }
+-for (const name of ['LICENSE', 'LICENSE-CODE']) cpSync(join(root, '../..', name), join(out, name));
++for (const name of ['LICENSE', 'LICENSE-CODE']) cpSync(join(repo, name), join(out, name));
+ cpSync(join(root, 'assets/fonts/LICENSE'), join(out, 'LICENSE-font.txt'));
+ mkdirSync(join(out, 'docs'), {recursive: true});
+-cpSync(join(root, '../../docs/grand-prix-build.md'), join(out, 'docs/grand-prix-build.md'));
+-cpSync(join(root, '../../docs/presentation'), join(out, 'docs/presentation'), {recursive: true});
+-cpSync(join(root, '../../tools/ice-lab/game/audio/README.md'), join(out, 'docs/audio.md'));
+-writeFileSync(join(out, 'README.txt'), `EDGEWORK / Grand Prix — Northlight Arena
+-
+-Run ./ice-run.x86_64. Requires Node.js 24 or newer on PATH.
+-Set ICE_RUN_NODE to an absolute Node executable path if needed.
+-Keep ice-run.pck, bridge/ and runtime/ alongside the executable.
+-The Node runtime is not bundled. No network connection is needed to play.
+-
+-Career, authored programs and settings save in Godot's user data directory.
+-Xbox: A select, B back, D-pad navigate, Menu pause, View change camera.
+-Keyboard: A/D carve, Space push, Shift load/release, Esc pause, V camera, F11 fullscreen.
+-Start with Blade Explorer. Select Simulation, Experimental or Full Repertoire in Settings.
+-Native paddle presets and landing vibration are in Settings.
+-
+-New competition athlete and Northlight outfit; four cameras; broadcast HUD;
+-spectator arena; ice tracings and spray; career, Composer, training and replays.
+-This is a playable development build with procedural animation and a single rink.
++cpSync(join(repo, 'docs/grand-prix-build.md'), join(out, 'docs/grand-prix-build.md'));
++cpSync(join(repo, 'docs/presentation'), join(out, 'docs/presentation'), {recursive: true});
++cpSync(join(repo, 'tools/ice-lab/game/audio/README.md'), join(out, 'docs/audio.md'));
++if (existsSync(join(root, 'assets/source/makehuman/README.md'))) {
++  cpSync(join(root, 'assets/source/makehuman/README.md'), join(out, 'docs/makehuman-cc0.md'));
++}
++for (const doc of ['distribution-linux.md', 'controller-acceptance-checklist.md']) {
++  const src = join(repo, 'docs', doc);
++  if (existsSync(src)) cpSync(src, join(out, 'docs', doc));
++}
++writeFileSync(join(out, 'README.txt'), `EDGEWORK / Grand Prix — Northlight Arena (Linux Package)
++
++Run: ./ice-run.x86_64
++Runtime requirements:
++  - Node.js 24.19+ or 26 on PATH (or set ICE_RUN_NODE=/absolute/path/to/node)
++  - Vulkan-capable GPU (Godot 4 Forward+ renderer)
++  - Keep ice-run.pck, bridge/, and runtime/ in the same directory as ice-run.x86_64
++  - Node.js is NOT bundled; Godot and Blender are NOT required to play
++  - No network connection is required
++
++Verify package integrity:
++  sha256sum -c SHA256SUMS
++
++Save location (Linux):
++  ~/.local/share/godot/app_userdata/EDGEWORK · Ice Run/
++  (preferences.json, career-v1.json, wardrobe-v1.json, studio-v1.json, arcade-v1.json)
++  Isolated smoke run: ./ice-run.x86_64 --headless -- --smoke-test
++
++Controls:
++  Xbox: A select, B back, D-pad navigate, Menu pause, View cycle camera (blocked airborne).
++  Keyboard: A/D carve, Space push, Shift load/release, Esc pause, V camera, F11 fullscreen.
++  Start with Blade Explorer. Select Simulation, Experimental, Dig Gate, or Full Repertoire in Settings.
++  Native paddle presets, controller tuning, and landing vibration are in Settings.
++
++Troubleshooting & rollback:
++  See docs/distribution-linux.md and package-manifest.json.
++  This is a playable development build; see docs/distribution-linux.md for open acceptance gates.
+ `);
+-console.log(`Linux build ready: ${out}/ice-run.x86_64`);
++
++for (const required of ['ice-run.x86_64', 'ice-run.pck', 'bridge/host.mjs', 'runtime/sim/solver.js', 'runtime/tracks.json', 'runtime/source-manifest.json']) {
++  if (!existsSync(join(out, required))) {
++    throw new Error(`Export incomplete: missing ${required} in ${out}`);
++  }
++}
++
++const sourceManifestPath = join(out, 'runtime/source-manifest.json');
++const sourceManifest = JSON.parse(readFileSync(sourceManifestPath, 'utf8'));
++const gitCommit = tryExec('git', ['rev-parse', 'HEAD']) ?? 'unknown';
++const gitShort = tryExec('git', ['rev-parse', '--short', 'HEAD']) ?? 'unknown';
++const gitBranch = tryExec('git', ['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'unknown';
++const gitStatus = tryExec('git', ['status', '--porcelain']);
++const godotVersion = tryExec(godot, ['--version'], root) ?? 'unknown';
++
++const packageManifest = {
++  format: 'edgework-linux-package/1',
++  product: 'EDGEWORK / Grand Prix',
++  platform: 'linux-x86_64',
++  builtAtUtc: new Date().toISOString(),
++  source: {
++    commit: gitCommit,
++    shortCommit: gitShort,
++    branch: gitBranch,
++    dirty: gitStatus === null ? null : gitStatus.length > 0,
++  },
++  toolchain: {
++    nodeBuildVersion: process.version,
++    godotVersion,
++  },
++  runtimeRequirements: {
++    node: '>=24.19.0 (tested on Node 24 and 26; not bundled)',
++    renderer: 'Vulkan (Godot 4 Forward+)',
++    adjacentEntries: ['ice-run.x86_64', 'ice-run.pck', 'bridge/', 'runtime/'],
++  },
++  simulationRuntime: {
++    preparedModules: Object.keys(sourceManifest).length,
++    sourceManifestSha256: sha256File(sourceManifestPath),
++  },
++  saveDirectory: '~/.local/share/godot/app_userdata/EDGEWORK · Ice Run/',
++  checksumFile: 'SHA256SUMS',
++};
++writeFileSync(join(out, 'package-manifest.json'), JSON.stringify(packageManifest, null, 2) + '\n');
++
++const files = listFiles(out).filter(rel => rel !== 'SHA256SUMS');
++const checksumLines = files.map(rel => `${sha256File(join(out, rel))}  ${rel}`);
++writeFileSync(join(out, 'SHA256SUMS'), checksumLines.join('\n') + '\n');
++
++const previous = join(root, 'exports/linux.previous');
++if (existsSync(previous)) rmSync(previous, {recursive: true, force: true});
++if (existsSync(finalOut)) renameSync(finalOut, previous);
++renameSync(out, finalOut);
++rmSync(previous, {recursive: true, force: true});
++
++console.log(`Linux build ready: ${finalOut}/ice-run.x86_64 (${gitShort}, ${files.length} checksummed files)`);
+diff --git a/tools/ice-lab/game/career.ts b/tools/ice-lab/game/career.ts
+index 56a5ba7..4178713 100644
+--- a/tools/ice-lab/game/career.ts
++++ b/tools/ice-lab/game/career.ts
+@@ -140,6 +140,13 @@ export const PCS_XP_PER_POINT = 3;
+ export const EVENT_FLOORS = [0, 50.5, 51.35, 51.9, 52.5, 53.05, 53.6, 53.9, 54.45, 55.0] as const;
+ /** Training weeks a new career starts with, and what each improved medal tier adds. Authored. */
+ export const START_WEEKS = 4, WEEKS_PER_TIER = 2;
++/**
++ * Weeks a finished, medalled run earns a career that is stuck: no week in hand and the next event
++ * stat-locked. Weeks otherwise come only from improving a medal, so a skater with golds on every
++ * open event who had spent their weeks on drills, style or rest could never train again (found
++ * 2026-11-23, test/career-weeks-lock.test.ts). One week, one stat point: the way out is earned run by run. Authored.
++ */
++export const PRACTICE_WEEKS = 1;
+ /** Elements a planned program may add past its event's own. Authored. */
+ export const PLAN_EXTRA = 2;
+ /**
+@@ -480,6 +487,8 @@ export class CareerState {
+     for (let i = 0; i < EVENT_FLOORS.length; i++) if (o >= EVENT_FLOORS[i]) cap = i;
+     return cap;
+   }
++  /** No week to train with while the next medalled event is stat-locked: only a repeat run (PRACTICE_WEEKS) moves it. */
++  get outOfWeeks(): boolean { return this.weeks < 1 && this.statCap < this.medalCap; }
+   /** The lower of the two: a clean program does not skip the training it needs. */
+   get unlocked(): number { return Math.min(this.medalCap, this.statCap); }
+ 
+@@ -488,6 +497,7 @@ export class CareerState {
+     const i = CAREER_EVENTS.findIndex(e => e.id === routine.event.id);
+     if (i < 0 || i > this.unlocked || !routine.done) return 0;
+     const improved = Math.max(0, routine.medal - this.medals[i]);
++    const stuck = improved === 0 && routine.medal > 0 && this.outOfWeeks;
+     // Every bonus only pays out alongside a genuine medal improvement — the
+     // same anti-farming gate the medal XP itself already has, so a repeat of
+     // an already-earned medal cannot be replayed purely for the bonus.
+@@ -498,6 +508,7 @@ export class CareerState {
+       : 0;
+     const earned = improved * 150 + bonus;
+     if (improved > 0) this.weeks += improved * WEEKS_PER_TIER;
++    if (stuck) this.weeks += PRACTICE_WEEKS;
+     if (this.medals[i] === 0 && routine.medal > 0) this.seasonStep();
+     // The first season's journal: every finished run, until the finale's medal forges the custom style.
+     if (!this.customLeanings) {
+@@ -527,6 +538,8 @@ export class CareerState {
+     if (i <= this.unlocked) return "";
+     if (i > this.medalCap) return "Earn a medal at the event before it.";
+     const need = EVENT_FLOORS[i], have = overall(this.profile);
++    if (this.outOfWeeks)
++      return `Needs overall ${need.toFixed(2)}; you are at ${have.toFixed(2)}. No training weeks left: skate any event you have medalled again for a week of practice.`;
+     return `Needs overall ${need.toFixed(2)}; you are at ${have.toFixed(2)}. Train below, or better a medal for more XP.`;
+   }
+   /** Raises a stat by one, for its XP and a week. Does nothing unless both are in hand. */
+diff --git a/tools/ice-lab/game/story.ts b/tools/ice-lab/game/story.ts
+index d2d0553..738baa5 100644
+--- a/tools/ice-lab/game/story.ts
++++ b/tools/ice-lab/game/story.ts
+@@ -173,6 +173,8 @@ export interface CareerView {
+   rust: Record<string, number>;
+   wear: Record<string, number>;
+   injured: Record<string, boolean>;
++  /** CareerState.outOfWeeks: no week in hand and the next medalled event stat-locked. Unset reads as false. */
++  outOfWeeks?: boolean;
+ }
+ 
+ /** AUTHORED: rust a coach would send you to drill before a program with a jump in it; wear she would rest. */
+@@ -205,7 +207,8 @@ export function coachAdvice(c: CareerView): string[] {
+     // Level stats have no weakest: say so rather than pick one by list order.
+     const level = STAT_NAMES.every(n => c.stats[n] === c.stats[weakest]);
+     const what = level ? `Your stats are level, at ${c.stats[weakest]}.` : `${STAT_TITLES[weakest]} is your weakest, at ${c.stats[weakest]}.`;
+-    if (c.weeks < 1) out.push(`"No weeks left to train. Skate for a better medal: each tier buys two."`);
++    if (c.weeks < 1 && c.outOfWeeks) out.push(`"No weeks left, and you need training to go on. Skate any event you have medalled again: a finished run buys a week of practice."`);
++    else if (c.weeks < 1) out.push(`"No weeks left to train. Skate for a better medal: each tier buys two."`);
+     else if (c.xp >= cost) out.push(level ? `"${what} Raise the one your next program leans on: a week and ${cost} XP."` : `"${what} Spend a week on it: ${cost} XP."`);
+     else out.push(`"${what} A better medal pays the ${cost} XP to train ${level ? "one" : "it"}."`);
+   }
+diff --git a/tools/ice-lab/test/career-weeks-lock.test.ts b/tools/ice-lab/test/career-weeks-lock.test.ts
+new file mode 100644
+index 0000000..edef266
+--- /dev/null
++++ b/tools/ice-lab/test/career-weeks-lock.test.ts
+@@ -0,0 +1,67 @@
++import { test } from "node:test";
++import { strict as assert } from "node:assert";
++import { CareerState, Choreography, CAREER_EVENTS } from "../game/career.ts";
++import type { CareerEvent } from "../game/career.ts";
++import { coachAdvice } from "../game/story.ts";
++import { xpToRaise } from "../sim/profile.ts";
++
++function finish(event: CareerEvent, falls = 0) {
++  const c = new Choreography(event); c.index = event.routine.length; c.falls = falls; return c;
++}
++
++/** Gold at First ice, every week then spent on jump drills: stat-locked out of Club debut (floor 50.5). */
++function lockedCareer() {
++  const c = new CareerState();
++  c.award(finish(CAREER_EVENTS[0]));
++  while (c.weeks > 0) c.drill("toe");
++  return c;
++}
++
++test("a career can be stat-locked with no week in hand and no medal left to improve", () => {
++  const c = lockedCareer();
++  assert.equal(c.medals[0], 3, "gold: First ice cannot be improved");
++  assert.equal(c.weeks, 0);
++  assert.equal(c.medalCap, 1, "the medal would open Club debut");
++  assert.equal(c.statCap, 0, "but the stats do not");
++  assert.ok(c.profile.xp > 0, "with XP in hand that cannot be spent");
++});
++
++test("a stat-locked career with no weeks earns one back from a finished, medalled run", () => {
++  const c = lockedCareer();
++  c.award(finish(CAREER_EVENTS[0]));
++  assert.equal(c.weeks, 1, "the way out: a week of competition practice");
++  c.train("edgeControl");
++  assert.equal(c.weeks, 0, "and it trains");
++});
++
++test("the week back is only for a stuck career: weeks in hand, or no stat lock, earn nothing", () => {
++  const withWeeks = new CareerState();
++  withWeeks.award(finish(CAREER_EVENTS[0]));
++  const before = withWeeks.weeks;
++  withWeeks.award(finish(CAREER_EVENTS[0]));
++  assert.equal(withWeeks.weeks, before, "a repeat with weeks in hand pays nothing");
++  const unlocked = new CareerState();
++  unlocked.award(finish(CAREER_EVENTS[0]));
++  while (unlocked.statCap < 1) unlocked.train("edgeControl");
++  while (unlocked.weeks > 0) unlocked.drill("toe");
++  assert.ok(unlocked.unlocked >= unlocked.medalCap, "nothing stat-locked yet");
++  unlocked.award(finish(CAREER_EVENTS[0]));
++  assert.equal(unlocked.weeks, 0, "a repeat that is not stuck pays nothing");
++  const unfinished = lockedCareer();
++  const partial = new Choreography(CAREER_EVENTS[0]);
++  unfinished.award(partial);
++  assert.equal(unfinished.weeks, 0, "an unfinished run pays nothing");
++});
++
++test("the lock and the coach both name the way out", () => {
++  const c = lockedCareer();
++  assert.ok(c.outOfWeeks);
++  assert.match(c.lockReason(1), /No training weeks left: skate any event you have medalled again/);
++  const view = {
++    xp: c.profile.xp, weeks: c.weeks, unlocked: c.unlocked, stats: c.profile.stats,
++    costs: Object.fromEntries(Object.entries(c.profile.stats).map(([k, v]) => [k, xpToRaise(v)])) as typeof c.profile.stats,
++    rust: c.rust, wear: c.wear, injured: c.injured, outOfWeeks: c.outOfWeeks,
++  };
++  assert.ok(coachAdvice(view).some(a => /Skate any event you have medalled again/.test(a)), coachAdvice(view).join(" | "));
++  assert.ok(!coachAdvice({ ...view, outOfWeeks: false }).some(a => /medalled again/.test(a)), "only when stuck");
++});

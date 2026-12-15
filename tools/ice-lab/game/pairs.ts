@@ -6,6 +6,8 @@ import { step } from "../sim/solver.ts";
 import { SIM_DT } from "../sim/params.ts";
 import type { Params } from "../sim/params.ts";
 import { IceGrid } from "../sim/ice.ts";
+import { supportSignal } from "../sim/support.ts";
+import { footPrep } from "./footprep.ts";
 import { MOVE, NEUTRAL_INPUT } from "../sim/types.ts";
 import type { SkaterState, SkatingInput, EdgeEvent } from "../sim/types.ts";
 import { JUMP_PHASE } from "../sim/jump.ts";
@@ -133,7 +135,7 @@ export class PairsSession {
       if (hit) { target.x -= hit.nx * (hit.penetration + .5); target.y -= hit.ny * (hit.penetration + .5); }
       const command = this.follow(lead, input, target);
       step(s, command, this.params, dt, this.events, this.ice);
-      resolveRinkCollision(s, this.events);
+      resolveRinkCollision(s, this.events, this.params);
     }
     this.distance = Math.hypot(s.pos.x - lead.pos.x, s.pos.y - lead.pos.y);
     this.measure(lead);
@@ -246,7 +248,7 @@ export class PairsSession {
 
   snapshot() {
     const phrase = PAIRS_PHRASES[this.phrase];
-    return { state: this.partner, low: false, challenge: this.challenge, seconds: Math.max(0, PAIRS_SECONDS - this.elapsed),
+    return { state: this.partner, support: supportSignal(this.partner), footPrep: footPrep(this.partner, supportSignal(this.partner)), low: false, challenge: this.challenge, seconds: Math.max(0, PAIRS_SECONDS - this.elapsed),
       distance: this.distance, sync: this.sync, holding: this.holding, holdRequested: this.holdRequested,
       status: this.liftPhase !== "none" ? "Supported lift" : this.holding ? "Hand in hand" : this.partner.fallen ? "Partner recovering"
         : this.holdRequested ? "Closing for a handhold" : this.distance > 4 ? "Regrouping" : "Side by side",

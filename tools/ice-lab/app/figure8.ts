@@ -25,6 +25,7 @@ import { codeToString } from "../sim/types.ts";
 import type { Camera } from "./camera.ts";
 import type { Course, CourseResult, RunState, Best, PanelLine } from "./course.ts";
 import { INK, DIM, GOLD, JADE, RED } from "./course.ts";
+import type { Recommendation } from "./router.ts";
 
 export type { RunState };
 
@@ -60,6 +61,14 @@ export interface FigureResult extends CourseResult {
   rms: number;
   /** Share of on-ice ticks spent on the edge the lobe asks for, 0..1. */
   edgeShare: number;
+  /**
+   * Mean SIGNED distance from the circle the lobe is skating, m: + outside
+   * it, − inside. rms says how far off the line; this says which way — "the
+   * lobes drifted wide" — for app/router.ts's explanation (D4 guardrail 3).
+   * Not the nearer circle, as rms is: at the crossing the circles touch, and a
+   * lobe running wide of its own circle is inside the other one there.
+   */
+  drift: number;
   /** 0..2: lobes completed plus the fraction of the one under way. */
   progress: number;
   /** Each part 0..100, and the total. The total is 0 until the figure is done. */
@@ -71,9 +80,18 @@ export interface FigureResult extends CourseResult {
 
 /** Distance from a point to the nearer circle: the figure's distance field. */
 export function deviation(x: number, y: number): number {
-  const a = Math.abs(Math.hypot(x - CENTRES[0].x, y - CENTRES[0].y) - RADIUS);
-  const b = Math.abs(Math.hypot(x - CENTRES[1].x, y - CENTRES[1].y) - RADIUS);
-  return Math.min(a, b);
+  return Math.abs(offset(x, y));
+}
+
+/** Signed distance to the nearer circle, m: + outside it, − inside. |offset| = deviation. */
+export function offset(x: number, y: number): number {
+  const a = radial(x, y, 0), b = radial(x, y, 1);
+  return Math.abs(a) <= Math.abs(b) ? a : b;
+}
+
+/** Signed distance to one lobe's circle, m: + outside it, − inside. */
+export function radial(x: number, y: number, lobe: number): number {
+  return Math.hypot(x - CENTRES[lobe].x, y - CENTRES[lobe].y) - RADIUS;
 }
 
 const angleAt = (x: number, y: number, lobe: number): number =>
@@ -94,6 +112,7 @@ export class FigureEight implements Course {
   ticks = 0;
   private prev: number;
   private sq = 0;
+  private signed = 0;
   private samples = 0;
   private onEdge = 0;
   private dt = 0;
@@ -118,6 +137,7 @@ export class FigureEight implements Course {
     if (b.inContact) {
       const e = deviation(b.contact.x, b.contact.y);
       this.sq += e * e;
+      this.signed += radial(b.contact.x, b.contact.y, this.lobe);
       this.samples++;
       if (codeToString(b.code) === LOBE_EDGE[this.lobe]) this.onEdge++;
     }
@@ -134,6 +154,7 @@ export class FigureEight implements Course {
     const seconds = this.ticks * this.dt;
     const rms = this.samples > 0 ? Math.sqrt(this.sq / this.samples) : 0;
     const edgeShare = this.samples > 0 ? this.onEdge / this.samples : 0;
+    const drift = this.samples > 0 ? this.signed / this.samples : 0;
     const par = (4 * Math.PI * RADIUS) / PAR_SPEED;
     const accuracy = 100 * Math.max(0, 1 - rms / RMS_ZERO);
     const edge = 100 * edgeShare;
@@ -141,7 +162,7 @@ export class FigureEight implements Course {
     const progress = (this.state === "done" ? 2 : this.lobe + Math.max(0, this.swept) / (2 * Math.PI));
     const total = WEIGHT.accuracy * accuracy + WEIGHT.edge * edge + WEIGHT.pace * pace;
     return {
-      state: this.state, seconds, rms, edgeShare, progress, accuracy, edge, pace,
+      state: this.state, seconds, rms, edgeShare, drift, progress, accuracy, edge, pace,
       score: this.state === "done" ? Math.round(total) : 0,
     };
   }
@@ -193,8 +214,26 @@ export function drawFigureLabels(ctx: CanvasRenderingContext2D, cam: Camera, run
   ctx.textBaseline = "top";
 }
 
-/** The panel's course lines for the Figure Eight: the run, and the best. */
-export function figureLines(r: FigureResult | null, best: Best | null, newBest: boolean): PanelLine[] {
+/**
+ * The router's lines (app/router.ts): where to start, and why, in the player's
+ * own terms. Shown between runs only — never while skating, where it would be
+ * a verdict on a figure not yet finished. Worded as a suggestion because it is
+ * one (D4 guardrail 2): nothing on the rig applies it.
+ */
+export function routerLines(rec: Recommendation): PanelLine[] {
+  if (rec.fallback) {
+    return [[`${rec.name.toUpperCase()} FOR NOW · ${rec.explanation}`, DIM]];
+  }
+  return [
+    [`START AT ${rec.name.toUpperCase()} · yours to change`, JADE],
+    [rec.explanation, INK],
+    [`best ${rec.best} of last ${rec.window}: ${rec.rms!.toFixed(2)} m off · ${Math.round(100 * rec.edgeShare!)}% on edge`, DIM],
+  ];
+}
+
+/** The panel's course lines for the Figure Eight: the run, the best, and where to start. */
+export function figureLines(r: FigureResult | null, best: Best | null, newBest: boolean,
+  rec: Recommendation | null = null): PanelLine[] {
   const lines: PanelLine[] = [["FIGURE EIGHT (G) · the outside eight", JADE]];
   if (r?.state === "running") {
     const lobe = Math.min(1, Math.floor(r.progress));
@@ -210,5 +249,6 @@ export function figureLines(r: FigureResult | null, best: Best | null, newBest: 
   }
   lines.push([best ? `best ${best.score} · ${best.seconds.toFixed(1)} s`
     + (best.rms !== undefined ? ` · ${best.rms.toFixed(2)} m` : "") : "no best yet: finish one", DIM]);
+  if (rec && r?.state !== "running") lines.push(...routerLines(rec));
   return lines;
 }

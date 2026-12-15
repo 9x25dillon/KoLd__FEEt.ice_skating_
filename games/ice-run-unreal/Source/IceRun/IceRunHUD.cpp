@@ -10,6 +10,10 @@ namespace
 	const FLinearColor Ink(.92f, .96f, 1.f, 1.f);
 	const FLinearColor Soft(.72f, .80f, .88f, 1.f);
 	const FLinearColor Champagne(.86f, .76f, .58f, 1.f);
+	// broadcast.gd plate(): INK under the words, a faint steel line along the top; text 16 px in.
+	const FLinearColor ReadoutPlate(.035f, .065f, .10f, .82f);
+	const FLinearColor ReadoutEdge(.4f, .6f, .7f, .35f);
+	constexpr float ReadoutInset = 16.f;
 	const FLinearColor Warning(1.f, .62f, .48f, 1.f);
 
 	FString Clock(double Seconds)
@@ -52,11 +56,20 @@ void AIceRunHUD::Line(const FString& Text, float X, float& Y, const FLinearColor
 	}
 	float W = 0.f, H = 0.f;
 	Canvas->StrLen(Font, Text, W, H);
+	if (bMeasuring)
+	{
+		MeasuredRight = FMath::Max(MeasuredRight, X + W * Scale);
+	}
 	Y += H * Scale * 1.15f;
 }
 
 void AIceRunHUD::Panel(float X, float Y, float W, float H, const FLinearColor& Color)
 {
+	if (bMeasuring)
+	{
+		// A card's measuring pass lays out at the top of the screen: its bars must not paint there.
+		return;
+	}
 	FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(W, H), Color);
 	Tile.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Tile);
@@ -125,9 +138,26 @@ void AIceRunHUD::DrawPage(const AIceRunGameMode* Mode, float U)
 	const float LeftX = W * .035f, LeftW = W * .36f, RightX = W * .62f, RightW = W * .345f;
 	Panel(0.f, 0.f, LeftX + LeftW + 24.f * U, H, FLinearColor(.01f, .02f, .04f, .72f));
 	Panel(RightX - 24.f * U, 0.f, W - RightX + 24.f * U, H, FLinearColor(.01f, .02f, .04f, .55f));
+	// The page's mode colour (game/modes.ts): an edge down the list, a rule under the title, the focus and the headings.
+	const FLinearColor Tint = Page.Accent.A > 0.f ? FLinearColor(Page.Accent.R, Page.Accent.G, Page.Accent.B, 1.f) : Champagne;
+	if (Page.Accent.A > 0.f)
+	{
+		Panel(0.f, 0.f, 5.f * U, H, FLinearColor(Tint.R, Tint.G, Tint.B, .9f));
+		Panel(RightX - 24.f * U, 0.f, 2.f * U, H, FLinearColor(Tint.R, Tint.G, Tint.B, .35f));
+	}
 	float Y = H * .07f;
+	if (!Page.Kicker.IsEmpty())
+	{
+		// Small capitals, spaced, over the title.
+		FString Spaced;
+		for (const TCHAR C : Page.Kicker) { Spaced.AppendChar(C); Spaced.AppendChar(TEXT(' ')); }
+		Line(Spaced.TrimEnd(), LeftX, Y, Tint, .72f * U, Medium);
+		Y += 2.f * U;
+	}
 	Line(Page.Title, LeftX, Y, Ink, 1.7f * U, Large);
-	Paragraph(Page.Subtitle, LeftX, Y, LeftW, Champagne, .95f * U, Medium);
+	Panel(LeftX, Y + 2.f * U, 64.f * U, 2.f * U, Tint);
+	Y += 10.f * U;
+	Paragraph(Page.Subtitle, LeftX, Y, LeftW, Tint, .95f * U, Medium);
 	Y += 14.f * U;
 	// The list scrolls to keep the focus in view.
 	const float RowH = 31.f * U;
@@ -142,13 +172,15 @@ void AIceRunHUD::DrawPage(const AIceRunGameMode* Mode, float U)
 		if (Item.bHeader)
 		{
 			float HY = RY + 8.f * U;
-			Line(Item.Label.ToUpper(), LeftX, HY, Champagne, .8f * U, Medium);
+			Line(Item.Label.ToUpper(), LeftX, HY, Tint, .8f * U, Medium);
+			Panel(LeftX, RY + RowH - 6.f * U, LeftW, 1.f * U, FLinearColor(Tint.R, Tint.G, Tint.B, .25f));
 			continue;
 		}
 		const bool bAt = I == Focus;
 		if (bAt)
 		{
-			Panel(LeftX - 12.f * U, RY - 3.f * U, LeftW + 24.f * U, RowH - 2.f * U, FLinearColor(.86f, .76f, .58f, .22f));
+			Panel(LeftX - 12.f * U, RY - 3.f * U, LeftW + 24.f * U, RowH - 2.f * U, FLinearColor(Tint.R, Tint.G, Tint.B, .22f));
+			Panel(LeftX - 12.f * U, RY - 3.f * U, 3.f * U, RowH - 2.f * U, Tint);
 		}
 		float X = LeftX;
 		if (Item.Chip.A > 0.f)
@@ -159,6 +191,14 @@ void AIceRunHUD::DrawPage(const AIceRunGameMode* Mode, float U)
 		const FLinearColor Colour = !Item.bEnabled ? FLinearColor(.5f, .55f, .6f, 1.f) : bAt ? Ink : Soft;
 		float LY = RY;
 		Line(Item.Label, X, LY, Colour, 1.02f * U, Medium);
+		if (Item.Meter >= 0.f)
+		{
+			// A stat bar across the middle of the row: 50 is the reference skater, marked.
+			const float BX = LeftX + LeftW * .42f, BW = LeftW * .42f, BY = RY + RowH * .42f;
+			Panel(BX, BY, BW, 5.f * U, FLinearColor(.19f, .26f, .31f, .9f));
+			Panel(BX, BY, BW * FMath::Clamp(Item.Meter, 0.f, 1.f), 5.f * U, FLinearColor(Tint.R, Tint.G, Tint.B, bAt ? 1.f : .8f));
+			Panel(BX + BW * .5f - .5f * U, BY - 3.f * U, 1.f * U, 11.f * U, FLinearColor(1.f, 1.f, 1.f, .45f));
+		}
 		if (!Item.Value.IsEmpty())
 		{
 			float VW = 0.f, VH = 0.f;
@@ -206,7 +246,7 @@ void AIceRunHUD::DrawPage(const AIceRunGameMode* Mode, float U)
 	if (!Page.RowsTitle.IsEmpty() && Page.Rows.Num() > 0)
 	{
 		SY += 14.f * U;
-		Line(Page.RowsTitle.ToUpper(), RightX, SY, Champagne, .8f * U, Medium);
+		Line(Page.RowsTitle.ToUpper(), RightX, SY, Tint, .8f * U, Medium);
 		for (const AIceRunGameMode::FMenuRow& Row : Page.Rows)
 		{
 			if (SY > H - 60.f * U)
@@ -314,10 +354,40 @@ void AIceRunHUD::DrawHUD()
 		Paragraph(Mode->Notice(), Margin, Y, Canvas->ClipX - 2 * Margin, Warning, 1.1f * U, Medium);
 		return;
 	}
+	if (Mode->InstantReplay().Active())
+	{
+		// The replay has the whole screen, over a menu if it was started from one.
+		DrawReplay(Mode, U);
+		return;
+	}
+	if (Mode->PhotoMode())
+	{
+		// main.gd photo mode: a clean frame, with only the toast (the controls, then what was saved), centred at the top.
+		const FString Toast = Mode->PhotoToast();
+		if (!Toast.IsEmpty())
+		{
+			const float Scale = 1.0f * U;
+			float W = 0.f, H = 0.f;
+			Canvas->StrLen(Medium, Toast, W, H);
+			FCanvasTextItem Item(FVector2D((Canvas->ClipX - W * Scale) * .5f, 40.f * U), FText::FromString(Toast), Medium, Ink);
+			Item.Scale = FVector2D(Scale, Scale);
+			Item.bOutlined = true;
+			Item.OutlineColor = FLinearColor(0.03f, 0.06f, 0.1f, .9f);
+			Canvas->DrawItem(Item);
+		}
+		return;
+	}
 	if (Mode->Paused())
 	{
 		// A menu page is the whole screen's words; the skating readouts wait underneath.
 		DrawPage(Mode, U);
+		return;
+	}
+	FVector CeremonyFocus;
+	if (Mode->PodiumFocus(CeremonyFocus))
+	{
+		// Kiss & Cry and the podium own the whole frame: no gameplay meters or balance bar over the athletes.
+		ResultReveal(Mode, U);
 		return;
 	}
 	const FIceState& S = F.State;
@@ -334,8 +404,6 @@ void AIceRunHUD::DrawHUD()
 	{
 		Move += FString::Printf(TEXT("   ·   COMBINATION %s"), *F.Combo);
 	}
-	Line(Move, Margin, Y, Ink, 1.25f * U, Large);
-	Line(FString::Printf(TEXT("Left %s   ·   Right %s"), *F.Edge[0], *F.Edge[1]), Margin, Y, Soft, 1.05f * U, Medium);
 	FString Technical = FString::Printf(TEXT("Jump TES %.2f"), F.Technical);
 	if (F.SpinLevel >= 0)
 	{
@@ -353,14 +421,38 @@ void AIceRunHUD::DrawHUD()
 		// main.gd: the pairs score and how much of it you skated in unison.
 		Technical = FString::Printf(TEXT("Pairs %d   ·   unison %.0f%%"), int32(Num(Pairs, TEXT("score"))), Num(Pairs, TEXT("sync")) * 100.0);
 	}
-	Line(Technical, Margin, Y, Champagne, 1.05f * U, Medium);
-	Meters(F, Margin, Y, U);
+	FString LastJump;
 	const TSharedPtr<FJsonObject> Landed = Obj(Raw, TEXT("jump"));
 	if (Landed.IsValid())
 	{
 		bool bClean = false;
 		Landed->TryGetBoolField(TEXT("clean"), bClean);
-		Line(FString::Printf(TEXT("Last jump: %s, %.2f rev, %s"), *Str(Landed, TEXT("kind")), Num(Landed, TEXT("rotations")), bClean ? TEXT("clean") : TEXT("not clean")), Margin, Y, Soft, .95f * U, Medium);
+		LastJump = FString::Printf(TEXT("Last jump: %s, %.2f rev, %s"), *Str(Landed, TEXT("kind")), Num(Landed, TEXT("rotations")), bClean ? TEXT("clean") : TEXT("not clean"));
+	}
+	// broadcast.gd plate() (0c007e0): the readout sits on an ink plate, as YOUR LINE does, so the
+	// boards' rail and bright ice never run through the spin level or the scores. Measured, then drawn.
+	{
+		const float Top = Y;
+		float Height = 0.f;
+		MeasuredRight = Margin;
+		for (const bool bDraw : {false, true})
+		{
+			bMeasuring = !bDraw;
+			if (bDraw)
+			{
+				const float PlateX = Margin - ReadoutInset * U, PlateW = MeasuredRight - Margin + 2.f * ReadoutInset * U;
+				Panel(PlateX, Top - 10.f * U, PlateW, Height + 18.f * U, ReadoutPlate);
+				Panel(PlateX, Top - 10.f * U, PlateW, 2.f * U, ReadoutEdge);
+			}
+			Y = Top;
+			Line(Move, Margin, Y, Ink, 1.25f * U, Large);
+			Line(FString::Printf(TEXT("Left %s   ·   Right %s"), *F.Edge[0], *F.Edge[1]), Margin, Y, Soft, 1.05f * U, Medium);
+			Line(Technical, Margin, Y, Champagne, 1.05f * U, Medium);
+			Meters(F, Margin, Y, U);
+			Line(LastJump, Margin, Y, Soft, .95f * U, Medium);
+			Height = Y - Top;
+		}
+		bMeasuring = false;
 	}
 
 	// Top right: what is being skated, on what, through which camera, and the clock.
@@ -397,7 +489,7 @@ void AIceRunHUD::DrawHUD()
 		const int32 Count = Routine->TryGetArrayField(TEXT("sequence"), Sequence) ? Sequence->Num() : 0;
 		if (Index < Count)
 		{
-			Title = (*Sequence)[Index]->AsString();
+			Title = Mode->ElementTitle((*Sequence)[Index]->AsString());
 			Tip = Str(Routine, TEXT("how"));
 			Progress = FString::Printf(TEXT("%02d / %02d    ·    %s"), Index + 1, Count, *Str(Routine, TEXT("title")));
 			// On its music: when this element's bar comes round, and how the last one went (main.gd cue_line; shown, not scored).
@@ -435,8 +527,14 @@ void AIceRunHUD::DrawHUD()
 	{
 		const TSharedPtr<FJsonObject> Rookie = Obj(Raw, TEXT("rookie"));
 		Title = Str(Rookie, TEXT("title"));
-		Tip = Str(Rookie, TEXT("hint"));
-		Progress = FString::Printf(TEXT("%d / 8 gates · %d clean"), int32(Num(Rookie, TEXT("index"))), int32(Num(Rookie, TEXT("cleared"))));
+		// main.gd update_hud: the rings' colours explained, and what the next gate asks for.
+		Tip = Str(Rookie, TEXT("hint")) + TEXT("\nBlue ring: carve · amber ring: jump.");
+		const int32 GateIndex = int32(Num(Rookie, TEXT("index")));
+		bool bJumpGate = false;
+		const TSharedPtr<FJsonObject> RookieTarget = Obj(Rookie, TEXT("target"));
+		if (RookieTarget.IsValid()) RookieTarget->TryGetBoolField(TEXT("jump"), bJumpGate);
+		const TCHAR* GateLabel = GateIndex >= 8 ? TEXT("COURSE COMPLETE") : bJumpGate ? TEXT("JUMP GATE") : TEXT("CARVE GATE");
+		Progress = FString::Printf(TEXT("%d / 8 gates · %d clean\nNEXT · %s"), GateIndex, int32(Num(Rookie, TEXT("cleared"))), GateLabel);
 	}
 	else if (F.Mode == TEXT("timed"))
 	{
@@ -444,6 +542,35 @@ void AIceRunHUD::DrawHUD()
 		Title = TEXT("Follow the lights");
 		Tip = TEXT("Carve toward the next marker. Push through the curve and keep your line.");
 		Progress = FString::Printf(TEXT("%d lights · %d points"), int32(Num(Run, TEXT("collected"))), int32(Num(Run, TEXT("score"))));
+	}
+	else if (F.Mode == TEXT("circuit"))
+	{
+		const TSharedPtr<FJsonObject> Circuit = Obj(Raw, TEXT("circuit"));
+		const double Charge = Num(Circuit, TEXT("charge"), 25.0);
+		bool bOverload = false;
+		if (Circuit.IsValid()) Circuit->TryGetBoolField(TEXT("overloaded"), bOverload);
+		Title = Str(Circuit, TEXT("title"));
+		Tip = Str(Circuit, TEXT("hint"));
+		Progress = FString::Printf(TEXT("BUS CHARGE %.0f%%%s   ·   %d / %d nodes   ·   %d pts"),
+			Charge,
+			bOverload ? TEXT("  ⚡ VOLTAGE OVERLOAD") : TEXT(""),
+			int32(Num(Circuit, TEXT("cleared"))),
+			FMath::Max(8, int32(Num(Circuit, TEXT("total"), 8.0))),
+			int32(Num(Circuit, TEXT("score"))));
+		Cue = Str(Circuit, TEXT("message"));
+	}
+	else if (F.Mode == TEXT("aurora"))
+	{
+		const TSharedPtr<FJsonObject> Aurora = Obj(Raw, TEXT("aurora"));
+		const FString RefName = Str(Aurora, TEXT("reference"));
+		Title = Str(Aurora, TEXT("title"));
+		Tip = Str(Aurora, TEXT("hint"));
+		Progress = FString::Printf(TEXT("%d / %d star gates   ·   %d pts   ·   %s"),
+			int32(Num(Aurora, TEXT("cleared"))),
+			FMath::Max(8, int32(Num(Aurora, TEXT("total"), 8.0))),
+			int32(Num(Aurora, TEXT("score"))),
+			RefName.IsEmpty() ? TEXT("Constellation partner") : *RefName);
+		Cue = Str(Aurora, TEXT("message"));
 	}
 	else if (F.Mode == TEXT("free"))
 	{
@@ -460,25 +587,50 @@ void AIceRunHUD::DrawHUD()
 			}
 		}
 		Progress = FString::Printf(TEXT("%02d / 07  practice elements"), Learned);
+		const TSharedPtr<FJsonObject> GhostObj = Obj(Raw, TEXT("ghost"));
+		if (GhostObj.IsValid())
+		{
+			Cue = FString::Printf(TEXT("AI Ghost  ·  %s"), *Str(GhostObj, TEXT("name")));
+		}
 	}
 	if (S.bFallen && !F.bFinished)
 	{
 		Title = TEXT("Find your feet.");
 		Tip = TEXT("A fall is part of skating. ") + F.Recover;
 	}
-	const float Width = FMath::Min(Canvas->ClipX - 2 * Margin, 980.f * U);
+	const float Width = FMath::Min(Canvas->ClipX * .34f, 520.f * U);
 	const TSharedPtr<FJsonObject> Tutorial = Obj(Raw, TEXT("tutorial"));
 	if (Tutorial.IsValid() && !F.bFinished)
 	{
 		TutorialCard(Tutorial, U);
 	}
-	else
+	else if (!Title.IsEmpty() || !Tip.IsEmpty() || !Progress.IsEmpty() || !Cue.IsEmpty())
 	{
-		float BY = Canvas->ClipY - Margin - 150.f * U;
-		Line(Title, Margin, BY, Ink, 1.3f * U, Large);
-		Paragraph(Tip, Margin, BY, Width, Soft, 1.0f * U, Medium);
-		Line(Progress, Margin, BY, Champagne, .95f * U, Medium);
-		Line(Cue, Margin, BY, Ink, .95f * U, Medium);
+		// Measure first, then paint a translucent scrim so bottom-left coach/routine text stays legible over bright ice.
+		float Height = 0.f;
+		for (const bool bDraw : {false, true})
+		{
+			bMeasuring = !bDraw;
+			const float Top = bDraw ? Canvas->ClipY - Margin - 40.f * U - Height : 0.f;
+			if (bDraw)
+			{
+				Panel(Margin - 14.f * U, Top - 12.f * U, Width + 28.f * U, Height + 20.f * U, FLinearColor(.02f, .04f, .07f, .72f));
+				Panel(Margin - 14.f * U, Top - 12.f * U, Width + 28.f * U, 2.f * U, Champagne);
+			}
+			float BY = Top;
+			Line(Title, Margin, BY, Ink, 1.3f * U, Large);
+			Paragraph(Tip, Margin, BY, Width, Soft, 1.0f * U, Medium);
+			// Line by line, keeping each line's own spacing (the rookie's "NEXT ·" sits under its count).
+			TArray<FString> ProgressLines;
+			Progress.ParseIntoArray(ProgressLines, TEXT("\n"), false);
+			for (const FString& ProgressLine : ProgressLines)
+			{
+				Line(ProgressLine, Margin, BY, Champagne, .95f * U, Medium);
+			}
+			Line(Cue, Margin, BY, Ink, .95f * U, Medium);
+			Height = BY - Top;
+		}
+		bMeasuring = false;
 	}
 
 	// game/choreo.ts names each animation as it begins (an exit, a fall, a rise, the bow): a caption above the balance meter.
@@ -490,24 +642,30 @@ void AIceRunHUD::DrawHUD()
 		float CY = Canvas->ClipY - 104.f * U;
 		Line(Mode->Caption(), (Canvas->ClipX - CW * .85f * U) * .5f, CY, FLinearColor(Champagne.R, Champagne.G, Champagne.B, Fade), .85f * U, Medium);
 	}
-	// The instant replay's mark, top centre, while it plays.
-	if (!Mode->HighlightLabel().IsEmpty())
+	const TSharedPtr<FJsonObject>* IntroObj = nullptr;
+	if (Raw.IsValid() && Raw->TryGetObjectField(TEXT("intro"), IntroObj) && IntroObj->IsValid())
 	{
-		const FString Mark = TEXT("REPLAY   ·   ") + Mode->HighlightLabel();
-		float MW = 0.f, MH = 0.f;
-		Canvas->StrLen(Medium, Mark, MW, MH);
-		const float MX = (Canvas->ClipX - MW * .95f * U) * .5f;
-		Panel(MX - 14.f * U, 58.f * U, MW * .95f * U + 28.f * U, 30.f * U, FLinearColor(.5f, .08f, .06f, .78f));
-		float MY = 62.f * U;
-		Line(Mark, MX, MY, Ink, .95f * U, Medium);
-	}
-	// The kiss and cry: after the bow, the program's scores revealed a line at a time.
-	if (Mode->RevealTime() >= 0.0)
-	{
-		ScoresReveal(Mode, F, U);
+		const TSharedPtr<FJsonObject> Who = Obj(Raw, TEXT("who"));
+		const TSharedPtr<FJsonObject> IntroRoutine = Obj(Raw, TEXT("routine"));
+		const FString SkaterTitle = Who.IsValid() && !Str(Who, TEXT("name")).IsEmpty() ? Str(Who, TEXT("name")) : TEXT("Your career skater");
+		const FString ProgramDetail = IntroRoutine.IsValid() && !Str(IntroRoutine, TEXT("title")).IsEmpty() ? Str(IntroRoutine, TEXT("title")) : TEXT("Your program");
+		const FString Hint = TEXT("A  Begin");
+		float TW = 0.f, TH = 0.f, DW = 0.f, DH = 0.f, HW = 0.f, HH = 0.f;
+		Canvas->StrLen(Large, SkaterTitle, TW, TH);
+		Canvas->StrLen(Medium, ProgramDetail, DW, DH);
+		Canvas->StrLen(Medium, Hint, HW, HH);
+		const float PW = FMath::Max(360.f * U, FMath::Max(TW * 1.25f, FMath::Max(DW * .85f, HW * .75f)) * U + 44.f * U);
+		const float PH = (TH * 1.25f + DH * .85f + HH * .75f) * 1.15f * U + 28.f * U;
+		const float PX = (Canvas->ClipX - PW) * .5f, PY = 96.f * U;
+		Panel(PX, PY, PW, PH, FLinearColor(.035f, .065f, .10f, .9f));
+		Panel(PX, PY, PW, 2.f * U, Champagne);
+		float AY = PY + 12.f * U;
+		Line(SkaterTitle, PX + 22.f * U, AY, Champagne, 1.25f * U, Large);
+		Line(ProgramDetail, PX + 22.f * U, AY, Ink, .85f * U, Medium);
+		Line(Hint, PX + 22.f * U, AY, Soft, .75f * U, Medium);
 	}
 	// main.gd's broadcast plate: TAKE THE ICE, CLEAN LANDING, FIND YOUR EDGE, for three and a half seconds.
-	if (Mode->AnnouncementLeft() > 0.0 && !Mode->AnnouncementTitle().IsEmpty())
+	else if (Mode->AnnouncementLeft() > 0.0 && !Mode->AnnouncementTitle().IsEmpty())
 	{
 		const float Fade = FMath::Clamp(float(Mode->AnnouncementLeft()) / .4f, 0.f, 1.f);
 		// Sized to its words: a title and a detail line, with a margin round them.
@@ -534,13 +692,27 @@ void AIceRunHUD::DrawHUD()
 			Line(FString::Printf(TEXT("%+.0f"), Marks[J]), TX + 4.f * U, NY, FLinearColor(1.f, 1.f, 1.f, Fade), .65f * U, Medium);
 		}
 	}
+	const TSharedPtr<FJsonObject> PilotPad = Obj(Raw, TEXT("pilotPad"));
+	if (PilotPad.IsValid()) ComputerPad(PilotPad, U);
+	const TSharedPtr<FJsonObject> CommentaryCue = Obj(Raw, TEXT("commentary"));
+	if (CommentaryCue.IsValid()) Commentary(CommentaryCue, U);
+	ElementCard(Raw, U);
 	float NY = Canvas->ClipY - Margin - 20.f * U;
 	if (!Mode->Notice().IsEmpty())
 	{
 		float NoteY = Canvas->ClipY - Margin - 190.f * U;
 		Paragraph(Mode->Notice(), Margin, NoteY, Width, Mode->Faulted() ? Warning : Soft, .95f * U, Medium);
 	}
-	const FString Keys = TEXT("Esc / Menu: lessons and more  ·  Tab setup  ·  M mode  ·  R restart  ·  V camera  ·  F9 save replay  ·  F11 fullscreen");
+	if (Mode->InstantReplay().ReadyLeft() > 0.0 && !F.bFinished)
+	{
+		// broadcast.gd: a clean landing's highlight is ready, for a few seconds.
+		const float RW = 312.f * U, RX = Canvas->ClipX - RW - 32.f * U, RY = 76.f * U;
+		Panel(RX, RY, RW, 30.f * U, FLinearColor(.02f, .03f, .05f, .82f));
+		Panel(RX, RY, RW, 2.f * U, Champagne);
+		float TY = RY + 7.f * U;
+		Line(TEXT("HIGHLIGHT READY  ·  PRESS F9 FOR REPLAY"), RX + 12.f * U, TY, Champagne, .72f * U, Medium);
+	}
+	const FString Keys = TEXT("Esc / Menu: lessons and more  ·  Tab setup  ·  M mode  ·  R restart  ·  V camera  ·  F9 instant replay  ·  F11 fullscreen");
 	float W = 0.f, H = 0.f;
 	Canvas->StrLen(Medium, Keys, W, H);
 	Line(Keys, Canvas->ClipX - Margin - W * .85f * U, NY, FLinearColor(.6f, .66f, .72f, 1.f), .85f * U, Medium);
@@ -548,77 +720,235 @@ void AIceRunHUD::DrawHUD()
 	RinkMap(Mode, F, U);
 }
 
-void AIceRunHUD::ScoresReveal(const AIceRunGameMode* Mode, const FIceFrame& F, float U)
+void AIceRunHUD::ElementCard(const TSharedPtr<FJsonObject>& Raw, float U)
 {
-	UFont* Large = GEngine->GetLargeFont();
-	UFont* Medium = GEngine->GetMediumFont();
-	const TSharedPtr<FJsonObject> Result = Obj(F.Raw, TEXT("result"));
-	const TSharedPtr<FJsonObject> Protocol = Obj(Result, TEXT("protocol"));
-	if (!Protocol.IsValid())
+	// broadcast.gd's element card. Every number was read from the solver by the bridge; the style words are authored (game/elementstats.ts STYLE_RULES).
+	const TSharedPtr<FJsonObject> Card = Obj(Raw, TEXT("elementCard"));
+	if (!Card.IsValid())
+	{
+		CardKey.Empty();
+		return;
+	}
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	const FString Key = FString::Printf(TEXT("%d:%d"), int32(Num(Card, TEXT("id"))), int32(Num(Card, TEXT("tick"))));
+	if (Key != CardKey)
+	{
+		CardKey = Key;
+		CardAt = Now;
+	}
+	const float Slide = .4f, Hold = 8.f;
+	const float Age = float(Now - CardAt);
+	if (Age >= Hold + 2.f * Slide)
 	{
 		return;
 	}
-	const double T = Mode->RevealTime();
-	const float Fade = FMath::Clamp(float(T) / .4f, 0.f, 1.f) * FMath::Clamp(float(AIceRunGameMode::RevealEnd - AIceRunGameMode::RevealStart - T) / .4f, 0.f, 1.f);
-	// On the right third, as a broadcast's lower third would sit, clear of her in the middle.
-	const float PW = 480.f * U, PH = 310.f * U;
-	const float PX = Canvas->ClipX - PW - 40.f * U, PY = Canvas->ClipY * .16f;
-	Panel(PX, PY, PW, PH, FLinearColor(.035f, .065f, .10f, .88f * Fade));
-	Panel(PX, PY, PW, 2.f * U, FLinearColor(Champagne.R, Champagne.G, Champagne.B, Fade));
-	auto Tone = [Fade](const FLinearColor& C, float Shown) { return FLinearColor(C.R, C.G, C.B, Fade * FMath::Clamp(Shown, 0.f, 1.f)); };
-	float Y = PY + 14.f * U;
-	Line(TEXT("THE SCORES"), PX + 24.f * U, Y, Tone(Champagne, 1.f), .9f * U, Medium);
-	Y += 6.f * U;
-	// AUTHORED: each line a beat after the last, as a broadcast reveals them.
-	struct FRow { const TCHAR* Name; double Value; double At; bool bBig; };
-	double Pcs = 0.0;
-	const bool bPcs = Protocol->TryGetNumberField(TEXT("pcs"), Pcs);
-	const TSharedPtr<FJsonObject> Components = Obj(Protocol, TEXT("components"));
-	const FRow Rows[] = {
-		{TEXT("Technical elements"), Num(Protocol, TEXT("tes")), .4, false},
-		{TEXT("Program components"), Pcs, 1.1, false},
-		{TEXT("    Composition"), Num(Components, TEXT("composition")), 1.3, false},
-		{TEXT("    Presentation"), Num(Components, TEXT("presentation")), 1.45, false},
-		{TEXT("    Skating skills"), Num(Components, TEXT("skatingSkills")), 1.6, false},
-		{TEXT("Deductions"), -FMath::Abs(Num(Protocol, TEXT("deductions"))), 1.8, false},
-		{TEXT("TOTAL"), Num(Protocol, TEXT("total")), 2.6, true},
-	};
-	for (const FRow& R : Rows)
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* Words = nullptr;
+	Card->TryGetArrayField(TEXT("rows"), Rows);
+	Card->TryGetArrayField(TEXT("style"), Words);
+	const int32 NRows = Rows ? Rows->Num() : 0;
+	const bool bWords = Words && Words->Num() > 0;
+	UFont* Large = GEngine->GetLargeFont();
+	UFont* Medium = GEngine->GetMediumFont();
+	float MW = 0.f, MH = 0.f;
+	Canvas->StrLen(Medium, TEXT("Ag"), MW, MH);
+	const float RowH = (MH * 1.15f + 4.f) * U;
+	const float W = 380.f * U, H = 56.f * U + NRows * RowH + (bWords ? MH * U * .85f * 1.15f + 20.f * U : 8.f * U);
+	float T = FMath::Clamp(Age / Slide, 0.f, 1.f);
+	if (Age > Hold + Slide)
 	{
-		if ((!bPcs && R.At == 1.1) || (!Components.IsValid() && R.At > 1.1 && R.At < 1.8))
+		T = FMath::Clamp((Hold + 2.f * Slide - Age) / Slide, 0.f, 1.f);
+	}
+	T = 1.f - FMath::Pow(1.f - T, 3.f);
+	const float X = Canvas->ClipX - W - 32.f * U + (1.f - T) * (W + 40.f * U);
+	const float Y0 = 96.f * U;
+	Panel(X, Y0, W, H, FLinearColor(.01f, .02f, .035f, .95f));
+	Panel(X, Y0, W, 2.f * U, Champagne);
+	float Y = Y0 + 8.f * U;
+	Line(Str(Card, TEXT("name")), X + 16.f * U, Y, Champagne, 1.f * U, Large);
+	const FString Call = Str(Card, TEXT("call"));
+	float CW = 0.f, CH = 0.f;
+	Canvas->StrLen(Medium, Call, CW, CH);
+	float CY = Y0 + 12.f * U;
+	Line(Call, X + W - 16.f * U - CW * 1.f * U, CY, Ink, 1.f * U, Medium);
+	Panel(X + 16.f * U, Y0 + 40.f * U, W - 32.f * U, 1.f * U, FLinearColor(.4f, .6f, .7f, .35f));
+	Y = Y0 + 48.f * U;
+	for (int32 I = 0; I < NRows; ++I)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Pair = nullptr;
+		if (!(*Rows)[I]->TryGetArray(Pair) || Pair->Num() < 2)
 		{
 			continue;
 		}
-		const float Shown = float((T - R.At) / .3);
-		const FString Value = FString::Printf(TEXT("%.2f"), R.Value);
-		float VW = 0.f, VH = 0.f;
-		Canvas->StrLen(R.bBig ? Large : Medium, Value, VW, VH);
-		const float Scale = R.bBig ? 1.25f * U : 1.f * U;
-		float LY = Y, RY = Y;
-		Line(R.Name, PX + 24.f * U, LY, Tone(R.bBig ? Champagne : Soft, Shown), Scale, R.bBig ? Large : Medium);
-		Line(Value, PX + PW - 24.f * U - VW * Scale, RY, Tone(R.bBig ? Champagne : Ink, Shown), Scale, R.bBig ? Large : Medium);
-		Y = FMath::Max(LY, RY) + 4.f * U;
+		const FString Label = (*Pair)[0]->AsString(), Value = (*Pair)[1]->AsString();
+		float VW = 0.f, VH = 0.f, RY = Y;
+		Canvas->StrLen(Medium, Value, VW, VH);
+		Line(Label, X + 16.f * U, RY, Soft, .75f * U, Medium);
+		Line(Value, X + W - 16.f * U - VW * 1.f * U, Y, Ink, 1.f * U, Medium);
+		Y += 4.f * U;
 	}
-	// Her place in the field, last.
-	const TArray<TSharedPtr<FJsonValue>>* Standings = nullptr;
-	if (Result->TryGetArrayField(TEXT("standings"), Standings) && Standings->Num() > 0)
+	if (bWords)
 	{
-		for (const TSharedPtr<FJsonValue>& V : *Standings)
+		float WX = X + 16.f * U;
+		for (const TSharedPtr<FJsonValue>& V : *Words)
 		{
-			bool bYou = false;
-			if (V->AsObject()->TryGetBoolField(TEXT("you"), bYou) && bYou)
+			const FString Word = V->AsString();
+			float TW = 0.f, TH = 0.f;
+			Canvas->StrLen(Medium, Word, TW, TH);
+			const float ChipW = TW * .85f * U + 14.f * U;
+			if (WX + ChipW > X + W - 12.f * U)
 			{
-				const int32 Place = int32(Num(V->AsObject(), TEXT("place")));
-				const TCHAR* Suffix = Place == 1 ? TEXT("st") : Place == 2 ? TEXT("nd") : Place == 3 ? TEXT("rd") : TEXT("th");
-				Y += 6.f * U;
-				Line(FString::Printf(TEXT("Currently %d%s of %d"), Place, Suffix, Standings->Num()), PX + 24.f * U, Y, Tone(Champagne, float((T - 3.2) / .3)), 1.05f * U, Medium);
+				break;
 			}
+			Panel(WX, Y + 4.f * U, ChipW, MH * U * .85f * 1.15f + 6.f * U, FLinearColor(Champagne.R, Champagne.G, Champagne.B, .18f));
+			float WY = Y + 7.f * U;
+			Line(Word, WX + 7.f * U, WY, Champagne, .85f * U, Medium);
+			WX += ChipW + 6.f * U;
 		}
 	}
 }
 
+
+void AIceRunHUD::ComputerPad(const TSharedPtr<FJsonObject>& Pad, float U)
+{
+	if (!Pad.IsValid())
+	{
+		return;
+	}
+	UFont* Medium = GEngine->GetMediumFont();
+	const float Scale = .82f * U;
+	const float Width = FMath::Min(Canvas->ClipX * .30f, 420.f * U);
+	auto Wrap = [this, Medium, Scale](const FString& Text, float MaxWidth)
+	{
+		TArray<FString> Words;
+		Text.ParseIntoArray(Words, TEXT(" "), true);
+		TArray<FString> Lines;
+		FString Current;
+		for (const FString& Word : Words)
+		{
+			const FString Candidate = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+			float W = 0.f, H = 0.f;
+			Canvas->StrLen(Medium, Candidate, W, H);
+			if (!Current.IsEmpty() && W * Scale > MaxWidth)
+			{
+				if (Lines.Num() + 1 >= 2)
+				{
+					Lines.Add(Current + TEXT("…"));
+					return Lines;
+				}
+				Lines.Add(Current);
+				Current = Word;
+			}
+			else
+			{
+				Current = Candidate;
+			}
+		}
+		if (!Current.IsEmpty()) Lines.Add(Current);
+		return Lines;
+	};
+	const TArray<FString> Doing = Wrap(Str(Pad, TEXT("doing")), Width - 32.f * U);
+	TArray<FString> Used;
+	const TCHAR* const Roles[] = {TEXT("A  push · get up"), TEXT("B  three-turn"), TEXT(""), TEXT("Y  spin"), TEXT(""), TEXT(""), TEXT("LT  left knee"), TEXT("RT  right knee"), TEXT(""), TEXT(""), TEXT("L3  toe · load"), TEXT("R3")};
+	const TArray<TSharedPtr<FJsonValue>>* Buttons = nullptr;
+	if (Pad->TryGetArrayField(TEXT("buttons"), Buttons))
+	{
+		for (int32 I : {0, 1, 3, 6, 7, 10, 11})
+		{
+			if (Buttons->IsValidIndex(I) && (*Buttons)[I]->AsNumber() > .05 && Roles[I][0] != 0) Used.Add(Roles[I]);
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Axes = nullptr;
+	if (Pad->TryGetArrayField(TEXT("axes"), Axes) && Axes->IsValidIndex(0) && FMath::Abs(float((*Axes)[0]->AsNumber())) > .05)
+	{
+		Used.Insert(TEXT("Sticks  lean"), 0);
+	}
+	const FString Legend = Used.Num() == 0 ? TEXT("Hands off: the skater glides") : FString::Join(Used, TEXT("   ·   "));
+	const TArray<FString> LegendLines = Wrap(Legend, Width - 32.f * U);
+	const float Height = (72.f + (Doing.Num() + LegendLines.Num()) * 22.f) * U;
+	const float X = Canvas->ClipX - Width - 36.f * U;
+	const float Y = Canvas->ClipY - Height - 54.f * U;
+	Panel(X, Y, Width, Height, FLinearColor(.035f, .06f, .095f, .97f));
+	Panel(X, Y, Width, 4.f * U, FLinearColor(.40f, .82f, .77f, 1.f));
+	float At = Y + 18.f * U;
+	Line(TEXT("THE COMPUTER'S HANDS  ·  SIMULATION"), X + 16.f * U, At, FLinearColor(.40f, .82f, .77f, 1.f), .68f * U, Medium);
+	for (const FString& Text : Doing) Line(Text, X + 16.f * U, At, Ink, Scale, Medium);
+	At += 4.f * U;
+	for (const FString& Text : LegendLines) Line(Text, X + 16.f * U, At, Used.Num() > 0 ? Ink : Soft, .70f * U, Medium);
+}
+
+void AIceRunHUD::Commentary(const TSharedPtr<FJsonObject>& Cue, float U)
+{
+	if (!Cue.IsValid())
+	{
+		return;
+	}
+	const FString Text = Str(Cue, TEXT("text"));
+	const float Alpha = FMath::Clamp(float(Num(Cue, TEXT("alpha"), 1.0)), 0.f, 1.f);
+	if (Text.IsEmpty() || Alpha <= .02f)
+	{
+		return;
+	}
+	UFont* Medium = GEngine->GetMediumFont();
+	const float Scale = .78f * U;
+	const float SafeLeft = 412.f * U;
+	const float SafeRight = Canvas->ClipX - 230.f * U;
+	const float Width = FMath::Min(560.f * U, FMath::Max(320.f * U, SafeRight - SafeLeft));
+	auto Wrap = [this, Medium, Scale](const FString& Value, float MaxWidth)
+	{
+		TArray<FString> Words;
+		Value.ParseIntoArray(Words, TEXT(" "), true);
+		TArray<FString> Lines;
+		FString Current;
+		for (const FString& Word : Words)
+		{
+			const FString Candidate = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+			float W = 0.f, H = 0.f;
+			Canvas->StrLen(Medium, Candidate, W, H);
+			if (!Current.IsEmpty() && W * Scale > MaxWidth)
+			{
+				if (Lines.Num() + 1 >= 2)
+				{
+					Lines.Add(Current + TEXT("…"));
+					return Lines;
+				}
+				Lines.Add(Current);
+				Current = Word;
+			}
+			else
+			{
+				Current = Candidate;
+			}
+		}
+		if (!Current.IsEmpty()) Lines.Add(Current);
+		return Lines;
+	};
+	const TArray<FString> Lines = Wrap(Text, Width - 32.f * U);
+	if (Lines.Num() == 0)
+	{
+		return;
+	}
+	const FString Speaker = Str(Cue, TEXT("speakerName")).IsEmpty() ? TEXT("BOOTH") : Str(Cue, TEXT("speakerName")).ToUpper();
+	const FString Role = Str(Cue, TEXT("role")).ToUpper();
+	const FString Header = Role.IsEmpty() ? Speaker : Speaker + TEXT("  ·  ") + Role;
+	const bool bColour = Str(Cue, TEXT("speaker")) == TEXT("color");
+	const FLinearColor Accent = bColour ? FLinearColor(.49f, .77f, .85f, Alpha) : FLinearColor(Champagne.R, Champagne.G, Champagne.B, Alpha);
+	const float Height = (28.f + Lines.Num() * 17.f) * U;
+	const float X = FMath::Clamp(Canvas->ClipX * .5f - Width * .5f, SafeLeft, FMath::Max(SafeLeft, SafeRight - Width));
+	const float Y = FMath::Max(212.f * U, Canvas->ClipY * .65f - Height);
+	Panel(X, Y, Width, Height, FLinearColor(.035f, .065f, .10f, .9f * Alpha));
+	Panel(X, Y, Width, 2.f * U, Accent);
+	float At = Y + 10.f * U;
+	Line(Header, X + 16.f * U, At, Accent, .66f * U, Medium);
+	for (const FString& LineText : Lines) Line(LineText, X + 16.f * U, At, FLinearColor(Ink.R, Ink.G, Ink.B, Alpha), Scale, Medium);
+}
+
 void AIceRunHUD::Bar(float X, float Y, float W, float Fill, const FLinearColor& Color, float U)
 {
+	if (bMeasuring)
+	{
+		MeasuredRight = FMath::Max(MeasuredRight, X + W);
+	}
 	Panel(X, Y, W, 3.f * U, FLinearColor(.19f, .26f, .31f, .9f));
 	Panel(X, Y, W * FMath::Clamp(Fill, 0.f, 1.f), 3.f * U, Color);
 }
@@ -710,8 +1040,8 @@ void AIceRunHUD::RinkMap(const AIceRunGameMode* Mode, const FIceFrame& F, float 
 	// The plate, over the keys line at the bottom right.
 	const float Side = 170.f * U, PW = Side + 32.f * U, PH = Side + 48.f * U;
 	const float PX = Canvas->ClipX - 36.f * U - PW, PY = Canvas->ClipY - 36.f * U - 40.f * U - PH;
-	Panel(PX, PY, PW, PH, FLinearColor(.035f, .065f, .10f, .82f));
-	Panel(PX, PY, PW, 2.f * U, FLinearColor(.4f, .6f, .7f, .35f));
+	Panel(PX, PY, PW, PH, ReadoutPlate);
+	Panel(PX, PY, PW, 2.f * U, ReadoutEdge);
 	float TY = PY + 8.f * U;
 	Line(TEXT("YOUR LINE"), PX + 16.f * U, TY, Champagne, .7f * U, Medium);
 	// The rink from above, the same way round as the arena: sim x to the right, sim y up the screen.
@@ -754,6 +1084,55 @@ void AIceRunHUD::RinkMap(const AIceRunGameMode* Mode, const FIceFrame& F, float 
 			Stroke(P + FVector2D(D, 0), P + FVector2D(0, D), C, 1.5f * U);
 			Stroke(P + FVector2D(0, D), P + FVector2D(-D, 0), C, 1.5f * U);
 			Stroke(P + FVector2D(-D, 0), P + FVector2D(0, -D), C, 1.5f * U);
+		}
+	}
+	// Physical venue obstacles (stones/icebergs/piers/ICs) and Silicon Bus / Aurora Drift nodes on the mini-map.
+	const TSharedPtr<FJsonObject> Cat = Mode->CatalogObject();
+	if (Cat.IsValid())
+	{
+		const FString VenueNow = Str(F.Raw, TEXT("venue"));
+		const TArray<TSharedPtr<FJsonValue>>* Venues = nullptr;
+		if (Cat->TryGetArrayField(TEXT("venues"), Venues))
+		{
+			for (const TSharedPtr<FJsonValue>& VV : *Venues)
+			{
+				const TSharedPtr<FJsonObject> VObj = VV.IsValid() ? VV->AsObject() : nullptr;
+				if (!VObj.IsValid() || Str(VObj, TEXT("id")) != VenueNow) continue;
+				const TArray<TSharedPtr<FJsonValue>>* VStones = nullptr;
+				if (VObj->TryGetArrayField(TEXT("stones"), VStones))
+				{
+					for (const TSharedPtr<FJsonValue>& SV : *VStones)
+					{
+						const TSharedPtr<FJsonObject> SObj = SV->AsObject();
+						const FVector2D SP = At(FVector2D(Num(SObj, TEXT("x")), Num(SObj, TEXT("y"))));
+						const float SR = FMath::Max(2.5f * U, float(Num(SObj, TEXT("r"), 1.3) * Scale));
+						Canvas->K2_DrawPolygon(nullptr, SP, FVector2D(SR, SR), 12, FLinearColor(.78f, .84f, .90f, .52f));
+					}
+				}
+				break;
+			}
+		}
+		auto DrawCourseDots = [&](const TCHAR* CatKey, const TCHAR* FrameKey, const FLinearColor& DoneCol, const FLinearColor& AheadCol)
+		{
+			const TSharedPtr<FJsonObject> StateObj = Obj(F.Raw, FrameKey);
+			const TArray<TSharedPtr<FJsonValue>>* Nodes = nullptr;
+			if (!StateObj.IsValid() || !Cat->TryGetArrayField(CatKey, Nodes)) return;
+			const int32 CurIdx = int32(Num(StateObj, TEXT("index")));
+			for (int32 NI = 0; NI < Nodes->Num(); ++NI)
+			{
+				const TSharedPtr<FJsonObject> NObj = (*Nodes)[NI]->AsObject();
+				const FVector2D NP = At(FVector2D(Num(NObj, TEXT("x")), Num(NObj, TEXT("y"))));
+				const float NR = (NI == CurIdx ? 3.8f : 2.6f) * U;
+				Canvas->K2_DrawPolygon(nullptr, NP, FVector2D(NR, NR), 10, NI < CurIdx ? DoneCol : AheadCol);
+			}
+		};
+		if (F.Mode == TEXT("circuit"))
+		{
+			DrawCourseDots(TEXT("circuitNodes"), TEXT("circuit"), FLinearColor(.94f, .76f, .31f, .9f), FLinearColor(.27f, .96f, 1.f, .85f));
+		}
+		else if (F.Mode == TEXT("aurora"))
+		{
+			DrawCourseDots(TEXT("auroraGates"), TEXT("aurora"), FLinearColor(.36f, .95f, .78f, .9f), FLinearColor(.72f, .64f, 1.f, .85f));
 		}
 	}
 	// Where she is, and which way she faces.
@@ -802,4 +1181,172 @@ void AIceRunHUD::BalanceMeter(const TSharedPtr<FJsonObject>& B, const TSharedPtr
 	Canvas->StrLen(Medium, Label, LW, LH);
 	float LY = Y0 + H + 6.f * U;
 	Line(Label, Mid - LW * .8f * U * .5f, LY, Soft, .8f * U, Medium);
+}
+
+void AIceRunHUD::DrawReplay(const AIceRunGameMode* Mode, float U)
+{
+	const FIceInstantReplay& R = Mode->InstantReplay();
+	UFont* Medium = GEngine->GetMediumFont();
+	const float W = Canvas->ClipX, H = Canvas->ClipY, Bar = 56.f * U;
+	const FLinearColor Letterbox(.02f, .03f, .05f, .94f);
+	const FLinearColor Seam(Champagne.R, Champagne.G, Champagne.B, .55f);
+	Panel(0.f, 0.f, W, Bar, Letterbox);
+	Panel(0.f, H - Bar, W, Bar, Letterbox);
+	Panel(0.f, Bar - U, W, 2.f * U, Seam);
+	Panel(0.f, H - Bar - U, W, 2.f * U, Seam);
+	// The live red dot of a broadcast's replay bug, blinking.
+	const double Clock = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	const float Dot = .45f + .55f * FMath::Abs(FMath::Sin(float(Clock) * 3.8f));
+	Canvas->K2_DrawPolygon(nullptr, FVector2D(36.f * U, 28.f * U), FVector2D(5.5f * U, 5.5f * U), 16, FLinearColor(.95f, .22f, .22f, Dot));
+	const FString Bug = FString::Printf(TEXT("INSTANT REPLAY   ·   %s   ·   %s"), R.Paused() ? TEXT("PAUSED") : TEXT("0.32x SLOW-MO"), FIceInstantReplay::AngleName(R.Cut()));
+	float TW = 0.f, TH = 0.f;
+	Canvas->StrLen(Medium, Bug, TW, TH);
+	float Y = 28.f * U - TH * .9f * U * .5f;
+	Line(Bug, 50.f * U, Y, Ink, .9f * U, Medium);
+	// The highlight's title and detail, and the keys, in the lower bar above the scrubber.
+	const FString Title = R.Detail().IsEmpty() ? R.Title() : FString::Printf(TEXT("%s   /   %s"), *R.Title(), *R.Detail());
+	Y = H - Bar + 10.f * U;
+	Line(Title, 36.f * U, Y, Champagne, .95f * U, Medium);
+	const FString Keys = TEXT("SPACE / A PAUSE   ·   LEFT / RIGHT SCRUB   ·   V ANGLE   ·   ESC / B EXIT");
+	Canvas->StrLen(Medium, Keys, TW, TH);
+	Y = H - Bar + 12.f * U;
+	Line(Keys, W - 36.f * U - TW * .78f * U, Y, Soft, .78f * U, Medium);
+	const float Track = W - 72.f * U;
+	const float Progress = float(FMath::Clamp(R.Progress(), 0.0, 1.0));
+	Panel(36.f * U, H - 14.f * U, Track, 4.f * U, FLinearColor(1.f, 1.f, 1.f, .16f));
+	Panel(36.f * U, H - 14.f * U, Track * Progress, 4.f * U, Champagne);
+	Canvas->K2_DrawPolygon(nullptr, FVector2D(36.f * U + Track * Progress, H - 12.f * U), FVector2D(4.5f * U, 4.5f * U), 16, Ink);
+}
+
+void AIceRunHUD::ResultReveal(const AIceRunGameMode* Mode, float U)
+{
+	if (!Mode || !Mode->ResultRevealActive() || !Mode->Frame().Raw.IsValid())
+	{
+		return;
+	}
+	UFont* Large = GEngine->GetLargeFont();
+	UFont* Medium = GEngine->GetMediumFont();
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float PlateX = W * .06f, PlateW = W * .88f;
+	const float PlateH = 228.f * U;
+	const float PlateY = H - 40.f * U - PlateH;
+	const float Inset = 24.f * U;
+
+	const FLinearColor RevealInk(.051f, .094f, .145f, .96f);
+	const FLinearColor Gold(.851f, .737f, .518f, 1.f);
+	const FLinearColor Cyan(.486f, .773f, .847f, 1.f);
+	const FLinearColor Muted(.624f, .714f, .765f, 1.f);
+	const FLinearColor TrackBg(.188f, .259f, .310f, 1.f);
+	const FLinearColor PillBg(.125f, .204f, .278f, 1.f);
+
+	Panel(PlateX, PlateY, PlateW, PlateH, RevealInk);
+	Panel(PlateX, PlateY, PlateW, 2.5f * U, Gold);
+
+	const double ClockSec = Mode->KissCryClock();
+	const double RevealAt = Mode->KissCryMarksAt();
+	const bool bRevealed = ClockSec >= RevealAt;
+	const float Progress = bRevealed ? 1.f : FMath::Clamp(float(ClockSec / FMath::Max(RevealAt, .001)), 0.f, 1.f);
+
+	const TSharedPtr<FJsonObject> Result = Obj(Mode->Frame().Raw, TEXT("result"));
+	const TSharedPtr<FJsonObject> Protocol = Obj(Result, TEXT("protocol"));
+
+	float Y = PlateY + 18.f * U;
+	Line(bRevealed ? TEXT("KISS & CRY  /  YOUR MARKS") : TEXT("KISS & CRY  /  AWAITING THE MARKS"), PlateX + Inset, Y, Gold, .82f * U, Medium);
+
+	const float NameY = Y;
+	Line(Mode->AthleteDisplayName(), PlateX + Inset, Y, Ink, 1.35f * U, Large);
+
+	if (bRevealed && Result.IsValid())
+	{
+		FString PlaceText;
+		bool bComplete = true;
+		Result->TryGetBoolField(TEXT("complete"), bComplete);
+		if (!bComplete)
+		{
+			PlaceText = TEXT("UNFINISHED");
+		}
+		else
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Standings = nullptr;
+			if (Result->TryGetArrayField(TEXT("standings"), Standings))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *Standings)
+				{
+					const TSharedPtr<FJsonObject> Row = V.IsValid() ? V->AsObject() : nullptr;
+					bool bYou = false;
+					double PlaceVal = 0.0;
+					if (Row.IsValid() && Row->TryGetBoolField(TEXT("you"), bYou) && bYou && Row->TryGetNumberField(TEXT("place"), PlaceVal))
+					{
+						PlaceText = FString::Printf(TEXT("PLACE %02d"), int32(PlaceVal));
+						break;
+					}
+				}
+			}
+		}
+		if (!PlaceText.IsEmpty())
+		{
+			float PW = 0.f, PH = 0.f;
+			Canvas->StrLen(Large, PlaceText, PW, PH);
+			float PY = NameY + 2.f * U;
+			Line(PlaceText, PlateX + PlateW - Inset - PW * 1.1f * U, PY, Gold, 1.1f * U, Large);
+		}
+	}
+
+	Y += 8.f * U;
+	static const TCHAR* const Captions[4] = {
+		TEXT("TECHNICAL · TES"),
+		TEXT("COMPONENTS · PCS"),
+		TEXT("DEDUCTIONS"),
+		TEXT("SEGMENT TOTAL"),
+	};
+	FString Values[4] = {TEXT("—"), TEXT("—"), TEXT("—"), TEXT("—")};
+	if (bRevealed && Protocol.IsValid())
+	{
+		auto ScoreText = [&Protocol](const TCHAR* Key) -> FString
+		{
+			double V = 0.0;
+			return Protocol->TryGetNumberField(Key, V) && FMath::IsFinite(V) ? FString::Printf(TEXT("%.2f"), V) : TEXT("—");
+		};
+		Values[0] = ScoreText(TEXT("tes"));
+		double PcsVal = 0.0;
+		Values[1] = Protocol->TryGetNumberField(TEXT("pcs"), PcsVal) && FMath::IsFinite(PcsVal) ? FString::Printf(TEXT("%.2f"), PcsVal) : TEXT("Not available");
+		double DedVal = 0.0;
+		if (Protocol->TryGetNumberField(TEXT("deductions"), DedVal) && FMath::IsFinite(DedVal))
+		{
+			Values[2] = DedVal > 0.0 ? FString::Printf(TEXT("−%.2f"), DedVal) : FString::Printf(TEXT("%.2f"), DedVal);
+		}
+		Values[3] = ScoreText(TEXT("total"));
+	}
+
+	const float ColW = (PlateW - Inset * 2.f) / 4.f;
+	float MaxColBottom = Y;
+	for (int32 C = 0; C < 4; ++C)
+	{
+		float CY = Y;
+		const float CX = PlateX + Inset + ColW * float(C);
+		Line(Captions[C], CX, CY, Muted, .76f * U, Medium);
+		const bool bSmallPcs = (C == 1 && Values[1] == TEXT("Not available"));
+		Line(Values[C], CX, CY, C == 3 ? Gold : Ink, (bSmallPcs ? 1.0f : 1.55f) * U, Large);
+		MaxColBottom = FMath::Max(MaxColBottom, CY);
+	}
+
+	const float BarY = MaxColBottom + 8.f * U;
+	const float BarW = PlateW - Inset * 2.f;
+	Panel(PlateX + Inset, BarY, BarW, 3.5f * U, TrackBg);
+	Panel(PlateX + Inset, BarY, BarW * Progress, 3.5f * U, Cyan);
+
+	float FooterY = BarY + 14.f * U;
+	Line(bRevealed ? TEXT("A / Enter  ·  full results and jump protocol") : TEXT("With your coach  ·  A / Enter or B / Esc to skip"), PlateX + Inset, FooterY, Muted, .85f * U, Medium);
+
+	const FString ButtonText = bRevealed ? TEXT("Continue to results") : TEXT("Skip to results");
+	const float BtnW = 216.f * U, BtnH = 34.f * U;
+	const float BtnX = PlateX + PlateW - Inset - BtnW;
+	const float BtnY = BarY + 9.f * U;
+	Panel(BtnX, BtnY, BtnW, BtnH, PillBg);
+	Panel(BtnX, BtnY, BtnW, 1.5f * U, Gold);
+	Panel(BtnX, BtnY + BtnH - 1.5f * U, BtnW, 1.5f * U, Gold);
+	float BW = 0.f, BH = 0.f;
+	Canvas->StrLen(Medium, ButtonText, BW, BH);
+	float BY = BtnY + (BtnH - BH * .9f * U) * .5f;
+	Line(ButtonText, BtnX + (BtnW - BW * .9f * U) * .5f, BY, Ink, .9f * U, Medium);
 }

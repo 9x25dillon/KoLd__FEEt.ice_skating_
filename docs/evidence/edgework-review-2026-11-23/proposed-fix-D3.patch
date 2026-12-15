@@ -1,0 +1,14 @@
+--- a/games/ice-run-godot/scripts/main.gd
++++ b/games/ice-run-godot/scripts/main.gd
+@@ -610,9 +610,9 @@ func show_page(page: String) -> void:
+ 	playing = false
+ 	music.stream_paused = true
+ 	broadcast.hide()
+-	if same_page and prev_scroll > 0:
+-		menu_scroll.set_deferred("scroll_vertical",prev_scroll)
+ 	call_deferred("focus_menu")
++	if same_page and prev_scroll > 0:
++		menu_scroll.set_deferred("scroll_vertical",prev_scroll)
+ 	if page == "home":
+ 		clear_menu("Your time on the ice", "One rink. Every edge. A season to make your own.")
+ 		if can_resume():

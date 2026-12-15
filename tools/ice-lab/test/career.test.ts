@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
   CareerState, Choreography, CAREER_EVENTS, HYPE_FLOW_BONUS_MAX, TECHNICAL_XP_PER_POINT, SPIN_LEVEL_XP,
-  STEP_LEVEL_XP, EVENT_FLOORS, JUMP_TURN, LESSON_XP, START_WEEKS, WEEKS_PER_TIER, validPlan,
+  STEP_LEVEL_XP, EVENT_FLOORS, SEASONS, SEASON_ONE_FINALE, seasonOf, seasonEnds, JUMP_TURN, FATIGUE_JUMP_FLOOR, jumpTurnFor, LESSON_XP, START_WEEKS, WEEKS_PER_TIER, validPlan,
 } from "../game/career.ts";
 import { RUST_PER_STEP, RUST_TURN, landingFamily } from "../game/training.ts";
 import { AIR_TURN } from "../game/tutorial.ts";
@@ -129,7 +129,7 @@ test("career unlocks sequentially and pays only improved medals, once", () => {
   // re-spaced on 2026-11-02 (statCap 0), so none of the remaining four events
   // can award: they are blocked by stats, not sequence.
   for (const event of CAREER_EVENTS.slice(1)) c.award(finish(event));
-  assert.deepEqual(c.medals, [3, 0, 0, 0, 0]);
+  assert.deepEqual(c.medals, [3, ...Array(CAREER_EVENTS.length - 1).fill(0)]);
   assert.equal(c.statCap, 0); assert.equal(c.unlocked, 0);
   assert.equal(c.profile.xp, 450, "450 for event 0's climb to gold; the stat gate allowed nothing more");
 });
@@ -403,12 +403,12 @@ test("stats gate progression independent of medals: a neutral profile holds at r
 test("training raises overall past an event floor and lifts the stat gate", () => {
   const c = new CareerState();
   c.profile = { ...c.profile, xp: 100000 };
-  // Five edge points (five weeks): 51.40, past Jump showcase's 51.35 and short of Regional's 51.9.
+  // Five edge points (five weeks): 51.20, past Jump showcase's 51.15 and short of Regional's 51.65 (weights of 2026-11-23).
   c.weeks = 5;
   for (let i = 0; i < 5; i++) c.train("edgeControl");
   assert.ok(overall(c.profile) >= EVENT_FLOORS[2] && overall(c.profile) < EVENT_FLOORS[3], `overall ${overall(c.profile)}`);
   assert.equal(c.statCap, 2);
-  assert.equal(CAREER_EVENTS.length, TIERS.length, "the five events and the five tiers are the same ladder");
+  assert.equal(SEASONS[0].last + 1, TIERS.length, "season one's five events and the five tiers are the same ladder");
   assert.equal(EVENT_FLOORS.length, CAREER_EVENTS.length);
 });
 
@@ -433,24 +433,24 @@ test("the whole ladder can be reached: silver alone pays for every floor, bronze
     assert.equal(c.unlocked >= i, true, `event ${i} opens (overall ${overall(c.profile)}, ${c.profile.xp} XP)`);
     assert.equal(c.award(finish(CAREER_EVENTS[i], 1)), 300);
   }
-  assert.deepEqual(c.medals, [2, 2, 2, 2, 2]);
+  assert.deepEqual(c.medals, CAREER_EVENTS.map(() => 2));
 });
 
 test("a save holding more XP than five medals still loads: bonuses are real XP", () => {
   const c = new CareerState();
-  c.medals = [3, 3, 0, 0, 0];
+  c.medals = [3, 3, ...Array(CAREER_EVENTS.length - 2).fill(0)];
   c.profile = { ...c.profile, xp: 2600 };
   const back = CareerState.restore(c.serialize());
   assert.equal(back.profile.xp, 2600, "a career was wiped on load past 2,250 XP");
-  assert.deepEqual(back.medals, [3, 3, 0, 0, 0]);
+  assert.deepEqual(back.medals, c.medals);
 });
 
 test("a closed event says why, and which gate", () => {
   const c = new CareerState();
   assert.equal(c.lockReason(0), "");
   assert.match(c.lockReason(1), /medal/);
-  c.medals = [1, 1, 0, 0, 0];
-  assert.match(c.lockReason(2), /Needs overall 51\.35; you are at 50\.00/);
+  c.medals = [1, 1, ...Array(CAREER_EVENTS.length - 2).fill(0)];
+  assert.match(c.lockReason(2), /Needs overall 51\.15; you are at 50\.00/);
   assert.match(c.lockReason(3), /medal/);
 });
 
@@ -530,7 +530,7 @@ test("silver alone can reach every floor and still keep both families sharp", ()
     c.award(finish(CAREER_EVENTS[i], 1));
   }
   assert.deepEqual(c.rust, { toe: 0, edge: 0 });
-  assert.deepEqual(c.medals, [2, 2, 2, 2, 2]);
+  assert.deepEqual(c.medals, CAREER_EVENTS.map(() => 2));
 });
 
 test("a plan must hold what its event asks, adds up to PLAN_EXTRA, and awards the same rung", () => {
@@ -574,4 +574,77 @@ test("weeks, rust, plans and best scores survive a save; a save from before them
   const kept = CareerState.restore(JSON.stringify(bad));
   assert.equal(kept.plans[1], null, "a plan that no longer fits falls back to the event's own");
   assert.deepEqual(kept.rust, { toe: 0, edge: 0 });
+});
+
+test("season two: five more events after season one's, its own floors, and a gala that places nobody", () => {
+  assert.deepEqual(SEASONS.map(x => [x.first, x.last]), [[0, 4], [5, 9]]);
+  assert.equal(CAREER_EVENTS.length, 10);
+  assert.deepEqual(CAREER_EVENTS.map((_, i) => seasonOf(i)), [1, 1, 1, 1, 1, 2, 2, 2, 2, 2]);
+  assert.deepEqual(CAREER_EVENTS.map((_, i) => seasonEnds(i)), [false, false, false, false, true, false, false, false, false, true]);
+  assert.equal(CAREER_EVENTS[SEASON_ONE_FINALE].id, "finale");
+  assert.equal(CAREER_EVENTS.filter(e => e.exhibition).map(e => e.id).join(), "gala");
+  // Senior lengths, data/segment-rules.csv: a short program of 160 s, a free skate of 240 s.
+  for (const e of CAREER_EVENTS.slice(5, 9)) assert.equal(e.seconds, e.segment === "free" ? 240 : 160, e.id);
+  // Each season-two floor sits just under what silver XP buys before it (measured 2026-11-11):
+  // 53.08, 53.64, 53.92, 54.48, 55.04.
+  for (let i = 1; i < EVENT_FLOORS.length; i++) assert.ok(EVENT_FLOORS[i] > EVENT_FLOORS[i - 1], `floor ${i} rises`);
+  assert.deepEqual(EVENT_FLOORS.slice(5), [52.6, 53.1, 53.35, 53.8, 54.3]);
+});
+
+test("a save from before season two keeps its season one and gains season two, unplayed", () => {
+  const c = new CareerState();
+  c.medals = [3, 2, 2, 1, 1, ...Array(5).fill(0)];
+  c.profile = { ...c.profile, xp: 900 };
+  c.setPlan(1, [...CAREER_EVENTS[1].routine, "spiral"]);
+  c.best[4] = 31.2;
+  const old = JSON.parse(c.serialize());
+  for (const k of ["medals", "plans", "timelines", "best"]) old[k] = old[k].slice(0, 5);
+  const back = CareerState.restore(JSON.stringify(old));
+  assert.deepEqual(back.medals, c.medals, "season one's medals survive");
+  assert.equal(back.profile.xp, 900);
+  assert.deepEqual(back.plans[1], [...CAREER_EVENTS[1].routine, "spiral"]);
+  assert.equal(back.best[4], 31.2);
+  assert.equal(back.best.length, CAREER_EVENTS.length);
+  assert.equal(back.medalCap, 5, "season two's first event is the next to earn");
+  // Any other length is still a broken save.
+  old.medals = [3, 2, 2];
+  assert.deepEqual(CareerState.restore(JSON.stringify(old)).medals, CAREER_EVENTS.map(() => 0));
+});
+
+test("the jump bar eases with the legs a jump took off with, never below a floor (owner, 2026-11-23)", () => {
+  assert.equal(jumpTurnFor(1), JUMP_TURN, "fresh legs: the full half turn");
+  assert.ok(Math.abs(jumpTurnFor(0.88) - 0.44) < 1e-9);
+  assert.ok(Math.abs(jumpTurnFor(0.7) - FATIGUE_JUMP_FLOOR) < 1e-9);
+  assert.equal(jumpTurnFor(0.2), FATIGUE_JUMP_FLOOR, "spent legs still cannot count a hop");
+  assert.equal(jumpTurnFor(NaN), JUMP_TURN, "no stamina reading: the full bar");
+});
+
+test("season two asks two jumps at most, and Nationals closes on a crossover and the pose (owner, decision 3, 2026-11-23)", () => {
+  // docs/reports/career-difficulty-2026-11-23.md: with the fatigue-eased bar, Nationals' third jump was the
+  // one required element that still stopped pilot runs, so it went, with the edge before it.
+  const jumps = (e: CareerEvent) => e.routine.filter(x => x === "jump").length;
+  assert.deepEqual(CAREER_EVENTS.slice(5).map(e => [e.id, jumps(e)]),
+    [["sectionals", 1], ["autumn-trophy", 2], ["northern-cup", 2], ["nationals", 2], ["gala", 0]]);
+  const nationals = CAREER_EVENTS.find(e => e.id === "nationals")!;
+  assert.deepEqual(nationals.routine.slice(-2), ["crossover", "pose"]);
+  // Each of season two's jumps still follows an edge: the pilot that measures BASELINE falls on a half
+  // turn straight out of a crossover (2026-11-11), so season two asks for none.
+  for (const e of CAREER_EVENTS.slice(5)) e.routine.forEach((x, k) => { if (x === "jump") assert.equal(e.routine[k - 1], "edge", `${e.id}, element ${k}`); });
+  // A player can still plan the third.
+  assert.ok(validPlan(nationals, [...nationals.routine, "edge", "jump"]));
+});
+
+test("a routine judges the legs from before take-off, not after the landing's cost", () => {
+  const skate = (turned: number) => {
+    const c = program("glide", "jump"), s = state();
+    c.sample(s, false, 3);
+    s.legs = 0.8; c.sample(s, false, .1);                                  // on the ice: bar 0.40
+    s.jump.phase = JUMP_PHASE.Air; s.legs = 0.75; c.sample(s, false, .1);  // take-off paid
+    s.jump.phase = JUMP_PHASE.None; s.legs = 0.6;                          // landed: bar would be 0.35
+    s.landed.tick = 1; s.landed.height = .3; s.landed.turned = turned; c.sample(s, false, .1);
+    return c.complete;
+  };
+  assert.equal(skate(0.41), true, "0.41 clears legs 0.8's 0.40");
+  assert.equal(skate(0.38), false, "0.38 does not, though the landed legs' 0.35 would let it");
+  assert.equal(skate(0.49), true);
 });

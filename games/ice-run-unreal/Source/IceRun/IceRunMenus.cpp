@@ -5,6 +5,7 @@
 // saved by host.mjs. The story is game/story.ts's, sent in the catalog.
 
 #include "IceRunGameMode.h"
+#include "IceRink.h"
 #include "IceRun.h"
 #include "IceSkater.h"
 #include "IceShotCamera.h"
@@ -98,6 +99,17 @@ namespace
 	}
 
 	int32 Wrap(int32 V, int32 N) { return N <= 0 ? 0 : ((V % N) + N) % N; }
+
+	/** Each mode's colour (IceRunModes.cpp has the same): career champagne, arcade coral, exhibition spotlight violet, creation teal. */
+	FLinearColor ModeAccent(const FString& Mode)
+	{
+		if (Mode == TEXT("arcade")) return FLinearColor::FromSRGBColor(FColor(0xf0, 0x74, 0x62));
+		if (Mode == TEXT("exhibition")) return FLinearColor::FromSRGBColor(FColor(0xae, 0x96, 0xf0));
+		if (Mode == TEXT("creation")) return FLinearColor::FromSRGBColor(FColor(0x66, 0xd0, 0xc4));
+		if (Mode == TEXT("circuit")) return FLinearColor::FromSRGBColor(FColor(0x3e, 0xf2, 0xff));
+		if (Mode == TEXT("aurora")) return FLinearColor::FromSRGBColor(FColor(0x5b, 0xf2, 0xc8));
+		return FLinearColor::FromSRGBColor(FColor(0xdb, 0xc2, 0x94));
+	}
 
 	/** The skater models tools/build_content.py imports, in main.gd's CHARACTERS order. */
 	struct FCharacter { const TCHAR* Key; const TCHAR* Name; };
@@ -226,12 +238,22 @@ void AIceRunGameMode::BuildPage(const FString& Id, FMenuPage& P)
 	else if (Id == TEXT("composer")) BuildComposer(P);
 	else if (Id == TEXT("wardrobe")) BuildWardrobe(P);
 	else if (Id == TEXT("design")) BuildDesign(P);
+	else if (Id == TEXT("skates")) BuildSkates(P);
 	else if (Id == TEXT("lessons")) BuildLessons(P);
 	else if (Id == TEXT("settings")) BuildSettings(P);
 	else if (Id == TEXT("result")) BuildResult(P);
 	else if (Id == TEXT("music")) BuildMusic(P);
 	else if (Id == TEXT("controller")) BuildController(P);
 	else if (Id == TEXT("gallery")) BuildGallery(P);
+	else if (Id == TEXT("arcade")) BuildArcade(P);
+	else if (Id == TEXT("exhibition")) BuildExhibition(P);
+	else if (Id == TEXT("creation")) BuildCreation(P);
+	else if (Id == TEXT("create")) BuildCreate(P);
+	else if (Id == TEXT("cast")) BuildCast(P);
+	else if (Id == TEXT("showcase")) BuildShowcase(P);
+	else if (Id == TEXT("dance")) BuildDance(P);
+	else if (Id == TEXT("newcareer")) BuildNewCareer(P);
+	else if (Id == TEXT("careerstyle")) BuildCareerStyle(P);
 	else BuildHome(P);
 	if (!PageNotice.IsEmpty())
 	{
@@ -288,6 +310,65 @@ void AIceRunGameMode::WearCostume()
 	}
 	CostumeIndex = Wrap(CostumeIndex, List.Num());
 	Skater->ApplyCostume(List[CostumeIndex]);
+	Skater->ApplySkates(SkatesLook);
+}
+
+// ── skates (game/skates.ts, through the bridge) ──────────────────────────────
+
+void AIceRunGameMode::WearSkates()
+{
+	if (Skater)
+	{
+		Skater->ApplySkates(SkatesLook);
+	}
+}
+
+void AIceRunGameMode::PickSkates(const TSharedPtr<FJsonObject>& Choice)
+{
+	SkatesChoice = Choice;
+	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetObjectField(TEXT("choice"), Choice);
+	SendOp(TEXT("skates"), Payload);
+	SavePreferences();
+}
+
+void AIceRunGameMode::BuildSkates(FMenuPage& P)
+{
+	const TSharedPtr<FJsonObject> Cat = Obj(Catalog, TEXT("skates"));
+	TSharedPtr<FJsonObject> Now = SkatesChoice.IsValid() ? MakeShared<FJsonObject>(*SkatesChoice) : MakeShared<FJsonObject>(*Obj(Cat, TEXT("default")));
+	P.Title = TEXT("Skates");
+	P.Subtitle = SkatesLook.IsValid() ? Str(SkatesLook, TEXT("name")) : FString(TEXT("Competition white"));
+	P.Story = TEXT("Boots, blade and laces from a list. They change how the skates look and nothing else: the physics, the scores and the replays are the same in any pair. The first skater model draws no laces of its own, and the Black Berserker keeps his own boots.");
+	const TArray<TSharedPtr<FJsonValue>>& Presets = Arr(Cat, TEXT("presets"));
+	P.Items.Add(Line(TEXT("Named skates   ◀  ▶"), TEXT(""), SkatesLook.IsValid() ? Str(SkatesLook, TEXT("description")) : FString(),
+		[this, Presets] { SkatesPreset++; if (Presets.Num() > 0) PickSkates(MakeShared<FJsonObject>(*Obj(At(Presets, Wrap(SkatesPreset, Presets.Num())), TEXT("choice")))); RebuildPage(); },
+		[this, Presets](int32 By) { SkatesPreset += By; if (Presets.Num() > 0) PickSkates(MakeShared<FJsonObject>(*Obj(At(Presets, Wrap(SkatesPreset, Presets.Num())), TEXT("choice")))); RebuildPage(); }));
+	static const TCHAR* PartKeys[5][2] = {{TEXT("boot"), TEXT("boots")}, {TEXT("finish"), TEXT("finishes")}, {TEXT("blade"), TEXT("blades")}, {TEXT("laces"), TEXT("laces")}, {TEXT("heel"), TEXT("heels")}};
+	for (int32 K = 0; K < 5; ++K)
+	{
+		const FString Part = PartKeys[K][0];
+		const TArray<TSharedPtr<FJsonValue>>& List = Arr(Cat, PartKeys[K][1]);
+		int32 At0 = 0;
+		for (int32 I = 0; I < List.Num(); ++I)
+		{
+			if (Str(List[I]->AsObject(), TEXT("id")) == Str(Now, *Part)) At0 = I;
+		}
+		const TSharedPtr<FJsonObject> Here = At(List, At0);
+		FString Title;
+		for (const TSharedPtr<FJsonValue>& V : Arr(Cat, TEXT("parts"))) if (Str(V->AsObject(), TEXT("id")) == Part) Title = Str(V->AsObject(), TEXT("title"));
+		auto Step = [this, Now, Part, List](int32 By)
+		{
+			if (List.Num() == 0) return;
+			int32 From = 0;
+			for (int32 I = 0; I < List.Num(); ++I) if (Str(List[I]->AsObject(), TEXT("id")) == Str(Now, *Part)) From = I;
+			TSharedRef<FJsonObject> Next = MakeShared<FJsonObject>(*Now);
+			Next->SetStringField(Part, Str(List[Wrap(From + By, List.Num())]->AsObject(), TEXT("id")));
+			PickSkates(Next);
+			RebuildPage();
+		};
+		P.Items.Add(Line(FString::Printf(TEXT("%s   ◀  %s  ▶"), *Title, *Str(Here, TEXT("name"))), TEXT(""),
+			Str(Here, TEXT("description")), [Step] { Step(1); }, Step));
+	}
 }
 
 void AIceRunGameMode::LoadSkaterModel()
@@ -328,11 +409,15 @@ void AIceRunGameMode::LoadPreferences()
 		SetupId = Setup == TEXT("none") ? FString() : Setup;
 	}
 	P->TryGetStringField(TEXT("steady"), SteadyChoice);
+	P->TryGetStringField(TEXT("danceStyle"), DanceStyle);
 	double V = 0;
 	if (P->TryGetNumberField(TEXT("assistance"), V)) Assistance = FMath::Clamp(V, .5, 1.0);
 	if (P->TryGetNumberField(TEXT("profile"), V)) ProfileIndex = FMath::Clamp(int32(V), 0, 3);
 	if (P->TryGetNumberField(TEXT("character"), V)) CharacterIndex = Wrap(int32(V), UE_ARRAY_COUNT(Characters));
 	if (P->TryGetNumberField(TEXT("costume"), V)) CostumeIndex = FMath::Max(0, int32(V));
+	// Optional: a save from before skates has none, and the bridge reads anything off the lists as today's look.
+	const TSharedPtr<FJsonObject>* Skates = nullptr;
+	if (P->TryGetObjectField(TEXT("skates"), Skates)) SkatesChoice = *Skates;
 	if (P->TryGetNumberField(TEXT("track"), V)) TrackIndex = FMath::Max(0, int32(V));
 	P->TryGetBoolField(TEXT("music"), bMusicOn);
 	P->TryGetBoolField(TEXT("rumble"), bRumbleOn);
@@ -341,6 +426,7 @@ void AIceRunGameMode::LoadPreferences()
 	{
 		StyleId = Style;
 	}
+	P->TryGetBoolField(TEXT("flashes"), bFlashesEnabled);
 	const TSharedPtr<FJsonObject>* Profile = nullptr;
 	if (P->TryGetObjectField(TEXT("controllerProfile"), Profile))
 	{
@@ -365,14 +451,17 @@ void AIceRunGameMode::SavePreferences() const
 	TSharedRef<FJsonObject> P = MakeShared<FJsonObject>();
 	P->SetStringField(TEXT("setup"), SetupId.IsEmpty() ? TEXT("none") : SetupId);
 	P->SetStringField(TEXT("steady"), SteadyChoice);
+	P->SetStringField(TEXT("danceStyle"), DanceStyle);
 	P->SetNumberField(TEXT("assistance"), Assistance);
 	P->SetNumberField(TEXT("profile"), ProfileIndex);
 	P->SetNumberField(TEXT("character"), CharacterIndex);
 	P->SetNumberField(TEXT("costume"), CostumeIndex);
+	if (SkatesChoice.IsValid()) P->SetObjectField(TEXT("skates"), SkatesChoice);
 	P->SetNumberField(TEXT("track"), TrackIndex);
 	P->SetBoolField(TEXT("music"), bMusicOn);
 	P->SetBoolField(TEXT("rumble"), bRumbleOn);
 	P->SetStringField(TEXT("style"), StyleId);
+	P->SetBoolField(TEXT("flashes"), bFlashesEnabled);
 	if (ControllerProfile.IsValid())
 	{
 		P->SetObjectField(TEXT("controllerProfile"), ControllerProfile);
@@ -400,29 +489,64 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	if (RunLive() && Latest.Mode != TEXT("free"))
 	{
 		P.Items.Add(Line(TEXT("Continue"), Latest.Mode, TEXT("Back onto the ice, where you left it."), [this] { CloseMenu(); }));
+		if (Replay.HasClip())
+		{
+			P.Items.Add(Line(TEXT("Instant replay"), TEXT("F9"), TEXT("The last highlight in slow motion, from the broadcast's cameras."), [this] { StartReplay(); }));
+		}
 		if (Obj(Latest.Raw, TEXT("tutorial")).IsValid())
 		{
 			P.Items.Add(Line(TEXT("Skip this step"), TEXT(""), TEXT("Earns no XP; the next step starts at once."), [this] { SendOp(TEXT("skipStep"), MakeShared<FJsonObject>()); CloseMenu(); }));
 		}
+		const TSharedPtr<FJsonObject>* Warm = nullptr;
+		if (Latest.Raw.IsValid() && Latest.Raw->TryGetObjectField(TEXT("warmup"), Warm))
+		{
+			P.Items.Add(Line(TEXT("Skip the warm-up"), TEXT(""), TEXT("The group leaves the ice and your program starts."), [this] { SendOp(TEXT("endWarmup"), MakeShared<FJsonObject>()); CloseMenu(); }));
+		}
+		P.Items.Add(Line(TEXT("Photo mode"), TEXT("F12 saves"), TEXT("Hold the ice still and frame your own shot."), [this] { EnterPhotoMode(); }));
 		P.Items.Add(Line(TEXT("Start it again"), TEXT(""), TEXT("From the first push."), [this] { StartRun(); CloseMenu(); }));
 	}
 	const TSharedPtr<FJsonObject> Career = CareerObject();
 	const int32 Unlocked = int32(Num(Career, TEXT("unlocked")));
 	const TSharedPtr<FJsonObject> Next = At(CatalogList(TEXT("events")), Unlocked);
-	P.Items.Add(Line(TEXT("The Season"), Str(Next, TEXT("title")), TEXT("Your first season: five events, a coach, and the skaters you'll be measured against. Train between them."), [this] { PushPage(TEXT("season")); }));
-	P.Items.Add(Line(TEXT("Lessons"), TEXT(""), TEXT("Trust the ice, the tutorial: balance, edges, getting where you mean to go, stops, the air. And a course for each setup's pad."), [this] { PushPage(TEXT("lessons")); }));
-	P.Items.Add(Line(TEXT("The Composer"), FString::Printf(TEXT("%d phrases"), Sequence.Num()), TEXT("Build your own program, phrase by phrase, and skate it."), [this] { PushPage(TEXT("composer")); }));
-	P.Items.Add(Line(RunLive() && Latest.Mode == TEXT("free") ? TEXT("Skate freely") : TEXT("Free skate"), TEXT(""), TEXT("Quiet ice. No judges, no clock; the practice list follows along."), [this]
+	// game/modes.ts MODES: the career first, as the main game; each mode in its own colour.
+	P.Items.Add(Header(TEXT("Play")));
+	FMenuItem Season = Line(TEXT("The Season   ·   Career"), Str(Next, TEXT("title")), Num(Career, TEXT("seasonNumber")) >= 2 ? TEXT("The main game. The Nationals season: sectionals, two internationals, Nationals at the Coliseum and its gala.") : TEXT("The main game. Your first season: five events, a coach, and the skaters you'll be measured against. Train between them."), [this] { PushPage(TEXT("season")); });
+	Season.Chip = ModeAccent(TEXT("career"));
+	P.Items.Add(Season);
+	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("modes")))
 	{
-		if (RunLive() && Latest.Mode == TEXT("free")) CloseMenu();
-		else StartMode(TEXT("free"));
-	}));
+		const TSharedPtr<FJsonObject> M = V->AsObject();
+		const FString Id = Str(M, TEXT("id"));
+		if (Id == TEXT("career")) continue;
+		FMenuItem Item = Line(Str(M, TEXT("title")), Str(M, TEXT("tagline")), Str(M, TEXT("blurb")), [this, Id] { PushPage(Id); });
+		Item.Chip = ModeAccent(Id);
+		P.Items.Add(Item);
+	}
+	P.Items.Add(Line(TEXT("The skaters"), TEXT("their stories"), TEXT("Where everyone in the field comes from, and what it made of them."), [this] { PushPage(TEXT("cast")); }));
+	P.Items.Add(Header(TEXT("More ice")));
+	P.Items.Add(Line(TEXT("Lessons"), TEXT(""), TEXT("Trust the ice, the tutorial: balance, edges, getting where you mean to go, stops, the air. And a course for each setup's pad."), [this] { PushPage(TEXT("lessons")); }));
+	P.Items.Add(Line(TEXT("The Composer"), FString::Printf(TEXT("%d phrases"), Sequence.Num()), TEXT("Build your own program, phrase by phrase, and skate it. Keep it in Creation to watch the computer skate it."), [this] { PushPage(TEXT("composer")); }));
+	if (RunLive() && Latest.Mode == TEXT("free"))
+	{
+		P.Items.Add(Line(TEXT("Skate freely"), TEXT(""), TEXT("Quiet ice. No judges, no clock; the practice list follows along."), [this] { CloseMenu(); }));
+		P.Items.Add(Line(TEXT("Photo mode"), TEXT("F12 saves"), TEXT("Hold the ice still and frame your own shot."), [this] { EnterPhotoMode(); }));
+	}
 	P.Items.Add(Line(TEXT("Pairs"), TEXT("with a partner"), TEXT("Skate with a partner the sim skates too: matching edges, hand in hand, a side-by-side spin, a supported lift, a final line together."),
 		[this] { bPairsChallenge = false; StartMode(TEXT("pairs")); }));
 	P.Items.Add(Line(TEXT("Pairs challenge"), TEXT("90 s"), TEXT("The pairs phrases against the clock."), [this] { bPairsChallenge = true; StartMode(TEXT("pairs")); }));
 	P.Items.Add(Line(TEXT("Rookie gates"), TEXT(""), TEXT("A curved lane of eight gates and two foam bars to jump."), [this] { StartMode(TEXT("rookie")); }));
 	P.Items.Add(Line(TEXT("Light course"), TEXT("90 s"), TEXT("Carve from light to light against the clock."), [this] { StartMode(TEXT("timed")); }));
+	FMenuItem BusItem = Line(TEXT("The Silicon Bus"), TEXT("circuit board"), TEXT("Skate as an electrical charge across a live emerald-and-gold motherboard: collect bus charge across capacitors and copper pads into Voltage Overload."), [this] { StartMode(TEXT("circuit")); });
+	BusItem.Chip = ModeAccent(TEXT("circuit"));
+	P.Items.Add(BusItem);
+	FMenuItem AuroraItem = Line(TEXT("Alaskan Aurora Night Lake"), TEXT("Northern Lights"), TEXT("Midnight black-glass ice beneath shimmering 3D ribbons of the Aurora Borealis: carve through eight star gates beside your hologram partner."), [this] { StartMode(TEXT("aurora")); });
+	AuroraItem.Chip = ModeAccent(TEXT("aurora"));
+	P.Items.Add(AuroraItem);
+	P.Items.Add(Line(TEXT("The Glacier Fjord"), TEXT("Arctic sea-ice"), TEXT("Free skate before a towering calving blue-ice glacier wall, flanked by sheer granite fjord cliffs and three sculpted blue icebergs."), [this] { StartFreeVenue(TEXT("glacier-fjord")); }));
+	P.Items.Add(Line(TEXT("Water Treatment Works"), TEXT("dusk basin"), TEXT("Free skate in a frozen settling basin at dusk: concrete walls, overhead catwalk piers, mixer pylon, frozen aerator, and sodium floodlights."), [this] { StartFreeVenue(TEXT("water-treatment")); }));
+	P.Items.Add(Line(TEXT("The Glacial Tarn"), TEXT("golden hour"), TEXT("Free skate on alpine black glass over deep glacial water, with three granite erratics and mountain ridges."), [this] { StartFreeVenue(TEXT("alpine-tarn")); }));
 	const TArray<TSharedPtr<FJsonObject>> Worn = Costumes();
+	P.Items.Add(Header(TEXT("You")));
 	P.Items.Add(Line(TEXT("Wardrobe"), Worn.IsValidIndex(CostumeIndex) ? Str(Worn[CostumeIndex], TEXT("name")) : FString(), TEXT("Your skater, your costume, and an atelier for three of your own."), [this] { PushPage(TEXT("wardrobe")); }));
 	P.Items.Add(Line(TEXT("Settings"), TEXT(""), TEXT("Setup, steadying hand, assistance, skater level, camera, display."), [this] { PushPage(TEXT("settings")); }));
 	P.Items.Add(Line(TEXT("Quit"), TEXT(""), TEXT("The career saves as you skate."), [this]
@@ -446,9 +570,13 @@ void AIceRunGameMode::BuildSeason(FMenuPage& P)
 	P.Title = TEXT("The Season");
 	P.Subtitle = FString::Printf(TEXT("%d XP   ·   %d training weeks   ·   overall %.1f"), int32(Num(Career, TEXT("xp"))), Weeks, Num(Career, TEXT("overall")));
 	const TArray<TSharedPtr<FJsonValue>>& Won = Arr(Career, TEXT("medals"));
+	// game/story.ts: each season's opening until a medal is won in it (game/career.ts SEASONS).
+	const int32 SeasonNow = FMath::Max(1, int32(Num(Career, TEXT("seasonNumber"))));
+	auto SeasonOf = [&Events](int32 I) { const TSharedPtr<FJsonObject> E = At(Events, I); return E.IsValid() && E->HasField(TEXT("season")) ? int32(Num(E, TEXT("season"))) : 1; };
 	bool bAny = false;
-	for (const TSharedPtr<FJsonValue>& M : Won) bAny |= M->AsNumber() > 0;
-	const TSharedPtr<FJsonObject> Season = Obj(Story, TEXT("season"));
+	for (int32 I = 0; I < Won.Num(); ++I) bAny |= SeasonOf(I) == SeasonNow && Won[I]->AsNumber() > 0;
+	const TArray<TSharedPtr<FJsonValue>>& Seasons = Arr(Story, TEXT("seasons"));
+	const TSharedPtr<FJsonObject> Season = Seasons.IsValidIndex(SeasonNow - 1) ? Seasons[SeasonNow - 1]->AsObject() : Obj(Story, TEXT("season"));
 	P.Story = !bAny ? Str(Season, TEXT("opening")) : Str(At(Chapters, FMath::Min(Unlocked, Chapters.Num() - 1)), TEXT("before"));
 	const TSharedPtr<FJsonObject> Coach = Obj(Story, TEXT("coach"));
 	if (Coach.IsValid())
@@ -459,12 +587,17 @@ void AIceRunGameMode::BuildSeason(FMenuPage& P)
 	{
 		P.Notes.Add(A->AsString());
 	}
-	P.Items.Add(Header(TEXT("Events")));
+	auto SeasonTitle = [&Seasons](int32 N)
+	{
+		const FString Title = Seasons.IsValidIndex(N - 1) ? Str(Seasons[N - 1]->AsObject(), TEXT("title")) : FString();
+		return Title.IsEmpty() ? FString::Printf(TEXT("Season %d"), N) : FString::Printf(TEXT("Season %d   ·   %s"), N, *Title);
+	};
 	const TArray<TSharedPtr<FJsonValue>>& Plans = Arr(Career, TEXT("plans"));
 	const TArray<TSharedPtr<FJsonValue>>& Locks = Arr(Career, TEXT("locks"));
 	for (int32 I = 0; I < Events.Num(); ++I)
 	{
 		const TSharedPtr<FJsonObject> E = At(Events, I);
+		if (I == 0 || SeasonOf(I) != SeasonOf(I - 1)) P.Items.Add(Header(SeasonTitle(SeasonOf(I))));
 		const int32 Medal = Won.IsValidIndex(I) ? int32(Won[I]->AsNumber()) : 0;
 		const FString Lock = Locks.IsValidIndex(I) ? Locks[I]->AsString() : FString();
 		TArray<FString> Program;
@@ -484,9 +617,22 @@ void AIceRunGameMode::BuildSeason(FMenuPage& P)
 	P.Items.Add(Header(TEXT("Between events")));
 	P.Items.Add(Line(TEXT("Training"), FString::Printf(TEXT("%d weeks"), Weeks), TEXT("Raise your stats with XP, drill the jumps that have gone rusty, rest what the falls have worn. Each costs a week; a better medal buys two."), [this] { PushPage(TEXT("training")); }));
 	const TSharedPtr<FJsonObject> Focus = At(CatalogList(TEXT("armFocus")), int32(Num(Career, TEXT("armFocus"))));
-	P.Items.Add(Line(TEXT("Skating style"), Str(Focus, TEXT("title")), TEXT("What your arms do most in competition: Function, Shared or Expression. Drills shrink the trade-off for the style you drill."), [this] { PushPage(TEXT("style")); }));
+	P.Items.Add(Line(TEXT("Arm focus"), Str(Focus, TEXT("title")), TEXT("What your arms do most in competition: Function, Shared or Expression. Drills shrink the trade-off for the style you drill."), [this] { PushPage(TEXT("style")); }));
+	{
+		const int32 StyleNow = int32(Num(Career, TEXT("style"), -1));
+		const TSharedPtr<FJsonObject> St = At(CatalogList(TEXT("styles")), StyleNow);
+		P.Items.Add(Line(TEXT("Skating style"), St.IsValid() ? Str(St, TEXT("title")) : TEXT("none"), TEXT("Power, Finesse, Technician or Endurance (game/styles.ts): each gives and costs. A week of drills brings more of its benefit."), [this] { PushPage(TEXT("careerstyle")); }));
+	}
+	P.Items.Add(Line(TEXT("Create a skater for a new career →"), TEXT(""), TEXT("An origin, a body, a style, a costume. Your current career is kept in a dated file, never lost."), [this]
+	{
+		SheetSlot = -1;
+		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+		O->SetStringField(TEXT("action"), TEXT("drop"));
+		SheetOp(O);
+		PushPage(TEXT("create"));
+	}));
 	P.Items.Add(Line(TEXT("Lessons"), FString::Printf(TEXT("+%d XP a step"), int32(Num(Catalog, TEXT("lessonXp")))), TEXT("Each new lesson step you pass pays XP toward training."), [this] { PushPage(TEXT("lessons")); }));
-	P.RowsTitle = TEXT("Season standings");
+	P.RowsTitle = FString::Printf(TEXT("Season %d standings"), SeasonNow);
 	for (const TSharedPtr<FJsonValue>& V : Arr(Career, TEXT("season")))
 	{
 		const TSharedPtr<FJsonObject> R = V->AsObject();
@@ -575,6 +721,50 @@ void AIceRunGameMode::BuildEvent(FMenuPage& P)
 		TimelineOp(Open);
 		PushPage(TEXT("music"));
 	}));
+	// CareerState.dances: this event's dance style, cycled best fit for its music first. Presentation only.
+	{
+		const TArray<TSharedPtr<FJsonValue>>& Dances = Arr(Career, TEXT("dances"));
+		const TArray<TSharedPtr<FJsonValue>>& EventTracks = Arr(Career, TEXT("eventTracks"));
+		const TArray<TSharedPtr<FJsonValue>>& Fits = CatalogList(TEXT("danceFits"));
+		const int32 TrackAt = EventTracks.IsValidIndex(FocusEvent) ? int32(EventTracks[FocusEvent]->AsNumber()) : -1;
+		if (Dances.IsValidIndex(FocusEvent) && Fits.IsValidIndex(TrackAt))
+		{
+			const TArray<TSharedPtr<FJsonValue>> Ranked = Fits[TrackAt]->AsArray();
+			const TArray<TSharedPtr<FJsonValue>>& Styles = Arr(Obj(Catalog, TEXT("motion")), TEXT("styles"));
+			auto StyleName = [&Styles](const FString& Id) -> FString
+			{
+				for (const TSharedPtr<FJsonValue>& S : Styles) if (Str(S->AsObject(), TEXT("id")) == Id) return Str(S->AsObject(), TEXT("name"));
+				return TEXT("None");
+			};
+			const FString Own = Dances[FocusEvent]->Type == EJson::String ? Dances[FocusEvent]->AsString() : FString();
+			const FString Worn = Own.IsEmpty() ? DanceStyle : Own;
+			int32 Now = 0;
+			FString Fit;
+			TArray<FString> Best;
+			for (int32 I = 0; I < Ranked.Num(); ++I)
+			{
+				const FString Id = Str(Ranked[I]->AsObject(), TEXT("id"));
+				const int32 Pct = FMath::RoundToInt(Num(Ranked[I]->AsObject(), TEXT("fit")) * 100);
+				if (Id == Own) Now = I + 1;
+				if (Id == Worn) Fit = FString::Printf(TEXT("   ·   suits %d%%"), Pct);
+				if (I < 3) Best.Add(FString::Printf(TEXT("%s %d%%"), *StyleName(Id), Pct));
+			}
+			const FString Shown = Own.IsEmpty() ? FString::Printf(TEXT("Settings (%s)"), *StyleName(DanceStyle)) : StyleName(Own);
+			const FString TrackTitle = Str(At(CatalogList(TEXT("tracks")), TrackAt), TEXT("title"));
+			auto StepDance = [this, Ranked, Now](int32 By)
+			{
+				const int32 Next = Wrap(Now + By, Ranked.Num() + 1);
+				TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+				Payload->SetNumberField(TEXT("event"), FocusEvent);
+				if (Next == 0) Payload->SetField(TEXT("style"), MakeShared<FJsonValueNull>());
+				else Payload->SetStringField(TEXT("style"), Str(Ranked[Next - 1]->AsObject(), TEXT("id")));
+				SendOp(TEXT("careerDance"), Payload);
+			};
+			P.Items.Add(Line(FString::Printf(TEXT("Dance   ◀  %s%s  ▶"), *Shown, *Fit), TEXT(""),
+				FString::Printf(TEXT("The arms between elements; never in the air or a spin. Shown, not scored. Best for %s: %s."), *TrackTitle, *FString::Join(Best, TEXT(", "))),
+				[StepDance] { StepDance(1); }, [StepDance](int32 By) { StepDance(By); }));
+		}
+	}
 	P.Items.Add(Line(TEXT("Skate this program →"), TEXT(""), Lock.IsEmpty() ? TEXT("Every career program runs its full time. Gold: no falls. Silver: at most two. Bronze: finish.") : Lock,
 		[this] { StartMode(TEXT("career"), FocusEvent); }, nullptr, Lock.IsEmpty()));
 	P.RowsTitle = TEXT("The field  ·  they don't decide your medal");
@@ -715,13 +905,13 @@ void AIceRunGameMode::BuildWardrobe(FMenuPage& P)
 		[this](int32 By) { CharacterIndex += By; LoadSkaterModel(); SavePreferences(); RebuildPage(); }));
 	{
 		// game/choreo.ts: how she moves, in every mode: the arms' vocabulary, the exits' flourishes, the bow.
-		const TArray<TSharedPtr<FJsonValue>>& Styles = CatalogList(TEXT("styles"));
+		const TArray<TSharedPtr<FJsonValue>>& Styles = CatalogList(TEXT("choreoStyles"));
 		int32 Picked = 0;
 		for (int32 I = 0; I < Styles.Num(); ++I) if (Str(At(Styles, I), TEXT("id")) == StyleId) Picked = I;
 		const TSharedPtr<FJsonObject> Now = At(Styles, Picked);
 		auto Move = [this, Picked, Count = Styles.Num()](int32 By)
 		{
-			const TSharedPtr<FJsonObject> Next = At(CatalogList(TEXT("styles")), Wrap(Picked + By, FMath::Max(1, Count)));
+			const TSharedPtr<FJsonObject> Next = At(CatalogList(TEXT("choreoStyles")), Wrap(Picked + By, FMath::Max(1, Count)));
 			if (!Next.IsValid()) return;
 			StyleId = Str(Next, TEXT("id"));
 			SavePreferences();
@@ -736,10 +926,43 @@ void AIceRunGameMode::BuildWardrobe(FMenuPage& P)
 			[Move] { Move(1); }, [Move](int32 By) { Move(By); }));
 		P.Items.Add(Line(TEXT("Movement gallery →"), TEXT(""), TEXT("Every arm phrase, landing, fall, rise and bow she has, danced on demand."), [this] { PushPage(TEXT("gallery")); }));
 	}
+	// Presets are grouped by game/appearance.ts COLLECTIONS (a "collection" field); kept designs are "Yours".
+	auto GroupOf = [](const TSharedPtr<FJsonObject>& Skin)
+	{
+		FString Group;
+		return Skin.IsValid() && Skin->TryGetStringField(TEXT("collection"), Group) ? Group : FString(TEXT("Yours"));
+	};
+	const FString NowGroup = List.IsValidIndex(CostumeIndex) ? GroupOf(List[CostumeIndex]) : FString();
+	// Moves to the next costume inside the current collection, wrapping.
+	auto StepIn = [this, GroupOf](int32 By)
+	{
+		const TArray<TSharedPtr<FJsonObject>> All = Costumes();
+		if (All.Num() == 0) return;
+		const FString Group = GroupOf(All[Wrap(CostumeIndex, All.Num())]);
+		TArray<int32> Members;
+		for (int32 I = 0; I < All.Num(); ++I) if (GroupOf(All[I]) == Group) Members.Add(I);
+		const int32 At = Members.IndexOfByKey(Wrap(CostumeIndex, All.Num()));
+		CostumeIndex = Members[Wrap(At + By, Members.Num())];
+		WearCostume(); SavePreferences(); RebuildPage();
+	};
+	// Jumps to the first costume of the next collection, in the order the catalogue lists them.
+	auto StepGroup = [this, GroupOf](int32 By)
+	{
+		const TArray<TSharedPtr<FJsonObject>> All = Costumes();
+		if (All.Num() == 0) return;
+		TArray<FString> Groups;
+		for (const TSharedPtr<FJsonObject>& S : All) Groups.AddUnique(GroupOf(S));
+		const int32 At = Groups.IndexOfByKey(GroupOf(All[Wrap(CostumeIndex, All.Num())]));
+		const FString Next = Groups[Wrap(At + By, Groups.Num())];
+		for (int32 I = 0; I < All.Num(); ++I) if (GroupOf(All[I]) == Next) { CostumeIndex = I; break; }
+		WearCostume(); SavePreferences(); RebuildPage();
+	};
+	P.Items.Add(Line(FString::Printf(TEXT("Collection   ◀  %s  ▶"), *NowGroup), TEXT(""), TEXT("Costumes come in collections; the kept designs of your own are under Yours."),
+		[StepGroup] { StepGroup(1); }, [StepGroup](int32 By) { StepGroup(By); }));
 	P.Items.Add(Line(FString::Printf(TEXT("Costume   ◀  %s  ▶"), List.IsValidIndex(CostumeIndex) ? *Str(List[CostumeIndex], TEXT("name")) : TEXT("")), TEXT(""),
 		List.IsValidIndex(CostumeIndex) ? Str(List[CostumeIndex], TEXT("description")) : FString(),
-		[this] { CostumeIndex++; WearCostume(); SavePreferences(); RebuildPage(); },
-		[this](int32 By) { CostumeIndex += By; WearCostume(); SavePreferences(); RebuildPage(); }));
+		[StepIn] { StepIn(1); }, [StepIn](int32 By) { StepIn(By); }));
+	P.Items.Add(Line(TEXT("Skates   →"), SkatesLook.IsValid() ? Str(SkatesLook, TEXT("name")) : FString(), TEXT("Boot colour and finish, blade, laces and heel, from a list. Looks only."), [this] { PushPage(TEXT("skates")); }));
 	P.Items.Add(Header(TEXT("Atelier   ·   costumes of your own")));
 	const TArray<TSharedPtr<FJsonValue>>& Skins = Arr(Wardrobe, TEXT("skins"));
 	const TArray<TSharedPtr<FJsonValue>>& Designs = Arr(Wardrobe, TEXT("designs"));
@@ -850,12 +1073,29 @@ void AIceRunGameMode::BuildLessons(FMenuPage& P)
 	P.Subtitle = SetupName(SetupId);
 	P.Story = TEXT("Trust the ice is skating itself, in your setup's words: stand still on something that moves, then edges, getting where you mean to go, stops, and only then the air. Each setup's own course teaches that pad.");
 	P.Items.Add(Line(TEXT("Trust the ice"), FString::Printf(TEXT("%d steps"), int32(Num(Catalog, TEXT("trustSteps")))), TEXT("Balance, edges, travel, stops and the air, on any setup."), [this] { StartLesson(TEXT("trust"), FString()); }));
+	P.Items.Add(Header(TEXT("Natural ice & compulsory school figures")));
+	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("courses")))
+	{
+		const TSharedPtr<FJsonObject> C = V->AsObject();
+		const FString Id = Str(C, TEXT("id"));
+		if (Id != TEXT("glacial-tarn") && Id != TEXT("school-figures"))
+		{
+			continue;
+		}
+		TArray<FString> Fits;
+		C->TryGetStringArrayField(TEXT("setups"), Fits);
+		const bool bMine = Fits.Contains(SetupId);
+		const FString Needed = bMine || Fits.Num() == 0 ? FString() : Fits[0];
+		P.Items.Add(Line(FString::Printf(TEXT("%s%s"), bMine ? TEXT("● ") : TEXT(""), *Str(C, TEXT("title"))), Needed.IsEmpty() ? FString() : FString::Printf(TEXT("on %s"), *SetupName(Needed)),
+			Str(C, TEXT("blurb")) + (Needed.IsEmpty() ? FString() : FString::Printf(TEXT("\n\nStarting it makes %s your setup."), *SetupName(Needed))),
+			[this, Id, Needed] { StartLesson(Id, Needed); }));
+	}
 	P.Items.Add(Header(TEXT("A course for each pad")));
 	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("courses")))
 	{
 		const TSharedPtr<FJsonObject> C = V->AsObject();
 		const FString Id = Str(C, TEXT("id"));
-		if (Id == TEXT("paddles"))
+		if (Id == TEXT("paddles") || Id == TEXT("glacial-tarn") || Id == TEXT("school-figures"))
 		{
 			continue;
 		}
@@ -915,6 +1155,25 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 	P.Items.Add(Line(FString::Printf(TEXT("Steadying hand   ◀  %s  ▶"), SteadyChoice.IsEmpty() ? *FString::Printf(TEXT("%s (setup default)"), *Name) : *Name), TEXT(""),
 		TEXT("A hand on your stick, never the physics: it keeps the lean you ask for to what your speed can carry. Off by default where a setup promises minimal assistance; Light elsewhere; Firm holds you to the safe lean."),
 		[Step] { Step(1); }, [Step](int32 By) { Step(By); }));
+	// game/motion/dance.ts: the 18 styles from the catalog, and none.
+	{
+		const TArray<TSharedPtr<FJsonValue>>& Styles = Arr(Obj(Catalog, TEXT("motion")), TEXT("styles"));
+		FString StyleName = TEXT("None"), StyleDetail = TEXT("Choose a dance style and its arms and carriage dress your skating on the music, while your arms are free: never in the air, a spin or a jump's load, where they are physics.");
+		int32 Now = 0;
+		for (int32 I = 0; I < Styles.Num(); ++I)
+		{
+			if (Str(Styles[I]->AsObject(), TEXT("id")) == DanceStyle) { Now = I + 1; StyleName = Str(Styles[I]->AsObject(), TEXT("name")); StyleDetail = Str(Styles[I]->AsObject(), TEXT("blurb")) + TEXT("   ") + Str(Styles[I]->AsObject(), TEXT("music")); }
+		}
+		auto StepStyle = [this, Styles, Now](int32 By)
+		{
+			const int32 Next = Wrap(Now + By, Styles.Num() + 1);
+			DanceStyle = Next == 0 ? FString() : Str(Styles[Next - 1]->AsObject(), TEXT("id"));
+			Configure();
+			SavePreferences();
+			RebuildPage();
+		};
+		P.Items.Add(Line(FString::Printf(TEXT("Dance style   ◀  %s  ▶"), *StyleName), TEXT(""), StyleDetail, [StepStyle] { StepStyle(1); }, [StepStyle](int32 By) { StepStyle(By); }));
+	}
 	if (SetupId == TEXT("explorer"))
 	{
 		auto Assist = [this](int32 By) { Assistance = FMath::Clamp(Assistance + By * .05, .5, 1.0); Configure(); SavePreferences(); RebuildPage(); };
@@ -959,6 +1218,14 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		RebuildPage();
 	};
 	P.Items.Add(Line(FString::Printf(TEXT("Controller vibration   ◀  %s  ▶"), bRumbleOn ? TEXT("On") : TEXT("Off")), TEXT(""), TEXT("The pad shakes on a landing: briefly for a clean one, harder for a fall."), [Rumble] { Rumble(); }, [Rumble](int32) { Rumble(); }));
+	auto Flashes = [this]
+	{
+		bFlashesEnabled = !bFlashesEnabled;
+		if (Rink) Rink->SetFlashPolicy(bFlashesEnabled ? 1.0 : 0.0);
+		SavePreferences();
+		RebuildPage();
+	};
+	P.Items.Add(Line(FString::Printf(TEXT("Flashes & flashbulbs   ◀  %s  ▶"), bFlashesEnabled ? TEXT("On") : TEXT("Off")), TEXT(""), TEXT("Off removes the stadium camera flashbulbs and the landing/celebration rim flashes for photosensitivity. Speed lines, vignette and vibration are unchanged."), [Flashes] { Flashes(); }, [Flashes](int32) { Flashes(); }));
 	{
 		// main.gd's Elite paddles: its four layouts, its words.
 		static const TCHAR* const Layouts[] = {TEXT("Controller's own profile"), TEXT("Footwork · LB / RB / A / R3"), TEXT("Moves · X / B / A / Y"), TEXT("Game layer · feet, free leg or weight")};
@@ -991,6 +1258,35 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		RebuildPage();
 	};
 	P.Items.Add(Line(FString::Printf(TEXT("Display   ◀  %s  ▶"), bFull ? TEXT("Fullscreen") : TEXT("Windowed")), TEXT("F11"), TEXT("Fullscreen or a window."), [Display] { Display(); }, [Display](int32) { Display(); }));
+	auto ToggleGhost = [this]
+	{
+		bGhostEnabled = !bGhostEnabled;
+		TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetBoolField(TEXT("enabled"), bGhostEnabled);
+		SendOp(TEXT("ghost"), Payload);
+	};
+	const TSharedPtr<FJsonObject> GhostStatus = Obj(Latest.Raw, TEXT("ghostStatus"));
+	if (GhostStatus.IsValid()) GhostStatus->TryGetBoolField(TEXT("enabled"), bGhostEnabled);
+	const FString GhostReason = GhostStatus.IsValid() ? Str(GhostStatus, TEXT("reason")) : FString();
+	P.Items.Add(Line(FString::Printf(TEXT("AI Ghost skater   ◀  %s  ▶"), bGhostEnabled ? TEXT("On") : TEXT("Off")), TEXT(""),
+		TEXT("A translucent 3D demonstration skater beside you in Lessons and Free Skate (game/ghost.ts).") + (GhostReason.IsEmpty() ? FString() : TEXT(" ") + GhostReason),
+		[ToggleGhost] { ToggleGhost(); }, [ToggleGhost](int32) { ToggleGhost(); }));
+
+	if (Latest.Raw.IsValid()) Latest.Raw->TryGetBoolField(TEXT("commentaryEnabled"), bCommentaryEnabled);
+	auto ToggleBooth = [this]
+	{
+		bCommentaryEnabled = !bCommentaryEnabled;
+		TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetBoolField(TEXT("enabled"), bCommentaryEnabled);
+		SendOp(TEXT("commentary"), Payload);
+	};
+	P.Items.Add(Line(FString::Printf(TEXT("Broadcast commentary   ◀  %s  ▶"), bCommentaryEnabled ? TEXT("On") : TEXT("Off")), TEXT(""),
+		TEXT("Two-person broadcast commentary lower-third during Career, Arcade, Exhibition, and Showcase programs."),
+		[ToggleBooth] { ToggleBooth(); }, [ToggleBooth](int32) { ToggleBooth(); }));
+
+	// main.gd's settings page: F9 is the instant replay now, so the replay file is saved from here.
+	P.Items.Add(Line(TEXT("Save this skate's replay"), TEXT(""), TEXT("The run's inputs to a replay file, to watch again or share."), [this] { SendOp(TEXT("export"), MakeShared<FJsonObject>()); }));
+	P.Items.Add(Line(TEXT("Save \"The Line\" poster (.svg)"), TEXT(""), TEXT("Export a 1200x1600 stylised SVG poster of your blade tracings, deep edges, and venue obstacles."), [this] { SendOp(TEXT("poster"), MakeShared<FJsonObject>()); }));
 }
 
 void AIceRunGameMode::BuildResult(FMenuPage& P)
@@ -1011,6 +1307,15 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 	if (Xp > 0) P.Notes.Add(FString::Printf(TEXT("+%d XP"), Xp));
 	const TSharedPtr<FJsonObject> Stopped = Obj(R, TEXT("stopped"));
 	if (Stopped.IsValid()) P.Notes.Add(FString::Printf(TEXT("It stopped at %s. %s"), *Str(Stopped, TEXT("element")), *Str(Stopped, TEXT("how"))));
+	const TSharedPtr<FJsonObject> LineStats = Obj(Latest.Raw, TEXT("lineStats"));
+	if (LineStats.IsValid())
+	{
+		P.Notes.Add(FString::Printf(TEXT("Ice coverage %.0f%%   ·   deep edges %.0f%%   ·   %.0f m skated   ·   peak %.1f km/h"),
+			Num(LineStats, TEXT("coverage")) * 100.0,
+			Num(LineStats, TEXT("deepEdgeShare")) * 100.0,
+			Num(LineStats, TEXT("totalDistanceM")),
+			Num(LineStats, TEXT("peakSpeedKmh"))));
+	}
 	if (!Str(R, TEXT("body")).IsEmpty()) P.Notes.Add(Str(R, TEXT("body")));
 	const FString Mode = Latest.Mode;
 	if (Mode == TEXT("career"))
@@ -1025,21 +1330,41 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 	{
 		P.Items.Add(Line(TEXT("More lessons →"), TEXT(""), TEXT("Another course, or the tutorial again."), [this] { OpenMenu(TEXT("lessons")); }));
 	}
-	P.Items.Add(Line(TEXT("Skate it again"), TEXT(""), TEXT("From the first push."), [this] { StartRun(); CloseMenu(); }));
+	else if (Mode == TEXT("arcade"))
 	{
-		// The instant replay: the program's best element again, in slow motion.
-		const TSharedPtr<FJsonObject> Best = Obj(Obj(Latest.Raw, TEXT("result")), TEXT("highlight"));
-		if (Best.IsValid() && !Str(Best, TEXT("label")).IsEmpty())
+		// game/modes.ts: the next round, or this one again while lives last; the board when it's over.
+		P.Kicker = TEXT("ARCADE");
+		P.Accent = ModeAccent(TEXT("arcade"));
+		const TSharedPtr<FJsonObject> A = Obj(Latest.Raw, TEXT("arcade"));
+		bool bOver = true;
+		if (A.IsValid()) A->TryGetBoolField(TEXT("over"), bOver);
+		if (!bOver)
 		{
-			P.Items.Add(Line(TEXT("Watch the highlight"), FString::Printf(TEXT("%s   %s"), *Str(Best, TEXT("name")), *Str(Best, TEXT("label"))),
-				TEXT("The program's best element again, from its own inputs, in slow motion: the same states, so the same landing."), [this] { StartHighlight(); }));
+			const TSharedPtr<FJsonObject> R2 = At(Arr(A, TEXT("rounds")), int32(Num(A, TEXT("round"))));
+			P.Items.Add(Line(FString::Printf(TEXT("Round %d   ·   %s →"), int32(Num(A, TEXT("round"))) + 1, *Str(R2, TEXT("rival"))), FString::Printf(TEXT("beat %.2f"), Num(R2, TEXT("target"))), Str(R2, TEXT("title")), [this] { RunMode = TEXT("arcade"); RunExtra.Reset(); StartRun(); CloseMenu(); }));
 		}
+		P.Items.Add(Line(TEXT("The arcade"), TEXT(""), TEXT("The ladder and the high scores."), [this] { OpenMenu(TEXT("arcade")); }));
+		P.Items.Add(Line(TEXT("Home"), TEXT(""), TEXT(""), [this] { OpenMenu(TEXT("home")); }));
+		return;
 	}
+	else if (Mode == TEXT("exhibition") || Mode == TEXT("showcase"))
+	{
+		const bool bShow = Mode == TEXT("showcase");
+		P.Kicker = bShow ? TEXT("CREATION  ·  SHOWCASE") : TEXT("EXHIBITION");
+		P.Accent = ModeAccent(bShow ? TEXT("creation") : TEXT("exhibition"));
+		P.Items.Add(Line(bShow ? TEXT("Back to Creation →") : TEXT("Back to Exhibition →"), TEXT(""), TEXT("Pick another skater, program or dance."), [this, bShow] { OpenMenu(bShow ? TEXT("creation") : TEXT("exhibition")); }));
+	}
+	if (Replay.HasClip())
+	{
+		P.Items.Add(Line(TEXT("Watch slow-mo highlight replay →"), TEXT(""), TEXT("The last highlight again at a third of the speed, from the broadcast's cameras."), [this] { StartReplay(); }));
+	}
+	P.Items.Add(Line(TEXT("Skate it again"), TEXT(""), TEXT("From the first push."), [this] { StartRun(); CloseMenu(); }));
 	P.Items.Add(Line(TEXT("Watch the replay"), TEXT(""), TEXT("The run again, played back from its own inputs through the same solver."), [this]
 	{
 		SendOp(TEXT("export"), MakeShared<FJsonObject>());
 		SendOp(TEXT("replay"), MakeShared<FJsonObject>());
 	}));
+	P.Items.Add(Line(TEXT("Save \"The Line\" poster (.svg)"), TEXT("SVG"), TEXT("Export your blade-tracing poster in this venue's print palette."), [this] { SendOp(TEXT("poster"), MakeShared<FJsonObject>()); }));
 	P.Items.Add(Line(TEXT("Home"), TEXT(""), TEXT(""), [this] { OpenMenu(TEXT("home")); }));
 	const TArray<TSharedPtr<FJsonValue>>& Standings = Arr(R, TEXT("standings"));
 	if (Standings.Num() > 0)
@@ -1273,7 +1598,7 @@ void AIceRunGameMode::PreviewChoreo(const TSharedRef<FJsonObject>& Options)
 
 void AIceRunGameMode::BuildGallery(FMenuPage& P)
 {
-	const TArray<TSharedPtr<FJsonValue>>& Styles = CatalogList(TEXT("styles"));
+	const TArray<TSharedPtr<FJsonValue>>& Styles = CatalogList(TEXT("choreoStyles"));
 	FString StyleTitle = StyleId;
 	for (const TSharedPtr<FJsonValue>& V : Styles) if (Str(V->AsObject(), TEXT("id")) == StyleId) StyleTitle = Str(V->AsObject(), TEXT("title"));
 	P.Title = TEXT("Movement gallery");

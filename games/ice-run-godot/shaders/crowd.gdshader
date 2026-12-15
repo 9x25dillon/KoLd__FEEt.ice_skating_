@@ -5,6 +5,9 @@ shader_type spatial;
 // none of it is individually simulated, and nothing reads it back.
 uniform vec3 skater = vec3(0.0);
 uniform float cheer = 0.0;
+uniform float flash_strength = 0.0;
+uniform float ovation = 0.0;
+uniform float ovation_phase = 0.0;
 // From tools/build_spectator.py's printed measurements, metres above the floor.
 const float NECK = .998;
 const float HIP = .457;
@@ -17,14 +20,19 @@ varying float shoes;
 varying float hair;
 varying vec3 hair_colour;
 varying vec3 leg_colour;
+varying float seat_own;
+varying float seat_roused;
+varying float seat_hand;
 mat3 turn_y(float a) { float c=cos(a),s=sin(a); return mat3(vec3(c,0.,-s),vec3(0.,1.,0.),vec3(s,0.,c)); }
 mat3 turn_x(float a) { float c=cos(a),s=sin(a); return mat3(vec3(1.,0.,0.),vec3(0.,c,s),vec3(0.,-s,c)); }
 void vertex() {
  skin=INSTANCE_CUSTOM.rgb;
  float own=INSTANCE_CUSTOM.a;
+ seat_own=own;
  bare=smoothstep(NECK-.04,NECK-.005,VERTEX.y)+UV.x*smoothstep(.72,.8,UV.y);
  legs=(1.-step(.5,UV.x))*(1.-smoothstep(HIP-.03,HIP+.05,VERTEX.y));
  shoes=(1.-step(.5,UV.x))*(1.-smoothstep(.05,.09,VERTEX.y));
+ seat_hand=UV.x*smoothstep(.65,.85,UV.y);
  // Hair sweeps from the crown down the back of the head; the face, forward (+Z), stays bare.
  hair=smoothstep(CROWN-.02,CROWN+.01,VERTEX.y-VERTEX.z*.55+max(0.,-VERTEX.z)*.25);
  float own_hair=fract(INSTANCE_CUSTOM.a*31.7);
@@ -34,7 +42,12 @@ void vertex() {
  vec3 p=VERTEX;
  // Not everyone is on their feet for the same landing, or at the same moment.
  float joins=step(fract(own*7.3),.82);
- float roused=clamp(cheer*1.25-fract(own*13.7)*.25,0.,1.)*joins;
+ // 360-degree traveling standing-ovation wave sweeping around the stadium bowl.
+ float seat_az=atan(MODEL_MATRIX[3].z,MODEL_MATRIX[3].x);
+ float wave_dist=abs(atan(sin(seat_az-ovation_phase),cos(seat_az-ovation_phase)));
+ float wave_crest=smoothstep(1.15,0.0,wave_dist)*ovation;
+ float roused=clamp(max(cheer*1.25,wave_crest*1.35)-fract(own*13.7)*.22,0.,1.)*joins;
+ seat_roused=roused;
  // An arm is its own rigid piece (UV.x): up off the lap about its shoulder, then
  // the hands come together toward the middle, further the nearer the fingertips.
  if(UV.x>.5) {
@@ -55,7 +68,7 @@ void vertex() {
  float rock=sin(TIME*(.35+own*.5)+own*30.)*.018+sin(TIME*7.+own*25.)*.03*roused;
  p=turn_y(look*.16)*p;
  p.x+=rock*p.y;
- p.y+=abs(sin(TIME*5.5+own*20.))*.05*roused+.06*roused;
+ p.y+=abs(sin(TIME*5.5+own*20.))*.05*roused+.06*roused+.22*wave_crest*joins;
  VERTEX=p;
 }
 void fragment() {
@@ -65,4 +78,14 @@ void fragment() {
  ALBEDO=mix(mix(worn,skin,clamp(bare,0.,1.)),hair_colour,hair)*.72;
  ROUGHNESS=.82;
  SPECULAR=.25;
+ // Deterministic stadium camera flashbulbs in competition venues, flaring on cheers.
+ if(flash_strength>.01) {
+  float clock=TIME*1.8+seat_own*97.0;
+  float slot=floor(clock);
+  float trigger=fract(sin(slot*78.233+seat_own*431.7)*43758.5453);
+  float rate=.0015+seat_roused*.014;
+  float decay=pow(max(0.0,1.0-fract(clock)*6.5),2.0);
+  float flash=step(1.0-rate,trigger)*decay*step(.35,seat_hand);
+  EMISSION=vec3(.92,.96,1.0)*flash*flash_strength*4.0;
+ }
 }

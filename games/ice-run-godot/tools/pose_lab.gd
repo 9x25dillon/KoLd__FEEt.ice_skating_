@@ -23,6 +23,7 @@ var previous: Array[Vector3] = []
 var previous_ankles: Array[Vector3] = []
 var pop := 0.0
 var crossed := 0
+var sim_crossed := 0
 var two_foot := 0
 var wrong_way := 0
 var last_heading := Vector3.ZERO
@@ -66,11 +67,30 @@ func _initialize() -> void:
 		root.add_child(arena)
 		camera = Camera3D.new()
 		camera.fov = 40
-		camera.far = 170
+		camera.far = 260
 		root.add_child(camera)
 		camera.make_current()
+		# --venue=<file.json>: one entry of game/venues.ts VENUES, as the bridge's catalog sends it.
+		if args.has("venue"):
+			arena.apply_venue.call_deferred(JSON.parse_string(FileAccess.get_file_as_string(args.venue)))
+		if args.has("tarn-rings"):
+			arena.set_lesson_targets.call_deferred([{"x":0.0,"y":18.0,"r":3.0,"kind":"bubble"},{"x":-9.5,"y":18.0,"r":4.5,"kind":"bubble"}],0)
+		# --circuit [--charge=0..100] [--pad=0..5]: mounts the 6 copper pads and live charge sparks.
+		if args.has("circuit"):
+			setup_circuit_course.call_deferred()
 		diagnose.call_deferred()
 		for tick in str(args.get("ticks","")).split(",",false): shots.append(int(tick))
+
+func setup_circuit_course() -> void:
+	var nodes := [
+		{"x":0.0,"y":6.0,"r":3.2,"kind":"pad"},
+		{"x":-16.0,"y":18.0,"r":3.4,"kind":"pad"},
+		{"x":0.0,"y":18.0,"r":3.0,"kind":"clock"},
+		{"x":16.0,"y":18.0,"r":3.4,"kind":"pad"},
+		{"x":0.0,"y":28.0,"r":3.8,"kind":"jump"},
+		{"x":0.0,"y":38.0,"r":3.6,"kind":"spin"},
+	]
+	arena.set_course("circuit",{"circuitNodes":nodes})
 
 # --off=probe,sun,fixtures,mirror: renders without a suspect, to find what a look comes from.
 func diagnose() -> void:
@@ -108,6 +128,8 @@ func _process(_delta: float) -> bool:
 		skater.face_rng.seed = 1 # the same blinks each run, so runs compare
 		skeleton = skater.skeleton
 		if clip.has("skin") and not args.has("no-costume"): skater.apply_skin(clip.skin)
+		# pose_clip.mjs --skates=<id>: the clip's skates (game/skates.ts), cosmetic only.
+		if clip.has("skates") and not args.has("no-skates"): skater.apply_skates(clip.skates)
 		skater.apply_frame(clip.frames[0],true)
 	var ideal := render*2
 	if ideal >= clip.frames.size():
@@ -187,6 +209,13 @@ func frame_camera(s: Dictionary) -> void:
 		camera.position = between+outward*float(args.get("near",.22))
 		camera.fov = 28
 		camera.look_at(between)
+	elif view == "at":
+		# --eye=x,y,z --target=x,y,z [--fov=n]: any fixed shot, world metres.
+		var e := str(args.get("eye","0,2,10")).split_floats(",")
+		var t := str(args.get("target","0,0,0")).split_floats(",")
+		camera.position = Vector3(e[0],e[1],e[2])
+		camera.fov = float(args.get("fov",45))
+		camera.look_at(Vector3(t[0],t[1],t[2]))
 	elif view == "stands":
 		camera.position = Vector3(-4,1.6,25)
 		camera.fov = 40
@@ -199,6 +228,10 @@ func frame_camera(s: Dictionary) -> void:
 	if was_airborne and int(s.jump.phase)!=2: arena.react(1.0)
 	was_airborne = int(s.jump.phase)==2
 	arena.update_crowd(skater.position,DT)
+	if args.has("circuit") and arena.has_method("update_course"):
+		var charge_val := float(args.get("charge",55.0))
+		var pad_idx := int(args.get("pad",0))
+		arena.update_course({"mode":"circuit","state":s,"rookie":{"index":0},"run":{"collected":0},"circuit":{"index":pad_idx,"charge":charge_val}})
 	if "trace_lifted" in arena and skater.has_method("lifted_blade"): arena.trace_lifted = skater.lifted_blade()
 	var pieces := []
 	while last_trace+4<=delivered:
@@ -262,6 +295,10 @@ func measure(now: Dictionary, s: Dictionary) -> void:
 		var a := skater.to_local(joint("FootL"))
 		var b := skater.to_local(joint("FootR"))
 		if a.x>b.x: crossed += 1
+		var dx := float(s.blade[0].contact.x)-float(s.blade[1].contact.x)
+		var dy := float(s.blade[0].contact.y)-float(s.blade[1].contact.y)
+		var sep := dx*(-float(s.heading.y))+dy*float(s.heading.x)
+		if sep<-1e-4: sim_crossed += 1
 	if not previous_ankles.is_empty():
 		for i in 2: pop = maxf(pop,ankles[i].distance_to(previous_ankles[i]))
 	previous_ankles = ankles
@@ -328,7 +365,7 @@ func hips_local() -> Vector3:
 	return skater.to_local((joint("ThighL")+joint("ThighR"))*.5)
 
 func report() -> void:
-	var result := {"frames":render,"samples":samples.get("roll_deg",[]).size(),"two_foot_frames":two_foot,"crossed_frames":crossed,"wrong_way_frames":wrong_way,"max_foot_step_m":snappedf(pop,.001),"skirt_leg_push_m":snappedf(skirt_worst,.001),"skirt_reach_m":snappedf(skirt_reach,.01)}
+	var result := {"frames":render,"samples":samples.get("roll_deg",[]).size(),"two_foot_frames":two_foot,"crossed_frames":crossed,"sim_crossed_frames":sim_crossed,"wrong_way_frames":wrong_way,"max_foot_step_m":snappedf(pop,.001),"skirt_leg_push_m":snappedf(skirt_worst,.001),"skirt_reach_m":snappedf(skirt_reach,.01)}
 	for name in ["skirt_sag_m","roll_deg","foot_off_line_m","foot_along_line_m","hip_m","lean_deg","lag_m","jerk"]:
 		result[name] = snappedf(rms(name),.001)
 	if arena: result["trace_steps"] = arena.trace_steps
@@ -362,6 +399,12 @@ func report() -> void:
 	print("POSE_LAB ",JSON.stringify(result))
 	if args.has("check"):
 		for name in LIMITS:
+			if name=="crossed_frames" and sim_crossed>0:
+				if crossed!=sim_crossed:
+					printerr("POSE_LAB_FAIL crossed_frames ",crossed," != sim_crossed_frames ",sim_crossed)
+					quit(1)
+					return
+				continue
 			if float(result[name])>float(LIMITS[name]):
 				printerr("POSE_LAB_FAIL ",name," ",result[name]," > ",LIMITS[name])
 				quit(1)

@@ -8,7 +8,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import {
-  FigureEight, CENTRES, RADIUS, deviation, BEST_KEY,
+  FigureEight, CENTRES, RADIUS, deviation, offset, BEST_KEY,
 } from "../app/figure8.ts";
 import { loadBest, saveBest } from "../app/course.ts";
 import { figureBot } from "./figurebot.ts";
@@ -88,6 +88,23 @@ test("the figure-eight deviation is §6's: RMS metres from the reference curve",
   // not against the lobe the tracker happens to be on.
   assert.ok(r.rms > 0.47 && r.rms < 0.5, `a tracing half a metre wide of the line: ${r.rms}`);
   assert.ok(Math.abs(r.accuracy - 100 * (1 - r.rms / 1.5)) < 1e-9);
+});
+
+test("drift says which way the line went: + wide of the circles, − inside them (D4 router)", () => {
+  for (const off of [0.4, -0.3, 0]) {
+    const { s, run } = fresh();
+    skate(run, s, { off });
+    const r = run.result();
+    assert.equal(r.state, "done");
+    // Against the lobe's own circle, so the crossing — where a line wide of
+    // one circle is inside the other — does not pull it toward zero.
+    assert.ok(Math.abs(r.drift - off) < 1e-9, `off ${off}: drift ${r.drift}`);
+    // rms is §6's nearer-circle measure and can only be smaller near the crossing.
+    assert.ok(r.rms <= Math.abs(off) + 1e-9, `off ${off}: rms ${r.rms}`);
+  }
+  assert.ok(Math.abs(offset(0, -2 * RADIUS - 0.5) - 0.5) < 1e-12, "outside the right circle is +");
+  assert.ok(Math.abs(offset(0, -2 * RADIUS + 0.5) + 0.5) < 1e-12, "inside it is −");
+  assert.equal(deviation(3, 1), Math.abs(offset(3, 1)));
 });
 
 test("you cannot fake it: the wrong edge scores no edge, the wrong way round never finishes", () => {

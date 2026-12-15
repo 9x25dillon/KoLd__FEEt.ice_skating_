@@ -1,0 +1,274 @@
+Prepared 97 Ice Lab modules and 5 music tracks.
+(node:59477) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | Started Registering global classes... (2 steps)[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[92m[ DONE ][39m [1mupdate_scripts_classes[22m
+[0m
+[   0% ] [90m[1m_update_scan_actions[22m | Started Scanning actions... (5 steps)[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | borrowed-eyes.ogg[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | friction-water-surface.ogg[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | moon-ray-glide.ogg[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | moonlit-alibi.ogg[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | tongues-that-flee.ogg[39m[0m
+[92m[ DONE ][39m [1m_update_scan_actions[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (5 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing pre-reimport operations...[39m[0m
+[   0% ] [90m[1mreimport[22m | borrowed-eyes.ogg[39m[0m
+[  16% ] [90m[1mreimport[22m | friction-water-surface.ogg[39m[0m
+[  33% ] [90m[1mreimport[22m | moon-ray-glide.ogg[39m[0m
+[  50% ] [90m[1mreimport[22m | moonlit-alibi.ogg[39m[0m
+[  66% ] [90m[1mreimport[22m | tongues-that-flee.ogg[39m[0m
+[  83% ] [90m[1mreimport[22m | Finalizing Asset Import...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (5 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing post-reimport operations...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Started Loading editor (5 steps)[39m[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Loading editor layout...[39m[0m
+[  16% ] [90m[1mloading_editor_layout[22m | Loading docks...[39m[0m
+[92m[ DONE ][39m [1mloading_editor_layout[22m
+[0m
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1msavepack[22m | Started Packing (102 steps)[39m[0m
+[   1% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/title.ttf-e83f6b7f90670f1738a1c2d3f37523e6.fontdata[39m[0m
+[   1% ] [90m[1msavepack[22m | Storing File: res://assets/fonts/title.ttf.import[39m[0m
+[   2% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/borrowed-eyes.ogg-e83cd37e71293d9cf41baecacb7e5bc9.oggvorbisstr[39m[0m
+[   2% ] [90m[1msavepack[22m | Storing File: res://assets/generated/audio/borrowed-eyes.ogg.import[39m[0m
+[   3% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/friction-water-surface.ogg-5e94614102b865a78f17b812e31900f2.oggvorbisstr[39m[0m
+[   3% ] [90m[1msavepack[22m | Storing File: res://assets/generated/audio/friction-water-surface.ogg.import[39m[0m
+[   4% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/moon-ray-glide.ogg-e8301a29571a98b10aca1139c3b3a6f2.oggvorbisstr[39m[0m
+[   4% ] [90m[1msavepack[22m | Storing File: res://assets/generated/audio/moon-ray-glide.ogg.import[39m[0m
+[   6% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/moonlit-alibi.ogg-b23650671a943041b6221a6d2a4c519f.oggvorbisstr[39m[0m
+[   6% ] [90m[1msavepack[22m | Storing File: res://assets/generated/audio/moonlit-alibi.ogg.import[39m[0m
+[   7% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/tongues-that-flee.ogg-1aadd5049474b7434063566bbac11f97.oggvorbisstr[39m[0m
+[   7% ] [90m[1msavepack[22m | Storing File: res://assets/generated/audio/tongues-that-flee.ogg.import[39m[0m
+[   8% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-athlete.glb-0fe8b6ff62344e6f9638c9c2ead0763c.scn[39m[0m
+[   8% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-athlete.glb.import[39m[0m
+[   9% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-athlete_brown.png-5912c2786b7d6defda088fe3766b2794.ctex[39m[0m
+[   9% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-athlete_brown.png.import[39m[0m
+[  11% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-athlete_eyebrow001.png-00b02a4b740f50f5aa1818ee9f60240c.ctex[39m[0m
+[  11% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-athlete_eyebrow001.png.import[39m[0m
+[  12% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-athlete_eyelashes02.png-bceebe2a0776549f6941669d4160deb9.ctex[39m[0m
+[  12% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-athlete_eyelashes02.png.import[39m[0m
+[  13% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-athlete_ponytail01_diffuse.png-307ad25ea2c3ff345a41143e95e25db9.ctex[39m[0m
+[  13% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-athlete_ponytail01_diffuse.png.import[39m[0m
+[  14% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-athlete_young_lightskinned_female_diffuse.png-c1b69789a162ffcab5f442e1e76b0340.ctex[39m[0m
+[  14% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-athlete_young_lightskinned_female_diffuse.png.import[39m[0m
+[  16% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-berserker.glb-fbf4decc3df695f5ef61c85d63b09c5e.scn[39m[0m
+[  16% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-berserker.glb.import[39m[0m
+[  17% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-light.glb-cab91e677e844c503454510882aba94f.scn[39m[0m
+[  17% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-light.glb.import[39m[0m
+[  18% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-light_brown.png-25f9f96e47097df4da07516dfefb6261.ctex[39m[0m
+[  18% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-light_brown.png.import[39m[0m
+[  19% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-light_eyebrow001.png-6f03f61dd8cb92830e46842624ff4665.ctex[39m[0m
+[  19% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-light_eyebrow001.png.import[39m[0m
+[  21% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-light_eyelashes02.png-5d1c5d25207df1de5618e53e65a6d51b.ctex[39m[0m
+[  21% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-light_eyelashes02.png.import[39m[0m
+[  22% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-light_ponytail01_diffuse.png-e75c11e1b1db81b88057edac25e51913.ctex[39m[0m
+[  22% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-light_ponytail01_diffuse.png.import[39m[0m
+[  23% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-light_young_lightskinned_female_diffuse.png-a8818740129e234d45f5d7b7238f2bad.ctex[39m[0m
+[  23% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-light_young_lightskinned_female_diffuse.png.import[39m[0m
+[  25% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-strong.glb-31a3390ba1ded03e4b29a3d506bd3cd7.scn[39m[0m
+[  25% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-strong.glb.import[39m[0m
+[  26% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-strong_brown.png-880e5f7c0b054bbd8ea329210a3af6a1.ctex[39m[0m
+[  26% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-strong_brown.png.import[39m[0m
+[  27% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-strong_eyebrow001.png-d8d62fe7381da0a9037489cbfc6a5dfd.ctex[39m[0m
+[  27% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-strong_eyebrow001.png.import[39m[0m
+[  28% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-strong_eyelashes02.png-1288c9f6fd3c56a1082dbaf26d0ccba8.ctex[39m[0m
+[  28% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-strong_eyelashes02.png.import[39m[0m
+[  30% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-strong_ponytail01_diffuse.png-8b4759fd58489cf7d3a2e5806fb5d35c.ctex[39m[0m
+[  30% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-strong_ponytail01_diffuse.png.import[39m[0m
+[  31% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-build-strong_young_lightskinned_female_diffuse.png-e1c7d556cc8cc22ccf9ca33f3dfd58d0.ctex[39m[0m
+[  31% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-build-strong_young_lightskinned_female_diffuse.png.import[39m[0m
+[  32% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-competition.glb-14c3cf513e2ba65493008319057a0cd5.scn[39m[0m
+[  32% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-competition.glb.import[39m[0m
+[  33% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-ansa.glb-f83d5c1788a15a6c49c9a2e5582d5649.scn[39m[0m
+[  33% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-ansa.glb.import[39m[0m
+[  34% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-ansa_brown.png-4300f299f866536ff5f754a115ce2bf6.ctex[39m[0m
+[  34% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-ansa_brown.png.import[39m[0m
+[  35% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-ansa_eyebrow001.png-be61d9896425d833cd36a7b91c6e3501.ctex[39m[0m
+[  35% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-ansa_eyebrow001.png.import[39m[0m
+[  36% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-ansa_eyelashes02.png-9c35d21a20368ec10b9c75258077c18d.ctex[39m[0m
+[  36% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-ansa_eyelashes02.png.import[39m[0m
+[  37% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-ansa_ponytail01_platinum.png-e4b0a97b6308fe7765d7d187c3e1864d.ctex[39m[0m
+[  37% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-ansa_ponytail01_platinum.png.import[39m[0m
+[  39% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-ansa_young_lightskinned_female_diffuse2.png-8ac44d174eccbf04e55604fe72d16d28.ctex[39m[0m
+[  39% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-ansa_young_lightskinned_female_diffuse2.png.import[39m[0m
+[  40% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-katya.glb-d021e06f9c4ee4da0dd1faefe666b92a.scn[39m[0m
+[  40% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-katya.glb.import[39m[0m
+[  41% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-katya_braid01_diffuse_black.png-671b769f3a18d299428a617bc172ac79.ctex[39m[0m
+[  41% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-katya_braid01_diffuse_black.png.import[39m[0m
+[  43% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-katya_brown.png-0b6427757e3d67699a32e91bed673cd1.ctex[39m[0m
+[  43% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-katya_brown.png.import[39m[0m
+[  44% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-katya_eyebrow001.png-060eb43036b6bdbb10dec3747a16e82d.ctex[39m[0m
+[  44% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-katya_eyebrow001.png.import[39m[0m
+[  45% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-katya_eyelashes02.png-bf95b92054d2c4a29ded893572d7ac16.ctex[39m[0m
+[  45% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-katya_eyelashes02.png.import[39m[0m
+[  46% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-katya_young_lightskinned_female_diffuse3.png-6c24333ab13ffcc5516bf4b106b90531.ctex[39m[0m
+[  46% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-katya_young_lightskinned_female_diffuse3.png.import[39m[0m
+[  48% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-noor.glb-a74c8be3e31b1156afd7eb624c1e5699.scn[39m[0m
+[  48% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-noor.glb.import[39m[0m
+[  49% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-noor_afro_diffuse.png-2ccedf6ef08bdcb0480d3e37071b7ec4.ctex[39m[0m
+[  49% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-noor_afro_diffuse.png.import[39m[0m
+[  50% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-noor_brown.png-d19a36e108b45dbf52db4b2a345e7682.ctex[39m[0m
+[  50% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-noor_brown.png.import[39m[0m
+[  51% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-noor_eyebrow001.png-42d21c51b0a8c7d9f67d5923f52d1c53.ctex[39m[0m
+[  51% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-noor_eyebrow001.png.import[39m[0m
+[  53% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-noor_eyelashes02.png-b37ce43fa0752c31693410f3cb0f09ea.ctex[39m[0m
+[  53% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-noor_eyelashes02.png.import[39m[0m
+[  54% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-noor_young_darkskinned_female_diffuse.png-e5a6cb7968267ac14f49068965e31ff0.ctex[39m[0m
+[  54% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-noor_young_darkskinned_female_diffuse.png.import[39m[0m
+[  55% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-remi.glb-84aec6f7caa293ba9fdb84445c048570.scn[39m[0m
+[  55% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-remi.glb.import[39m[0m
+[  56% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-remi_brown.png-c59fe91d704aad01f6480a179d85e424.ctex[39m[0m
+[  56% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-remi_brown.png.import[39m[0m
+[  58% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-remi_eyebrow001.png-4ce53d2da258e383207349bfe59e5766.ctex[39m[0m
+[  58% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-remi_eyebrow001.png.import[39m[0m
+[  59% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-remi_eyelashes02.png-d588ff7340c1ccadae2ffe0efa78e0df.ctex[39m[0m
+[  59% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-remi_eyelashes02.png.import[39m[0m
+[  60% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-remi_ponytail01_gold.png-71cc658939d77a011b2aad4a0b0a395c.ctex[39m[0m
+[  60% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-remi_ponytail01_gold.png.import[39m[0m
+[  62% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-remi_young_lightskinned_female_diffuse.png-229565689e9b6aad04a05f091eda6c64.ctex[39m[0m
+[  62% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-remi_young_lightskinned_female_diffuse.png.import[39m[0m
+[  63% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-teodora.glb-ffeed2a722813bd2b1fe26aacbb11d8a.scn[39m[0m
+[  63% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-teodora.glb.import[39m[0m
+[  64% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-teodora_brown.png-7a2ee40b078b4080545e401f403664e4.ctex[39m[0m
+[  64% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-teodora_brown.png.import[39m[0m
+[  65% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-teodora_eyebrow001.png-ea0652b37a20e12b7c610a694c4fd1ea.ctex[39m[0m
+[  65% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-teodora_eyebrow001.png.import[39m[0m
+[  66% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-teodora_eyelashes02.png-10d6bd267950c2cb99b7ba4e62e3d4dd.ctex[39m[0m
+[  66% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-teodora_eyelashes02.png.import[39m[0m
+[  67% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-teodora_short04_Brown.png-bc423d6efc5faf54439fed1d6eed26da.ctex[39m[0m
+[  67% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-teodora_short04_Brown.png.import[39m[0m
+[  68% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater-rival-teodora_young_darkskinned_female_diffuse.png-b7d1a29beb78694e8787470354443d20.ctex[39m[0m
+[  68% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater-rival-teodora_young_darkskinned_female_diffuse.png.import[39m[0m
+[  69% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/skater.glb-980255ba269eef46735865a2f09c6d72.scn[39m[0m
+[  69% ] [90m[1msavepack[22m | Storing File: res://assets/generated/skater.glb.import[39m[0m
+[  71% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/spectator.glb-90399dd33418eafa7ac09e6a08f3ccb0.scn[39m[0m
+[  71% ] [90m[1msavepack[22m | Storing File: res://assets/generated/spectator.glb.import[39m[0m
+[  72% ] [90m[1msavepack[22m | Storing File: res://.godot/exported/133200997/export-3ad5c15c4f3250da0cc7c1af1770d85f-main.scn[39m[0m
+[  73% ] [90m[1msavepack[22m | Storing File: res://scripts/arena.gdc[39m[0m
+[  74% ] [90m[1msavepack[22m | Storing File: res://scripts/broadcast.gdc[39m[0m
+[  76% ] [90m[1msavepack[22m | Storing File: res://scripts/engine_link.gdc[39m[0m
+[  77% ] [90m[1msavepack[22m | Storing File: res://scripts/kiss_cry.gdc[39m[0m
+[  78% ] [90m[1msavepack[22m | Storing File: res://scripts/main.gdc[39m[0m
+[  80% ] [90m[1msavepack[22m | Storing File: res://scripts/pad_map.gdc[39m[0m
+[  81% ] [90m[1msavepack[22m | Storing File: res://scripts/pad_overlay.gdc[39m[0m
+[  82% ] [90m[1msavepack[22m | Storing File: res://scripts/podium.gdc[39m[0m
+[  83% ] [90m[1msavepack[22m | Storing File: res://scripts/ribbon.gdc[39m[0m
+[  85% ] [90m[1msavepack[22m | Storing File: res://scripts/shot.gdc[39m[0m
+[  86% ] [90m[1msavepack[22m | Storing File: res://scripts/sim_space.gdc[39m[0m
+[  87% ] [90m[1msavepack[22m | Storing File: res://scripts/skater.gdc[39m[0m
+[  88% ] [90m[1msavepack[22m | Storing File: res://shaders/contact.gdshader[39m[0m
+[  90% ] [90m[1msavepack[22m | Storing File: res://shaders/crowd.gdshader[39m[0m
+[  91% ] [90m[1msavepack[22m | Storing File: res://shaders/eye.gdshader[39m[0m
+[  92% ] [90m[1msavepack[22m | Storing File: res://shaders/fabric.gdshader[39m[0m
+[  93% ] [90m[1msavepack[22m | Storing File: res://shaders/ice.gdshader[39m[0m
+[  95% ] [90m[1msavepack[22m | Storing File: res://shaders/menu.gdshader[39m[0m
+[  96% ] [90m[1msavepack[22m | Storing File: res://shaders/sheer.gdshader[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://shaders/trace.gdshader[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/main.tscn.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/arena.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/broadcast.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/engine_link.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/kiss_cry.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/main.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/pad_map.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/pad_overlay.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/podium.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/ribbon.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/shot.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/sim_space.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scripts/skater.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://.godot/global_script_class_cache.cfg[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://.godot/uid_cache.bin[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://project.binary[39m[0m
+[92m[ DONE ][39m [1msavepack[22m
+[0m
+Linux build ready: /home/kill/work/edgework-review-qwen/games/ice-run-godot/exports/linux/ice-run.x86_64 (e120f21, 220 checksummed files)
+TAP version 13
+# Subtest: export produces an accurate manifest, complete checksums, and required adjacent files
+ok 1 - export produces an accurate manifest, complete checksums, and required adjacent files
+  ---
+  duration_ms: 21594.34002
+  type: 'test'
+  ...
+# Subtest: D6 regression: stale artifacts from older builds must not ship in the package
+not ok 2 - D6 regression: stale artifacts from older builds must not ship in the package
+  ---
+  duration_ms: 0.825108
+  type: 'test'
+  location: '/home/kill/work/edgework-review-qwen/games/ice-run-godot/tests/review-distribution.test.mjs:80:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    exports/linux is never cleaned; a stale file was checksummed and shipped
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/kill/work/edgework-review-qwen/games/ice-run-godot/tests/review-distribution.test.mjs:82:10)
+    Test.runInAsyncScope (node:async_hooks:226:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: failed export leaves the previous manifest in place (documents the failure mode)
+ok 3 - failed export leaves the previous manifest in place (documents the failure mode)
+  ---
+  duration_ms: 13957.704741
+  type: 'test'
+  ...
+# Subtest: exported binary passes the isolated smoke run without touching player saves
+ok 4 - exported binary passes the isolated smoke run without touching player saves
+  ---
+  duration_ms: 84001.911169
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 119568.10677
+DISTRIBUTION EXIT:1

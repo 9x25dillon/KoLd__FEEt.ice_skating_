@@ -1,0 +1,94 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+INFO user_data_dir /home/kill/.local/share/godot/app_userdata/EDGEWORK · Ice Run
+INFO ready_skipped true
+CHECK can_resume_title_empty PASS empty frame
+CHECK can_resume_hello_tick0 PASS hello-like frame
+CHECK can_resume_intro_tick0 PASS D2: live intro session at tick 0 must be resumable
+CHECK can_resume_warmup_tick0 PASS warmup session at tick 0 must be resumable
+CHECK can_resume_running PASS tick 12
+CHECK can_resume_finished PASS finished routine
+CHECK can_resume_stale_frame_no_session PASS tick>0 without a live session must not offer resume
+CHECK resume_intro_stranded PASS D2: resume during intro must return to play
+CHECK resume_running_works PASS resume at tick 12
+CHECK resume_clears_pending PASS pending inputs cleared
+CHECK resume_releases_focus PASS focus released on resume
+CHECK hud_buttons_focus_none PASS camera/menu HUD buttons
+CHECK dpad_play_no_focus PASS D-pad while skating must not focus HUD
+CHECK a_play_pushes PASS A while skating is a push
+CHECK a_play_no_camera PASS A must not activate Camera shortcut
+CHECK a_play_no_focus PASS A must not focus HUD
+CHECK space_play_pushes PASS Space while skating is a push
+CHECK space_play_no_camera PASS Space must not activate Camera shortcut
+CHECK space_play_no_pause PASS Space must not open the menu
+INFO popup_visible_headless true
+INFO focus_after_show_popup <Object#null>
+INFO popup_after_parse_input true
+INFO page_after_parse_input settings
+CHECK b_closes_popup PASS B dismisses the OptionButton popup
+CHECK b_popup_no_navigate PASS B on popup must not also navigate the parent menu
+INFO focus_after_b @OptionButton@124:<OptionButton#37211866712>
+CHECK close_popup_focus_picker PASS _close_open_popup hides popup and returns focus to the picker
+CHECK b_no_popup_navigates PASS B without popup goes back
+INFO file_dialog_count 1
+CHECK b_closes_file_dialog PASS B dismisses FileDialog
+CHECK b_dialog_no_navigate PASS B on FileDialog must not navigate
+CHECK start_closes_file_dialog PASS START dismisses FileDialog instead of resuming
+CHECK start_dialog_no_resume PASS START on FileDialog must not resume
+CHECK first_focusable_skips_hidden PASS D4: hidden container's button must not be chosen; got visible
+CHECK preferred_focus_skips_hidden PASS D4: hidden preferred focus must fall back
+CHECK preferred_focus_skips_disabled PASS disabled preferred focus falls back
+CHECK preferred_focus_skips_focus_none PASS D4: FOCUS_NONE preferred focus must fall back
+CHECK first_focusable_skips_locked_slider PASS non-editable slider skipped
+CHECK unfocus_keeps_deliberate_none PASS D4a: enabled FOCUS_NONE button stays FOCUS_NONE (mode 0)
+CHECK unfocus_demotes_disabled PASS D4b: disabled button demoted to FOCUS_NONE with _auto_unfocused meta (mode 0)
+CHECK unfocus_restores_reenabled PASS D4c: re-enabled button focusable again and grabs focus (mode 2)
+CHECK settings_page_built PASS rumble toggle present
+INFO scroll_geometry scroll=(615.0, 795.0) menu=(607.0, 2102.0)
+INFO scroll_before_toggle 191
+CHECK scroll_reached_content PASS follow_focus scrolled to the bottom-half control
+INFO scroll_after_toggle 191
+CHECK scroll_restored_on_toggle PASS D3: same-page rebuild keeps scroll near the toggled control (prev 191, after 191)
+CHECK focus_restored_on_toggle PASS keyed focus returns to the toggled control
+ERROR: Parse JSON failed. Error at line 0: Expected key
+   at: parse_string (core/io/json.cpp:629)
+   GDScript backtrace (most recent call first):
+       [0] load_preferences (res://scripts/main.gd:2971)
+       [1] group_prefs (res://tests/review_controller.gd:384)
+       [2] _run (res://tests/review_controller.gd:602)
+       [3] group_scroll_restore (res://tests/review_controller.gd:367)
+       [4] free_main (res://tests/review_controller.gd:66)
+CHECK prefs_malformed_no_crash PASS defaults kept on malformed JSON
+CHECK prefs_nondict_ignored PASS non-dictionary JSON ignored
+CHECK prefs_diggate_persisted PASS Dig Gate setup loads
+CHECK prefs_bad_types_safe PASS bad types coerced or rejected without crash
+CHECK prefs_profile_fallback PASS early save keeps the stored tuning instead of wiping it
+CHECK prefs_profile_active PASS active profile persisted
+CHECK prefs_smoke_guard PASS boot_test never writes preferences
+CHECK startup_sync_no_toast PASS no 'Controller tuning saved' toast on startup sync
+CHECK startup_sync_no_save PASS startup sync does not write preferences
+CHECK startup_sync_flag_cleared PASS flag consumed
+CHECK startup_sync_profile_adopted PASS stored profile adopted
+CHECK manual_save_toast PASS user save confirms
+CHECK manual_save_persisted PASS user save persists
+CHECK apply_sends_profile PASS apply sends controller profile to the engine
+CHECK apply_clears_dirty PASS dirty cleared after apply
+CHECK apply_keeps_setup PASS Save controller tuning must not switch setup to Full Repertoire
+WARNING: simulated engine rejection
+     at: push_warning (core/variant/variant_utility.cpp:1033)
+     GDScript backtrace (most recent call first):
+         [0] on_error (res://scripts/main.gd:2162)
+         [1] group_controller_sync (res://tests/review_controller.gd:447)
+         [2] _run (res://tests/review_controller.gd:603)
+         [3] group_prefs (res://tests/review_controller.gd:410)
+         [4] free_main (res://tests/review_controller.gd:66)
+CHECK error_clears_startup_sync PASS engine failure resets startup sync
+CHECK nav_settings_home PASS B path settings to home
+CHECK nav_settings_saved PASS settings exit saves
+CHECK nav_controller_dirty_applied PASS leaving the tuning page persists dirty tuning
+CHECK nav_controller_to_settings PASS tuning exit lands on settings
+CHECK resume_controller_dirty_applied PASS resume applies dirty tuning
+SUMMARY checks=61 failures=0
+WARNING: 16 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+HARNESS_EXIT:0

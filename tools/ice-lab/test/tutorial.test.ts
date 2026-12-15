@@ -79,9 +79,11 @@ const SCRIPTS: Record<string, { speed: number; pad: Script }> = {
     h.axes = k < 144 ? [0.5, 0, 0.5, 0] : [0, 0, 0, 0];
     if (k >= 120 && k < 124) h.buttons[s === "simulation" ? B : A] = 1;
   } },
-  // Travel: steer for the target, keeping above 3 m/s.
+  // Travel: steer for the target, keeping above 3 m/s. Gain 1.2: at 1.4 the
+  // script weaved past the ring (closest 1.78 m of 1.8) once the legs moved the
+  // load over time (2026-11-14); every gain from 0.8 to 2.0 but 1.4 arrives.
   marker: { speed: 3.7, pad: (h, k, s, st, tut, memo) => {
-    const t = tut.target; if (t) steer(h, st, t.x, t.y);
+    const t = tut.target; if (t) steer(h, st, t.x, t.y, 1.2);
     keepSpeed(h, k, s, st, memo, 3);
   } },
   // Round the cone: hold the curve that keeps it inside (the side it lies on), and keep the speed.
@@ -180,6 +182,12 @@ function play(setup: Pad, id: string, T = 15, side = 1, entry?: number) {
   return { passed: tut.index > at ? +(k * SIM_DT).toFixed(3) : -1, s, tut, maxWind, v: Math.hypot(s.vel.x, s.vel.y) };
 }
 
+// Re-pinned 2026-11-09, deliberately: jumpDirMode on in every setup (the owner's
+// ask) makes a two-foot glide at exactly equal weight stay on the foot it was on,
+// instead of always the right, so a clockwise skater is the counter-clockwise
+// one's mirror. Every stage still passes without a fall; four times moved:
+// simulation push 5.0 -> 5.217, cross 11.508 -> 11.633, lap 13.3 -> 13.083;
+// experimental lap 15.65 -> 15.383.
 // Re-pinned 2026-11-05, deliberately: the Travel stage (the owner's ask) sits between Edges and
 // Scrape & dig, and "Stop on the mark" follows the snowplow it uses; the words are found by id now.
 test("five stages in order — balance, edges, travel, scrape & dig, air — and the steps follow them", () => {
@@ -266,17 +274,21 @@ test("settling needs steadiness: leaning or moving on resets the settle", () => 
 //   hop    3.933  a 0.35 s load: 0.41 m, landed clean.
 //   spin   Re-scripted 2026-11-01: these were written the day before armsWhipMode, and a straight
 //          glide gives the arms no edge to pull against (best 0.06 rev). Now from a curve; see SCRIPTS.spin.
+// Re-pinned 2026-11-14: the legs move the load over time in both setups
+// (weightTransferMode). Every step still passes without a fall; most a little
+// sooner (Simulation's push 5.217 -> 3.3 s), the lap in Experimental later
+// (15.383 -> 15.767). The marker's script steers at gain 1.2 (see SCRIPTS).
 const PASS: Record<string, Record<Pad, number>> = {
   glide: { simulation: 4.008, experimental: 4.008 },
-  push: { simulation: 5.0, experimental: 3.45 },
+  push: { simulation: 3.3, experimental: 3.45 },
   knees: { simulation: 3.092, experimental: 3.092 },
-  edge: { simulation: 3.542, experimental: 3.542 },
-  other: { simulation: 3.542, experimental: 3.542 },
+  edge: { simulation: 3.433, experimental: 3.433 },
+  other: { simulation: 3.433, experimental: 3.433 },
   turn: { simulation: 3.308, experimental: 3.308 },
-  marker: { simulation: 4.033, experimental: 4.033 },
-  cone: { simulation: 8.4, experimental: 8.375 },
-  cross: { simulation: 11.508, experimental: 11.4 },
-  lap: { simulation: 13.3, experimental: 15.65 },
+  marker: { simulation: 3.617, experimental: 3.617 },
+  cone: { simulation: 8.35, experimental: 8.317 },
+  cross: { simulation: 11.342, experimental: 11.183 },
+  lap: { simulation: 13.133, experimental: 15.767 },
   plow: { simulation: 5.933, experimental: 5.933 },
   spot: { simulation: 5.408, experimental: 5.408 },
   dig: { simulation: 2.967, experimental: 2.967 },
@@ -506,11 +518,68 @@ function playOne(setup: OneStick, id: string, T = 40) {
 }
 
 const ONE_STICK_PASS: Record<OneStick, Record<string, number>> = {
-  explorer: { marker: 4.233, cone: 8.3, cross: 12.842, lap: 13.2, spot: 4.383 },
-  repertoire: { marker: 3.825, cone: 11.942, cross: 17.967, lap: 14.067, spot: 4.383 },
+  // Explorer's default push knee (game/setups.ts EXPLORER_PUSH_KNEE, 2026-11-14): cross 12.842 -> 12.742, lap 13.2 -> 13.075.
+  explorer: { marker: 4.233, cone: 8.3, cross: 12.742, lap: 13.075, spot: 4.383 },
+  // The standing start (startPushMode, the owner's ask 2026-11-27): cross 17.967 -> 15.967, two seconds
+  // sooner from rest; every other step unchanged, still without a fall.
+  repertoire: { marker: 3.825, cone: 11.942, cross: 15.967, lap: 14.067, spot: 4.383 },
 };
 for (const setup of ["explorer", "repertoire"] as const) for (const id of TRAVEL) test(`${setup}: "${STEPS.find(x => x.id === id)!.title}" passes on the pad`, () => {
   const r = playOne(setup, id);
   assert.equal(r.tut.falls, 0, "without a fall");
   assert.ok(Math.abs(r.passed - ONE_STICK_PASS[setup][id]) < 0.02, `${id}: passed at ${r.passed} s (pinned ${ONE_STICK_PASS[setup][id]})`);
+});
+
+// ── The air turn on the one-stick pads ──────────────────────────────────────
+
+/**
+ * "Turn in the air" as its words say on Blade Explorer and Full Repertoire: a curve on the left stick,
+ * the right stick (the arms) the same way with RT all the way for a quarter of a second, both let go, then
+ * RT for soft knees. MEASURED 2026-12-08 on main 63c5b21, from 3 to 5.5 m/s, leaning either way: Explorer
+ * passes with the load 29–33 ticks, the arms 0.7–0.75, the curve 0.4–0.7, the knees 0.5–0.7; Repertoire
+ * with the arms all the way and the knees 0.7, on a band where a deeper curve wants a shorter load: at a
+ * 30-tick load, every try passes on a curve of 0.30, 9 of 12 at 0.34 and none at 0.38 (turning 1.5–2.2 and
+ * falling); at 0.30, every load from 26 to 31 ticks. Until then the words were a guess and the native client
+ * warned Explorer it might not land (engine.mjs frame.tutorial.unproven).
+ */
+const ONE_STICK_SPIN: Record<OneStick, { curve: number; arms: number; soft: number }> = {
+  explorer: { curve: 0.6, arms: 0.75, soft: 0.5 },
+  repertoire: { curve: 0.3, arms: 1, soft: 0.7 },
+};
+/** Ticks RT is held all the way: a quarter of a second. */
+const SPIN_LOAD_TICKS = 30;
+function playSpin(setup: OneStick, v: number, side: number, arms = ONE_STICK_SPIN[setup].arms) {
+  const { curve, soft } = ONE_STICK_SPIN[setup];
+  const p = setupParams(setup), s = createState(p, v), profile = defaultControllerProfile();
+  const st: GameControlState = newSchemeState(), ice = new IceGrid(p.rinkHalfLength, p.rinkHalfWidth);
+  const at = STEPS.findIndex(x => x.id === "spin"), tut = new Tutorial(setup, at);
+  const k0 = Math.round(1 / SIM_DT), k1 = k0 + SPIN_LOAD_TICKS;
+  let k = 0;
+  for (; k < 8 / SIM_DT && tut.index === at; k++) {
+    const h: ControllerHardware = { axes: [0, 0, 0, 0], buttons: Array(16).fill(0), keys: [], connected: true };
+    if (k < k1) h.axes[0] = curve * side;
+    if (k >= k0 && k < k1) { h.axes[2] = arms * side; h.buttons[RT] = 1; }
+    if (k >= k1 + 12) h.buttons[RT] = soft;
+    step(s, setupInput({ hardware: h } as Controls, s, setup, st, p, profile).input, p, SIM_DT, [], ice);
+    tut.sample(s, SIM_DT);
+  }
+  return { passed: tut.index > at ? +(k * SIM_DT).toFixed(3) : -1, falls: tut.falls, turned: s.landed.turned };
+}
+/** s the step passed from 4.5 m/s. Explorer lands 0.97–0.99 rev; Repertoire's assist takes it round 1.5–2.15. */
+const SPIN_PASS: Record<OneStick, number> = { explorer: 3.833, repertoire: 3.833 };
+for (const setup of ["explorer", "repertoire"] as const) test(`${setup}: "Turn in the air" passes on the pad, from 3 to 5.5 m/s, leaning either way`, () => {
+  for (const side of [1, -1]) for (const v of [3, 3.5, 4, 4.5, 5, 5.5]) {
+    const r = playSpin(setup, v, side);
+    assert.ok(r.passed > 0, `${setup} from ${v} m/s, side ${side}: turned ${r.turned.toFixed(2)}`);
+    assert.equal(r.falls, 0, `${setup} from ${v} m/s, side ${side}: without a fall`);
+  }
+  const r = playSpin(setup, 4.5, 1);
+  assert.ok(Math.abs(r.passed - SPIN_PASS[setup]) < 0.02, `passed at ${r.passed} s (pinned ${SPIN_PASS[setup]})`);
+});
+test("Explorer's arms all the way give the air turn nothing: the words say three quarters", () => {
+  for (const v of [3, 4.5, 5.5]) {
+    const r = playSpin("explorer", v, 1, 1);
+    assert.equal(r.passed, -1, `from ${v}`);
+    assert.ok(Math.abs(r.turned) < 0.1, `from ${v}: turned ${r.turned.toFixed(2)}`);
+  }
 });

@@ -43,6 +43,8 @@ private:
 	 * hard cut each time, held at least a moment. AUTHORED (L3) rules.
 	 */
 	int32 Direct(const FIceState& State, float Dt);
+	/** Godot's Camera3D FOV is vertical, Unreal's is horizontal; convert using the live viewport aspect ratio. */
+	double HorizontalFov(double VerticalDeg) const;
 	int32 Directed = 1;
 	double CutAge = 0.0;
 	double GlideAge = 0.0;
@@ -55,6 +57,7 @@ private:
 	bool bPlaced = false;
 	FVector FollowDirection = FVector(1.0, 0.0, 0.0);
 	FShot Shot;
+	/** Vertical FOV in degrees (matching Godot's Camera3D); converted to horizontal at SetFieldOfView. */
 	double Fov = 46.0;
 	double ShowClock = 0.0;
 };

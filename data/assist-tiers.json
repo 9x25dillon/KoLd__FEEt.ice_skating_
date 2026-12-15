@@ -79,6 +79,8 @@
     "source_metric": "patch_figure_eight_rms_deviation_m",
     "source_note": "The Patch already scores the player's figure-eight tracing against a reference curve by distance transform. That number was previously discarded after grading; the router is the only new thing here, and it is roughly two weeks of design work.",
     "sample": "best 3 of the final 5 attempts, to reward the learning curve rather than the first fumble",
+    "sample_window": 5,
+    "sample_best": 3,
     "fallback_tier": "novice",
     "fallback_note": "Applied when The Patch is skipped entirely, or when fewer than 5 attempts were made.",
 

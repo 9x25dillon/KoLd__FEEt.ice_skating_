@@ -1,0 +1,16 @@
+STATE_BEFORE: linux.previous
+linux.staging
+T1_EXIT:1
+STATE_AFTER_T1: linux
+T1_SHA_EXIT:0
+218
+MARKER_ABSENT_GOOD
+T2_EXIT:1
+STATE_AFTER_T2: linux
+T2_SHA_EXIT:0
+218
+T3_EXIT:0
+STATE_AFTER_T3: linux
+T3_SHA_EXIT:0
+218
+Linux build ready: /home/kill/work/edgework-review-qwen-r4/games/ice-run-godot/exports/linux/ice-run.x86_64 (e120f21, 218 checksummed files)

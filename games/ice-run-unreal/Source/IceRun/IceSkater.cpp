@@ -2,7 +2,10 @@
 #include "IceRun.h"
 #include "IceSimSpace.h"
 #include "IceSpray.h"
+#include "IceSparkle.h"
+#include "IceBreath.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -35,56 +38,73 @@ namespace
 	constexpr double FallRollTo = .62;
 	constexpr double InertiaTucked = .95;
 	constexpr double InertiaOpen = 4.0;
+	// skater.gd's named shapes: sim/moves.ts SPIN_INERTIA_SCALE and SPIN_VARIATION_SCALE,
+	// sim/params.ts spinSitKnee, sim/moves.ts SPLIT_RAISE; the rates are presentation.
+	constexpr double SpinInertiaScale[3] = {1.0, 1.25, 2.2};
+	constexpr double SpinVariationScale[3] = {1.0, 1.24, .85};
+	constexpr double SpinSitKnee = .6;
+	constexpr double SplitRaise = .85;
+	constexpr double ShapeRate = 6.0;
+	constexpr double CatchMemory = 1.5;
+	constexpr double AirSettledRate = 1.5;
 	constexpr double ArmRate = 14.0;
 	constexpr double FootRate = 16.0;
+	constexpr double PrepRate = 10.0;
 	constexpr double SpinExit = 1.6;
 	constexpr double SpinArmTurn = UE_DOUBLE_PI / 2.0;
+	// How a clean jump landing finishes (the check-out / run-out). Presentation only.
+	constexpr double LandingExit = 1.45;
 	constexpr double ShoulderHold = .8;
-	constexpr double ShouldersLevel = .55;
+	constexpr double ShouldersLevel = .62;
 	constexpr double FreeToeTurnout = 1.3;
 	constexpr double GazeDown = .105;
-	constexpr double ForearmSwing = .345;
-	constexpr double ForearmSwingMax = .6;
-	constexpr double UpperSwingMax = .38;
-	constexpr double ArmLagStiffness = 40.0;
-	constexpr double ArmLagDamping = 9.0;
-	constexpr double ArmRateFunction = 18.0;
-	constexpr double ArmRateExpression = 8.0;
+	constexpr double ArmLagStiffness = 36.0;
+	constexpr double ArmLagDamping = 8.5;
+	constexpr double ArmRateFunction = 12.5;
+	constexpr double ArmRateExpression = 7.2;
 	constexpr double SwayRateFunction = 1.15;
-	constexpr double SwayRateExpression = .8;
+	constexpr double SwayRateExpression = .85;
 	constexpr double SwayFunction = .45;
-	constexpr double LineReach = .14;
-	constexpr double LineLift = .05;
-	constexpr double WristDrag = .07;
-	constexpr double WristDroopFunction = .1;
-	constexpr double WristDroopExpression = .38;
-	constexpr double WristRate = 12.0;
-	constexpr double SkirtStiffness = 160.0;
-	constexpr double SkirtDrag = .90;
+	constexpr double WristDrag = .085;
+	constexpr double WristDroopFunction = .12;
+	constexpr double WristDroopExpression = .34;
+	constexpr double WristRate = 10.0;
+	constexpr double MotionRate = 2.8;
+	constexpr double SkirtStiffness = 135.0;
+	constexpr double SkirtDrag = .915;
 	// Its own fixed step: a spring stepped by the display's frame time hangs differently at every frame rate.
 	constexpr double SkirtStep = 1.0 / 120.0;
 	constexpr double ThighRadius = .085;
 	constexpr double SkirtLegClear = .03;
 	constexpr double ShinRadius = .055;
-	constexpr double SkirtFlare = .6;
+	constexpr double SkirtFlare = .68;
 	constexpr double SkirtTop = -.07;
-	constexpr double SkirtTrail = .012;
-	constexpr double SkirtTrailMax = .07;
-	constexpr double SkirtSwing = .022;
-	constexpr double SkirtSwingMax = .09;
+	constexpr double SkirtTrail = .017;
+	constexpr double SkirtTrailMax = .095;
+	constexpr double SkirtSwing = .030;
+	constexpr double SkirtSwingMax = .115;
 
 	// Godot's body frame: x right, y up, z back.
 	const FVector Up(0.0, 1.0, 0.0);
 	const FVector Down(0.0, -1.0, 0.0);
-	const FVector Right(1.0, 0.0, 0.0);
 
 	double Ease(double Rate, double Dt) { return 1.0 - FMath::Exp(-Rate * Dt); }
 	double Smooth(double From, double To, double X) { return FMath::SmoothStep(From, To, X); }
 
+	/** Analytical critically-damped 2nd-order spring (skater.gd spring_step): smooth C1 flow with zero overshoot. */
+	void SpringStep(FVector& Pos, FVector& Vel, const FVector& Target, double Omega, double Dt)
+	{
+		const double W = FMath::Max(Omega, 0.1);
+		const double E = FMath::Exp(-W * Dt);
+		const FVector D = Pos - Target;
+		const FVector Temp = (Vel + D * W) * Dt;
+		Vel = (Vel - Temp * W) * E;
+		Pos = Target + (D + Temp) * E;
+	}
+
 	/** Godot's v.rotated(axis, angle): the right-hand rule, in the body frame's own numbers. */
 	FVector Rotated(const FVector& V, const FVector& Axis, double Angle) { return FQuat(Axis, Angle).RotateVector(V); }
 	FVector RotY(const FVector& V, double Angle) { return Rotated(V, Up, Angle); }
-	FVector RotX(const FVector& V, double Angle) { return Rotated(V, Right, Angle); }
 
 	double LerpAngle(double From, double To, double Weight)
 	{
@@ -118,6 +138,12 @@ namespace
 
 	/** Godot's SimSpace.direction: a sim vector in Godot's world frame. */
 	FVector GodotDirection(double X, double Y) { return FVector(X, 0.0, -Y); }
+
+	UMaterialInterface* GeneratedMaterial(const TCHAR* Name)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Generated/Materials/%s.%s"), Name, Name);
+		return LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
 }
 
 AIceSkater::AIceSkater()
@@ -141,17 +167,45 @@ AIceSkater::AIceSkater()
 	}
 	Spray = CreateDefaultSubobject<UIceSpray>(TEXT("Spray"));
 	Spray->SetupAttachment(Root);
+	Sparkle = CreateDefaultSubobject<UIceSparkle>(TEXT("Sparkle"));
+	Sparkle->SetupAttachment(Root);
+	Breath = CreateDefaultSubobject<UIceBreath>(TEXT("Breath"));
+	Breath->SetupAttachment(Root);
+	// skater.gd contact_shadow: 0.8 m soft cool ice-blue grounding disc directly under the boots.
+	ContactShadow = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ContactShadow"));
+	ContactShadow->SetupAttachment(Root);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShadowPlane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (ShadowPlane.Succeeded())
+	{
+		ContactShadow->SetStaticMesh(ShadowPlane.Object);
+	}
+	ContactShadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ContactShadow->SetCastShadow(false);
+	ContactShadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2));
+	ContactShadow->SetRelativeScale3D(FVector(.8));
+	// skater.gd hero_rim: warm champagne rim/kick light separating hair, shoulders & pleats from dark stands.
+	HeroRim = CreateDefaultSubobject<UPointLightComponent>(TEXT("HeroRim"));
+	HeroRim->SetupAttachment(Root);
+	HeroRim->SetRelativeLocation(IceSimSpace::FromBody(FVector(0.0, 2.05, 1.15)));
+	HeroRim->SetLightColor(FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("fff0da"))));
+	HeroRim->SetIntensityUnits(ELightUnits::Candelas);
+	HeroRim->SetIntensity(180.f);
+	HeroRim->SetAttenuationRadius(440.f);
+	HeroRim->SetCastShadows(false);
 	StandIn->SetRelativeLocation(FVector(0.0, 0.0, 85.0));
 	StandIn->SetRelativeScale3D(FVector(.32, .32, 1.7));
 	StandIn->SetVisibility(true);
 
 	for (FVector& V : TrunkOffsets) V = FVector::ZeroVector;
-	FreeFeet[0] = FVector(-.15, .16, .22);
-	FreeFeet[1] = FVector(.15, .16, .22);
-	ArmTargets[0] = FVector(-.25, -.14, -.05);
-	ArmTargets[1] = FVector(-.43, -.19, -.12);
-	ArmTargets[2] = FVector(.25, -.14, -.05);
-	ArmTargets[3] = FVector(.43, -.19, -.12);
+	FreeFeet[0] = FVector(-.14, .22, .40);
+	FreeFeet[1] = FVector(.14, .22, .40);
+	FreeVel[0] = FreeVel[1] = FVector::ZeroVector;
+	PrepFeet[0] = PrepFeet[1] = FVector::ZeroVector;
+	ArmTargets[0] = FVector(-.26, -.11, -.02);
+	ArmTargets[1] = FVector(-.45, -.13, -.13);
+	ArmTargets[2] = FVector(.26, -.11, -.02);
+	ArmTargets[3] = FVector(.45, -.13, -.13);
+	for (FVector& V : ArmVel) V = FVector::ZeroVector;
 	HandLast[0] = HandLast[1] = FVector::ZeroVector;
 	HandAim[0] = HandAim[1] = Down;
 	ContactSlide[0] = ContactSlide[1] = FVector::ZeroVector;
@@ -170,7 +224,10 @@ bool AIceSkater::LoadModel(const FString& ObjectPath)
 	// A mesh change keeps the component's materials by slot index, and the models order their slots
 	// differently: what the last model wore would land on this one's other parts.
 	Body->EmptyOverrideMaterials();
+	NativeSkates.Empty();
+	ClothMaterials.Empty();
 	Body->SetSkinnedAssetAndUpdate(Mesh);
+	CurrentModelPath = ObjectPath;
 	bHasModel = true;
 	StandIn->SetVisibility(false);
 	MeasureRig();
@@ -180,13 +237,14 @@ bool AIceSkater::LoadModel(const FString& ObjectPath)
 
 int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 {
+	WornCostume = Skin;
 	if (!Skin.IsValid() || !bHasModel)
 	{
 		return 0;
 	}
 	// skater.gd SKIN_SLOTS, by the material names the .glb carries (Interchange keeps them, '_' for ' ').
 	static const TMap<FString, FString> Slots = {
-		{TEXT("midnight plum satin"), TEXT("bodice")}, {TEXT("flowing skirt satin"), TEXT("skirt")}, {TEXT("illusion sleeve"), TEXT("sleeve")},
+		{TEXT("midnight plum satin"), TEXT("bodice")}, {TEXT("flowing skirt satin"), TEXT("skirt")}, {TEXT("chiffon overskirt"), TEXT("skirt")}, {TEXT("illusion sleeve"), TEXT("sleeve")},
 		{TEXT("champagne crystals"), TEXT("trim")}, {TEXT("espresso hair"), TEXT("hair")}, {TEXT("warm porcelain"), TEXT("skin")}, {TEXT("skin-tone tights"), TEXT("tights")}};
 	auto Colour = [&Skin](const TCHAR* Key, const TCHAR* Fallback)
 	{
@@ -199,11 +257,88 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 	};
 	bool bCustom = false;
 	Skin->TryGetBoolField(TEXT("custom"), bCustom);
+	ClothMaterials.Empty();
+	// game/atelier.ts FABRICS order: 0 satin, 1 velvet, 2 lycra, 3 mesh, 4 sequin.
+	FString FabricName = TEXT("satin");
+	Skin->TryGetStringField(TEXT("fabric"), FabricName);
+	static const TArray<FString> Fabrics = {TEXT("satin"), TEXT("velvet"), TEXT("lycra"), TEXT("mesh"), TEXT("sequin")};
+	const int32 FabricIndex = FMath::Max(0, Fabrics.IndexOfByKey(FabricName.ToLower()));
+	double CrystalDensity = 0.0;
+	Skin->TryGetNumberField(TEXT("crystals"), CrystalDensity);
+	CrystalDensity = FMath::Clamp(CrystalDensity, 0.0, 1.0);
+	const FLinearColor CrystalTint = Colour(TEXT("trim"), TEXT("e8cca0"));
+	const bool bIsAthleteModel = CurrentModelPath.Contains(TEXT("Athlete"));
 	int32 Worn = 0;
 	const TArray<FName> Names = Body->GetMaterialSlotNames();
+	const USkeletalMesh* Mesh = Cast<USkeletalMesh>(Body->GetSkinnedAsset());
+	bool bHasTightsCover = false;
+	for (const FName& SlotName : Names)
+	{
+		if (SlotName.ToString().Replace(TEXT("_"), TEXT(" ")).ToLower() == TEXT("tights over boot"))
+		{
+			bHasTightsCover = true;
+			break;
+		}
+	}
 	for (int32 I = 0; I < Names.Num(); ++I)
 	{
-		const FString* Slot = Slots.Find(Names[I].ToString().Replace(TEXT("_"), TEXT(" ")).ToLower());
+		const FString MaterialName = Names[I].ToString().Replace(TEXT("_"), TEXT(" ")).ToLower();
+		const bool bCostumeSurface = Slots.Contains(MaterialName)
+			|| MaterialName == TEXT("tights over boot")
+			|| (MaterialName == TEXT("boot laces") && !bLacesColoured);
+		if (bCostumeSurface && Mesh && Mesh->GetMaterials().IsValidIndex(I))
+		{
+			// A costume can switch from chiffon to satin, or from a hidden cover back to native.
+			// Always start from the imported surface rather than the previous dynamic instance.
+			Body->SetMaterial(I, Mesh->GetMaterials()[I].MaterialInterface);
+		}
+		// skater.gd recolour: hide native laces under tights-over-boot so lace tips never poke through.
+		if (MaterialName == TEXT("boot laces") && bHasTightsCover && !bBootColoured && !bLacesColoured)
+		{
+			if (UMaterialInterface* Hidden = GeneratedMaterial(TEXT("M_HiddenCover")))
+			{
+				Body->SetMaterial(I, Hidden);
+			}
+			continue;
+		}
+		// skater.gd _apply_blade_steel: native blades wear high-polish metallic steel (0.94 metal, 0.11 rough).
+		if (MaterialName == TEXT("polished steel") && !NativeSkates.Contains(I))
+		{
+			if (UMaterialInstanceDynamic* Steel = Body->CreateDynamicMaterialInstance(I))
+			{
+				Steel->SetScalarParameterValue(TEXT("MetallicFactor"), .94f);
+				Steel->SetScalarParameterValue(TEXT("RoughnessFactor"), .11f);
+			}
+			continue;
+		}
+		if (MaterialName == TEXT("tights over boot"))
+		{
+			if (bBootColoured)
+			{
+				if (UMaterialInterface* Hidden = GeneratedMaterial(TEXT("M_HiddenCover")))
+				{
+					Body->SetMaterial(I, Hidden);
+				}
+				continue;
+			}
+			UMaterialInstanceDynamic* Cover = Body->CreateDynamicMaterialInstance(I);
+			if (!Cover)
+			{
+				continue;
+			}
+			if (bCustom)
+			{
+				const FLinearColor Wanted = Colour(TEXT("tights"), TEXT("d4a68b"));
+				const FLinearColor Own = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("d9b39b")));
+				FLinearColor Base = FLinearColor::White;
+				Cover->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColorFactor")), Base);
+				const FLinearColor Ratio(FMath::Min(Wanted.R / Own.R, 1.4f), FMath::Min(Wanted.G / Own.G, 1.4f), FMath::Min(Wanted.B / Own.B, 1.4f));
+				Cover->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor(Base.R * Ratio.R, Base.G * Ratio.G, Base.B * Ratio.B, Base.A));
+			}
+			++Worn;
+			continue;
+		}
+		const FString* Slot = Slots.Find(MaterialName);
 		if (!Slot)
 		{
 			continue;
@@ -213,11 +348,64 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 		{
 			continue;
 		}
+		if (MaterialName == TEXT("chiffon overskirt"))
+		{
+			if (UMaterialInterface* Chiffon = GeneratedMaterial(TEXT("M_Chiffon")))
+			{
+				M = UMaterialInstanceDynamic::Create(Chiffon, this);
+				M->SetVectorParameterValue(TEXT("Tint"), Colour(TEXT("skirt"), TEXT("ffffff")));
+				M->SetScalarParameterValue(TEXT("Motion"), .08f);
+				Body->SetMaterial(I, M);
+				ClothMaterials.Add(M);
+			}
+			else
+			{
+				M->SetVectorParameterValue(TEXT("BaseColorFactor"), Colour(TEXT("skirt"), TEXT("ffffff")));
+			}
+			++Worn;
+			continue;
+		}
+		if (*Slot == TEXT("bodice") || *Slot == TEXT("skirt") || *Slot == TEXT("sleeve"))
+		{
+			const FLinearColor Swatch = Colour(**Slot, TEXT("ffffff"));
+			if (*Slot == TEXT("sleeve") && bIsAthleteModel)
+			{
+				if (UMaterialInterface* Sheer = GeneratedMaterial(TEXT("M_Sheer")))
+				{
+					M = UMaterialInstanceDynamic::Create(Sheer, this);
+					M->SetVectorParameterValue(TEXT("Tint"), Swatch);
+					Body->SetMaterial(I, M);
+					++Worn;
+					continue;
+				}
+			}
+			if (UMaterialInterface* FabricBase = GeneratedMaterial(TEXT("M_Fabric")))
+			{
+				M = UMaterialInstanceDynamic::Create(FabricBase, this);
+				M->SetVectorParameterValue(TEXT("Tint"), Swatch);
+				M->SetScalarParameterValue(TEXT("IsSkirt"), *Slot == TEXT("skirt") ? 1.f : 0.f);
+				M->SetScalarParameterValue(TEXT("IsSleeve"), *Slot == TEXT("sleeve") ? 1.f : 0.f);
+				M->SetScalarParameterValue(TEXT("Fabric"), float(FabricIndex));
+				// skater.gd: stones gather on the bodice; sleeves get 0.6x and skirt density^2.
+				const float SlotCrystals = float(*Slot == TEXT("bodice") ? CrystalDensity : (*Slot == TEXT("sleeve") ? CrystalDensity * .6 : CrystalDensity * CrystalDensity));
+				M->SetScalarParameterValue(TEXT("Crystals"), SlotCrystals);
+				M->SetVectorParameterValue(TEXT("CrystalTint"), CrystalTint);
+				M->SetScalarParameterValue(TEXT("Motion"), .08f);
+				Body->SetMaterial(I, M);
+				ClothMaterials.Add(M);
+				++Worn;
+				continue;
+			}
+		}
 		FLinearColor Factor = FLinearColor::White;
 		if (*Slot == TEXT("hair"))
 		{
 			// The paint fades to orange at the tips; the costume's colour settles it (skater.gd).
 			Factor = FMath::Lerp(Colour(TEXT("hair"), TEXT("4a3528")), FLinearColor::White, .42f);
+			// hair.gdshader (#182/#183): matte roughness 0.62 and zero metal so the close hero rim
+			// light does not blow out a hot white crown glint.
+			M->SetScalarParameterValue(TEXT("RoughnessFactor"), .62f);
+			M->SetScalarParameterValue(TEXT("MetallicFactor"), 0.f);
 		}
 		else if (*Slot == TEXT("skin") || *Slot == TEXT("tights"))
 		{
@@ -232,9 +420,89 @@ int32 AIceSkater::ApplyCostume(const TSharedPtr<FJsonObject>& Skin)
 		else
 		{
 			Factor = Colour(**Slot, TEXT("ffffff"));
+			if (*Slot == TEXT("trim"))
+			{
+				// skater.gd: champagne crystal trim wears metallic sheen (0.55 metal, 0.22 rough).
+				M->SetScalarParameterValue(TEXT("MetallicFactor"), .55f);
+				M->SetScalarParameterValue(TEXT("RoughnessFactor"), .22f);
+			}
 		}
 		M->SetVectorParameterValue(TEXT("BaseColorFactor"), Factor);
 		++Worn;
+	}
+	return Worn;
+}
+
+int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
+{
+	if (!Look.IsValid() || !bHasModel)
+	{
+		return 0;
+	}
+	bBootColoured = false;
+	const TSharedPtr<FJsonObject>* Boot = nullptr;
+	if (Look->TryGetObjectField(TEXT("boot"), Boot) && *Boot)
+	{
+		bool bNative = false;
+		(*Boot)->TryGetBoolField(TEXT("native"), bNative);
+		bBootColoured = !bNative;
+	}
+	bLacesColoured = false;
+	const TSharedPtr<FJsonObject>* Laces = nullptr;
+	if (Look->TryGetObjectField(TEXT("laces"), Laces) && *Laces)
+	{
+		bool bNative = false;
+		(*Laces)->TryGetBoolField(TEXT("native"), bNative);
+		bLacesColoured = !bNative;
+	}
+	// skater.gd SKATE_PARTS, by the same material names.
+	static const TMap<FString, FString> Parts = {
+		{TEXT("ivory leather boots"), TEXT("boot")}, {TEXT("polished steel"), TEXT("blade")}, {TEXT("boot laces"), TEXT("laces")},
+		{TEXT("stacked leather heel"), TEXT("heel")}, {TEXT("stacked leather heel l"), TEXT("heel")}, {TEXT("stacked leather heel r"), TEXT("heel")}};
+	int32 Worn = 0;
+	const TArray<FName> Names = Body->GetMaterialSlotNames();
+	for (int32 I = 0; I < Names.Num(); ++I)
+	{
+		const FString* Part = Parts.Find(Names[I].ToString().Replace(TEXT("_"), TEXT(" ")).ToLower());
+		const TSharedPtr<FJsonObject>* Want = nullptr;
+		if (!Part || !Look->TryGetObjectField(**Part, Want))
+		{
+			continue;
+		}
+		UMaterialInstanceDynamic* M = Body->CreateDynamicMaterialInstance(I);
+		if (!M)
+		{
+			continue;
+		}
+		// Read the model's own look once, before any repaint, so a native part can be put back.
+		if (!NativeSkates.Contains(I))
+		{
+			FLinearColor Colour = FLinearColor::White;
+			float Roughness = 1.f, Metallic = 0.f;
+			M->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColorFactor")), Colour);
+			M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("RoughnessFactor")), Roughness);
+			M->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MetallicFactor")), Metallic);
+			NativeSkates.Add(I, MakeTuple(Colour, Roughness, Metallic));
+		}
+		bool bNative = false;
+		(*Want)->TryGetBoolField(TEXT("native"), bNative);
+		FString Hex;
+		double Roughness = 0.0, Metallic = 0.0;
+		(*Want)->TryGetStringField(TEXT("hex"), Hex);
+		(*Want)->TryGetNumberField(TEXT("roughness"), Roughness);
+		(*Want)->TryGetNumberField(TEXT("metallic"), Metallic);
+		const TTuple<FLinearColor, float, float>& Own = NativeSkates[I];
+		// The clearcoat of a patent finish has no parameter on the glTF material: it shows as the low roughness alone.
+		const bool bNativeBlade = bNative && *Part == TEXT("blade");
+		M->SetVectorParameterValue(TEXT("BaseColorFactor"), bNative || Hex.IsEmpty() ? Own.Get<0>() : FLinearColor::FromSRGBColor(FColor::FromHex(Hex)));
+		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNativeBlade ? .11f : (bNative ? Own.Get<1>() : float(Roughness)));
+		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNativeBlade ? .94f : (bNative ? Own.Get<2>() : float(Metallic)));
+		++Worn;
+	}
+	// skater.gd recolour() sees both choices together; a skate change must update the cover too.
+	if (WornCostume.IsValid())
+	{
+		ApplyCostume(WornCostume);
 	}
 	return Worn;
 }
@@ -337,18 +605,61 @@ void AIceSkater::ApplyFrame(const FIceFrame& Frame, bool bSnap)
 	Take(BasePlan, BaseAt, Frame.Base);
 	Take(TopPlan, TopAt, Frame.Top);
 	bHaveState = true;
+	// game/motion/player.ts: the clip for this frame, if any; the last pose is kept to ease out of.
+	const TSharedPtr<FJsonObject>* Motion = nullptr;
+	bMotionLive = Frame.Raw.IsValid() && Frame.Raw->TryGetObjectField(TEXT("motion"), Motion) && Motion->IsValid();
+	if (bMotionLive)
+	{
+		const TSharedPtr<FJsonObject>* P = nullptr;
+		if ((*Motion)->TryGetObjectField(TEXT("pose"), P)) MotionPose = *P;
+		(*Motion)->TryGetStringField(TEXT("layer"), MotionLayer);
+	}
 	bPoseLow = Frame.bLow;
 	ArmStyle = Frame.ArmStyle;
+	// sim/solver.ts freeLegRaiseTick and sim/moves.ts spinVariation, read where FIceState does not carry them.
+	FreeRaise = -1.0;
+	SpinVariation = 0;
+	const TSharedPtr<FJsonObject>* RawState = nullptr;
+	if (Frame.Raw.IsValid() && Frame.Raw->TryGetObjectField(TEXT("state"), RawState) && RawState->IsValid())
+	{
+		double Raise = 0.0;
+		if ((*RawState)->TryGetNumberField(TEXT("freeRaise"), Raise)) FreeRaise = Raise;
+		const TSharedPtr<FJsonObject>* RawSpin = nullptr;
+		double Variation = 0.0;
+		if ((*RawState)->TryGetObjectField(TEXT("spin"), RawSpin) && RawSpin->IsValid() && (*RawSpin)->TryGetNumberField(TEXT("variation"), Variation))
+		{
+			SpinVariation = FMath::Clamp(int32(Variation), 0, 2);
+		}
+	}
 	FrameAge = 0.0;
 	if (bSnap || !bInitialized)
 	{
 		Spray->Clear();
+		Sparkle->Clear();
+		Breath->Clear();
 		bSkirtDirty = true;
+		PrepFeet[0] = PrepFeet[1] = FVector::ZeroVector;
+		PrepAmount[0] = PrepAmount[1] = 0.0;
+		bBladeWasOnIce[0] = bBladeWasOnIce[1] = true;
+		CheckoutLandedTick = State.Landed.bValid ? State.Landed.Tick : -1;
+		LastBurstLandedTick = CheckoutLandedTick;
+		bWasFallenBurst = State.bFallen;
+		LandingExitLeft = 0.0;
+		EdgeFlow = 0.0;
+		HeadTilt = 0.0;
+		for (FVector& V : ArmVel) V = FVector::ZeroVector;
+		FreeVel[0] = FreeVel[1] = FVector::ZeroVector;
 		Facing = FMath::Atan2(State.Heading.Y, State.Heading.X);
 		SetActorLocationAndRotation(IceSimSpace::Point(State.Pos.X, State.Pos.Y, FMath::Max(0.0, State.JumpZ) + LiftHeight),
 			FRotator(0.0, -FMath::RadiansToDegrees(Facing), 0.0));
 		bInitialized = true;
 	}
+}
+
+void AIceSkater::PlayTrack(const TSharedPtr<FJsonObject>& Baked)
+{
+	Track = Baked;
+	TrackT = 0.0;
 }
 
 void AIceSkater::Tick(float DeltaSeconds)
@@ -358,8 +669,24 @@ void AIceSkater::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	// game/motion/track.ts: step through the baked poses by time, looping or held on the last.
+	const TArray<TSharedPtr<FJsonValue>>* Poses = nullptr;
+	if (Track.IsValid() && Track->TryGetArrayField(TEXT("poses"), Poses) && Poses->Num() > 0)
+	{
+		TrackT += FMath::Min(DeltaSeconds, .1f);
+		bool bLoop = false;
+		double Fps = 30.0;
+		Track->TryGetBoolField(TEXT("loop"), bLoop);
+		Track->TryGetNumberField(TEXT("fps"), Fps);
+		const int32 I = FMath::FloorToInt32(TrackT * Fps);
+		MotionPose = (*Poses)[bLoop ? I % Poses->Num() : FMath::Min(I, Poses->Num() - 1)]->AsObject();
+		MotionLayer = TEXT("full");
+		bMotionLive = MotionPose.IsValid();
+	}
 	Pose(FMath::Min(DeltaSeconds, .1f));
 	Spray->Step(FMath::Min(DeltaSeconds, .1f));
+	Sparkle->Step(FMath::Min(DeltaSeconds, .1f));
+	Breath->Step(FMath::Min(DeltaSeconds, .1f));
 }
 
 FVector AIceSkater::BodyFromSim(double X, double Y) const
@@ -520,6 +847,136 @@ void AIceSkater::FollowSpin(float Dt, bool bUpright, bool bAir)
 	ArmOpen[1 - Leading] = FMath::Lerp(ArmOpen[1 - Leading], ArmOpen[Leading], 1.0 - FMath::Exp(-Dt / Behind));
 }
 
+void AIceSkater::FollowShapes(float Dt, bool bUpright, bool bSit, bool bAir, bool bComingDown)
+{
+	// skater.gd follow_shapes, line for line. Each shape keeps to the inertia the sim gives it.
+	const double Rate = FMath::Abs(State.YawRate);
+	const int32 Position = FMath::Clamp(State.SpinPosition, 0, 2);
+	const double Scale = SpinInertiaScale[Position] * SpinVariationScale[SpinVariation];
+	const double Open = FMath::Clamp((State.SpinInertia / Scale - InertiaTucked) / (InertiaOpen - InertiaTucked), 0.0, 1.0);
+	const double Raised = FreeRaise >= SplitRaise ? 1.0 : 0.0;
+	const double Expression = FMath::Clamp(ArmStyle, 0.0, 1.0);
+	double Lay = 0.0, Catching = 0.0, Biel = 0.0;
+	if (bUpright)
+	{
+		const double Fast = Smooth(3.0, 7.0, Rate);
+		const double Attitude = SpinVariation == 1 ? 1.0 : 0.0;
+		Lay = FMath::Max(Smooth(.45, .85, Open) * Expression, Attitude) * Fast;
+		// Only a leg the sim has raised and bent (its attitude) is held.
+		Catching = Lay * Attitude;
+		const double Pulled = 1.0 - Smooth(.2, .45, Open);
+		if (Catching > .5 || (BiellmannW > .5 && Pulled > .5))
+		{
+			CatchHeld = 1.0;
+		}
+		else
+		{
+			CatchHeld = FMath::Max(0.0, CatchHeld - Dt / CatchMemory);
+		}
+		Biel = FMath::Max(Pulled * CatchHeld, Raised);
+		Lay *= 1.0 - Biel;
+		Catching *= 1.0 - Biel;
+	}
+	else
+	{
+		CatchHeld = 0.0;
+	}
+	double Cannon = 0.0, Pancake = 0.0, Broken = 0.0;
+	if (bSit)
+	{
+		const double Depth = FMath::Clamp((State.Knee - SpinSitKnee) / (1.0 - SpinSitKnee), 0.0, 1.0);
+		const double Compact = 1.0 - Smooth(.15, .5, Open);
+		Cannon = Compact * Smooth(.35, .75, Depth);
+		Pancake = Compact - Cannon;
+		Broken = Smooth(.55, .9, Open);
+	}
+	double Cross = 0.0, Tano = 0.0, Rippon = 0.0;
+	if (bAir)
+	{
+		// The jump's inertia settles where the carriage holds it; a pull-in under way is not a pose.
+		const double Inertia = State.JumpInertia;
+		const int32 Tick = State.Tick;
+		if (AirTickLast < 0)
+		{
+			AirSettled = 0.0;
+		}
+		else if (Tick > AirTickLast)
+		{
+			const double Moving = FMath::Abs(Inertia - AirInertiaLast) / (double(Tick - AirTickLast) / 120.0);
+			AirSettled = Moving < AirSettledRate ? 1.0 : 0.0;
+		}
+		if (Tick != AirTickLast)
+		{
+			AirInertiaLast = Inertia;
+			AirTickLast = Tick;
+		}
+		const double OpenJ = FMath::Clamp((Inertia - InertiaTucked) / (InertiaOpen - InertiaTucked), 0.0, 1.0);
+		const double Overhead = AirSettled * Smooth(.06, .2, OpenJ) * (bComingDown ? 0.0 : 1.0);
+		// game/armfocus.ts styles: Function 0 tucks, Shared 0.5 a Tano, Expression 1 a Rippon.
+		Tano = Overhead * Smooth(.25, .45, Expression);
+		Rippon = Tano * Smooth(.85, 1.0, Expression);
+		Tano -= Rippon;
+		Cross = bComingDown ? 0.0 : 1.0;
+	}
+	else
+	{
+		AirTickLast = -1;
+	}
+	const double Blend = Ease(ShapeRate, Dt);
+	LaybackW = FMath::Lerp(LaybackW, Lay, Blend);
+	CatchW = FMath::Lerp(CatchW, Catching, Blend);
+	BiellmannW = FMath::Lerp(BiellmannW, Biel, Blend);
+	CannonballW = FMath::Lerp(CannonballW, Cannon, Blend);
+	PancakeW = FMath::Lerp(PancakeW, Pancake, Blend);
+	BrokenW = FMath::Lerp(BrokenW, Broken, Blend);
+	const double BlendAir = Ease(ShapeRate * 2.0, Dt);
+	CrossW = FMath::Lerp(CrossW, Cross, BlendAir);
+	TanoW = FMath::Lerp(TanoW, Tano, BlendAir);
+	RipponW = FMath::Lerp(RipponW, Rippon, BlendAir);
+}
+
+double AIceSkater::CheckoutProgress() const
+{
+	return 1.0 - LandingExitLeft / LandingExit;
+}
+
+double AIceSkater::CheckoutAmount() const
+{
+	if (LandingExitLeft <= 0.0)
+	{
+		return 0.0;
+	}
+	const double At = CheckoutProgress();
+	return Smooth(0.0, .14, At) * (1.0 - Smooth(.68, 1.0, At));
+}
+
+void AIceSkater::FollowLanding(float Dt, bool bAir, bool bSpinning)
+{
+	if (State.Landed.bValid && !bAir)
+	{
+		const int32 Tick = State.Landed.Tick;
+		if (Tick >= 0 && Tick != CheckoutLandedTick)
+		{
+			CheckoutLandedTick = Tick;
+			if (!State.bFallen && !State.Landed.bFall && !State.Landed.bStepOut)
+			{
+				const int32 Revs = State.Landed.Revolutions;
+				const double Qual = FMath::Clamp(State.Landed.LandingQuality, .35, 1.0);
+				const bool bTwoFoot = State.Landed.bTwoFoot;
+				LandingFoot = State.SupportFoot;
+				LandingSign = State.Landed.Direction >= 0.0 ? 1.0 : -1.0;
+				LandingExitPower = FMath::Clamp((.55 + .15 * double(FMath::Min(Revs, 3))) * Qual * (bTwoFoot ? .55 : 1.0), .40, 1.0);
+				LandingExitLeft = LandingExit;
+			}
+		}
+	}
+	if (bAir || bSpinning || State.bFallen || bPoseLow)
+	{
+		LandingExitLeft = 0.0;
+	}
+	LandingExitLeft = FMath::Max(0.0, LandingExitLeft - Dt);
+}
+
 void AIceSkater::Pose(float Dt)
 {
 	// game/choreo.ts: where each plan is now, and how much of it shows.
@@ -535,6 +992,17 @@ void AIceSkater::Pose(float Dt)
 	const double BaseW = BasePlan.bValid ? BasePlan.Blend(BaseAt) * BasePlan.Weight : 0.0;
 	const double TopW = TopPlan.bValid ? TopPlan.Blend(TopAt) * TopPlan.Weight : 0.0;
 	const FIceState& S = State;
+	// skater.gd: drive cloth & chiffon flutter smoothly from linear speed and spin rate (0.08 idle).
+	const float ClothMotion = bEffects
+		? float(FMath::Clamp(S.Vel.Size() * .12 + FMath::Abs(S.YawRate) * .08, 0.0, 1.0))
+		: .08f;
+	for (UMaterialInstanceDynamic* Cloth : ClothMaterials)
+	{
+		if (Cloth)
+		{
+			Cloth->SetScalarParameterValue(TEXT("Motion"), ClothMotion);
+		}
+	}
 	const bool bAir = S.JumpPhase == IceJumpPhase::Air;
 	// The last moment of a flight opens up for the ice: arms, free leg, landing foot.
 	const bool bComingDown = bAir && S.JumpVz < 0.0 && S.JumpZ < -S.JumpVz * .14;
@@ -555,6 +1023,26 @@ void AIceSkater::Pose(float Dt)
 	}
 	Facing = LerpAngle(Facing + S.YawRate * Dt, Heading + S.YawRate * FrameAge, Ease(24.0, Dt));
 	SetActorLocationAndRotation(Position, FRotator(0.0, -FMath::RadiansToDegrees(Facing), 0.0));
+	if (ContactShadow)
+	{
+		if (!bContactShadowDressed)
+		{
+			bContactShadowDressed = true;
+			if (UMaterialInterface* ShadowBase = GeneratedMaterial(TEXT("M_ContactShadow")))
+			{
+				ContactShadowMat = UMaterialInstanceDynamic::Create(ShadowBase, this);
+				ContactShadow->SetMaterial(0, ContactShadowMat);
+			}
+		}
+		// skater.gd contact_shadow: stays on the ice at 2.2 cm, spreads and fades smoothly with jump height.
+		const double HeightM = Position.Z / IceSimSpace::CmPerM;
+		ContactShadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2 - Position.Z));
+		ContactShadow->SetRelativeScale3D(FVector(.8 * (1.0 + HeightM * .3)));
+		if (ContactShadowMat)
+		{
+			ContactShadowMat->SetScalarParameterValue(TEXT("Opacity"), float(1.0 - FMath::Clamp(HeightM * .25, 0.0, .8)));
+		}
+	}
 	FrameAge = FMath::Min(FrameAge + Dt, .05);
 	if (!bHasModel || Rest.Num() == 0)
 	{
@@ -570,34 +1058,46 @@ void AIceSkater::Pose(float Dt)
 	{
 		const FIceBlade& B = S.Blade[I];
 		Contacts[I] = BodyFromSim(B.Contact.X - S.Pos.X, B.Contact.Y - S.Pos.Y);
-		if (B.bInContact)
+		if (!S.Support.bValid && B.bInContact)
 		{
 			Base += Contacts[I] * B.Weight;
 			Support += B.Weight;
 		}
 	}
+	// The support signal's pressure and shares, the one reading scripts/skater.gd poses from too.
+	if (S.Support.bValid)
+	{
+		Support = S.Support.Share[0] + S.Support.Share[1];
+		Base = BodyFromSim(S.Support.Cop.X - S.Pos.X, S.Support.Cop.Y - S.Pos.Y) * Support;
+	}
 	const bool bGrounded = Support > 0.0 && !bAir && !S.bFallen;
 	TrackFall(Dt);
 	const double FallRoll = Smooth(FallRollFrom, FallRollTo, FallClock);
-	// The body hangs along the solver's own pendulum, contact to centre of mass,
-	// which already holds its lean and its fore-aft pitch.
-	const FVector Com(0.0, S.ComZ, 0.0);
-	const FVector BodyAxis = bGrounded ? (Com - Base / Support).GetSafeNormal() : Up;
-	const double Knee = S.Knee;
-	const FVector SettledHip = Com - BodyAxis * ComAboveHip + FVector(0.0, 0.0, Knee * .035);
-	const FVector SettledSpine = SettledHip + (BodyAxis + FVector(0.0, 0.0, -Knee * .4)).GetSafeNormal() * HipsLength;
-	const FVector SettledNeck = SettledSpine + (BodyAxis + FVector(0.0, 0.0, -Knee * .14)).GetSafeNormal() * SpineLength;
-	const FVector SettledHead = SettledNeck + FVector(0.0, .12, 0.0);
-	FVector Hip = SettledHip;
-	FVector Spine = SettledSpine;
-	FVector Neck = SettledNeck;
-	FVector Head = SettledHead;
 	const bool bSpinning = S.Move == IceMove::Spin;
 	const bool bCamel = (bSpinning && S.SpinPosition == 2) || S.Move == IceMove::Spiral;
 	const bool bSit = bSpinning && S.SpinPosition == 1;
 	const bool bUprightSpin = bSpinning && S.SpinPosition == 0;
 	FollowSpin(Dt, bUprightSpin, bAir);
 	const double Finish = ExitAmount();
+	FollowLanding(Dt, bAir, bSpinning);
+	const double Checkout = CheckoutAmount();
+	FollowShapes(Dt, bUprightSpin, bSit, bAir, bComingDown);
+	// The body hangs along the solver's own pendulum, contact to centre of mass,
+	// which already holds its lean and its fore-aft pitch.
+	const FVector Com(0.0, S.ComZ, 0.0);
+	const FVector BodyAxis = bGrounded ? (Com - Base / Support).GetSafeNormal() : Up;
+	const double Knee = S.Knee;
+	const FVector SettledHip = Com - BodyAxis * ComAboveHip + FVector(0.0, 0.0, Knee * .035);
+	// Figure-skating carriage: bend from the knees and hip crease while lifting the sternum,
+	// keeping lateral lean (X/Y) identical to the solver's pendulum.
+	const double ChestLift = .065 + Checkout * .055 * LandingExitPower + Finish * .045 * SpinExitPower - Knee * .04;
+	const FVector SettledSpine = SettledHip + (BodyAxis + FVector(0.0, 0.0, -Knee * .24)).GetSafeNormal() * HipsLength;
+	const FVector SettledNeck = SettledSpine + (BodyAxis + FVector(0.0, 0.0, ChestLift)).GetSafeNormal() * SpineLength;
+	const FVector SettledHead = SettledNeck + FVector(0.0, .12, 0.0);
+	FVector Hip = SettledHip;
+	FVector Spine = SettledSpine;
+	FVector Neck = SettledNeck;
+	FVector Head = SettledHead;
 	if (bCamel)
 	{
 		Spine = Hip + FVector(BodyAxis.X * .08, .08, -.15);
@@ -611,12 +1111,61 @@ void AIceSkater::Pose(float Dt)
 		Neck = Spine + FVector(0.0, .29, -.13);
 		Head = Neck + FVector(0.0, .12, 0.0);
 	}
+	// skater.gd's named shapes (FollowShapes) over the basic positions.
+	if (LaybackW > .001)
+	{
+		// Layback: the pelvis near upright (the skirt hangs from it), the back arched above it,
+		// the head dropped back; holding the blade (haircutter), the arch goes deeper toward it.
+		const double Held = FMath::Clamp(CatchW / FMath::Max(LaybackW, .001), 0.0, 1.0);
+		const FVector LHip = SettledHip + FVector(0.0, -.02, -.04);
+		const FVector LSpine = LHip + FVector(0.0, 1.0, .10).GetSafeNormal() * HipsLength;
+		const FVector LNeck = LSpine + FVector(0.0, .50 - .12 * Held, .86 + .08 * Held).GetSafeNormal() * SpineLength;
+		Hip = FMath::Lerp(Hip, LHip, LaybackW);
+		Spine = FMath::Lerp(Spine, LSpine, LaybackW);
+		Neck = FMath::Lerp(Neck, LNeck, LaybackW);
+		Head = FMath::Lerp(Head, LNeck + FVector(0.0, -.12, .20), LaybackW);
+	}
+	if (BiellmannW > .001)
+	{
+		// Biellmann: tall over the blade, the chest open and the back a little arched under the raised leg.
+		const FVector BHip = SettledHip + FVector(0.0, 0.0, -.03);
+		const FVector BSpine = BHip + FVector(0.0, 1.0, -.06).GetSafeNormal() * HipsLength;
+		const FVector BNeck = BSpine + FVector(0.0, 1.0, .18).GetSafeNormal() * SpineLength;
+		Hip = FMath::Lerp(Hip, BHip, BiellmannW);
+		Spine = FMath::Lerp(Spine, BSpine, BiellmannW);
+		Neck = FMath::Lerp(Neck, BNeck, BiellmannW);
+		Head = FMath::Lerp(Head, BNeck + FVector(0.0, .10, -.04), BiellmannW);
+	}
+	if (bSit && CannonballW + PancakeW + BrokenW > .001)
+	{
+		// Cannonball: folded down onto the thighs. Pancake: taller, the free ankle across the skating knee.
+		// Broken leg: as tall as a sit, the free leg folded out to the side.
+		struct FSitShape { double W; double HipY; FVector Spine; FVector Neck; FVector Head; };
+		const FSitShape Shapes[3] = {
+			{CannonballW, .45, FVector(0.0, .10, -.15), FVector(0.0, .12, -.29), FVector(0.0, .08, -.08)},
+			{PancakeW, .52, FVector(0.0, .15, -.07), FVector(0.0, .31, -.06), FVector(0.0, .12, 0.0)},
+			{BrokenW, .50, FVector(0.0, .14, -.09), FVector(0.0, .30, -.09), FVector(0.0, .12, 0.0)},
+		};
+		for (const FSitShape& Shape : Shapes)
+		{
+			if (Shape.W <= .001) continue;
+			const FVector SHip(Hip.X, Shape.HipY, Hip.Z);
+			const FVector SSpine = SHip + Shape.Spine;
+			const FVector SNeck = SSpine + Shape.Neck;
+			Hip = FMath::Lerp(Hip, SHip, Shape.W);
+			Spine = FMath::Lerp(Spine, SSpine, Shape.W);
+			Neck = FMath::Lerp(Neck, SNeck, Shape.W);
+			Head = FMath::Lerp(Head, SNeck + Shape.Head, Shape.W);
+		}
+	}
 	if (bPoseLow)
 	{
-		Hip.Y -= .16;
-		Spine = Hip + FVector(0.0, .10, .12);
-		Neck = Spine + FVector(0.0, .18, .22);
-		Head = Neck + FVector(0.0, .10, .03);
+		// The closing pose, as skater.gd draws it (2026-11-12, the owner found the old crouch "off putting"):
+		// up to a soft knee, the trunk tall with the chest lifted a little, the chin up. Presentation only.
+		Hip.Y += .07;
+		Spine = Hip + FVector(0.0, 1.0, .10).GetSafeNormal() * HipsLength;
+		Neck = Spine + FVector(0.0, 1.0, .06).GetSafeNormal() * SpineLength;
+		Head = Neck + FVector(0.0, .12, -.015);
 	}
 	if (S.bFallen)
 	{
@@ -668,7 +1217,7 @@ void AIceSkater::Pose(float Dt)
 		if (!S.bFallen && (Pitch != 0.0 || Roll != 0.0))
 		{
 			// A forward bend turns up toward -z about x; a roll toward +x is negative about z.
-			const FQuat Bend = FQuat(Right, -Pitch) * FQuat(FVector(0.0, 0.0, 1.0), Roll);
+			const FQuat Bend = FQuat(FVector(1.0, 0.0, 0.0), -Pitch) * FQuat(FVector(0.0, 0.0, 1.0), Roll);
 			Spine = Hip + Bend.RotateVector(Spine - Hip);
 			Neck = Hip + Bend.RotateVector(Neck - Hip);
 			Head = Hip + Bend.RotateVector(Head - Hip);
@@ -679,8 +1228,8 @@ void AIceSkater::Pose(float Dt)
 	if (!S.bFallen && !bAir)
 	{
 		const double Spent = 1.0 - FMath::Clamp(FMath::Min(S.Wind, S.Legs), 0.0, 1.0);
-		BreathClock = FMath::Fmod(BreathClock + Dt * (1.6 + 3.4 * Spent), UE_DOUBLE_TWO_PI);
-		const double Lift = FMath::Sin(BreathClock) * (.006 + .03 * Spent);
+		ChestClock = FMath::Fmod(ChestClock + Dt * (1.6 + 3.4 * Spent), UE_DOUBLE_TWO_PI);
+		const double Lift = FMath::Sin(ChestClock) * (.006 + .03 * Spent);
 		Neck += FVector(0.0, Lift, Lift * .3);
 		Head += FVector(0.0, Lift, Lift * .3);
 	}
@@ -691,23 +1240,29 @@ void AIceSkater::Pose(float Dt)
 
 	const double EaseArm = Ease(ArmRate, Dt);
 	const double EaseFoot = Ease(FootRate, Dt);
+	const double EasePrep = Ease(PrepRate, Dt);
 	// How hard the arms are working, from what the sim is asking of the body.
 	const double YawRateNow = S.YawRate;
-	const double Stroking = FMath::Sin(FMath::Clamp(S.StrokeTime * 3.0, 0.0, 1.0) * UE_DOUBLE_PI);
+	const double SpeedNow = S.Vel.Size();
+	const double Stroking = FMath::Sin(FMath::Clamp(S.StrokeTime * 2.8, 0.0, 1.0) * UE_DOUBLE_PI);
 	const double Carrying = S.ArmsL;
 	const double Asked = FMath::Max(FMath::Max(FMath::Abs(YawRateNow) / 3.5, Stroking * .8), FMath::Max(FMath::Abs(S.IntAccel) * .25, FMath::Abs(Carrying) * .12));
 	ArmEnergy = FMath::Lerp(ArmEnergy, FMath::Clamp(Asked + ArmStyle * .12, 0.0, 1.0), Ease(4.0, Dt));
-	SwayClock += Dt * (1.4 + S.Vel.Size() * .15) * FMath::Lerp(SwayRateFunction, SwayRateExpression, ArmStyle);
+	BreathClock += Dt * (1.35 + SpeedNow * .09) * FMath::Lerp(SwayRateFunction, SwayRateExpression, ArmStyle);
+	const double CarveSignal = bGrounded && !bSpinning ? FMath::Clamp(YawRateNow * .55 + S.Lean * 1.4, -1.0, 1.0) : 0.0;
+	EdgeFlow = FMath::Lerp(EdgeFlow, CarveSignal, Ease(3.2, Dt));
 	// The hands have weight: a body that turns leaves them behind, and they swing back.
 	const double YawPull = FMath::Clamp((YawRateNow - ArmLastYaw) / FMath::Max(double(Dt), .001), -60.0, 60.0);
 	ArmLastYaw = YawRateNow;
 	ArmLagRate += (-ArmLagStiffness * (ArmLag - FMath::Clamp(Carrying * .04, -.5, .5)) - ArmLagDamping * ArmLagRate - YawPull * .9) * Dt;
 	ArmLag = FMath::Clamp(ArmLag + ArmLagRate * Dt, -.6, .6);
 	const double Curve = bGrounded ? FMath::Clamp(YawRateNow * .14, -.4, .4) : 0.0;
-	const double TrunkSwing = bGrounded ? FMath::Sin(SwayClock) * .09 * Smooth(.7, 1.0, ArmEnergy) : 0.0;
+	// Subtle stroke counter-twist and breathing poise in the upper torso, not a runner's sway.
+	const double PushTwist = (S.StrokeFoot == 0 ? 1.0 : -1.0) * Stroking * .06;
+	const double TrunkSwing = bGrounded && !bSpinning ? PushTwist + FMath::Sin(BreathClock) * .025 * ArmStyle : 0.0;
 	// The shoulders hold square across the line of travel, whichever way the hips have turned.
 	double OverTheHips = 0.0;
-	if (bGrounded && !bSpinning && S.Vel.Size() > 1.0)
+	if (bGrounded && !bSpinning && SpeedNow > 1.0)
 	{
 		const double OffLine = WrapF(FMath::Atan2(Cross2(S.Heading, S.Vel), FVector2D::DotProduct(S.Heading, S.Vel)), -UE_DOUBLE_PI / 2.0, UE_DOUBLE_PI / 2.0);
 		OverTheHips = OffLine * Smooth(0.0, .5, UE_DOUBLE_PI / 2.0 - FMath::Abs(OffLine));
@@ -725,30 +1280,41 @@ void AIceSkater::Pose(float Dt)
 		Looking = FMath::Clamp(FMath::Atan2(Cross2(S.Heading, Along), FVector2D::DotProduct(S.Heading, Along)), -1.25, 1.25) - Shoulders;
 		EyesDown = 1.0;
 	}
-	else if (S.Vel.Size() > .8 && !bAir)
+	else if (SpeedNow > .8 && !bAir)
 	{
 		Looking = FMath::Clamp(FMath::Atan2(Cross2(S.Heading, S.Vel), FVector2D::DotProduct(S.Heading, S.Vel)), -1.25, 1.25) - Shoulders;
 	}
 	HeadTurn = FMath::Lerp(HeadTurn, Looking, Ease(5.0, Dt));
 	HeadDown = FMath::Lerp(HeadDown, EyesDown, Ease(4.0, Dt));
+	const double TiltTarget = bGrounded && !bSpinning ? EdgeFlow * .024 * ArmStyle * (1.0 - HeadDown) : 0.0;
+	HeadTilt = FMath::Lerp(HeadTilt, TiltTarget, Ease(4.0, Dt));
+	const double ChinLift = bGrounded && !bSpinning ? (.012 * ArmStyle + .016 * Checkout * LandingExitPower) * (1.0 - HeadDown) : 0.0;
 	UpdateFace(Dt, Looking, EyesDown, bAir);
 	AimBone(TEXT("Spine"), Spine, Neck, Shoulders);
 	// The chin lifts the head's aim back (+z); a plan's turn adds to where she looks.
-	AimBone(TEXT("Head"), Neck, Head + FVector(0.0, .17, 0.0) + RotY(FVector(0.0, 0.0, -GazeDown * HeadDown + PlanChin * .17), HeadTurn + PlanTurn + Shoulders), HeadTurn + PlanTurn);
+	AimBone(TEXT("Head"), Neck, Head + FVector(0.0, .17, 0.0) + RotY(FVector(HeadTilt, 0.0, -GazeDown * HeadDown + ChinLift + PlanChin * .17), HeadTurn + PlanTurn + Shoulders), HeadTurn + PlanTurn);
 	const FQuat TrunkTilt = FQuat::FindBetweenNormals(Up, BodyAxis);
 	// The trunk leans with the edge; the shoulders stay nearer level than it does.
 	const FQuat ShoulderTilt = FQuat::FindBetweenNormals(Up, FMath::Lerp(BodyAxis, Up, ShouldersLevel).GetSafeNormal());
 	Backing = FMath::Lerp(Backing, bGrounded && !bSpinning && SkatingBlade.LongSpeed < -.8 ? 1.0 : 0.0, Ease(5.0, Dt));
+	const double SpeedFlow = Smooth(1.0, 5.2, SpeedNow);
+	const double EdgeDepth = FMath::Clamp(FMath::Abs(S.Lean) * 2.2, 0.0, 1.0);
+	const double GlideLine = FMath::Clamp(SpeedFlow * .65 + EdgeDepth * .45, 0.0, 1.0);
+	const double Extension = FMath::Clamp(S.StrokeTime * 2.5, 0.0, 1.0);
+	const double ExtReach = FMath::Max(Extension, GlideLine * .85);
 
 	TArray<FVector> Legs;
+	FVector SprayAnkles[2] = {FVector::ZeroVector, FVector::ZeroVector};
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const FString Suffix = I == 0 ? TEXT("L") : TEXT("R");
 		const double Side = I == 0 ? -1.0 : 1.0;
 		const FIceBlade& Blade = S.Blade[I];
-		const bool bOnIce = Blade.bInContact && !bAir && !S.bFallen && !(Finish > .01 && I != SpinFoot);
+		const double Share = S.Support.bValid ? S.Support.Share[I] : Blade.Weight;
+		const bool bCarries = S.Support.bValid ? Share > 0.0 : Blade.bInContact;
+		const bool bOnIce = bCarries && !bAir && !S.bFallen && !(Finish > .01 && I != SpinFoot);
 		// The loaded hip rides higher than the unloaded one.
-		FVector H = Hip + TrunkTilt.RotateVector(FVector(Side * HipHalfWidth, bGrounded ? (Blade.Weight - .5) * .05 : 0.0, 0.0));
+		FVector H = Hip + TrunkTilt.RotateVector(FVector(Side * HipHalfWidth, bGrounded ? (Share - .5) * .05 : 0.0, 0.0));
 		const bool bUnder = S.bFallen && Side == FallSide;
 		if (S.bFallen)
 		{
@@ -757,9 +1323,8 @@ void AIceSkater::Pose(float Dt)
 		FVector Free(Side * .04, .25, I == 0 ? .04 : -.03);
 		if (!bAir || bComingDown)
 		{
-			const double Extension = FMath::Clamp(S.StrokeTime * 2.5, 0.0, 1.0);
-			// Trailing behind the skating foot and clear of it, wherever the lean has that foot.
-			Free = FVector(Side * (.12 + Extension * .19), .20 + Extension * .06, .36 + Extension * .15);
+			// Trailing behind the skating foot and clear of it, lengthening smoothly with speed and edge depth.
+			Free = FVector(Side * (.11 + Extension * .16 + GlideLine * .05), .21 + ExtReach * .10, .38 + ExtReach * .17);
 			if (bGrounded)
 			{
 				Free.X += Base.X / Support;
@@ -771,6 +1336,30 @@ void AIceSkater::Pose(float Dt)
 			else if (bSit)
 			{
 				Free = FVector(Side * .1, .20, -.60);
+			}
+			// Preparation (game/footprep.ts): drawn in beside the skating foot before it takes the
+			// load, extended behind on a long glide, crossed in front (or across with crossPlaceMode)
+			// on a crossover, held in through a turn. Presentation only; the sim's own free-leg
+			// swing still turns it about the hip below.
+			else
+			{
+				double PrepWeight = 0.0;
+				if (bGrounded && S.FootPrep[I].bValid)
+				{
+					const FIceFootPrep& Prep = S.FootPrep[I];
+					PrepWeight = FMath::Clamp(Prep.Weight, 0.0, 1.0);
+					if (PrepWeight > 0.0)
+					{
+						const FVector At = BodyFromSim(Prep.At.X, Prep.At.Y);
+						const FVector Target = At + FVector(0.0, Prep.Lift + AnkleHeight, 0.0);
+						PrepFeet[I] = PrepAmount[I] < .001 ? Target : FMath::Lerp(PrepFeet[I], Target, EasePrep);
+					}
+				}
+				PrepAmount[I] = FMath::Lerp(PrepAmount[I], PrepWeight, EasePrep);
+				if (PrepAmount[I] > .001)
+				{
+					Free = FMath::Lerp(Free, PrepFeet[I], PrepAmount[I]);
+				}
 			}
 			Free = H + RotY(Free - H, S.FreeSwing);
 		}
@@ -810,6 +1399,34 @@ void AIceSkater::Pose(float Dt)
 		{
 			Free = FMath::Lerp(Free, FVector(-Side * .02, .36, -.09), 1.0 - (ArmOpen[0] + ArmOpen[1]) * .5);
 		}
+		// skater.gd's named shapes. A finish lets go of the upright ones at once: its own order governs the exit.
+		const bool bShaping = (bSpinning || Finish > 0.0) && I != SpinFoot;
+		const double Kept = 1.0 - Finish;
+		if (bShaping)
+		{
+			// Layback: hooked behind at hip height. Catch-foot: the blade lifted toward the head.
+			// Biellmann: overhead behind it. Cannonball: straight ahead. Pancake: across the skating
+			// knee. Broken leg: folded out to the side, the shin back.
+			Free = FMath::Lerp(Free, FVector(Side * .36, .76, .30), LaybackW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .10, 1.25, .36), CatchW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .03, 1.60, .30), BiellmannW * Kept);
+			Free = FMath::Lerp(Free, FVector(Side * .05, .24, -.66), CannonballW);
+			Free = FMath::Lerp(Free, FVector(-Side * .06, .64, -.36), PancakeW);
+			Free = FMath::Lerp(Free, FVector(Side * .34, .30, .16), BrokenW);
+		}
+		if (bAir && !bComingDown && CrossW > .001)
+		{
+			// Flight: the ankles cross, the free foot over in front of the landing one.
+			const bool bLandingLeg = I == S.SupportFoot;
+			Free = FMath::Lerp(Free, bLandingLeg ? FVector(Side * .015, .22, .02) : FVector(-Side * .05, .26, -.05), CrossW);
+		}
+		// Clean jump landing check-out: sweep the free leg long and proud behind the landing hip.
+		if (Checkout > 0.0 && I != LandingFoot && !bOnIce)
+		{
+			const FVector CheckLine(Side * .14 + (bGrounded ? Base.X / Support : 0.0), .34 + .11 * LandingExitPower, .62);
+			const double CheckSweep = -LandingSign * .22 * (1.0 - Smooth(0.0, .45, CheckoutProgress()));
+			Free = FMath::Lerp(Free, H + RotY(CheckLine - H, CheckSweep), Checkout);
+		}
 		// The finish: the free leg sweeps round behind her and extends, trailing the spin.
 		if (Finish > 0.0 && I != SpinFoot)
 		{
@@ -817,9 +1434,12 @@ void AIceSkater::Pose(float Dt)
 			const double Sweep = -SpinSign * .9 * (1.0 - Smooth(0.0, .35, ExitProgress()));
 			Free = FMath::Lerp(Free, H + RotY(LongLine - H, Sweep), Finish);
 		}
-		FreeFeet[I] = FMath::Lerp(FreeFeet[I], Free, EaseFoot);
+		const double FootOmega = (bAir || S.bFallen || bSpinning) ? 17.0 : 10.5;
+		SpringStep(FreeFeet[I], FreeVel[I], Free, FootOmega, Dt);
 		// Coming down, the landing foot reaches for the ice ahead of the touchdown.
 		const bool bReaching = bComingDown && I == S.SupportFoot;
+		const bool bWasOnIce = bBladeWasOnIce[I];
+		bBladeWasOnIce[I] = bOnIce;
 		FootOnIce[I] = FMath::Lerp(FootOnIce[I], bOnIce || bReaching ? 1.0 : 0.0, EaseFoot);
 		if (FootOnIce[I] > .995)
 		{
@@ -831,7 +1451,9 @@ void AIceSkater::Pose(float Dt)
 		const FVector BladeLeft = FVector::CrossProduct(Up, Toe).GetSafeNormal();
 		const FVector BladeUp = Up * FMath::Cos(Blade.Tilt) + BladeLeft * FMath::Sin(Blade.Tilt);
 		// The solver moves a contact in one step when the support changes; the boot carries it.
-		if (LastContacts.Num() == 2 && FVector::Dist(Contacts[I], LastContacts[I]) > .02)
+		// Only for a blade already on the ice: a blade touching down from the air lands at its
+		// new contact rather than sliding from its old unloaded one.
+		if (bWasOnIce && LastContacts.Num() == 2 && FVector::Dist(Contacts[I], LastContacts[I]) > .02)
 		{
 			ContactSlide[I] += LastContacts[I] - Contacts[I];
 		}
@@ -839,17 +1461,44 @@ void AIceSkater::Pose(float Dt)
 		const FVector Planted = Contacts[I] + ContactSlide[I] + BladeUp * AnkleHeight;
 		const double Planting = Smooth(0.0, 1.0, FootOnIce[I]);
 		const FVector Ankle = FMath::Lerp(FreeFeet[I], Planted, Planting);
-		// A free foot turns out from the hip; backward it points down the line.
-		const FVector Pointed = FVector(Side * FMath::Sin(FreeToeTurnout), -.32, -FMath::Cos(FreeToeTurnout)).GetSafeNormal();
-		FVector LooseToe = FMath::Lerp(FMath::Lerp(RotY(FVector(0.0, 0.0, -1.0), -Side * .6), Pointed, Backing), Toe, Planting);
+		// A free foot turns out from the hip and points down the line on both forward and backward glides.
+		const double TurnoutFwd = FMath::Lerp(.82, 1.15, FMath::Max(Checkout, FMath::Max(Finish, ExtReach * .7)));
+		const FVector PointedFwd = FVector(Side * FMath::Sin(TurnoutFwd), -.44, -FMath::Cos(TurnoutFwd)).GetSafeNormal();
+		const FVector PointedBack = FVector(Side * FMath::Sin(FreeToeTurnout), -.42, -FMath::Cos(FreeToeTurnout)).GetSafeNormal();
+		FVector LooseToe = FMath::Lerp(FMath::Lerp(PointedFwd, PointedBack, Backing), Toe, Planting).GetSafeNormal();
 		FVector LooseUp = FMath::Lerp(Up, BladeUp, Planting);
 		if (!S.bFallen && I != S.SupportFoot)
 		{
 			// A plan's extended leg points its toe, turned out.
 			const double Pointing = FMath::Max(BaseKey.bHasLeg ? BaseKey.Point * BaseW : 0.0, TopKey.bHasLeg ? TopKey.Point * TopW : 0.0);
+			const FVector Pointed = FMath::Lerp(PointedFwd, PointedBack, Backing).GetSafeNormal();
 			LooseToe = FMath::Lerp(LooseToe, Pointed, Pointing * (1.0 - Planting)).GetSafeNormal();
 		}
-		FVector Pole = FMath::Lerp(FVector(0.0, 0.0, -1.0), Toe, .5 * Planting);
+		const FVector SkatingPole = FMath::Lerp(FVector(0.0, 0.0, -1.0), Toe, .5);
+		FVector FreePole = FVector(Side * .42, .06, -.90).GetSafeNormal();
+		if (bCamel)
+		{
+			FreePole = FVector(Side * .35, -.35, -.85).GetSafeNormal();
+		}
+		else if (bSit)
+		{
+			FreePole = FVector(Side * .18, .45, -.88).GetSafeNormal();
+		}
+		else if (bUprightSpin)
+		{
+			FreePole = FVector(Side * .22, 0.0, -.97).GetSafeNormal();
+		}
+		if (bShaping)
+		{
+			// Where each shape's free knee points.
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .8, -.3, .5).GetSafeNormal(), LaybackW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .5, -.7, .5).GetSafeNormal(), CatchW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .2, 0.0, 1.0).GetSafeNormal(), BiellmannW * Kept);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .1, .95, -.3).GetSafeNormal(), CannonballW);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .95, .2, -.2).GetSafeNormal(), PancakeW);
+			FreePole = FMath::Lerp(FreePole, FVector(Side * .45, .1, -.88).GetSafeNormal(), BrokenW).GetSafeNormal();
+		}
+		FVector Pole = FMath::Lerp(FreePole, SkatingPole, Planting);
 		if (bUnder)
 		{
 			Pole = FVector(FallSide, .1, -.6);
@@ -874,6 +1523,7 @@ void AIceSkater::Pose(float Dt)
 		AimFoot(FName(TEXT("Foot") + Suffix), Ankle, LooseToe, LooseUp);
 		// skater.gd: snow from just under the ankle, thrown back and up, when this edge slips sideways
 		// at speed on the ice; the more the blade is loaded, the harder it throws.
+		SprayAnkles[I] = Ankle;
 		const FTransform& Here = GetActorTransform();
 		Spray->Feed(I, Here.TransformPosition(IceSimSpace::FromBody(Ankle - FVector(0.0, .08, 0.0))),
 			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .4, 1.0))),
@@ -881,26 +1531,48 @@ void AIceSkater::Pose(float Dt)
 			bEffects && bOnIce && Blade.LatSlipAccel > .3 && FMath::Abs(Blade.LongSpeed) > 1.0);
 
 		const FVector Shoulder = Neck + ShoulderTilt.RotateVector(RotY(FVector(Side * ShoulderRest.X, -ShoulderRest.Y, 0.0), Shoulders));
-		double Spread = !bAir ? .43 : FMath::Clamp(S.JumpInertia / 6.0, .12, .44);
+		double Spread = !bAir ? .45 : FMath::Clamp(S.JumpInertia / 6.0, .12, .45);
 		if (bSpinning)
 		{
 			Spread = .15 + FMath::Clamp(S.SpinInertia / 6.0, 0.0, 1.0) * .34;
 		}
-		// At rest the arms hang relaxed, a little away from the sides, elbows soft.
-		FVector Elbow = FMath::Lerp(FVector(Side * .10, -.26, .01), FVector(Side * .17, -.20, -.04), ArmStyle);
-		FVector Hand = FMath::Lerp(FVector(Side * .14, -.46, -.10), FVector(Side * .34, -.31, -.21), ArmStyle);
-		// They come out only when balance asks, the spin has them open, or a finish shows them off.
+		// Figure-skating port de bras: lifted off the ribs with rounded elbows and open
+		// hands, staying gracefully below shoulder height rather than dropping to the hips.
+		FVector Elbow = FMath::Lerp(FVector(Side * .22, -.17, -.04), FVector(Side * .26, -.11, -.02), ArmStyle);
+		FVector Hand = FMath::Lerp(FVector(Side * .37, -.24, -.18), FVector(Side * .45, -.13, -.13), ArmStyle);
+		// Asymmetric circle-checking carriage: curving into an edge floats the inside arm
+		// forward along the tracing while the outside arm opens wide and back to check.
 		const double Lead = FMath::Clamp(S.YawRate * .6, -1.0, 1.0);
-		const FVector WideElbow(Side * Spread * .62, -.06, -.03 + Side * Lead * .05);
-		const FVector WideHand(Side * Spread * 1.12, -.01, -.12 + Side * Lead * .17);
+		const FVector WideElbow(Side * Spread * .66, -.06, -.02 + Side * Lead * .06);
+		const FVector WideHand(Side * Spread * 1.14, -.02, -.10 + Side * Lead * .18);
 		const double Catching = FMath::Clamp(FMath::Abs(S.IntAccel) * .05 + FMath::Abs(S.BalanceError) / .25, 0.0, 1.0);
-		const double Out = bUprightSpin ? 1.0 : FMath::Max(Finish, Catching * .8);
-		// Expression draws a line along the turn: one arm leads and rises, the other trails.
-		const double Line = Lead * ArmStyle * (1.0 - Out);
-		Hand += FVector(0.0, Side * Line * LineLift, Side * Line * LineReach);
-		Elbow += FVector(0.0, Side * Line * LineLift * .4, Side * Line * LineReach * .4);
+		const double Out = bUprightSpin ? 1.0 : FMath::Max(Finish, Catching * .75);
+		const double CarveStyle = FMath::Lerp(.45, 1.0, ArmStyle) * (1.0 - Out) * (1.0 - Checkout);
+		const double InsideEdge = -Side * EdgeFlow;
+		if (InsideEdge >= 0.0)
+		{
+			Elbow += FVector(-Side * .04, .03, -.09) * InsideEdge * CarveStyle;
+			Hand += FVector(-Side * .11, .055, -.20) * InsideEdge * CarveStyle;
+		}
+		else
+		{
+			const double OutsideEdge = -InsideEdge;
+			Elbow += FVector(Side * .03, -.015, .08) * OutsideEdge * CarveStyle;
+			Hand += FVector(Side * .06, -.025, .17) * OutsideEdge * CarveStyle;
+		}
 		Elbow = FMath::Lerp(Elbow, WideElbow, Out);
 		Hand = FMath::Lerp(Hand, WideHand, Out);
+		// Clean jump landing check-out: skating-side arm checks wide and back, free-side
+		// arm floats forward along the landing curve.
+		if (Checkout > 0.0)
+		{
+			const double CheckSide = Side * LandingSign;
+			const FVector CheckElbow = CheckSide > 0.0 ? FVector(Side * .29, -.05, .06) : FVector(Side * .22, -.04, -.14);
+			const FVector CheckHand = CheckSide > 0.0 ? FVector(Side * .51, -.03, .14) : FVector(Side * .33, -.01, -.34);
+			const double CheckBlend = Checkout * FMath::Lerp(.65, 1.0, LandingExitPower);
+			Elbow = FMath::Lerp(Elbow, CheckElbow, CheckBlend);
+			Hand = FMath::Lerp(Hand, CheckHand, CheckBlend);
+		}
 		// An upright spin's arms follow the sim's own inertia, meeting at the chest as it draws in.
 		Elbow = FMath::Lerp(FVector(Side * .17, -.15, -.09), Elbow, ArmOpen[I]);
 		Hand = FMath::Lerp(FVector(Side * .015, -.15, -.17), Hand, ArmOpen[I]);
@@ -925,10 +1597,45 @@ void AIceSkater::Pose(float Dt)
 			Elbow = FVector(Side * .10, -.05, -.24);
 			Hand = FVector(Side * .08, -.09, -.46);
 		}
+		if (bSpinning || Finish > 0.0)
+		{
+			// Layback: open and lifted with the arch.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .22, .10, .08), LaybackW * Kept);
+			Hand = FMath::Lerp(Hand, FVector(Side * .34, .30, .16), LaybackW * Kept);
+			// Catch-foot: the free side's hand back to the hooked blade, the other arm curved overhead.
+			if (I != SpinFoot)
+			{
+				Elbow = FMath::Lerp(Elbow, FVector(Side * .16, .02, .20), CatchW * Kept);
+				Hand = FMath::Lerp(Hand, FVector(Side * .08, 0.0, .46), CatchW * Kept);
+			}
+			else
+			{
+				Elbow = FMath::Lerp(Elbow, FVector(Side * .12, .26, .04), CatchW * Kept);
+				Hand = FMath::Lerp(Hand, FVector(Side * .02, .48, .10), CatchW * Kept);
+			}
+			// Biellmann: both hands overhead at the blade behind the head.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .12, .26, .10), BiellmannW * Kept);
+			Hand = FMath::Lerp(Hand, FVector(Side * .02, .50, .22), BiellmannW * Kept);
+			// Cannonball: hands down to the free shin. Pancake: open over the crossed leg. Broken leg: wide.
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .08, -.14, -.22), CannonballW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .03, -.32, -.42), CannonballW);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .22, -.02, -.16), PancakeW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .40, .02, -.26), PancakeW);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .28, 0.0, -.04), BrokenW);
+			Hand = FMath::Lerp(Hand, FVector(Side * .52, .04, -.08), BrokenW);
+		}
+		if (bAir && !bComingDown && TanoW + RipponW > .001)
+		{
+			// Tano: the arm across from the landing leg goes overhead. Rippon: both.
+			const double UpArm = RipponW + (I != S.SupportFoot ? TanoW : 0.0);
+			Elbow = FMath::Lerp(Elbow, FVector(Side * .10, .26, .02), UpArm);
+			Hand = FMath::Lerp(Hand, FVector(Side * .01, .50, 0.0), UpArm);
+		}
 		if (bPoseLow)
 		{
-			Elbow = FVector(Side * .24, .02, .03);
-			Hand = FVector(Side * .44, -.02, .05);
+			// Fourth en haut: one arm curved overhead, the other open to the side and a little forward.
+			Elbow = Side > 0 ? FVector(Side * .16, .24, -.05) : FVector(Side * .26, -.04, -.06);
+			Hand = Side > 0 ? FVector(Side * .05, .50, -.09) : FVector(Side * .50, .02, -.14);
 		}
 		if (bUnder)
 		{
@@ -942,17 +1649,23 @@ void AIceSkater::Pose(float Dt)
 			Elbow = FVector(-FallSide * .12, -.16, -.12);
 			Hand = FVector(-FallSide * .02, -.28, -.26);
 		}
-		// The swing starts below the elbow and spreads up the arm as more is asked of it.
+		// Fluid port-de-bras phrasing: slow breathing float with elbow-to-hand ripple,
+		// gentle push-and-bloom on strokes, and turn-inertia follow-through instead of jogger pumping.
 		const bool bFreeToSwing = !(bSpinning || (bAir && !bComingDown) || bCamel || bSit || bPoseLow || S.bFallen);
 		if (bFreeToSwing)
 		{
-			const double Settle = 1.0 - Finish;
-			const double SwaySize = FMath::Lerp(SwayFunction, 1.0, ArmStyle);
-			const double ForearmAngle = Side * FMath::Lerp(ForearmSwing, ForearmSwingMax, ArmEnergy) * FMath::Sin(SwayClock - .5) * Settle * SwaySize;
-			const double UpperAngle = Side * UpperSwingMax * Smooth(.35, 1.0, ArmEnergy) * FMath::Sin(SwayClock) * Settle * SwaySize;
-			const FVector HangingForearm = Hand - Elbow;
-			Elbow = RotY(RotX(Elbow, UpperAngle), ArmLag * .35 * ArmEnergy);
-			Hand = Elbow + RotY(RotX(HangingForearm, ForearmAngle), ArmLag);
+			const double Settle = (1.0 - Finish) * (1.0 - Checkout * .7);
+			const double FlowSize = FMath::Lerp(SwayFunction, 1.0, ArmStyle) * Settle;
+			const double BreathE = FMath::Sin(BreathClock);
+			const double BreathH = FMath::Sin(BreathClock - .75);
+			const double PushSide = I == S.StrokeFoot ? 1.0 : -1.0;
+			const double StrokeBloom = Stroking * Settle * FMath::Lerp(.5, 1.0, ArmStyle);
+			const double ArmLagAmount = ArmLag * FMath::Lerp(.45, .95, ArmStyle) * Settle;
+			Elbow += FVector(Side * (.012 * BreathE + .025 * StrokeBloom), .018 * BreathE + .015 * StrokeBloom, PushSide * .045 * StrokeBloom) * FlowSize;
+			Elbow = RotY(Elbow, ArmLagAmount * .35);
+			FVector HangingForearm = Hand - Elbow;
+			HangingForearm += FVector(Side * (.018 * BreathH + .035 * StrokeBloom), .026 * BreathH + .025 * StrokeBloom, PushSide * .075 * StrokeBloom) * FlowSize;
+			Hand = Elbow + RotY(HangingForearm, ArmLagAmount);
 		}
 		// game/choreo.ts: the plans' arms over the pose the physics gave. Balance first: a phrase gives
 		// way as the arms catch an edge; a spin's line follows the sim's own inertia; the air is the
@@ -985,14 +1698,30 @@ void AIceSkater::Pose(float Dt)
 			ArmTo(BasePlan, BaseKey, bAirPlan ? (bFlying || bPreviewing ? WB : 0.0) : (bFlying ? 0.0 : WB));
 			ArmTo(TopPlan, TopKey, bFlying ? 0.0 : TopW);
 		}
-		// A save is quick at any tier; only free carriage takes its time.
-		double LimbEase = EaseArm;
+		// Critically-damped springs with hierarchical wave lag (hands soften slightly behind elbows),
+		// staying crisp on saves, air tucks, falls, and spin finishes so arm-open ordering stays exact.
+		double ElbowOmega = 18.0;
+		double HandOmega = 18.0;
 		if (bFreeToSwing && Finish <= 0.0)
 		{
-			LimbEase = Ease(FMath::Lerp(ArmRateFunction, ArmRateExpression, ArmStyle * (1.0 - Catching)), Dt);
+			if (Checkout > 0.0)
+			{
+				ElbowOmega = 12.0;
+				HandOmega = 9.5;
+			}
+			else
+			{
+				ElbowOmega = FMath::Lerp(ArmRateFunction, ArmRateExpression, ArmStyle * (1.0 - Catching));
+				HandOmega = ElbowOmega * FMath::Lerp(.88, .76, ArmStyle * (1.0 - Catching));
+			}
 		}
-		ArmTargets[I * 2] = FMath::Lerp(ArmTargets[I * 2], Elbow, LimbEase);
-		ArmTargets[I * 2 + 1] = FMath::Lerp(ArmTargets[I * 2 + 1], Hand, LimbEase);
+		else if (Finish > 0.0)
+		{
+			ElbowOmega = 16.0;
+			HandOmega = 16.0;
+		}
+		SpringStep(ArmTargets[I * 2], ArmVel[I * 2], Elbow, ElbowOmega, Dt);
+		SpringStep(ArmTargets[I * 2 + 1], ArmVel[I * 2 + 1], Hand, HandOmega, Dt);
 		// The arms ride the shoulders round and over with the trunk.
 		const FQuat Carried = ShoulderTilt * FQuat(Up, Shoulders);
 		const FVector ElbowAt = Shoulder + Carried.RotateVector(ArmTargets[I * 2]).GetSafeNormal() * UpperArm;
@@ -1008,8 +1737,157 @@ void AIceSkater::Pose(float Dt)
 		HandAim[I] = FMath::Lerp(HandAim[I], (Along + Bend).GetSafeNormal(), Ease(WristRate, Dt)).GetSafeNormal();
 		AimBone(FName(TEXT("Hand") + Suffix), HandAt, HandAt + HandAim[I] * .1);
 	}
+	{
+		// skater.gd sparkle_spray: bright ice glints off the heavier-loaded blade on hard slip or deep carve.
+		const FTransform& Here = GetActorTransform();
+		const int32 BestI = S.Blade[0].NormalLoad >= S.Blade[1].NormalLoad ? 0 : 1;
+		const FIceBlade& MainBlade = S.Blade[BestI];
+		const double Spd = FMath::Abs(MainBlade.LongSpeed);
+		const bool bHardSlip = MainBlade.LatSlipAccel > .45 && Spd > 1.4;
+		const bool bHardCarve = !S.bFallen && FMath::Abs(S.Lean) > .38 && Spd > 4.2 && MainBlade.NormalLoad > BodyWeight * .55;
+		Sparkle->Feed(Here.TransformPosition(IceSimSpace::FromBody(SprayAnkles[BestI] - FVector(0.0, .06, 0.0))),
+			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .38, 1.0))),
+			float(FMath::Clamp(1.5 + Spd * .38 + MainBlade.LatSlipAccel * .65, 1.6, 4.4)),
+			bHardSlip ? UIceSparkle::SlipSpreadDegrees : UIceSparkle::CarveSpreadDegrees,
+			bEffects && !bAir && MainBlade.bInContact && (bHardSlip || bHardCarve));
+		// skater.gd (#180/#184): she breathes on the sim's clock (120 ticks/s, ~4.3 s period) or
+		// continuously when wind drops below 0.92, never while airborne or fallen.
+		const double WindNow = FMath::Clamp(S.Wind, 0.0, 1.0);
+		const bool bExhale = FMath::Sin(double(S.Tick) / 120.0 * 1.45) > .35;
+		Breath->Feed(Here.TransformPosition(IceSimSpace::FromBody(Neck + FVector(0.0, .14, -.14))),
+			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .22, -1.0))),
+			bEffects && !bAir && !S.bFallen && (WindNow < .92 || bExhale));
+		// skater.gd trigger_ice_burst: radial snow splash on jump touchdown or fall impact.
+		bool bBurstFiredThisTick = false;
+		if (S.Landed.bValid && S.Landed.Tick >= 0 && S.Landed.Tick > LastBurstLandedTick)
+		{
+			LastBurstLandedTick = S.Landed.Tick;
+			bBurstFiredThisTick = true;
+			const int32 SupportIdx = FMath::Clamp(S.SupportFoot, 0, 1);
+			const FVector BurstBody = S.Landed.bFall
+				? FVector(Hip.X, .025, Hip.Z)
+				: FVector(Contacts[SupportIdx].X, .025, Contacts[SupportIdx].Z);
+			const float Impact = float(.7 + FMath::Min(1.3, FMath::Sqrt(FMath::Max(0.0, S.Landed.Height))));
+			if (bEffects)
+			{
+				Spray->Burst(Here.TransformPosition(IceSimSpace::FromBody(BurstBody)), Impact, S.Landed.bFall);
+			}
+		}
+		if (S.bFallen && !bWasFallenBurst && !bBurstFiredThisTick && bEffects)
+		{
+			Spray->Burst(Here.TransformPosition(IceSimSpace::FromBody(FVector(Hip.X, .025, Hip.Z))), 1.05f, true);
+		}
+		bWasFallenBurst = S.bFallen;
+	}
 	LastContacts = {Contacts[0], Contacts[1]};
+	ApplyMotion(Dt, Hip, Spine, Legs);
 	SwingSkirt(Dt, Hip, Spine, Legs);
+}
+
+FVector AIceSkater::BoneHead(FName Name) const
+{
+	if (!Rest.Contains(Name)) return FVector::ZeroVector;
+	return IceSimSpace::ToBody(Body->GetRelativeTransform().TransformPosition(Body->GetBoneLocationByName(Name, EBoneSpaces::ComponentSpace)));
+}
+
+FVector AIceSkater::SegDir(const TCHAR* Name, const FVector& Fallback) const
+{
+	const TSharedPtr<FJsonObject>* Seg = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* V = nullptr;
+	if (!MotionPose.IsValid() || !MotionPose->TryGetObjectField(TEXT("seg"), Seg) || !(*Seg)->TryGetArrayField(Name, V) || V->Num() < 3) return Fallback;
+	return FVector((*V)[0]->AsNumber(), (*V)[1]->AsNumber(), (*V)[2]->AsNumber()).GetSafeNormal();
+}
+
+namespace
+{
+	/** A right-handed turn of V about a unit axis, in the body frame's own (right-handed) numbers. */
+	FVector TurnAbout(const FVector& V, const FVector& Axis, double Angle)
+	{
+		const double C = FMath::Cos(Angle), S = FMath::Sin(Angle);
+		return V * C + FVector::CrossProduct(Axis, V) * S + Axis * FVector::DotProduct(Axis, V) * (1.0 - C);
+	}
+}
+
+void AIceSkater::ApplyMotion(float Dt, FVector& Hip, FVector& Spine, TArray<FVector>& Legs)
+{
+	MotionWeight = FMath::Clamp(MotionWeight + (bMotionLive ? 1.0 : -1.0) * Dt * MotionRate, 0.0, 1.0);
+	if (MotionWeight <= 0.0 || !MotionPose.IsValid()) return;
+	const double W = MotionWeight * MotionWeight * (3.0 - 2.0 * MotionWeight);
+	auto Mix = [&](const TCHAR* Bone, const FVector& Target) { return FMath::Lerp(BoneHead(FName(Bone)), Target, W); };
+	auto Limb = [&](const FString& Upper, const FString& Lower, const FString& End, const FVector& From, const FVector& D1, double L1, const FVector& D2, double L2, FVector& Tip)
+	{
+		const FVector Mid = Mix(*Lower, From + D1 * L1);
+		Tip = Rest.Contains(FName(*End)) ? Mix(*End, Mid + D2 * L2) : Mid + D2 * L2;
+		AimBone(FName(*Upper), From, Mid);
+		AimBone(FName(*Lower), Mid, Tip);
+		return Mid;
+	};
+	double PelvisHeight = 0.0;
+	if ((MotionLayer == TEXT("full") || MotionLayer == TEXT("body")) && MotionPose->TryGetNumberField(TEXT("pelvis"), PelvisHeight))
+	{
+		// "body" (a spin's position, a spiral, an Ina Bauer): all but the arms, which are physics there
+		// (their reach is the spin's inertia). They keep the sim's shape, carried round with the trunk.
+		const bool bBodyOnly = MotionLayer == TEXT("body");
+		const FVector SimTrunk = (BoneHead(TEXT("Head")) - BoneHead(TEXT("Spine"))).GetSafeNormal();
+		FVector SimUpper[2], SimFore[2];
+		for (int32 I = 0; I < 2; ++I)
+		{
+			const FString Sfx = I == 0 ? TEXT("L") : TEXT("R");
+			SimUpper[I] = (BoneHead(FName(TEXT("Forearm") + Sfx)) - BoneHead(FName(TEXT("Arm") + Sfx))).GetSafeNormal();
+			SimFore[I] = (BoneHead(FName(TEXT("Hand") + Sfx)) - BoneHead(FName(TEXT("Forearm") + Sfx))).GetSafeNormal();
+		}
+		FVector PelvisRight(1.0, 0.0, 0.0);
+		const TArray<TSharedPtr<FJsonValue>>* R = nullptr;
+		if (MotionPose->TryGetArrayField(TEXT("pelvisRight"), R) && R->Num() >= 3) PelvisRight = FVector((*R)[0]->AsNumber(), (*R)[1]->AsNumber(), (*R)[2]->AsNumber()).GetSafeNormal();
+		double TwistDeg = 0.0;
+		MotionPose->TryGetNumberField(TEXT("twist"), TwistDeg);
+		const double Twist = FMath::DegreesToRadians(FMath::Clamp(TwistDeg, -60.0, 60.0)) * W;
+		const FVector Pelvis = Mix(TEXT("Hips"), FVector(0.0, PelvisHeight, 0.0));
+		const FVector Trunk = SegDir(TEXT("trunk"), FVector(0.0, 1.0, 0.0));
+		// The turn that takes the sim's trunk onto the clip's, about their common normal.
+		const FVector CarryAxis = FVector::CrossProduct(SimTrunk, Trunk);
+		const double CarryAngle = FMath::Atan2(CarryAxis.Size(), FVector::DotProduct(SimTrunk, Trunk));
+		auto Carry = [&](const FVector& V) { return CarryAxis.SizeSquared() > 1e-12 ? TurnAbout(V, CarryAxis.GetSafeNormal(), CarryAngle) : V; };
+		const FVector SpineAt = Pelvis + Trunk * HipsLength;
+		const FVector Neck = SpineAt + Trunk * SpineLength;
+		AimBone(TEXT("Hips"), Pelvis, SpineAt);
+		// A positive library twist takes her right shoulder back: clockwise from above, AimBone's negative.
+		AimBone(TEXT("Spine"), SpineAt, Neck, -Twist);
+		AimBone(TEXT("Head"), Neck, Neck + SegDir(TEXT("head"), Trunk) * .22);
+		const FVector Across = TurnAbout((PelvisRight - Trunk * FVector::DotProduct(PelvisRight, Trunk)).GetSafeNormal(), Trunk, -Twist);
+		Legs.Reset();
+		for (int32 I = 0; I < 2; ++I)
+		{
+			const FString Sfx = I == 0 ? TEXT("L") : TEXT("R");
+			const double Side = I == 0 ? -1.0 : 1.0;
+			FVector Ankle, Wrist;
+			const FVector HipJoint = Pelvis + PelvisRight * HipHalfWidth * Side;
+			const FVector Knee = Limb(TEXT("Thigh") + Sfx, TEXT("Shin") + Sfx, TEXT("Foot") + Sfx, HipJoint,
+				SegDir(*(TEXT("thigh") + Sfx), FVector(0, -1, 0)), Thigh, SegDir(*(TEXT("shin") + Sfx), FVector(0, -1, 0)), Shin, Ankle);
+			Legs.Append({HipJoint, Knee, Ankle});
+			AimBone(FName(TEXT("Foot") + Sfx), Ankle, Ankle + SegDir(*(TEXT("foot") + Sfx), FVector(0, -.34, -.94)) * .2);
+			const FVector Shoulder = Neck - Trunk * ShoulderRest.Y + Across * ShoulderRest.X * Side;
+			const FVector UpperDir = bBodyOnly ? Carry(SimUpper[I]) : SegDir(*(TEXT("upperArm") + Sfx), FVector(0, -1, 0));
+			const FVector ForeDir = bBodyOnly ? Carry(SimFore[I]) : SegDir(*(TEXT("forearm") + Sfx), FVector(0, -1, 0));
+			const FVector Elbow = Limb(TEXT("Arm") + Sfx, TEXT("Forearm") + Sfx, TEXT("Hand") + Sfx, Shoulder, UpperDir, UpperArm, ForeDir, Forearm, Wrist);
+			AimBone(FName(TEXT("Hand") + Sfx), Wrist, Wrist + (Wrist - Elbow).GetSafeNormal() * .1);
+		}
+		Hip = Pelvis;
+		Spine = SpineAt;
+		return;
+	}
+	// A layer over the skating: the shoulders stay where the sim's pose put them.
+	const FVector Neck = BoneHead(TEXT("Head"));
+	AimBone(TEXT("Head"), Neck, FMath::Lerp(Neck + FVector(0, .22, 0), Neck + SegDir(TEXT("head"), FVector(0, 1, 0)) * .22, W));
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const FString Sfx = I == 0 ? TEXT("L") : TEXT("R");
+		FVector Wrist;
+		const FVector Shoulder = BoneHead(FName(TEXT("Arm") + Sfx));
+		const FVector Elbow = Limb(TEXT("Arm") + Sfx, TEXT("Forearm") + Sfx, TEXT("Hand") + Sfx, Shoulder,
+			SegDir(*(TEXT("upperArm") + Sfx), FVector(0, -1, 0)), UpperArm, SegDir(*(TEXT("forearm") + Sfx), FVector(0, -1, 0)), Forearm, Wrist);
+		AimBone(FName(TEXT("Hand") + Sfx), Wrist, Wrist + (Wrist - Elbow).GetSafeNormal() * .1);
+	}
 }
 
 FVector AIceSkater::GodotWorld(const FVector& BodyPoint) const
@@ -1133,6 +2011,7 @@ void AIceSkater::SwingSkirt(float Dt, const FVector& Hip, const FVector& Spine, 
 			for (int32 I = 0; I < Count; ++I)
 			{
 				const FVector From = Pivots[I];
+				bool bLegPushed = false;
 				for (const double Reach : {.5, .75, 1.0})
 				{
 					const FVector At = FMath::Lerp(From, SkirtTips[I], Reach);
@@ -1140,15 +2019,19 @@ void AIceSkater::SwingSkirt(float Dt, const FVector& Hip, const FVector& Spine, 
 					{
 						const FVector Pushed = PushOff(At, LegsWorld[Leg], LegsWorld[Leg + 1], ThighRadius + SkirtLegClear)
 							+ PushOff(At, LegsWorld[Leg + 1], LegsWorld[Leg + 2], ShinRadius + SkirtLegClear);
-						// Cloth rides out and over a leg rather than parting round it.
-						FVector Outward = At - Centre;
-						Outward.Y = 0.0;
-						SkirtTips[I] += (Outward.GetSafeNormal() * .8 + Up * .45) * Pushed.Size() / Reach;
+						if (Pushed.SizeSquared() > 1e-8)
+						{
+							bLegPushed = true;
+							// Cloth rides out and over a leg rather than parting round it.
+							FVector Outward = At - Centre;
+							Outward.Y = 0.0;
+							SkirtTips[I] += (Outward.GetSafeNormal() * .8 + Up * .45) * Pushed.Size() / Reach;
+						}
 					}
 				}
 				FVector Hanging = LimitLength(SkirtTips[I] - From, FVector::Dist(Rests[I], From));
-				// Cloth does not stand above its own waist, however fast the spin.
-				Hanging.Y = FMath::Min(Hanging.Y, SkirtTop);
+				// Cloth does not stand above its own waist in spins; a raised/seated thigh may lift a front panel over it.
+				Hanging.Y = FMath::Min(Hanging.Y, bLegPushed ? FMath::Max(SkirtTop, 0.04) : SkirtTop);
 				SkirtTips[I] = From + Hanging;
 			}
 		}
@@ -1297,6 +2180,15 @@ int32 AIceSkater::ForeignMaterials() const
 				continue;
 			}
 			Worn = Made->Parent;
+		}
+		// These generated presentation materials intentionally do not inherit the imported glTF
+		// instance, but they are still the model's own costume surfaces, not a leaked prior model.
+		if (Worn == GeneratedMaterial(TEXT("M_Chiffon"))
+			|| Worn == GeneratedMaterial(TEXT("M_Fabric"))
+			|| Worn == GeneratedMaterial(TEXT("M_Sheer"))
+			|| Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
+		{
+			continue;
 		}
 		Count += Worn != Own[I].MaterialInterface ? 1 : 0;
 	}

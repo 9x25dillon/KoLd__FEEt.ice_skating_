@@ -1,0 +1,7 @@
++		node.queue_free()
++		return true
++	if node is OptionButton:
++		var popup: PopupMenu = node.get_popup()
++		if popup != null and popup.visible:
++			popup.hide()
++			node.grab_focus()

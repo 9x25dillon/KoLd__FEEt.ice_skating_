@@ -147,6 +147,23 @@ test("every data/ file game/main.ts fetches is one app/build.mjs actually ships"
   for (const f of fetched) assert.ok(shipped.has(f), `game/main.ts fetches "${f}" but app/build.mjs never copies it into build/data/`);
 });
 
+test("every data/ file app/lab.ts fetches is one app/build.mjs actually ships", () => {
+  // The same 404 the test above guards, on the rig's side. The tier router's
+  // assist-tiers.json was fetched by lab.ts and missing from the copy list —
+  // caught by hand on 2026-12-02, and silent, because lab.ts treats a failed
+  // fetch as "no router". The score tables come through a get("...") helper.
+  const lab = readFileSync(join(root, "app", "lab.ts"), "utf8");
+  const fetched = [
+    ...[...lab.matchAll(/fetch\([`"]\.\.\/data\/([\w.-]+)[`"]/g)].map((m) => m[1]),
+    ...[...lab.matchAll(/\bget\("([\w.-]+\.(?:csv|json))"\)/g)].map((m) => m[1]),
+  ];
+  assert.ok(fetched.includes("assist-tiers.json") && fetched.includes("scale-of-values.csv"),
+    `the scan stopped finding lab.ts's fetches: ${fetched.join(", ")}`);
+  const build = readFileSync(join(root, "app", "build.mjs"), "utf8");
+  const shipped = new Set([...build.matchAll(/"([\w.-]+\.(?:csv|json))"/g)].map((m) => m[1]));
+  for (const f of fetched) assert.ok(shipped.has(f), `app/lab.ts fetches "${f}" but app/build.mjs never copies it into build/data/`);
+});
+
 test("the three control schemes are labelled A, B and C and nothing else", async () => {
   installDom();
   const { SCHEME_LABEL, SCHEME } = await import(join(root, "app", "schemes.ts"));
