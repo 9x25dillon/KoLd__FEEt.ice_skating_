@@ -515,7 +515,19 @@ function pivotGrip(s: SkaterState, p: Params): [number, number] {
 function trunkTorque(s: SkaterState, p: Params, dt: number, steer: number, input: SkatingInput): number {
   const Il = p.lowerBodyInertia;
   const Iu = upperInertia(p, axis(input.carriage, 0));
-  const twist = s.twist ?? 0, twistRate = s.twistRate ?? 0;
+  const twist = s.twist ?? 0;
+  let twistRate = s.twistRate ?? 0;
+  // twistConserveMode: the arms moved since the twist was last integrated, so
+  // the upper body keeps its angular momentum at its new inertia. Its spin
+  // past the carve is yawDev + twistRate (sim/jump.ts bodyRate); the lower
+  // body's yawDev is untouched, so the twist takes the whole change.
+  if (p.twistConserveMode === 1) {
+    if (s.twistIu !== undefined && s.twistIu !== Iu) {
+      const dev = s.yawDev ?? 0;
+      twistRate = (dev + twistRate) * s.twistIu / Iu - dev;
+    }
+    s.twistIu = Iu;
+  }
   // The legs steer both feet: engagement is the whole load on the ice, not
   // the support blade's share (on two feet each carries half, and read alone
   // that looked like rising off the ice).

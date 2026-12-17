@@ -719,6 +719,11 @@ export interface SkaterState {
    */
   swayVel?: Vec2;
   /**
+   * twistConserveMode 1 only: kg m², the upper body's inertia the twist rate
+   * was last integrated at, so an arm change rescales it. Absent at 0.
+   */
+  twistIu?: number;
+  /**
    * Accumulated musical credit (sim/music.ts): a turn's cusp or a jump's
    * landing that landed within `musicAccentWindow` of an accent, phrase-weighted.
    * Tracked and replay-safe; not yet spent by sim/score.ts.
