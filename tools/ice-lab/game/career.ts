@@ -15,6 +15,8 @@ import { SessionMeter } from "../sim/session.ts";
 import { PcsMeter, pcsInputsFrom, scorePcs } from "../sim/pcs.ts";
 import type { SegmentRule, PcsScore } from "../sim/pcs.ts";
 import type { IceGrid } from "../sim/ice.ts";
+import { tierById, trackById } from "./competition.ts";
+import type { CompetitionFormats, TierId, TierSpec, TrackId, TrackEventSpec } from "./competition.ts";
 import { JUMP_FAMILIES, RUST_PER_STEP, RUST_PER_WEEK, RUST_TURN, landingFamily } from "./training.ts";
 import { STYLES, STYLE_PER_WEEK, STYLE_RUST_PER_STEP, customStyle } from "./styles.ts";
 import type { Style } from "./styles.ts";
@@ -71,13 +73,24 @@ export interface CareerEvent {
    * bible § Game modes, Gala / Exhibition: no rules, no required elements).
    */
   exhibition?: boolean;
+  /**
+   * The competition tier this event is skated at (game/competition.ts,
+   * data/competition-formats.json). The owner's call, 2026-12-16: competition
+   * tiers go into career. AUTHORED mapping, one tier per season: season one is
+   * Intermediate (Juvenile has no short segment, and these are short
+   * programs), season two Senior (its venues already say Senior B). The tier
+   * sets the jump ceiling (Choreography); it does not change scoring.
+   */
+  tier?: TierId;
+  /** The competition's own event this one stands for, as `<track>/<event id>`; absent for an exhibition. */
+  trackEvent?: string;
 }
 export const CAREER_EVENTS: readonly CareerEvent[] = [
-  { id: "first-ice", title: "First ice", venue: "Community rink · foundations", seconds: 75, routine: ["glide", "edge", "pose"], discipline: "women", segment: "short" },
-  { id: "club-debut", title: "Club debut", venue: "Local club · linking moves", seconds: 90, routine: ["glide", "edge", "crossover", "pose"], discipline: "women", segment: "short" },
-  { id: "jump-showcase", title: "Jump showcase", venue: "District exhibition · take flight", seconds: 105, routine: ["edge", "crossover", "jump", "pose"], discipline: "women", segment: "short" },
-  { id: "regional", title: "Regional spotlight", venue: "Regional arena · rotation & control", seconds: 120, routine: ["glide", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short" },
-  { id: "finale", title: "Championship program", venue: "Championship arena · your complete routine", seconds: 150, routine: ["glide", "crossover", "jump", "edge", "spin", "jump", "pose"], discipline: "women", segment: "free" },
+  { id: "first-ice", title: "First ice", venue: "Community rink · foundations", seconds: 75, routine: ["glide", "edge", "pose"], discipline: "women", segment: "short", tier: "intermediate", trackEvent: "developmental/dev-regional-open" },
+  { id: "club-debut", title: "Club debut", venue: "Local club · linking moves", seconds: 90, routine: ["glide", "edge", "crossover", "pose"], discipline: "women", segment: "short", tier: "intermediate", trackEvent: "developmental/dev-regional-open" },
+  { id: "jump-showcase", title: "Jump showcase", venue: "District exhibition · take flight", seconds: 105, routine: ["edge", "crossover", "jump", "pose"], discipline: "women", segment: "short", tier: "intermediate", trackEvent: "developmental/dev-regional-open" },
+  { id: "regional", title: "Regional spotlight", venue: "Regional arena · rotation & control", seconds: 120, routine: ["glide", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", tier: "intermediate", trackEvent: "developmental/dev-regional-open" },
+  { id: "finale", title: "Championship program", venue: "Championship arena · your complete routine", seconds: 150, routine: ["glide", "crossover", "jump", "edge", "spin", "jump", "pose"], discipline: "women", segment: "free", tier: "intermediate", trackEvent: "developmental/dev-regional-open" },
   // Season two, the Nationals season (owner, 2026-11-11; design bible § The Season:
   // club → regionals → nationals). Senior lengths: a short program of 2:40 and a free
   // skate of 4:00, data/segment-rules.csv's women rows. The routines use only the six
@@ -85,16 +98,16 @@ export const CAREER_EVENTS: readonly CareerEvent[] = [
   // so every BASELINE is measured, and each jump follows an edge: on
   // 2026-11-11's engine the pilot falls on a half turn straight out of a crossover; spiral, step and combo wait on measured pads (the
   // owner's call). A player adds them with a plan, up to PLAN_EXTRA.
-  { id: "sectionals", title: "Sectional qualifier", venue: "Sectionals · the road to Nationals", seconds: 160, routine: ["glide", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", season: 2 },
-  { id: "autumn-trophy", title: "Autumn Trophy", venue: "Senior B · your first international", seconds: 160, routine: ["glide", "edge", "jump", "spin", "crossover", "edge", "jump", "pose"], discipline: "women", segment: "short", season: 2 },
-  { id: "northern-cup", title: "Northern Cup", venue: "Senior B · the four-minute free", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "free", season: 2 },
+  { id: "sectionals", title: "Sectional qualifier", venue: "Sectionals · the road to Nationals", seconds: 160, routine: ["glide", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", season: 2, tier: "senior", trackEvent: "national/nat-sectionals" },
+  { id: "autumn-trophy", title: "Autumn Trophy", venue: "Senior B · your first international", seconds: 160, routine: ["glide", "edge", "jump", "spin", "crossover", "edge", "jump", "pose"], discipline: "women", segment: "short", season: 2, tier: "senior", trackEvent: "international-isu/isu-challenger" },
+  { id: "northern-cup", title: "Northern Cup", venue: "Senior B · the four-minute free", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "free", season: 2, tier: "senior", trackEvent: "international-isu/isu-challenger" },
   // Nationals had three jumps until the owner's decision 3 of 2026-11-23 (docs/reports/career-difficulty-2026-11-23.md):
   // with the fatigue-eased bar (jumpTurnFor) every other event finishes, but the third jump, taken off on legs spent by
   // two jumps and two spins, stopped 12 of the pilot's 21 runs (measured 2026-12-02; 7 finished). Two jumps now, as in
   // the Northern Cup, and 19 of 21 finish, as there. The last phrase keeps its closing crossover. A player can still
   // plan a third (PLAN_EXTRA).
-  { id: "nationals", title: "Nationals", venue: "Nationals Coliseum · six thousand seats", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 2 },
-  { id: "gala", title: "Exhibition gala", venue: "Nationals Coliseum · the medallists' gala", seconds: 180, routine: ["glide", "edge", "spin", "pose"], discipline: "women", segment: "short", season: 2, exhibition: true },
+  { id: "nationals", title: "Nationals", venue: "Nationals Coliseum · six thousand seats", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 2, tier: "senior", trackEvent: "national/nat-championships" },
+  { id: "gala", title: "Exhibition gala", venue: "Nationals Coliseum · the medallists' gala", seconds: 180, routine: ["glide", "edge", "spin", "pose"], discipline: "women", segment: "short", season: 2, exhibition: true, tier: "senior" },
 ];
 /** Each season's events, as CAREER_EVENTS indices, first to last. */
 export const SEASONS = [
@@ -103,6 +116,55 @@ export const SEASONS = [
 ] as const;
 /** The season event `i` belongs to. */
 export function seasonOf(i: number): number { return CAREER_EVENTS[i]?.season ?? 1; }
+
+// ── competition tiers (owner, 2026-12-16: "comp goes in") ───────────────────
+// Every career event names a competition tier and the competition event it
+// stands for (CareerEvent.tier / trackEvent). The data lives in
+// data/competition-formats.json, which clients load and pass in, the way they
+// pass the spin and step thresholds; without it nothing here binds.
+
+/** An event's place in the competition data: its tier, track and track event (null for an exhibition). */
+export interface EventCompetition { tier: TierSpec; track: TrackId | null; trackEvent: TrackEventSpec | null }
+
+/** Resolve `event`'s tier and track event against the formats, or null when it names none or the data lacks it. */
+export function eventCompetition(f: CompetitionFormats, event: CareerEvent): EventCompetition | null {
+  const tier = event.tier ? tierById(f, event.tier) : undefined;
+  if (!tier) return null;
+  if (!event.trackEvent) return { tier, track: null, trackEvent: null };
+  const [trackId, eventId] = event.trackEvent.split("/") as [TrackId, string];
+  const trackEvent = trackById(f, trackId)?.events.find(e => e.id === eventId) ?? null;
+  return { tier, track: trackEvent ? trackId : null, trackEvent };
+}
+
+/**
+ * Whether a landed jump fits the tier's ceiling: its name-number (a triple is
+ * 3, a triple Axel is 3 too) at most the tier's `maxJumpRevolutions`, as the
+ * ISU rules a jump above the level's ceiling out. No tier, no ceiling.
+ */
+export function jumpWithinTier(revolutions: number, tier?: TierSpec | null): boolean {
+  return !tier || revolutions <= tier.maxJumpRevolutions;
+}
+
+/** The competition tier season `season` is skated at: its first event's. */
+export function seasonTier(season: number): TierId | undefined {
+  const s = SEASONS.find(x => x.season === season);
+  return s ? CAREER_EVENTS[s.first].tier : undefined;
+}
+
+/**
+ * The promotion event `i` brings, if any: the first event of a season whose
+ * tier is above the previous season's (game/competition.ts canAdvanceTier
+ * decides "above"). A client says it when the event opens; the unlock rules
+ * (floors, medals) are unchanged.
+ */
+export function promotionAt(f: CompetitionFormats, i: number): { from: TierSpec; to: TierSpec } | null {
+  const season = SEASONS.find(x => x.first === i);
+  if (!season || season.season === 1) return null;
+  const from = seasonTier(season.season - 1), to = seasonTier(season.season);
+  if (!from || !to) return null;
+  const a = tierById(f, from), b = tierById(f, to);
+  return a && b && b.order > a.order ? { from: a, to: b } : null;
+}
 /** Whether event `i` closes its season: its result carries the season's last words. */
 export function seasonEnds(i: number): boolean { return SEASONS.some(x => x.last === i); }
 /** Season one's championship: its medal forges the custom style (game/journal.ts). */
@@ -261,10 +323,14 @@ export class Choreography {
   private startMusicCredit = -1;
   private startLobeAlternations = -1;
   private startLobeRepeats = -1;
+  /** The event's competition tier, when the formats were supplied: its jump ceiling binds the jump element. */
+  readonly tier?: TierSpec;
   constructor(
     event: CareerEvent, tables?: ScoreTables, spinThresholds?: SpinFeatureThresholds,
     stepThresholds?: StepFeatureThresholds, segmentRules?: readonly SegmentRule[], ice?: IceGrid,
+    formats?: CompetitionFormats,
   ) {
+    this.tier = formats && event.tier ? tierById(formats, event.tier) : undefined;
     this.event = event; this.spinThresholds = spinThresholds;
     this.stepThresholds = stepThresholds; this.segmentRules = segmentRules; this.ice = ice;
     this.sheet = tables ? new ProtocolSheet(tables) : undefined;
@@ -393,7 +459,8 @@ export class Choreography {
       glide: grounded && s.move === MOVE.None && speed >= 3,
       edge: grounded && s.move === MOVE.None && speed >= 2 && Math.abs(s.lean) > 0.12,
       crossover: grounded && speed >= 2 && s.crossover && s.strokeTime > 0,
-      jump: freshLanding && !s.landed.fall && !s.landed.stepOut && s.landed.height > 0.05 && Math.abs(s.landed.turned) >= this.jumpBar(s.landed.kind, takeoffLegs),
+      jump: freshLanding && !s.landed.fall && !s.landed.stepOut && s.landed.height > 0.05 && Math.abs(s.landed.turned) >= this.jumpBar(s.landed.kind, takeoffLegs)
+        && jumpWithinTier(s.landed.revolutions, this.tier),
       spin: this.spinProgress >= Math.PI * 2,
       step: (stepWindow?.level ?? 0) >= 1,
       spiral: s.move === MOVE.Spiral,
