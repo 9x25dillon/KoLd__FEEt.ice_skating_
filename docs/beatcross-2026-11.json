@@ -1,7 +1,7 @@
 {
  "bench": "beatcross",
- "date": "2026-11-18",
- "commit": "00b4258",
+ "date": "2026-12-17",
+ "commit": "c5b01b9",
  "question": "Hand_off.md open question 2: does the jump depend on the music?",
  "baseline": {
   "source": "jpse/baseline.ts BASELINE — test/backjump.test.ts, measured 2026-11-14",
@@ -76,7 +76,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 719799109,
+   "digest": 1909856804,
    "verified": true
   },
   {
@@ -104,7 +104,7 @@
    "stoodTicks": 0,
    "outcome": "fall",
    "completed": false,
-   "digest": 3797005895,
+   "digest": 1277491546,
    "verified": true
   },
   {
@@ -132,7 +132,7 @@
    "stoodTicks": 0,
    "outcome": "fall",
    "completed": false,
-   "digest": 2970838883,
+   "digest": 3061063500,
    "verified": true
   },
   {
@@ -162,7 +162,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 1163398616,
+   "digest": 2083781271,
    "verified": true
   },
   {
@@ -192,7 +192,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 3760606270,
+   "digest": 696485197,
    "verified": true
   },
   {
@@ -222,7 +222,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 2045380151,
+   "digest": 2113620351,
    "verified": true
   },
   {
@@ -252,7 +252,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 3885930472,
+   "digest": 3495147216,
    "verified": true
   },
   {
@@ -282,7 +282,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 3820668494,
+   "digest": 761362159,
    "verified": true
   },
   {
@@ -312,7 +312,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 2867931902,
+   "digest": 505607338,
    "verified": true
   },
   {
@@ -342,7 +342,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 29914722,
+   "digest": 3841446865,
    "verified": true
   },
   {
@@ -372,7 +372,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 581247823,
+   "digest": 4284351832,
    "verified": true
   },
   {
@@ -402,7 +402,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 3165078377,
+   "digest": 2029135427,
    "verified": true
   },
   {
@@ -432,7 +432,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 1581181720,
+   "digest": 3089819107,
    "verified": true
   },
   {
@@ -461,7 +461,7 @@
    "stoodTicks": 71,
    "outcome": "fall",
    "completed": false,
-   "digest": 1021732258,
+   "digest": 3664910363,
    "verified": true
   },
   {
@@ -491,7 +491,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 394294593,
+   "digest": 2801624671,
    "verified": true
   },
   {
@@ -520,7 +520,7 @@
    "stoodTicks": 67,
    "outcome": "fall",
    "completed": false,
-   "digest": 432557169,
+   "digest": 104900873,
    "verified": true
   },
   {
@@ -550,7 +550,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 3457919777,
+   "digest": 1329351022,
    "verified": true
   },
   {
@@ -580,7 +580,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 1120437981,
+   "digest": 3547211161,
    "verified": true
   },
   {
@@ -609,7 +609,7 @@
    "stoodTicks": 69,
    "outcome": "fall",
    "completed": false,
-   "digest": 1697927866,
+   "digest": 3976378243,
    "verified": true
   },
   {
@@ -641,7 +641,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 1620870764,
+   "digest": 3990516125,
    "verified": true
   },
   {
@@ -669,7 +669,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4012274567,
+   "digest": 1972058525,
    "verified": true
   },
   {
@@ -697,7 +697,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3144258837,
+   "digest": 3432797860,
    "verified": true
   },
   {
@@ -725,7 +725,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 581640316,
+   "digest": 2523435734,
    "verified": true
   },
   {
@@ -754,7 +754,7 @@
    "stoodTicks": 57,
    "outcome": "fall",
    "completed": false,
-   "digest": 2155146381,
+   "digest": 4257664561,
    "verified": true
   },
   {
@@ -786,7 +786,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 2544473332,
+   "digest": 117482068,
    "verified": true
   },
   {
@@ -816,7 +816,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 2155973416,
+   "digest": 168983888,
    "verified": true
   },
   {
@@ -846,7 +846,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 703385225,
+   "digest": 2974886240,
    "verified": true
   },
   {
@@ -876,7 +876,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 2352235147,
+   "digest": 4238260997,
    "verified": true
   },
   {
@@ -906,7 +906,7 @@
    "stoodTicks": 144,
    "outcome": "clean",
    "completed": true,
-   "digest": 832823753,
+   "digest": 4210429052,
    "verified": true
   },
   {
@@ -936,7 +936,7 @@
    "stoodTicks": 95,
    "outcome": "fall",
    "completed": false,
-   "digest": 3710766655,
+   "digest": 1336382948,
    "verified": true
   },
   {
@@ -965,7 +965,7 @@
    "stoodTicks": 63,
    "outcome": "fall",
    "completed": false,
-   "digest": 898823826,
+   "digest": 1916393194,
    "verified": true
   },
   {
@@ -995,7 +995,7 @@
    "stoodTicks": 68,
    "outcome": "fall",
    "completed": false,
-   "digest": 1433539927,
+   "digest": 650514189,
    "verified": true
   },
   {
@@ -1024,7 +1024,7 @@
    "stoodTicks": 39,
    "outcome": "fall",
    "completed": false,
-   "digest": 3318735246,
+   "digest": 1058343186,
    "verified": true
   },
   {
@@ -1052,7 +1052,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2191308228,
+   "digest": 1928659617,
    "verified": true
   },
   {
@@ -1080,7 +1080,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 358983685,
+   "digest": 572910599,
    "verified": true
   },
   {
@@ -1108,7 +1108,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1416893215,
+   "digest": 2930879961,
    "verified": true
   },
   {
@@ -1136,7 +1136,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4195813431,
+   "digest": 3799584958,
    "verified": true
   },
   {
@@ -1164,7 +1164,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1372485695,
+   "digest": 1875676890,
    "verified": true
   },
   {
@@ -1192,7 +1192,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4157679541,
+   "digest": 87829846,
    "verified": true
   },
   {
@@ -1220,7 +1220,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 982278337,
+   "digest": 4226831416,
    "verified": true
   },
   {
@@ -1248,7 +1248,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1552385230,
+   "digest": 3778701611,
    "verified": true
   },
   {
@@ -1276,7 +1276,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 246965388,
+   "digest": 1854030576,
    "verified": true
   },
   {
@@ -1304,7 +1304,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3177297532,
+   "digest": 3843737222,
    "verified": true
   },
   {
@@ -1332,7 +1332,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 619238179,
+   "digest": 3069423767,
    "verified": true
   },
   {
@@ -1360,7 +1360,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 198723919,
+   "digest": 4088071142,
    "verified": true
   },
   {
@@ -1388,7 +1388,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2242874174,
+   "digest": 1000862746,
    "verified": true
   },
   {
@@ -1417,7 +1417,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3333272408,
+   "digest": 3844568338,
    "verified": true
   },
   {
@@ -1447,7 +1447,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3898776351,
+   "digest": 1552253299,
    "verified": true
   },
   {
@@ -1477,7 +1477,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2985986002,
+   "digest": 856897061,
    "verified": true
   },
   {
@@ -1507,7 +1507,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3879457500,
+   "digest": 229206799,
    "verified": true
   },
   {
@@ -1537,7 +1537,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4144857198,
+   "digest": 2481308335,
    "verified": true
   },
   {
@@ -1567,7 +1567,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1358022443,
+   "digest": 2402666752,
    "verified": true
   },
   {
@@ -1597,7 +1597,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1372153232,
+   "digest": 1933653285,
    "verified": true
   },
   {
@@ -1627,7 +1627,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1216877245,
+   "digest": 1290191918,
    "verified": true
   },
   {
@@ -1657,7 +1657,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2053143329,
+   "digest": 67384839,
    "verified": true
   },
   {
@@ -1687,7 +1687,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3628970083,
+   "digest": 1599268493,
    "verified": true
   },
   {
@@ -1717,7 +1717,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4073095648,
+   "digest": 1531736790,
    "verified": true
   }
  ],
@@ -1744,7 +1744,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4277092846,
+   "digest": 4166135044,
    "verified": true
   },
   {
@@ -1769,7 +1769,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 325552315,
+   "digest": 686446880,
    "verified": true
   },
   {
@@ -1794,7 +1794,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2329588075,
+   "digest": 2060481591,
    "verified": true
   },
   {
@@ -1819,7 +1819,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1560073324,
+   "digest": 145599738,
    "verified": true
   },
   {
@@ -1844,7 +1844,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2419917119,
+   "digest": 687502011,
    "verified": true
   },
   {
@@ -1869,7 +1869,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3303639117,
+   "digest": 2843479413,
    "verified": true
   },
   {
@@ -1894,7 +1894,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 301620162,
+   "digest": 2095386707,
    "verified": true
   },
   {
@@ -1919,7 +1919,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 642771236,
+   "digest": 1372361998,
    "verified": true
   },
   {
@@ -1944,7 +1944,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3949789254,
+   "digest": 1354342614,
    "verified": true
   },
   {
@@ -1969,7 +1969,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1701835187,
+   "digest": 1868270345,
    "verified": true
   },
   {
@@ -1994,7 +1994,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 724780805,
+   "digest": 3197092226,
    "verified": true
   },
   {
@@ -2019,7 +2019,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 460735106,
+   "digest": 3845943978,
    "verified": true
   },
   {
@@ -2044,7 +2044,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1889637659,
+   "digest": 1057641163,
    "verified": true
   },
   {
@@ -2069,7 +2069,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2783482584,
+   "digest": 121960356,
    "verified": true
   },
   {
@@ -2094,7 +2094,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2602613290,
+   "digest": 1785030498,
    "verified": true
   },
   {
@@ -2119,7 +2119,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 121458208,
+   "digest": 2218517827,
    "verified": true
   },
   {
@@ -2144,7 +2144,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2318570704,
+   "digest": 4288663295,
    "verified": true
   },
   {
@@ -2169,7 +2169,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3045424518,
+   "digest": 4030811834,
    "verified": true
   },
   {
@@ -2194,7 +2194,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4280075169,
+   "digest": 1610877588,
    "verified": true
   },
   {
@@ -2219,7 +2219,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3320284377,
+   "digest": 1019557634,
    "verified": true
   },
   {
@@ -2244,7 +2244,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3667727573,
+   "digest": 193360674,
    "verified": true
   },
   {
@@ -2269,7 +2269,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2381070322,
+   "digest": 2145396620,
    "verified": true
   },
   {
@@ -2294,7 +2294,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4211106457,
+   "digest": 3698965356,
    "verified": true
   },
   {
@@ -2319,7 +2319,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1774875851,
+   "digest": 1950362374,
    "verified": true
   },
   {
@@ -2344,7 +2344,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3289530120,
+   "digest": 1049219937,
    "verified": true
   },
   {
@@ -2369,7 +2369,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3422978033,
+   "digest": 2926648650,
    "verified": true
   },
   {
@@ -2394,7 +2394,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3555595174,
+   "digest": 3344415266,
    "verified": true
   },
   {
@@ -2419,7 +2419,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3880471640,
+   "digest": 2143769634,
    "verified": true
   },
   {
@@ -2444,7 +2444,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4252931323,
+   "digest": 1138450969,
    "verified": true
   },
   {
@@ -2469,7 +2469,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3959062099,
+   "digest": 1736450288,
    "verified": true
   },
   {
@@ -2494,7 +2494,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4119585578,
+   "digest": 2193914657,
    "verified": true
   },
   {
@@ -2519,7 +2519,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2094804917,
+   "digest": 2698643276,
    "verified": true
   },
   {
@@ -2544,7 +2544,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3718060887,
+   "digest": 845569092,
    "verified": true
   },
   {
@@ -2569,7 +2569,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 425771943,
+   "digest": 1963721932,
    "verified": true
   },
   {
@@ -2594,7 +2594,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 328019184,
+   "digest": 608043093,
    "verified": true
   },
   {
@@ -2619,7 +2619,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2605650212,
+   "digest": 2830580085,
    "verified": true
   },
   {
@@ -2644,7 +2644,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3142248248,
+   "digest": 4122828009,
    "verified": true
   },
   {
@@ -2669,7 +2669,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3453377345,
+   "digest": 2974812584,
    "verified": true
   },
   {
@@ -2694,7 +2694,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 3180870654,
+   "digest": 2067816993,
    "verified": true
   },
   {
@@ -2719,7 +2719,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1052539078,
+   "digest": 493433197,
    "verified": true
   },
   {
@@ -2744,7 +2744,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4009149216,
+   "digest": 2891981832,
    "verified": true
   },
   {
@@ -2769,7 +2769,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1988150844,
+   "digest": 3559677621,
    "verified": true
   },
   {
@@ -2794,7 +2794,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1976239683,
+   "digest": 2771266725,
    "verified": true
   },
   {
@@ -2819,7 +2819,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4248775399,
+   "digest": 2351087098,
    "verified": true
   },
   {
@@ -2844,7 +2844,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2270698499,
+   "digest": 243636760,
    "verified": true
   },
   {
@@ -2869,7 +2869,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1774206177,
+   "digest": 978085533,
    "verified": true
   },
   {
@@ -2894,7 +2894,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1316097652,
+   "digest": 2035579788,
    "verified": true
   },
   {
@@ -2919,7 +2919,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 4003447758,
+   "digest": 2698141045,
    "verified": true
   },
   {
@@ -2944,7 +2944,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2862142671,
+   "digest": 420906093,
    "verified": true
   },
   {
@@ -2969,7 +2969,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1903218370,
+   "digest": 4277344193,
    "verified": true
   },
   {
@@ -2994,7 +2994,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1757100406,
+   "digest": 3863429406,
    "verified": true
   },
   {
@@ -3019,7 +3019,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 586696843,
+   "digest": 1358475966,
    "verified": true
   },
   {
@@ -3044,7 +3044,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 1374528826,
+   "digest": 2687544626,
    "verified": true
   },
   {
@@ -3069,7 +3069,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2786453727,
+   "digest": 3358512411,
    "verified": true
   },
   {
@@ -3094,7 +3094,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2067139606,
+   "digest": 1962834432,
    "verified": true
   },
   {
@@ -3119,7 +3119,7 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 2049592980,
+   "digest": 2177313515,
    "verified": true
   },
   {
@@ -3144,12 +3144,12 @@
    "stoodTicks": -1,
    "outcome": "fell-entry",
    "completed": false,
-   "digest": 196837843,
+   "digest": 2743919160,
    "verified": true
   }
  ],
  "holdSuppress": {
-  "source": "jpse/hold-suppress.ts HOLD_SUPPRESS_ENTRANCE — searched 2026-11-18 on HOLD_SUPPRESS_GRID (Experimental, beatCrossoverHoldSuppress 1), nearest the canonical by support-signal.md §1's rule",
+  "source": "jpse/hold-suppress.ts HOLD_SUPPRESS_ENTRANCE — searched 2026-11-18 on HOLD_SUPPRESS_GRID (Experimental, beatCrossoverHoldSuppress 1), nearest the canonical by support-signal.md §1's rule; re-run and confirmed 2026-12-17 (1296 candidates, 43 clean doubles, 10/10 repeats)",
   "knobs": {
    "speed": -7,
    "glideTicks": 180,
@@ -3194,7 +3194,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2514749825,
+    "digest": 1543124743,
     "verified": true
    },
    {
@@ -3226,7 +3226,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 4236221083,
+    "digest": 4105796293,
     "verified": true
    },
    {
@@ -3258,7 +3258,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3025624848,
+    "digest": 1074775745,
     "verified": true
    },
    {
@@ -3290,7 +3290,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 304105889,
+    "digest": 3149678034,
     "verified": true
    },
    {
@@ -3322,7 +3322,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3101787868,
+    "digest": 1687051,
     "verified": true
    },
    {
@@ -3353,7 +3353,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3161676308,
+    "digest": 283037580,
     "verified": true
    },
    {
@@ -3384,7 +3384,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2521009244,
+    "digest": 698430595,
     "verified": true
    },
    {
@@ -3415,7 +3415,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1017871583,
+    "digest": 390846133,
     "verified": true
    },
    {
@@ -3446,7 +3446,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1047263696,
+    "digest": 2906451851,
     "verified": true
    },
    {
@@ -3477,7 +3477,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 565769486,
+    "digest": 578585811,
     "verified": true
    },
    {
@@ -3508,7 +3508,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 455743197,
+    "digest": 2346151797,
     "verified": true
    },
    {
@@ -3539,7 +3539,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 945461073,
+    "digest": 1558545530,
     "verified": true
    },
    {
@@ -3570,7 +3570,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 248155086,
+    "digest": 3395223922,
     "verified": true
    },
    {
@@ -3601,7 +3601,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 4258604987,
+    "digest": 3761649243,
     "verified": true
    },
    {
@@ -3632,7 +3632,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3632289764,
+    "digest": 619119877,
     "verified": true
    },
    {
@@ -3663,7 +3663,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1810638846,
+    "digest": 907401806,
     "verified": true
    },
    {
@@ -3694,7 +3694,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2840877439,
+    "digest": 1251136803,
     "verified": true
    },
    {
@@ -3725,7 +3725,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2891870570,
+    "digest": 4231591335,
     "verified": true
    },
    {
@@ -3756,7 +3756,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3256160894,
+    "digest": 1763796470,
     "verified": true
    },
    {
@@ -3787,7 +3787,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2662983706,
+    "digest": 1045418882,
     "verified": true
    },
    {
@@ -3818,7 +3818,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1086332708,
+    "digest": 3189870455,
     "verified": true
    },
    {
@@ -3848,7 +3848,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 771913506,
+    "digest": 1245086258,
     "verified": true
    },
    {
@@ -3878,7 +3878,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1936496503,
+    "digest": 1671571905,
     "verified": true
    },
    {
@@ -3908,7 +3908,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1224967512,
+    "digest": 2242276041,
     "verified": true
    },
    {
@@ -3938,7 +3938,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1348922251,
+    "digest": 2639876953,
     "verified": true
    },
    {
@@ -3968,7 +3968,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 25314324,
+    "digest": 4142065856,
     "verified": true
    },
    {
@@ -3998,7 +3998,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 4143700533,
+    "digest": 376035184,
     "verified": true
    },
    {
@@ -4028,7 +4028,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 202835567,
+    "digest": 696308820,
     "verified": true
    },
    {
@@ -4058,7 +4058,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 147879537,
+    "digest": 799220870,
     "verified": true
    },
    {
@@ -4088,7 +4088,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3039332683,
+    "digest": 2057755305,
     "verified": true
    },
    {
@@ -4118,7 +4118,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1589581351,
+    "digest": 1445510914,
     "verified": true
    },
    {
@@ -4148,7 +4148,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2275544606,
+    "digest": 2117227716,
     "verified": true
    },
    {
@@ -4178,7 +4178,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3802826642,
+    "digest": 75863513,
     "verified": true
    },
    {
@@ -4208,7 +4208,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2785035247,
+    "digest": 853766486,
     "verified": true
    },
    {
@@ -4238,7 +4238,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 692215921,
+    "digest": 891691997,
     "verified": true
    },
    {
@@ -4268,7 +4268,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2100733062,
+    "digest": 374777915,
     "verified": true
    },
    {
@@ -4299,7 +4299,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3434001228,
+    "digest": 3169937677,
     "verified": true
    },
    {
@@ -4330,7 +4330,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3402149933,
+    "digest": 4159059377,
     "verified": true
    },
    {
@@ -4360,7 +4360,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 59892773,
+    "digest": 1776578834,
     "verified": true
    },
    {
@@ -4391,7 +4391,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 516157322,
+    "digest": 571584845,
     "verified": true
    },
    {
@@ -4422,7 +4422,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 655689714,
+    "digest": 2863894150,
     "verified": true
    },
    {
@@ -4452,7 +4452,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3478698355,
+    "digest": 3896515859,
     "verified": true
    },
    {
@@ -4482,7 +4482,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2662460232,
+    "digest": 1505474913,
     "verified": true
    },
    {
@@ -4513,7 +4513,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2751536865,
+    "digest": 2641068759,
     "verified": true
    },
    {
@@ -4544,7 +4544,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1536501183,
+    "digest": 505620716,
     "verified": true
    },
    {
@@ -4575,7 +4575,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2186259222,
+    "digest": 4275598300,
     "verified": true
    },
    {
@@ -4605,7 +4605,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1221235818,
+    "digest": 4116055897,
     "verified": true
    },
    {
@@ -4635,7 +4635,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1131660756,
+    "digest": 3810998456,
     "verified": true
    },
    {
@@ -4665,7 +4665,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1218520499,
+    "digest": 294784835,
     "verified": true
    },
    {
@@ -4695,7 +4695,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 440351189,
+    "digest": 610668323,
     "verified": true
    },
    {
@@ -4725,7 +4725,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1490752076,
+    "digest": 750391570,
     "verified": true
    },
    {
@@ -4755,7 +4755,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 900418375,
+    "digest": 3362350153,
     "verified": true
    },
    {
@@ -4785,7 +4785,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 4203026321,
+    "digest": 215946041,
     "verified": true
    },
    {
@@ -4815,7 +4815,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3559897098,
+    "digest": 1564089223,
     "verified": true
    },
    {
@@ -4845,7 +4845,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3980354498,
+    "digest": 2848732043,
     "verified": true
    },
    {
@@ -4875,7 +4875,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3200874830,
+    "digest": 4238724193,
     "verified": true
    },
    {
@@ -4905,7 +4905,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3864715231,
+    "digest": 3395546136,
     "verified": true
    }
   ],
@@ -4940,7 +4940,7 @@
     "stoodTicks": 144,
     "outcome": "clean",
     "completed": true,
-    "digest": 1252009596,
+    "digest": 2740349028,
     "verified": true
    },
    {
@@ -4973,7 +4973,7 @@
     "stoodTicks": 144,
     "outcome": "clean",
     "completed": true,
-    "digest": 2068847354,
+    "digest": 2703157708,
     "verified": true
    },
    {
@@ -5005,7 +5005,7 @@
     "stoodTicks": 68,
     "outcome": "fall",
     "completed": false,
-    "digest": 3434323633,
+    "digest": 81121572,
     "verified": true
    },
    {
@@ -5039,7 +5039,7 @@
     "stoodTicks": 144,
     "outcome": "clean",
     "completed": true,
-    "digest": 4107148358,
+    "digest": 3106667256,
     "verified": true
    },
    {
@@ -5071,7 +5071,7 @@
     "stoodTicks": 62,
     "outcome": "fall",
     "completed": false,
-    "digest": 3563483652,
+    "digest": 1014962642,
     "verified": true
    },
    {
@@ -5102,7 +5102,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1288072832,
+    "digest": 1103067611,
     "verified": true
    },
    {
@@ -5133,7 +5133,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2223822534,
+    "digest": 3954211162,
     "verified": true
    },
    {
@@ -5164,7 +5164,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1200010455,
+    "digest": 892713744,
     "verified": true
    },
    {
@@ -5195,7 +5195,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3311406283,
+    "digest": 1496022961,
     "verified": true
    },
    {
@@ -5226,7 +5226,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 512046037,
+    "digest": 2999280363,
     "verified": true
    },
    {
@@ -5257,7 +5257,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2646779449,
+    "digest": 1785010123,
     "verified": true
    },
    {
@@ -5288,7 +5288,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1768754795,
+    "digest": 932429410,
     "verified": true
    },
    {
@@ -5319,7 +5319,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3973615314,
+    "digest": 3056157883,
     "verified": true
    },
    {
@@ -5350,7 +5350,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 643564898,
+    "digest": 4016106282,
     "verified": true
    },
    {
@@ -5381,7 +5381,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2194376686,
+    "digest": 1924844867,
     "verified": true
    },
    {
@@ -5412,7 +5412,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1115477354,
+    "digest": 4052834554,
     "verified": true
    },
    {
@@ -5443,7 +5443,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2840877439,
+    "digest": 1251136803,
     "verified": true
    },
    {
@@ -5474,7 +5474,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2891870570,
+    "digest": 4231591335,
     "verified": true
    },
    {
@@ -5505,7 +5505,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3256160894,
+    "digest": 1763796470,
     "verified": true
    },
    {
@@ -5536,7 +5536,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2662983706,
+    "digest": 1045418882,
     "verified": true
    },
    {
@@ -5567,7 +5567,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1086332708,
+    "digest": 3189870455,
     "verified": true
    },
    {
@@ -5597,7 +5597,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 771913506,
+    "digest": 1245086258,
     "verified": true
    },
    {
@@ -5627,7 +5627,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1936496503,
+    "digest": 1671571905,
     "verified": true
    },
    {
@@ -5657,7 +5657,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1224967512,
+    "digest": 2242276041,
     "verified": true
    },
    {
@@ -5687,7 +5687,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1348922251,
+    "digest": 2639876953,
     "verified": true
    },
    {
@@ -5717,7 +5717,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 25314324,
+    "digest": 4142065856,
     "verified": true
    },
    {
@@ -5747,7 +5747,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 4143700533,
+    "digest": 376035184,
     "verified": true
    },
    {
@@ -5777,7 +5777,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 202835567,
+    "digest": 696308820,
     "verified": true
    },
    {
@@ -5807,7 +5807,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 147879537,
+    "digest": 799220870,
     "verified": true
    },
    {
@@ -5837,7 +5837,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3039332683,
+    "digest": 2057755305,
     "verified": true
    },
    {
@@ -5867,7 +5867,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1589581351,
+    "digest": 1445510914,
     "verified": true
    },
    {
@@ -5897,7 +5897,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2275544606,
+    "digest": 2117227716,
     "verified": true
    },
    {
@@ -5927,7 +5927,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3802826642,
+    "digest": 75863513,
     "verified": true
    },
    {
@@ -5957,7 +5957,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2785035247,
+    "digest": 853766486,
     "verified": true
    },
    {
@@ -5987,7 +5987,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 692215921,
+    "digest": 891691997,
     "verified": true
    },
    {
@@ -6017,7 +6017,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2100733062,
+    "digest": 374777915,
     "verified": true
    },
    {
@@ -6048,7 +6048,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3434001228,
+    "digest": 3169937677,
     "verified": true
    },
    {
@@ -6079,7 +6079,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3402149933,
+    "digest": 4159059377,
     "verified": true
    },
    {
@@ -6109,7 +6109,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 59892773,
+    "digest": 1776578834,
     "verified": true
    },
    {
@@ -6140,7 +6140,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 516157322,
+    "digest": 571584845,
     "verified": true
    },
    {
@@ -6171,7 +6171,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 655689714,
+    "digest": 2863894150,
     "verified": true
    },
    {
@@ -6201,7 +6201,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3478698355,
+    "digest": 3896515859,
     "verified": true
    },
    {
@@ -6231,7 +6231,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2662460232,
+    "digest": 1505474913,
     "verified": true
    },
    {
@@ -6262,7 +6262,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2751536865,
+    "digest": 2641068759,
     "verified": true
    },
    {
@@ -6293,7 +6293,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1536501183,
+    "digest": 505620716,
     "verified": true
    },
    {
@@ -6324,7 +6324,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 2186259222,
+    "digest": 4275598300,
     "verified": true
    },
    {
@@ -6354,7 +6354,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1221235818,
+    "digest": 4116055897,
     "verified": true
    },
    {
@@ -6384,7 +6384,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1131660756,
+    "digest": 3810998456,
     "verified": true
    },
    {
@@ -6414,7 +6414,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1218520499,
+    "digest": 294784835,
     "verified": true
    },
    {
@@ -6444,7 +6444,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 440351189,
+    "digest": 610668323,
     "verified": true
    },
    {
@@ -6474,7 +6474,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 1490752076,
+    "digest": 750391570,
     "verified": true
    },
    {
@@ -6504,7 +6504,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 900418375,
+    "digest": 3362350153,
     "verified": true
    },
    {
@@ -6534,7 +6534,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 4203026321,
+    "digest": 215946041,
     "verified": true
    },
    {
@@ -6564,7 +6564,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3559897098,
+    "digest": 1564089223,
     "verified": true
    },
    {
@@ -6594,7 +6594,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3980354498,
+    "digest": 2848732043,
     "verified": true
    },
    {
@@ -6624,7 +6624,7 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3200874830,
+    "digest": 4238724193,
     "verified": true
    },
    {
@@ -6654,7 +6654,3425 @@
     "stoodTicks": -1,
     "outcome": "fell-entry",
     "completed": false,
-    "digest": 3864715231,
+    "digest": 3395546136,
+    "verified": true
+   }
+  ]
+ },
+ "holdSuppressRobust": {
+  "source": "jpse/hold-suppress.ts HOLD_SUPPRESS_ROBUST_ENTRANCE — the beat-robust clean double (#892) of the 2026-12-17 re-run, best of all 43 doubles swept across the beat (--doubles-sweep); owner 2026-12-17: pin both, decide later",
+  "knobs": {
+   "speed": -8,
+   "glideTicks": 120,
+   "pushCount": 0,
+   "pushEvery": 60,
+   "pushPull": 0.65,
+   "holdTicks": 120,
+   "holdPull": 0.5,
+   "load": 0.35,
+   "swingAt": 0.1,
+   "checkAt": 0.475,
+   "depth": 0.95
+  },
+  "sweep": "the same 57 offsets of one beat, the entrance's structure fixed",
+  "off": [
+   {
+    "offsetTicks": 0,
+    "loadAtS": 2,
+    "loadStartTick": 241,
+    "loadBeatPhase": 0.2844444444444444,
+    "shareAtLoadStart": 0.5778223912092156,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3934644856,
+    "verified": true
+   },
+   {
+    "offsetTicks": 1,
+    "loadAtS": 2.0083333333333333,
+    "loadStartTick": 242,
+    "loadBeatPhase": 0.3022222222222221,
+    "shareAtLoadStart": 0.5706980308068705,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 869107209,
+    "verified": true
+   },
+   {
+    "offsetTicks": 2,
+    "loadAtS": 2.0166666666666666,
+    "loadStartTick": 243,
+    "loadBeatPhase": 0.3199999999999998,
+    "shareAtLoadStart": 0.5646472956191337,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 2240706344,
+    "verified": true
+   },
+   {
+    "offsetTicks": 3,
+    "loadAtS": 2.025,
+    "loadStartTick": 244,
+    "loadBeatPhase": 0.3377777777777775,
+    "shareAtLoadStart": 0.5595095279907754,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3225145416,
+    "verified": true
+   },
+   {
+    "offsetTicks": 4,
+    "loadAtS": 2.033333333333333,
+    "loadStartTick": 245,
+    "loadBeatPhase": 0.35555555555555524,
+    "shareAtLoadStart": 0.555147649044213,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3971650879,
+    "verified": true
+   },
+   {
+    "offsetTicks": 5,
+    "loadAtS": 2.0416666666666665,
+    "loadStartTick": 246,
+    "loadBeatPhase": 0.37333333333333296,
+    "shareAtLoadStart": 0.5514448875757938,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3884098911,
+    "verified": true
+   },
+   {
+    "offsetTicks": 6,
+    "loadAtS": 2.05,
+    "loadStartTick": 247,
+    "loadBeatPhase": 0.3911111111111107,
+    "shareAtLoadStart": 0.5483018835908864,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3371824432,
+    "verified": true
+   },
+   {
+    "offsetTicks": 7,
+    "loadAtS": 2.058333333333333,
+    "loadStartTick": 248,
+    "loadBeatPhase": 0.40888888888888836,
+    "shareAtLoadStart": 0.5456341585723093,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 2144705553,
+    "verified": true
+   },
+   {
+    "offsetTicks": 8,
+    "loadAtS": 2.0666666666666664,
+    "loadStartTick": 249,
+    "loadBeatPhase": 0.426666666666667,
+    "shareAtLoadStart": 0.5433699259974939,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 1800544755,
+    "verified": true
+   },
+   {
+    "offsetTicks": 9,
+    "loadAtS": 2.075,
+    "loadStartTick": 250,
+    "loadBeatPhase": 0.44444444444444475,
+    "shareAtLoadStart": 0.5414482078680406,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3294245169,
+    "verified": true
+   },
+   {
+    "offsetTicks": 10,
+    "loadAtS": 2.0833333333333335,
+    "loadStartTick": 251,
+    "loadBeatPhase": 0.4622222222222225,
+    "shareAtLoadStart": 0.5398172212033073,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 2660975955,
+    "verified": true
+   },
+   {
+    "offsetTicks": 11,
+    "loadAtS": 2.091666666666667,
+    "loadStartTick": 252,
+    "loadBeatPhase": 0.4800000000000002,
+    "shareAtLoadStart": 0.5384329997463562,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3914662503,
+    "verified": true
+   },
+   {
+    "offsetTicks": 12,
+    "loadAtS": 2.1,
+    "loadStartTick": 253,
+    "loadBeatPhase": 0.49777777777777793,
+    "shareAtLoadStart": 0.5372582189166089,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 4250788058,
+    "verified": true
+   },
+   {
+    "offsetTicks": 13,
+    "loadAtS": 2.1083333333333334,
+    "loadStartTick": 254,
+    "loadBeatPhase": 0.5155555555555557,
+    "shareAtLoadStart": 0.5362611954103105,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 2794656729,
+    "verified": true
+   },
+   {
+    "offsetTicks": 14,
+    "loadAtS": 2.1166666666666667,
+    "loadStartTick": 255,
+    "loadBeatPhase": 0.5333333333333333,
+    "shareAtLoadStart": 0.5354150363032047,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 2772042562,
+    "verified": true
+   },
+   {
+    "offsetTicks": 15,
+    "loadAtS": 2.125,
+    "loadStartTick": 256,
+    "loadBeatPhase": 0.551111111111111,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 678259732,
+    "verified": true
+   },
+   {
+    "offsetTicks": 16,
+    "loadAtS": 2.1333333333333333,
+    "loadStartTick": 257,
+    "loadBeatPhase": 0.5688888888888888,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 4244420485,
+    "verified": true
+   },
+   {
+    "offsetTicks": 17,
+    "loadAtS": 2.1416666666666666,
+    "loadStartTick": 258,
+    "loadBeatPhase": 0.5866666666666664,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 1921696672,
+    "verified": true
+   },
+   {
+    "offsetTicks": 18,
+    "loadAtS": 2.15,
+    "loadStartTick": 259,
+    "loadBeatPhase": 0.6044444444444442,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 301,
+    "takeoffL": 23.004202060079994,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 372,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 738.1838273317493,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2994826272,
+    "verified": true
+   },
+   {
+    "offsetTicks": 19,
+    "loadAtS": 2.158333333333333,
+    "loadStartTick": 260,
+    "loadBeatPhase": 0.6222222222222219,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 302,
+    "takeoffL": 22.992579053623704,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 373,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 737.7747075600671,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2046659261,
+    "verified": true
+   },
+   {
+    "offsetTicks": 20,
+    "loadAtS": 2.1666666666666665,
+    "loadStartTick": 261,
+    "loadBeatPhase": 0.6399999999999996,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 303,
+    "takeoffL": 21.42333129672514,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 374,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 687.4692315256349,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3034266568,
+    "verified": true
+   },
+   {
+    "offsetTicks": 21,
+    "loadAtS": 2.175,
+    "loadStartTick": 262,
+    "loadBeatPhase": 0.6577777777777774,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 304,
+    "takeoffL": 16.963534420246255,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 375,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 544.4187891785438,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2400842812,
+    "verified": true
+   },
+   {
+    "offsetTicks": 22,
+    "loadAtS": 2.183333333333333,
+    "loadStartTick": 263,
+    "loadBeatPhase": 0.675555555555555,
+    "shareAtLoadStart": 0.5306693888888889,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 305,
+    "takeoffL": 20.294486806470797,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 376,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 650.9212710827612,
+    "rotationCall": "q",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1689059276,
+    "verified": true
+   },
+   {
+    "offsetTicks": 23,
+    "loadAtS": 2.1916666666666664,
+    "loadStartTick": 264,
+    "loadBeatPhase": 0.6933333333333337,
+    "shareAtLoadStart": 0.5749353732074012,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 306,
+    "takeoffL": 15.749145313760668,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 377,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 505.6034903773567,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1343185148,
+    "verified": true
+   },
+   {
+    "offsetTicks": 24,
+    "loadAtS": 2.2,
+    "loadStartTick": 265,
+    "loadBeatPhase": 0.7111111111111115,
+    "shareAtLoadStart": 0.623347884644169,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 308,
+    "takeoffL": 20.74005916265555,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     394
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 379,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 665.5453346252509,
+    "rotationCall": "q",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 63,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2750886814,
+    "verified": true
+   },
+   {
+    "offsetTicks": 25,
+    "loadAtS": 2.2083333333333335,
+    "loadStartTick": 266,
+    "loadBeatPhase": 0.7288888888888891,
+    "shareAtLoadStart": 0.6708834458192658,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 309,
+    "takeoffL": 20.198429722105786,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 380,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 648.1686428610482,
+    "rotationCall": "q",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 4053293923,
+    "verified": true
+   },
+   {
+    "offsetTicks": 26,
+    "loadAtS": 2.216666666666667,
+    "loadStartTick": 267,
+    "loadBeatPhase": 0.7466666666666668,
+    "shareAtLoadStart": 0.7150606662055112,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 310,
+    "takeoffL": 15.776321464447694,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 381,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 515.2635921439603,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2142019748,
+    "verified": true
+   },
+   {
+    "offsetTicks": 27,
+    "loadAtS": 2.225,
+    "loadStartTick": 268,
+    "loadBeatPhase": 0.7644444444444446,
+    "shareAtLoadStart": 0.7548332672362047,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 310,
+    "takeoffL": 13.180803631777547,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 381,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 430.5949375713248,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 4097739801,
+    "verified": true
+   },
+   {
+    "offsetTicks": 28,
+    "loadAtS": 2.2333333333333334,
+    "loadStartTick": 269,
+    "loadBeatPhase": 0.7822222222222223,
+    "shareAtLoadStart": 0.7899434009625302,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 311,
+    "takeoffL": 12.426687013056494,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 382,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 405.9513307163633,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2764696927,
+    "verified": true
+   },
+   {
+    "offsetTicks": 29,
+    "loadAtS": 2.2416666666666667,
+    "loadStartTick": 270,
+    "loadBeatPhase": 0.8,
+    "shareAtLoadStart": 0.820546930165531,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 312,
+    "takeoffL": 12.17066070823674,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 383,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 397.61576025920436,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3816669406,
+    "verified": true
+   },
+   {
+    "offsetTicks": 30,
+    "loadAtS": 2.25,
+    "loadStartTick": 271,
+    "loadBeatPhase": 0.8177777777777777,
+    "shareAtLoadStart": 0.8469989432087619,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 313,
+    "takeoffL": 13.038409880344135,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 384,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 418.5057122171897,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3992707221,
+    "verified": true
+   },
+   {
+    "offsetTicks": 31,
+    "loadAtS": 2.2583333333333333,
+    "loadStartTick": 272,
+    "loadBeatPhase": 0.8355555555555554,
+    "shareAtLoadStart": 0.8697332902801953,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 314,
+    "takeoffL": 13.035163444946722,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 385,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 418.3956933939674,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1546372414,
+    "verified": true
+   },
+   {
+    "offsetTicks": 32,
+    "loadAtS": 2.2666666666666666,
+    "loadStartTick": 273,
+    "loadBeatPhase": 0.8533333333333332,
+    "shareAtLoadStart": 0.8891969581949242,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 315,
+    "takeoffL": 12.581633322562695,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 386,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 403.87037631171376,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3025573320,
+    "verified": true
+   },
+   {
+    "offsetTicks": 33,
+    "loadAtS": 2.275,
+    "loadStartTick": 274,
+    "loadBeatPhase": 0.8711111111111108,
+    "shareAtLoadStart": 0.9058161457609406,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 316,
+    "takeoffL": 12.6238360637719,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 387,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 405.22368424598517,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 723139097,
+    "verified": true
+   },
+   {
+    "offsetTicks": 34,
+    "loadAtS": 2.283333333333333,
+    "loadStartTick": 275,
+    "loadBeatPhase": 0.8888888888888886,
+    "shareAtLoadStart": 0.9199804182580146,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 317,
+    "takeoffL": 12.66372604999888,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 388,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 406.50266971203223,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2501446538,
+    "verified": true
+   },
+   {
+    "offsetTicks": 35,
+    "loadAtS": 2.2916666666666665,
+    "loadStartTick": 276,
+    "loadBeatPhase": 0.9066666666666663,
+    "shareAtLoadStart": 0.9320369577872136,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 318,
+    "takeoffL": 13.195028577762335,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 389,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 423.44658588033957,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 62252135,
+    "verified": true
+   },
+   {
+    "offsetTicks": 36,
+    "loadAtS": 2.3,
+    "loadStartTick": 277,
+    "loadBeatPhase": 0.924444444444444,
+    "shareAtLoadStart": 0.9422902613463412,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 319,
+    "takeoffL": 13.245279340954214,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 390,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 425.06140120233454,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2140910904,
+    "verified": true
+   },
+   {
+    "offsetTicks": 37,
+    "loadAtS": 2.308333333333333,
+    "loadStartTick": 278,
+    "loadBeatPhase": 0.9422222222222217,
+    "shareAtLoadStart": 0.951004606710738,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 320,
+    "takeoffL": 13.311495458123863,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 391,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 427.18798439664846,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2815493518,
+    "verified": true
+   },
+   {
+    "offsetTicks": 38,
+    "loadAtS": 2.3166666666666664,
+    "loadStartTick": 279,
+    "loadBeatPhase": 0.9600000000000004,
+    "shareAtLoadStart": 0.9584077638790751,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 321,
+    "takeoffL": 13.385613199553152,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 392,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 429.5693438373861,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 88481152,
+    "verified": true
+   },
+   {
+    "offsetTicks": 39,
+    "loadAtS": 2.325,
+    "loadStartTick": 280,
+    "loadBeatPhase": 0.9777777777777781,
+    "shareAtLoadStart": 0.9646951074587315,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 323,
+    "takeoffL": 14.701872087865848,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 393,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 467.9764115001484,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 952438465,
+    "verified": true
+   },
+   {
+    "offsetTicks": 40,
+    "loadAtS": 2.3333333333333335,
+    "loadStartTick": 281,
+    "loadBeatPhase": 0.9955555555555559,
+    "shareAtLoadStart": 0.970033679143322,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 324,
+    "takeoffL": 15.529953955306363,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 394,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 494.4440605070514,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 923864054,
+    "verified": true
+   },
+   {
+    "offsetTicks": 41,
+    "loadAtS": 2.341666666666667,
+    "loadStartTick": 282,
+    "loadBeatPhase": 0.013333333333333523,
+    "shareAtLoadStart": 0.9745659758159907,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 325,
+    "takeoffL": 16.869192381009977,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 395,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 546.5069270409343,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3824411220,
+    "verified": true
+   },
+   {
+    "offsetTicks": 42,
+    "loadAtS": 2.35,
+    "loadStartTick": 283,
+    "loadBeatPhase": 0.03111111111111124,
+    "shareAtLoadStart": 0.9784133668275483,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 325,
+    "takeoffL": 14.919850656309785,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226
+    ],
+    "lastCrossBeforeLoad": 226,
+    "landingTick": 396,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 487.40714378540116,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1973004959,
+    "verified": true
+   },
+   {
+    "offsetTicks": 43,
+    "loadAtS": 2.3583333333333334,
+    "loadStartTick": 284,
+    "loadBeatPhase": 0.048888888888888954,
+    "shareAtLoadStart": 0.9374131302013375,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 326,
+    "takeoffL": 14.186859630297565,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 397,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 461.4185928423886,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3221228719,
+    "verified": true
+   },
+   {
+    "offsetTicks": 44,
+    "loadAtS": 2.3666666666666667,
+    "loadStartTick": 285,
+    "loadBeatPhase": 0.06666666666666667,
+    "shareAtLoadStart": 0.8917725134897769,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 327,
+    "takeoffL": 14.762447846490806,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 398,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 480.15492782095095,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2476443563,
+    "verified": true
+   },
+   {
+    "offsetTicks": 45,
+    "loadAtS": 2.375,
+    "loadStartTick": 286,
+    "loadBeatPhase": 0.08444444444444438,
+    "shareAtLoadStart": 0.8465895912745877,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 328,
+    "takeoffL": 7.868504613204631,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 399,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 251.37019253433297,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 945001393,
+    "verified": true
+   },
+   {
+    "offsetTicks": 46,
+    "loadAtS": 2.3833333333333333,
+    "loadStartTick": 287,
+    "loadBeatPhase": 0.10222222222222209,
+    "shareAtLoadStart": 0.8044091174403418,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 329,
+    "takeoffL": 7.8360608262472935,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 400,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 250.30764968797556,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3183631540,
+    "verified": true
+   },
+   {
+    "offsetTicks": 47,
+    "loadAtS": 2.3916666666666666,
+    "loadStartTick": 288,
+    "loadBeatPhase": 0.11999999999999982,
+    "shareAtLoadStart": 0.7663311779334256,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 330,
+    "takeoffL": 7.576163046262837,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 401,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 241.84637525332647,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 659758486,
+    "verified": true
+   },
+   {
+    "offsetTicks": 48,
+    "loadAtS": 2.4,
+    "loadStartTick": 289,
+    "loadBeatPhase": 0.13777777777777753,
+    "shareAtLoadStart": 0.732659305020019,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 331,
+    "takeoffL": 7.730695293440435,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 402,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 246.76581592045707,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 4064708054,
+    "verified": true
+   },
+   {
+    "offsetTicks": 49,
+    "loadAtS": 2.408333333333333,
+    "loadStartTick": 290,
+    "loadBeatPhase": 0.15555555555555525,
+    "shareAtLoadStart": 0.7032764185774669,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 332,
+    "takeoffL": -7.504339892910121,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 401,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 235.9916611596427,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 4031154926,
+    "verified": true
+   },
+   {
+    "offsetTicks": 50,
+    "loadAtS": 2.4166666666666665,
+    "loadStartTick": 291,
+    "loadBeatPhase": 0.17333333333333295,
+    "shareAtLoadStart": 0.6778603509825091,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 333,
+    "takeoffL": 7.75029046660442,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 404,
+    "simCalls": "Lo",
+    "revolutions": 1,
+    "airborneDeg": 247.5231784584157,
+    "rotationCall": "under",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1854635081,
+    "verified": true
+   },
+   {
+    "offsetTicks": 51,
+    "loadAtS": 2.425,
+    "loadStartTick": 292,
+    "loadBeatPhase": 0.19111111111111068,
+    "shareAtLoadStart": 0.6560051951548291,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 334,
+    "takeoffL": -7.6092353551108936,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 403,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 239.14599490980348,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3230132454,
+    "verified": true
+   },
+   {
+    "offsetTicks": 52,
+    "loadAtS": 2.433333333333333,
+    "loadStartTick": 293,
+    "loadBeatPhase": 0.20888888888888837,
+    "shareAtLoadStart": 0.6372876813456482,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 335,
+    "takeoffL": 14.575900865632905,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 406,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 465.5888473398329,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3355904311,
+    "verified": true
+   },
+   {
+    "offsetTicks": 53,
+    "loadAtS": 2.4416666666666664,
+    "loadStartTick": 294,
+    "loadBeatPhase": 0.22666666666666704,
+    "shareAtLoadStart": 0.6213017402952302,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 336,
+    "takeoffL": 13.811332743435074,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 407,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 441.2268790610631,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 517540969,
+    "verified": true
+   },
+   {
+    "offsetTicks": 54,
+    "loadAtS": 2.45,
+    "loadStartTick": 295,
+    "loadBeatPhase": 0.24444444444444477,
+    "shareAtLoadStart": 0.607674891049395,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 338,
+    "takeoffL": 12.967068403395288,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 408,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 410.9409535045704,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 812741755,
+    "verified": true
+   },
+   {
+    "offsetTicks": 55,
+    "loadAtS": 2.4583333333333335,
+    "loadStartTick": 296,
+    "loadBeatPhase": 0.26222222222222247,
+    "shareAtLoadStart": 0.5960744510786407,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 339,
+    "takeoffL": 15.353641251962708,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 409,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 486.2317223962063,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1159918422,
+    "verified": true
+   },
+   {
+    "offsetTicks": 56,
+    "loadAtS": 2.466666666666667,
+    "loadStartTick": 297,
+    "loadBeatPhase": 0.2800000000000002,
+    "shareAtLoadStart": 0.5862082291315344,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 340,
+    "takeoffL": 15.342581941343077,
+    "crossoverTicks": [
+     113,
+     169,
+     225,
+     226,
+     282
+    ],
+    "lastCrossBeforeLoad": 282,
+    "landingTick": 410,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 494.15140965128063,
+    "rotationCall": "downgraded",
+    "fall": true,
+    "fallReason": "LANDING",
+    "stoodTicks": 0,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2960684779,
+    "verified": true
+   }
+  ],
+  "on": [
+   {
+    "offsetTicks": 0,
+    "loadAtS": 2,
+    "loadStartTick": 241,
+    "loadBeatPhase": 0.2844444444444444,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 283,
+    "takeoffL": 22.08384847173009,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 354,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.6304697166142,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3368087667,
+    "verified": true
+   },
+   {
+    "offsetTicks": 1,
+    "loadAtS": 2.0083333333333333,
+    "loadStartTick": 242,
+    "loadBeatPhase": 0.3022222222222221,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 284,
+    "takeoffL": 22.08382000099156,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 355,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.8155697245792,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 4057432191,
+    "verified": true
+   },
+   {
+    "offsetTicks": 2,
+    "loadAtS": 2.0166666666666666,
+    "loadStartTick": 243,
+    "loadBeatPhase": 0.3199999999999998,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 285,
+    "takeoffL": 22.075556231998764,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 356,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.7161833648944,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1940330212,
+    "verified": true
+   },
+   {
+    "offsetTicks": 3,
+    "loadAtS": 2.025,
+    "loadStartTick": 244,
+    "loadBeatPhase": 0.3377777777777775,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 286,
+    "takeoffL": 22.066807034902176,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 357,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.5708789958953,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 4032663592,
+    "verified": true
+   },
+   {
+    "offsetTicks": 4,
+    "loadAtS": 2.033333333333333,
+    "loadStartTick": 245,
+    "loadBeatPhase": 0.35555555555555524,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 287,
+    "takeoffL": 22.059315869554734,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 358,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.421917334835,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1121391950,
+    "verified": true
+   },
+   {
+    "offsetTicks": 5,
+    "loadAtS": 2.0416666666666665,
+    "loadStartTick": 246,
+    "loadBeatPhase": 0.37333333333333296,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 288,
+    "takeoffL": 22.03848728652358,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 359,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.1743561924662,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1938494394,
+    "verified": true
+   },
+   {
+    "offsetTicks": 6,
+    "loadAtS": 2.05,
+    "loadStartTick": 247,
+    "loadBeatPhase": 0.3911111111111107,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 289,
+    "takeoffL": 22.03202952520168,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 360,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 716.1026139702622,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 4050589658,
+    "verified": true
+   },
+   {
+    "offsetTicks": 7,
+    "loadAtS": 2.058333333333333,
+    "loadStartTick": 248,
+    "loadBeatPhase": 0.40888888888888836,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 290,
+    "takeoffL": 22.024260078380316,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 361,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 715.9106918632007,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 431881049,
+    "verified": true
+   },
+   {
+    "offsetTicks": 8,
+    "loadAtS": 2.0666666666666664,
+    "loadStartTick": 249,
+    "loadBeatPhase": 0.426666666666667,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 291,
+    "takeoffL": 22.01677439766456,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 362,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 715.7469653654456,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3025080428,
+    "verified": true
+   },
+   {
+    "offsetTicks": 9,
+    "loadAtS": 2.075,
+    "loadStartTick": 250,
+    "loadBeatPhase": 0.44444444444444475,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 719438281,
+    "verified": true
+   },
+   {
+    "offsetTicks": 10,
+    "loadAtS": 2.0833333333333335,
+    "loadStartTick": 251,
+    "loadBeatPhase": 0.4622222222222225,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 1284513914,
+    "verified": true
+   },
+   {
+    "offsetTicks": 11,
+    "loadAtS": 2.091666666666667,
+    "loadStartTick": 252,
+    "loadBeatPhase": 0.4800000000000002,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 1112577867,
+    "verified": true
+   },
+   {
+    "offsetTicks": 12,
+    "loadAtS": 2.1,
+    "loadStartTick": 253,
+    "loadBeatPhase": 0.49777777777777793,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 295,
+    "takeoffL": 21.975980038891223,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 366,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 727.856139781992,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3088535572,
+    "verified": true
+   },
+   {
+    "offsetTicks": 13,
+    "loadAtS": 2.1083333333333334,
+    "loadStartTick": 254,
+    "loadBeatPhase": 0.5155555555555557,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 296,
+    "takeoffL": 21.953928465365273,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 367,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 727.3423788065323,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 862786795,
+    "verified": true
+   },
+   {
+    "offsetTicks": 14,
+    "loadAtS": 2.1166666666666667,
+    "loadStartTick": 255,
+    "loadBeatPhase": 0.5333333333333333,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 297,
+    "takeoffL": 21.947011117736917,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 368,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 727.1323239273546,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2552246517,
+    "verified": true
+   },
+   {
+    "offsetTicks": 15,
+    "loadAtS": 2.125,
+    "loadStartTick": 256,
+    "loadBeatPhase": 0.551111111111111,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 298,
+    "takeoffL": 21.939712195737687,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 368,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 708.3770585296036,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3120937563,
+    "verified": true
+   },
+   {
+    "offsetTicks": 16,
+    "loadAtS": 2.1333333333333333,
+    "loadStartTick": 257,
+    "loadBeatPhase": 0.5688888888888888,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 299,
+    "takeoffL": 21.933705872393748,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 369,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 708.2464504223352,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 749058081,
+    "verified": true
+   },
+   {
+    "offsetTicks": 17,
+    "loadAtS": 2.1416666666666666,
+    "loadStartTick": 258,
+    "loadBeatPhase": 0.5866666666666664,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 300,
+    "takeoffL": 21.925274154992557,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 370,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 707.969135086038,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 312420566,
+    "verified": true
+   },
+   {
+    "offsetTicks": 18,
+    "loadAtS": 2.15,
+    "loadStartTick": 259,
+    "loadBeatPhase": 0.6044444444444442,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 301,
+    "takeoffL": 21.91804150264611,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 371,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 707.7408143373714,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3124990544,
+    "verified": true
+   },
+   {
+    "offsetTicks": 19,
+    "loadAtS": 2.158333333333333,
+    "loadStartTick": 260,
+    "loadBeatPhase": 0.6222222222222219,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 302,
+    "takeoffL": 21.90083271115426,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 372,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 707.3494644489546,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2586608553,
+    "verified": true
+   },
+   {
+    "offsetTicks": 20,
+    "loadAtS": 2.1666666666666665,
+    "loadStartTick": 261,
+    "loadBeatPhase": 0.6399999999999996,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 303,
+    "takeoffL": 21.893275824548233,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 373,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 707.0796855598812,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3466991671,
+    "verified": true
+   },
+   {
+    "offsetTicks": 21,
+    "loadAtS": 2.175,
+    "loadStartTick": 262,
+    "loadBeatPhase": 0.6577777777777774,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 304,
+    "takeoffL": 21.88596892961373,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 374,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 706.8118096835291,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1203923456,
+    "verified": true
+   },
+   {
+    "offsetTicks": 22,
+    "loadAtS": 2.183333333333333,
+    "loadStartTick": 263,
+    "loadBeatPhase": 0.675555555555555,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 305,
+    "takeoffL": 21.878568230638084,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 375,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 706.5532686108373,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2857474241,
+    "verified": true
+   },
+   {
+    "offsetTicks": 23,
+    "loadAtS": 2.1916666666666664,
+    "loadStartTick": 264,
+    "loadBeatPhase": 0.6933333333333337,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 306,
+    "takeoffL": 21.87083358826376,
+    "crossoverTicks": [
+     113,
+     394,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 376,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 706.2736547110142,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3629068901,
+    "verified": true
+   },
+   {
+    "offsetTicks": 24,
+    "loadAtS": 2.2,
+    "loadStartTick": 265,
+    "loadBeatPhase": 0.7111111111111115,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 308,
+    "takeoffL": 21.11419685845056,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 378,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 681.9303605641978,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 49,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 2768256039,
+    "verified": true
+   },
+   {
+    "offsetTicks": 25,
+    "loadAtS": 2.2083333333333335,
+    "loadStartTick": 266,
+    "loadBeatPhase": 0.7288888888888891,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 309,
+    "takeoffL": 21.107767657950376,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 379,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 681.6627848605019,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 49,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 882213176,
+    "verified": true
+   },
+   {
+    "offsetTicks": 26,
+    "loadAtS": 2.216666666666667,
+    "loadStartTick": 267,
+    "loadBeatPhase": 0.7466666666666668,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 310,
+    "takeoffL": 21.091610277307016,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 380,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 693.376854635149,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 90,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 4170508102,
+    "verified": true
+   },
+   {
+    "offsetTicks": 27,
+    "loadAtS": 2.225,
+    "loadStartTick": 268,
+    "loadBeatPhase": 0.7644444444444446,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 310,
+    "takeoffL": 21.834042989464834,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 380,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 717.5752536016308,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2473869396,
+    "verified": true
+   },
+   {
+    "offsetTicks": 28,
+    "loadAtS": 2.2333333333333334,
+    "loadStartTick": 269,
+    "loadBeatPhase": 0.7822222222222223,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 311,
+    "takeoffL": 21.828592304976297,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 381,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 717.3507636657374,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1501192859,
+    "verified": true
+   },
+   {
+    "offsetTicks": 29,
+    "loadAtS": 2.2416666666666667,
+    "loadStartTick": 270,
+    "loadBeatPhase": 0.8,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 312,
+    "takeoffL": 21.818880225406307,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 382,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 717.0456929824461,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 715818621,
+    "verified": true
+   },
+   {
+    "offsetTicks": 30,
+    "loadAtS": 2.25,
+    "loadStartTick": 271,
+    "loadBeatPhase": 0.8177777777777777,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 313,
+    "takeoffL": 21.81309249034753,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 383,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 704.3003280721223,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 4187502869,
+    "verified": true
+   },
+   {
+    "offsetTicks": 31,
+    "loadAtS": 2.2583333333333333,
+    "loadStartTick": 272,
+    "loadBeatPhase": 0.8355555555555554,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 314,
+    "takeoffL": 21.808271458987477,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 384,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 704.1336829368395,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1573803390,
+    "verified": true
+   },
+   {
+    "offsetTicks": 32,
+    "loadAtS": 2.2666666666666666,
+    "loadStartTick": 273,
+    "loadBeatPhase": 0.8533333333333332,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 315,
+    "takeoffL": 21.800373393696894,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 385,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 703.8925757544307,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2294598291,
+    "verified": true
+   },
+   {
+    "offsetTicks": 33,
+    "loadAtS": 2.275,
+    "loadStartTick": 274,
+    "loadBeatPhase": 0.8711111111111108,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 316,
+    "takeoffL": 21.794481551636622,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 386,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 703.6926166804323,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2329512877,
+    "verified": true
+   },
+   {
+    "offsetTicks": 34,
+    "loadAtS": 2.283333333333333,
+    "loadStartTick": 275,
+    "loadBeatPhase": 0.8888888888888886,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 317,
+    "takeoffL": 21.789356408675317,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 387,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 703.5164521120728,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 646699521,
+    "verified": true
+   },
+   {
+    "offsetTicks": 35,
+    "loadAtS": 2.2916666666666665,
+    "loadStartTick": 276,
+    "loadBeatPhase": 0.9066666666666663,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 318,
+    "takeoffL": 21.784184365517056,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 388,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 703.3394651870288,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2653188699,
+    "verified": true
+   },
+   {
+    "offsetTicks": 36,
+    "loadAtS": 2.3,
+    "loadStartTick": 277,
+    "loadBeatPhase": 0.924444444444444,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 319,
+    "takeoffL": 21.78006892974837,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 389,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 703.1965362967477,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1621058928,
+    "verified": true
+   },
+   {
+    "offsetTicks": 37,
+    "loadAtS": 2.308333333333333,
+    "loadStartTick": 278,
+    "loadBeatPhase": 0.9422222222222217,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 320,
+    "takeoffL": 21.77524933809526,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 390,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 703.03235990201,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2775563079,
+    "verified": true
+   },
+   {
+    "offsetTicks": 38,
+    "loadAtS": 2.3166666666666664,
+    "loadStartTick": 279,
+    "loadBeatPhase": 0.9600000000000004,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 321,
+    "takeoffL": 21.76993770990954,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 391,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 702.8534386769312,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 549982401,
+    "verified": true
+   },
+   {
+    "offsetTicks": 39,
+    "loadAtS": 2.325,
+    "loadStartTick": 280,
+    "loadBeatPhase": 0.9777777777777781,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 323,
+    "takeoffL": 21.017211993596117,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 393,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 678.6858515850056,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 44,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1897580223,
+    "verified": true
+   },
+   {
+    "offsetTicks": 40,
+    "loadAtS": 2.3333333333333335,
+    "loadStartTick": 281,
+    "loadBeatPhase": 0.9955555555555559,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 324,
+    "takeoffL": 21.012499815453115,
+    "crossoverTicks": [
+     113
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 394,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 678.5250994257467,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 44,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 1920640655,
+    "verified": true
+   },
+   {
+    "offsetTicks": 41,
+    "loadAtS": 2.341666666666667,
+    "loadStartTick": 282,
+    "loadBeatPhase": 0.013333333333333523,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 325,
+    "takeoffL": 21.00749571205867,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 395,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 690.4506996568883,
+    "rotationCall": "clean",
+    "fall": true,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": 62,
+    "outcome": "fall",
+    "completed": false,
+    "digest": 3078116403,
+    "verified": true
+   },
+   {
+    "offsetTicks": 42,
+    "loadAtS": 2.35,
+    "loadStartTick": 283,
+    "loadBeatPhase": 0.03111111111111124,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 325,
+    "takeoffL": 21.75000374346229,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 395,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 714.6930948483226,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2488430045,
+    "verified": true
+   },
+   {
+    "offsetTicks": 43,
+    "loadAtS": 2.3583333333333334,
+    "loadStartTick": 284,
+    "loadBeatPhase": 0.048888888888888954,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 326,
+    "takeoffL": 21.752916623368563,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 396,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 714.7652840443989,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2795134150,
+    "verified": true
+   },
+   {
+    "offsetTicks": 44,
+    "loadAtS": 2.3666666666666667,
+    "loadStartTick": 285,
+    "loadBeatPhase": 0.06666666666666667,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 327,
+    "takeoffL": 21.748597099084204,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 397,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 714.614224158428,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 2556039026,
+    "verified": true
+   },
+   {
+    "offsetTicks": 45,
+    "loadAtS": 2.375,
+    "loadStartTick": 286,
+    "loadBeatPhase": 0.08444444444444438,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 328,
+    "takeoffL": 21.74406911517035,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 398,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 701.9464528964378,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3555942664,
+    "verified": true
+   },
+   {
+    "offsetTicks": 46,
+    "loadAtS": 2.3833333333333333,
+    "loadStartTick": 287,
+    "loadBeatPhase": 0.10222222222222209,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 329,
+    "takeoffL": 21.740904533844024,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 399,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 701.7886651794752,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1452145288,
+    "verified": true
+   },
+   {
+    "offsetTicks": 47,
+    "loadAtS": 2.3916666666666666,
+    "loadStartTick": 288,
+    "loadBeatPhase": 0.11999999999999982,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 330,
+    "takeoffL": 21.736092712612308,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 400,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 701.6212327621599,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 1872115633,
+    "verified": true
+   },
+   {
+    "offsetTicks": 48,
+    "loadAtS": 2.4,
+    "loadStartTick": 289,
+    "loadBeatPhase": 0.13777777777777753,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 331,
+    "takeoffL": 21.73153199897997,
+    "crossoverTicks": [
+     113,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 401,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 701.4622152612001,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3917186000,
+    "verified": true
+   },
+   {
+    "offsetTicks": 49,
+    "loadAtS": 2.408333333333333,
+    "loadStartTick": 290,
+    "loadBeatPhase": 0.15555555555555525,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 332,
+    "takeoffL": 21.726666538555463,
+    "crossoverTicks": [
+     113,
+     450,
+     451,
+     507
+    ],
+    "lastCrossBeforeLoad": 113,
+    "landingTick": 402,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 701.2957699567555,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3953704553,
+    "verified": true
+   },
+   {
+    "offsetTicks": 50,
+    "loadAtS": 2.4166666666666665,
+    "loadStartTick": 291,
+    "loadBeatPhase": 0.17333333333333295,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 333,
+    "takeoffL": 21.75201962094416,
+    "crossoverTicks": [
+     113,
+     169,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": 403,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 699.2694305184854,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 4291053709,
+    "verified": true
+   },
+   {
+    "offsetTicks": 51,
+    "loadAtS": 2.425,
+    "loadStartTick": 292,
+    "loadBeatPhase": 0.19111111111111068,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 334,
+    "takeoffL": 21.6741605089618,
+    "crossoverTicks": [
+     113,
+     169,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": 404,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 696.8402897008402,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3147867008,
+    "verified": true
+   },
+   {
+    "offsetTicks": 52,
+    "loadAtS": 2.433333333333333,
+    "loadStartTick": 293,
+    "loadBeatPhase": 0.20888888888888837,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 335,
+    "takeoffL": 21.69007027683969,
+    "crossoverTicks": [
+     113,
+     169,
+     450,
+     451
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": 405,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 697.3620890939773,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3386492812,
+    "verified": true
+   },
+   {
+    "offsetTicks": 53,
+    "loadAtS": 2.4416666666666664,
+    "loadStartTick": 294,
+    "loadBeatPhase": 0.22666666666666704,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": 1,
+    "takeoffTick": 336,
+    "takeoffL": 21.70195902613243,
+    "crossoverTicks": [
+     113,
+     169,
+     450,
+     451,
+     507
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": 406,
+    "simCalls": "Lo",
+    "revolutions": 2,
+    "airborneDeg": 697.7447181831012,
+    "rotationCall": "clean",
+    "fall": false,
+    "fallReason": "",
+    "stoodTicks": 144,
+    "outcome": "clean",
+    "completed": true,
+    "digest": 3331802358,
+    "verified": true
+   },
+   {
+    "offsetTicks": 54,
+    "loadAtS": 2.45,
+    "loadStartTick": 295,
+    "loadBeatPhase": 0.24444444444444477,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 1608547114,
+    "verified": true
+   },
+   {
+    "offsetTicks": 55,
+    "loadAtS": 2.4583333333333335,
+    "loadStartTick": 296,
+    "loadBeatPhase": 0.26222222222222247,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 2553527754,
+    "verified": true
+   },
+   {
+    "offsetTicks": 56,
+    "loadAtS": 2.466666666666667,
+    "loadStartTick": 297,
+    "loadBeatPhase": 0.2800000000000002,
+    "shareAtLoadStart": 1,
+    "weightAskedAtLoad": 1,
+    "shareAtBladeOff": -1,
+    "takeoffTick": -1,
+    "takeoffL": 0,
+    "crossoverTicks": [
+     113,
+     169
+    ],
+    "lastCrossBeforeLoad": 169,
+    "landingTick": -1,
+    "simCalls": "none",
+    "revolutions": 0,
+    "airborneDeg": 0,
+    "rotationCall": "none",
+    "fall": false,
+    "fallReason": "LEAN EXCEEDED",
+    "stoodTicks": -1,
+    "outcome": "fell-entry",
+    "completed": false,
+    "digest": 3708217259,
     "verified": true
    }
   ]

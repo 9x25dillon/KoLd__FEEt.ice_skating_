@@ -7,6 +7,12 @@
 > 3/57 with it on, and its grid search was not re-run, so "nearest of N clean
 > doubles" is unconfirmed. Its steps 4–5 (a section here and a pinned test)
 > are not done. Nothing in the game reads it. Don't treat its numbers as a result.
+>
+> **Superseded 2026-12-17** (brief qwen-entrance, owner go-ahead): the grid was re-run on
+> main c5b01b9 (1296 candidates, 43 clean doubles, 10/10 repeats), steps 4–5 are done, and
+> a second, beat-robust entrance (`HOLD_SUPPRESS_ROBUST_ENTRANCE`, 45/57 on) is pinned
+> alongside the §1-nearest (3/57 on) — owner: pin both, decide later. See the 2026-12-17
+> section below. The lever still ships 0.
 
 **Measurement report, 2026-11-18.** Hand_off.md open question 2. Branch
 `beatcross`, baseline `4aaf328`. Data: [`beatcross-2026-11.json`](beatcross-2026-11.json);
@@ -288,3 +294,119 @@ entrance (choice 2). The lever is inert at 0 and ready for that decision.
     (cd tools/ice-lab && node --test test/*.test.ts && node replay/verify.ts test/fixtures/replay-v1.json)
     node games/ice-run-godot/tools/prepare.mjs --engine-only
     node --test --test-isolation=none games/ice-run-godot/tests/*.test.mjs
+## The re-searched entrances — 2026-12-17 (brief qwen-entrance, owner go-ahead)
+
+The 2026-11-20 owner note above called `71ffbe8` unfinished research (steps 4–5 missing,
+grid not re-run). As of this section those are done: the grid is re-run on main `c5b01b9`,
+the sweeps are measured, both entrances are pinned in `test/beatcross.test.ts`. The lever
+still ships 0; nothing in the game reads either entrance.
+
+### Re-run of the declared grid (HOLD_SUPPRESS_GRID)
+
+`node jpse/search-cli.ts --grid hold-suppress` — Experimental, beatCrossoverHoldSuppress 1,
+the game's sheet: 1296 candidates + 10 repeats, 446100 solver ticks; repeatability 10/10
+identical digests. First failed gate: takeoff:none 1101, landing:fell 149,
+takeoff-contact:SKID 3, accepted 43 — **all 43 accepted are clean doubles**. The §1-nearest
+is #237 = `HOLD_SUPPRESS_ENTRANCE`, unchanged (speed −7, glide 180, two gentle pumps, hold
+60@0.6, load 0.425, check 0.45, depth 1): RBO takeoff, L 25.25, 0.383 m, 0.559 s air,
+2.037 revolutions called clean, replay digest 2740349028. The 2026-11-18 provenance is
+confirmed, not replaced.
+
+### Beat sweep with the nearest (brief step 3)
+
+57 offsets of one 128 bpm beat, the entrance's structure fixed: **on stands 3/57**
+(offsets 0, 1, 3), **off 0/57**; every run replay-verified; share@load 1 at all 57 with the
+lever on. **Answer: no — with the §1-nearest entrance the jump still depends on the music.**
+The hold suppresses the crossovers the entrance rode in on, and the released glide's phase
+memory survives the 0.5 s hold into the load.
+
+### Every clean double across the beat (--doubles-sweep)
+
+All 43 doubles × 57 offsets with the lever on, all replay-verified
+(`bench/beatcross.ts --doubles-sweep`, a guarded flag added by this brief). Median 15/57.
+The robust family is **no own pushes + a hold of ≥120 ticks + speed −8 + depth 0.95**: the
+long hold lets the carve settle while the hold suppresses the crossovers, so the load
+barely remembers the beat. Best 45/57 (#892, #894). Stood on / 57, ranked:
+
+| double | stood on | speed | glide | pushes | hold@pull | load | check | depth |
+|---|---|---|---|---|---|---|---|---|
+| 892 | 45/57 | -8 | 120 | 0 | 120@0.5 | 0.35 | 0.475 | 0.95 |
+| 894 | 45/57 | -8 | 120 | 0 | 120@0.5 | 0.425 | 0.425 | 0.95 |
+| 1180 | 41/57 | -8 | 240 | 0 | 120@0.5 | 0.35 | 0.475 | 0.95 |
+| 1182 | 41/57 | -8 | 240 | 0 | 120@0.5 | 0.425 | 0.425 | 0.95 |
+| 1037 | 37/57 | -8 | 180 | 0 | 120@0.5 | 0.35 | 0.475 | 1 |
+| 916 | 36/57 | -8 | 120 | 0 | 180@0.5 | 0.35 | 0.475 | 0.95 |
+| 918 | 36/57 | -8 | 120 | 0 | 180@0.5 | 0.425 | 0.425 | 0.95 |
+| 112 | 34/57 | -8.5 | 120 | 0 | 120@0.5 | 0.35 | 0.475 | 0.95 |
+| 1060 | 30/57 | -8 | 180 | 0 | 180@0.5 | 0.35 | 0.475 | 0.95 |
+| 1062 | 30/57 | -8 | 180 | 0 | 180@0.5 | 0.425 | 0.425 | 0.95 |
+| 1184 | 24/57 | -8 | 240 | 0 | 120@0.5 | 0.425 | 0.45 | 0.95 |
+| 1206 | 23/57 | -8 | 240 | 0 | 180@0.5 | 0.425 | 0.425 | 0.95 |
+| 964 | 20/57 | -8 | 120 | 2 | 120@0.5 | 0.35 | 0.475 | 0.95 |
+| 966 | 20/57 | -8 | 120 | 2 | 120@0.5 | 0.425 | 0.425 | 0.95 |
+| 990 | 20/57 | -8 | 120 | 2 | 180@0.5 | 0.425 | 0.425 | 0.95 |
+| 992 | 20/57 | -8 | 120 | 2 | 180@0.5 | 0.425 | 0.45 | 0.95 |
+| 1061 | 19/57 | -8 | 180 | 0 | 180@0.5 | 0.35 | 0.475 | 1 |
+| 1204 | 19/57 | -8 | 240 | 0 | 180@0.5 | 0.35 | 0.475 | 0.95 |
+| 1208 | 19/57 | -8 | 240 | 0 | 180@0.5 | 0.425 | 0.45 | 0.95 |
+| 1064 | 17/57 | -8 | 180 | 0 | 180@0.5 | 0.425 | 0.45 | 0.95 |
+| 1110 | 17/57 | -8 | 180 | 2 | 120@0.5 | 0.425 | 0.425 | 0.95 |
+| 1112 | 17/57 | -8 | 180 | 2 | 120@0.5 | 0.425 | 0.45 | 0.95 |
+| 968 | 15/57 | -8 | 120 | 2 | 120@0.5 | 0.425 | 0.45 | 0.95 |
+| 1108 | 14/57 | -8 | 180 | 2 | 120@0.5 | 0.35 | 0.475 | 0.95 |
+| 988 | 13/57 | -8 | 120 | 2 | 180@0.5 | 0.35 | 0.475 | 0.95 |
+| 890 | 9/57 | -8 | 120 | 0 | 120@0.5 | 0.35 | 0.45 | 0.95 |
+| 38 | 9/57 | -8 | 120 | 0 | 120@0.5 | 0.35 | 0.45 | 0.95 |
+| 724 | 7/57 | -7.5 | 240 | 0 | 60@0.5 | 0.35 | 0.475 | 0.95 |
+| 536 | 7/57 | -7.5 | 120 | 2 | 120@0.5 | 0.425 | 0.45 | 0.95 |
+| 728 | 6/57 | -7.5 | 240 | 0 | 60@0.5 | 0.425 | 0.45 | 0.95 |
+| 752 | 6/57 | -7.5 | 240 | 0 | 120@0.5 | 0.425 | 0.45 | 0.95 |
+| 508 | 5/57 | -7.5 | 120 | 2 | 60@0.5 | 0.35 | 0.475 | 0.95 |
+| 653 | 4/57 | -7.5 | 180 | 2 | 60@0.5 | 0.35 | 0.475 | 1 |
+| 976 | 4/57 | -8 | 120 | 2 | 120@0.6 | 0.35 | 0.475 | 0.95 |
+| 1154 | 4/57 | -8 | 240 | 0 | 60@0.5 | 0.35 | 0.45 | 0.95 |
+| 237 | 3/57 | -7 | 180 | 2 | 60@0.6 | 0.425 | 0.45 | 1 |
+| 730 | 3/57 | -7.5 | 240 | 0 | 60@0.5 | 0.425 | 0.475 | 0.95 |
+| 740 | 3/57 | -7.5 | 240 | 0 | 60@0.6 | 0.425 | 0.45 | 0.95 |
+| 940 | 3/57 | -8 | 120 | 2 | 60@0.5 | 0.35 | 0.475 | 0.95 |
+| 952 | 3/57 | -8 | 120 | 2 | 60@0.6 | 0.35 | 0.475 | 0.95 |
+| 448 | 2/57 | -7.5 | 120 | 0 | 60@0.6 | 0.35 | 0.475 | 0.95 |
+| 736 | 2/57 | -7.5 | 240 | 0 | 60@0.6 | 0.35 | 0.475 | 0.95 |
+| 1085 | 2/57 | -8 | 180 | 2 | 60@0.5 | 0.35 | 0.475 | 1 |
+| 742 | 1/57 | -7.5 | 240 | 0 | 60@0.6 | 0.425 | 0.475 | 0.95 |
+| 1162 | 1/57 | -8 | 240 | 0 | 60@0.5 | 0.425 | 0.475 | 0.95 |
+
+(#38 and #112 come from the extension grid below; #40/#42 of that grid repeat #892/#894's
+knobs and are not listed twice.)
+
+### Guarded long-hold extension (HOLD_SUPPRESS_GRID_LONG)
+
+`--grid hold-suppress-long` walks the robust family further (holds 120/240/300, speeds
+−8/−8.5): 144 candidates + 10 repeats, 10/10 identical, only 4 clean doubles — holds past
+120 ticks lose the takeoff (takeoff:none 129 of 144). Swept across the beat: #40/#42
+45/57, #112 34/57, #38 9/57. **57/57 is unreachable on these grids with player-doable
+three-phase entrances**; the option's point is approachable (45/57 ≈ 79%) but not whole.
+
+### The beat-robust entrance (HOLD_SUPPRESS_ROBUST_ENTRANCE, #892)
+
+Speed −8, a 1 s released glide, no own pushes, a 1 s hold at RT 0.5, load 0.35 s, check
+0.475 s (inside the canonical skill window, docs/support-signal.md §1), depth 0.95.
+Offset 0: RBO takeoff, L 22.08, 0.431 m, 0.593 s air, 1.991 revolutions called clean,
+replay digest 3368087667. Sweep: **on 45/57** (falls at offsets 9–11, 24–26, 39–41, 54–56),
+**off 3/57** — an entrance for the option on, not a replacement for the canonical one.
+
+### Owner decision (2026-12-17)
+
+**Pin both, decide later.** `HOLD_SUPPRESS_ENTRANCE` stays the §1-nearest exactly as the
+brief's rule picks; `HOLD_SUPPRESS_ROBUST_ENTRANCE` is the measured best across the beat.
+Which entrance the option ships with when the lever is turned on is the owner's deferred
+call. The shipped default stays 0 and `jpse/baseline.ts` BASELINE is untouched. Pins:
+`test/beatcross.test.ts` — both digests at offset 0, the 3/57, 45/57 and 3/57 counts,
+one-footed loads, crossovers only in the released glide, and sweep determinism.
+
+### Reproduce
+
+    (cd tools/ice-lab && node jpse/search-cli.ts --grid hold-suppress --out search.json)
+    (cd tools/ice-lab && node jpse/search-cli.ts --grid hold-suppress-long --out long.json)
+    (cd tools/ice-lab && node bench/beatcross.ts --doubles-sweep search.json --out doubles.json)
+    (cd tools/ice-lab && node bench/beatcross.ts)   # canonical + both entrances, off/on; writes the JSON

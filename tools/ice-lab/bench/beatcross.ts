@@ -23,9 +23,15 @@
 // (the owner's option: the standing trigger held toward a load stops the
 // beat's crossovers) — writes docs/beatcross-2026-11.json and prints both
 // tables.
+//
+// --doubles-sweep <search.json> [--batch start,count] [--out path]: guarded
+// exploration (brief qwen-entrance, 2026-12-17). Sweeps EVERY clean double of a
+// hold-suppress search report across the same 57 offsets with the option ON, so
+// "nearest the canonical" can be weighed against "stands across the beat" — the
+// option's point. Writes per-double stand counts; the default sweep is unchanged.
 
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SIM_DT } from "../sim/params.ts";
 import type { Params } from "../sim/params.ts";
@@ -42,8 +48,8 @@ import { newSchemeState } from "../app/schemes.ts";
 import type { Controls, ControllerHardware } from "../app/pad.ts";
 import { ReplayRecorder, parseReplay, verifyReplay } from "../sim/replay.ts";
 import { BASELINE } from "../jpse/baseline.ts";
-import { HOLD_SUPPRESS_ENTRANCE, holdSuppressLoadTick, holdSuppressPress } from "../jpse/hold-suppress.ts";
-import type { HoldSuppressKnobs } from "../jpse/hold-suppress.ts";
+import { HOLD_SUPPRESS_ENTRANCE, HOLD_SUPPRESS_ROBUST_ENTRANCE, holdSuppressLoadTick, holdSuppressPress } from "../jpse/hold-suppress.ts";
+import type { HoldSuppressKnobs, HSSearchReport } from "../jpse/hold-suppress.ts";
 
 export interface OffsetRun {
   offsetTicks: number;
@@ -270,6 +276,29 @@ function summary(name: string, rs: OffsetRun[]): string {
 
 function main(): void {
   const args = process.argv.slice(2);
+  if (args.includes("--doubles-sweep")) {
+    const report = JSON.parse(readFileSync(args[args.indexOf("--doubles-sweep") + 1], "utf8")) as HSSearchReport;
+    const bi = args.indexOf("--batch");
+    const [start, count] = bi >= 0 ? args[bi + 1].split(",").map(Number) : [0, report.doubles.length];
+    const pOn = { ...setupParams(BASELINE.setup), beatCrossoverHoldSuppress: 1 };
+    const offsets = Math.ceil((60 / pOn.musicBpm) / SIM_DT);
+    const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+    const rows = report.doubles.slice(start, start + count).map((i) => {
+      const k = report.points[i].knobs;
+      const runs = Array.from({ length: offsets }, (_, off) => runHoldSuppressOffset(off, pOn, k));
+      const stood = runs.filter((r) => r.completed);
+      return {
+        index: i, knobs: k, stood: stood.length, offsets,
+        stoodOffsets: stood.map((r) => r.offsetTicks),
+        digest0: runs[0].digest, verified: runs.every((r) => r.verified),
+      };
+    });
+    const outPath = args.includes("--out") ? args[args.indexOf("--out") + 1] : "/tmp/beatcross-doubles-sweep.json";
+    writeFileSync(outPath, JSON.stringify({ bench: "beatcross-doubles-sweep", date: new Date().toISOString().slice(0, 10), commit, batch: [start, count], rows }, null, 1) + "\n");
+    for (const r of rows) console.log(`#${r.index} stood ${r.stood}/${r.offsets} (glide ${r.knobs.glideTicks} pushes ${r.knobs.pushCount} hold ${r.knobs.holdTicks}@${r.knobs.holdPull} speed ${r.knobs.speed} load ${r.knobs.load} check ${r.knobs.checkAt} depth ${r.knobs.depth}) verified ${r.verified}`);
+    console.log(`wrote ${outPath}`);
+    return;
+  }
   const outIdx = args.indexOf("--out");
   const out = outIdx >= 0 ? args[outIdx + 1]
     : fileURLToPath(new URL("../../../docs/beatcross-2026-11.json", import.meta.url));
@@ -282,6 +311,8 @@ function main(): void {
   for (let k = 0; k < offsets; k++) { off.push(runOffset(k, pOff)); on.push(runOffset(k, pOn)); }
   const hsOff: OffsetRun[] = [], hsOn: OffsetRun[] = [];
   for (let k = 0; k < offsets; k++) { hsOff.push(runHoldSuppressOffset(k, pOff)); hsOn.push(runHoldSuppressOffset(k, pOn)); }
+  const rbOff: OffsetRun[] = [], rbOn: OffsetRun[] = [];
+  for (let k = 0; k < offsets; k++) { rbOff.push(runHoldSuppressOffset(k, pOff, HOLD_SUPPRESS_ROBUST_ENTRANCE)); rbOn.push(runHoldSuppressOffset(k, pOn, HOLD_SUPPRESS_ROBUST_ENTRANCE)); }
   const doc = {
     bench: "beatcross", date: new Date().toISOString().slice(0, 10), commit,
     question: "Hand_off.md open question 2: does the jump depend on the music?",
@@ -311,11 +342,18 @@ function main(): void {
     off,
     on,
     holdSuppress: {
-      source: "jpse/hold-suppress.ts HOLD_SUPPRESS_ENTRANCE — searched 2026-11-18 on HOLD_SUPPRESS_GRID (Experimental, beatCrossoverHoldSuppress 1), nearest the canonical by support-signal.md §1's rule",
+      source: "jpse/hold-suppress.ts HOLD_SUPPRESS_ENTRANCE — searched 2026-11-18 on HOLD_SUPPRESS_GRID (Experimental, beatCrossoverHoldSuppress 1), nearest the canonical by support-signal.md §1's rule; re-run and confirmed 2026-12-17 (1296 candidates, 43 clean doubles, 10/10 repeats)",
       knobs: HOLD_SUPPRESS_ENTRANCE,
       sweep: "the load's start shifted by k prepended released-glide ticks (the entrance's structure stays fixed); the same 57 offsets of one beat",
       off: hsOff,
       on: hsOn,
+    },
+    holdSuppressRobust: {
+      source: "jpse/hold-suppress.ts HOLD_SUPPRESS_ROBUST_ENTRANCE — the beat-robust clean double (#892) of the 2026-12-17 re-run, best of all 43 doubles swept across the beat (--doubles-sweep); owner 2026-12-17: pin both, decide later",
+      knobs: HOLD_SUPPRESS_ROBUST_ENTRANCE,
+      sweep: "the same 57 offsets of one beat, the entrance's structure fixed",
+      off: rbOff,
+      on: rbOn,
     },
   };
   writeFileSync(out, JSON.stringify(doc, null, 1) + "\n");
@@ -334,6 +372,13 @@ function main(): void {
   console.log("── beatCrossoverHoldSuppress 1 (on) ──");
   for (const r of hsOn) console.log(row(r));
   console.log(summary("hold-suppress on", hsOn));
+  console.log("── the beat-robust alternative (HOLD_SUPPRESS_ROBUST_ENTRANCE) ──");
+  console.log("── beatCrossoverHoldSuppress 0 (off) ──");
+  for (const r of rbOff) console.log(row(r));
+  console.log(summary("robust off", rbOff));
+  console.log("── beatCrossoverHoldSuppress 1 (on) ──");
+  for (const r of rbOn) console.log(row(r));
+  console.log(summary("robust on", rbOn));
   console.log(`wrote ${out}`);
 }
 

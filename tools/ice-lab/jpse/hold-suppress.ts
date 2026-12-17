@@ -253,6 +253,32 @@ export const HOLD_SUPPRESS_GRID: HoldSuppressSpec = {
 };
 
 /**
+ * Guarded extension (brief qwen-entrance, 2026-12-17): the declared grid's §1-nearest
+ * stands only 3/57 load phases with the option on, and sweeping all 43 of its clean
+ * doubles across the beat tops out at 45/57 (bench/beatcross.ts --doubles-sweep).
+ * The robust family is no own pushes + a long hold: the released glide's crossovers
+ * phase-memory washes out while the hold suppresses them and the carve settles.
+ * This grid walks that family further (longer holds, one more speed step) to ask
+ * whether full music-independence is reachable at all. --grid hold-suppress-long only;
+ * HOLD_SUPPRESS_GRID and the first/power grids are untouched.
+ */
+export const HOLD_SUPPRESS_GRID_LONG: HoldSuppressSpec = {
+  schema: "jpse-search/1",
+  program: "hold-suppress",
+  axes: {
+    speed: [-8, -8.5],
+    glideTicks: [60, 120],
+    pushCount: [0],
+    holdTicks: [120, 240, 300],
+    holdPull: [0.5],
+    load: [0.35, 0.425],
+    checkAt: [0.425, 0.45, 0.475],
+    depth: [0.95, 1],
+  },
+  repeat: 10,
+};
+
+/**
  * The one nearest the canonical entrance, by the rule docs/support-signal.md §1
  * used ("the one nearest the old script"): among the clean doubles, the smallest
  * change to the canonical's OWN knobs. Distance is Euclidean over speed, load,
@@ -295,8 +321,37 @@ export function nearestToCanonical(report: HSSearchReport): number {
  * through the JPSE hard gates: RBO takeoff, L 25.25, 0.383 m, 0.559 s air,
  * 2.037 revolutions called clean, standing the 1.2 s run-out. BASELINE is
  * unchanged; this entrance is for the option on, not a replacement.
+ *
+ * Re-run 2026-12-17 on main c5b01b9 (brief qwen-entrance, owner go-ahead):
+ * 1296 candidates, 43 accepted and all 43 clean doubles, 10/10 repeat digests
+ * identical; the §1-nearest is this same point (#237), replay digest 2740349028.
+ * The 57-phase beat sweep with it, off and on, is in docs/beatcross-2026-11.md
+ * (2026-12-17 section) and pinned in test/beatcross.test.ts.
  */
 export const HOLD_SUPPRESS_ENTRANCE: HoldSuppressKnobs = {
   speed: -7, glideTicks: 180, pushCount: 2, pushEvery: 60, pushPull: 0.65,
   holdTicks: 60, holdPull: 0.6, load: 0.425, swingAt: 0.1, checkAt: 0.45, depth: 1,
+};
+
+/**
+ * The beat-robust alternative (brief qwen-entrance, owner decision 2026-12-17:
+ * "pin both, decide later"). NOT the §1-nearest — that is HOLD_SUPPRESS_ENTRANCE
+ * above, which stands only 3/57 load phases with the option on. Sweeping every
+ * clean double of the 2026-12-17 re-run across the beat (bench/beatcross.ts
+ * --doubles-sweep) tops out at 45/57 here: a faster released glide (1 s), no own
+ * pushes, and a 1 s hold let the carve settle while the hold suppresses the
+ * crossovers, so the load barely remembers the beat. Its check 0.475 s sits inside
+ * the canonical skill window (docs/support-signal.md §1). Measured through the
+ * JPSE hard gates at offset 0: RBO takeoff, L 22.08, 0.431 m, 0.593 s air,
+ * 1.991 revolutions called clean, replay digest 3368087667; 45/57 on, and the
+ * off count is in docs/beatcross-2026-11.json (holdSuppressRobust). A guarded
+ * long-hold extension (HOLD_SUPPRESS_GRID_LONG, holds to 300 ticks) found no
+ * double beyond 45/57 — holds past 120 ticks lose the takeoff — so full
+ * music-independence is unreachable on these grids. Which entrance the option
+ * ships with when the lever is turned on is the owner's deferred call; the
+ * shipped default stays 0 and BASELINE is untouched.
+ */
+export const HOLD_SUPPRESS_ROBUST_ENTRANCE: HoldSuppressKnobs = {
+  speed: -8, glideTicks: 120, pushCount: 0, pushEvery: 60, pushPull: 0.65,
+  holdTicks: 120, holdPull: 0.5, load: 0.35, swingAt: 0.1, checkAt: 0.475, depth: 0.95,
 };

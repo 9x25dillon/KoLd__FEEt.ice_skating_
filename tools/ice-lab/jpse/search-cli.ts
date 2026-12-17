@@ -10,14 +10,14 @@ import { STYLES, styleParams } from "../game/styles.ts";
 import { BASELINE_KNOBS, baselineParams } from "./baseline.ts";
 import { FIRST_GRID, POWER_GRID, checkWindows, revolutionsOf, runSearch } from "./search.ts";
 import type { SearchSpec } from "./search.ts";
-import { HOLD_SUPPRESS_GRID, nearestToCanonical, runHoldSuppressSearch } from "./hold-suppress.ts";
+import { HOLD_SUPPRESS_GRID, HOLD_SUPPRESS_GRID_LONG, nearestToCanonical, runHoldSuppressSearch } from "./hold-suppress.ts";
 
 const arg = (name: string): string | undefined => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const mirror = process.argv.includes("--mirror");
 const gridName = arg("--grid") ?? "first";
 const grids: Record<string, SearchSpec> = { first: FIRST_GRID, power: POWER_GRID };
 const grid = grids[gridName];
-if (!grid && gridName !== "hold-suppress") { console.error(`--grid: one of ${Object.keys(grids).join(", ")}, hold-suppress`); process.exit(2); }
+if (!grid && gridName !== "hold-suppress" && gridName !== "hold-suppress-long") { console.error(`--grid: one of ${Object.keys(grids).join(", ")}, hold-suppress, hold-suppress-long`); process.exit(2); }
 const styleId = arg("--style");
 const styleIndex = styleId ? STYLES.findIndex((s) => s.id === styleId) : -1;
 if (styleId && styleIndex < 0) { console.error(`--style: one of ${STYLES.map((s) => s.id).join(", ")}`); process.exit(2); }
@@ -29,10 +29,10 @@ const transform = { mirror, reverse: false };
 // The hold-suppress entrance search (Brief 2): Experimental with the owner's
 // beatCrossoverHoldSuppress 1, the three-phase player-doable entrance. A guarded
 // grid of its own; the first/power grids and their reports are unchanged.
-if (gridName === "hold-suppress") {
+if (gridName === "hold-suppress" || gridName === "hold-suppress-long") {
   const hsParams = { ...params, beatCrossoverHoldSuppress: 1 };
   const t0 = performance.now();
-  const r = runHoldSuppressSearch(HOLD_SUPPRESS_GRID, hsParams);
+  const r = runHoldSuppressSearch(gridName === "hold-suppress-long" ? HOLD_SUPPRESS_GRID_LONG : HOLD_SUPPRESS_GRID, hsParams);
   const ms = performance.now() - t0;
   console.log(`JPSE hold-suppress search — ${r.jump}, ${who}, beatCrossoverHoldSuppress 1, ${r.evaluated} candidates (+${r.repeatability.checked} repeats), ${r.ticksTotal} solver ticks`);
   console.log(`cost: ${(ms / (r.evaluated + r.repeatability.checked)).toFixed(1)} ms per candidate on this machine (${(ms / 1000).toFixed(1)} s total)`);
