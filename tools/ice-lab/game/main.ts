@@ -13,6 +13,8 @@ import { createState, step } from "../sim/solver.ts";
 import { SIM_DT } from "../sim/params.ts";
 import { Pad } from "../app/pad.ts";
 import { MenuInput, navigateMenu } from "./menu.ts";
+// The story that remembers (owner, 2026-12-16): history.ts + lore.ts, in words chosen by storyview.ts.
+import { eventStory, resultStory, storySoFar } from "./storyview.ts";
 import { newSchemeState, SCHEME } from "../app/schemes.ts";
 import type { GameScheme as Scheme } from "./controls.ts";
 import { FULL_SCHEME, ACTIONS, bindingLabel, loadControllerProfile, digStatus } from "./full-controls.ts";
@@ -207,7 +209,7 @@ function start() {
   if (careerMode && career.activeStyle) params = styleParams(params, career.activeStyle, career.styleMastery[career.style] ?? 0);
   // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial (the owner, 2026-11-27).
   params = { ...params, boardsAssistMode: beginner || tutorialMode ? 1 : 0 };
-  el("result-standings").hidden = true;
+  el("result-standings").hidden = true; el("result-story").hidden = true;
   fallWatch = careerMode || armDrill ? new FallWatch() : null; newInjuries = [];
   applyTrack(params);
   document.body.dataset.career = String(careerMode);
@@ -799,7 +801,11 @@ function refreshCareer() {
       careerEvent = i; careerMode = true; courseMode = false; tutorialMode = false; freeSkate = true; cruise = true;
       resumeAfterCareer = false; careerBoard.close(); start();
     }, locked);
-    card.append(title, details, routine, button, planPanel(i)); events.append(card);
+    // The chapter's briefing, your past at this event, and the event's own past: open on the next event to skate.
+    const story = document.createElement("details"); story.className = "career-story"; story.open = i === career.unlocked;
+    const storySummary = document.createElement("summary"); storySummary.textContent = "The story";
+    story.append(storySummary, ...eventStory(career, i).map(line => makeText("p", line)));
+    card.append(title, details, routine, story, button, planPanel(i)); events.append(card);
   });
   const arms = el("career-arms"); arms.replaceChildren();
   ARM_FOCUS.forEach((tier, i) => {
@@ -866,6 +872,10 @@ function refreshCareer() {
       () => { career.rest(region.id); saveCareer(); refreshCareer(); }, career.weeks < 1 || wear <= 0), makeText("p", region.blurb));
     body.append(row);
   }
+  el("career-story").replaceChildren(...storySoFar(career).flatMap(block => {
+    const heading = document.createElement("h4"); heading.textContent = block.heading;
+    return [heading, ...block.lines.map(line => makeText("p", line))];
+  }));
   el("career-season").replaceChildren(standingsTable(seasonTable(career.best, seasonOf(career.unlocked)), (row: { points: number }) => String(row.points), "Points"));
   el("career-save").textContent = `${career.weeks} training weeks left. ${saveNotice}`;
 
@@ -929,7 +939,7 @@ function drawCareer() {
 function finishCareer() {
   if (!choreography) return;
   mode = "done"; musicEl.pause();
-  const c = choreography, xp = career.award(c); saveCareer();
+  const c = choreography, lastOuting = career.history.at(-1), xp = career.award(c); saveCareer();
   el("title").textContent = c.complete ? `${MEDALS[c.medal]} on ice.` : "One more rehearsal.";
   const next = seasonEnds(careerEvent) && careerEvent < CAREER_EVENTS.length - 1 ? `Season ${seasonOf(careerEvent)} complete! Season ${seasonOf(careerEvent + 1)} opens with ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.`
     : careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
@@ -939,6 +949,10 @@ function finishCareer() {
   // sim/sheet.ts's protocol: jump elements as called (a repeat marked *), then the segment total.
   const sheet = c.sheet ? ` · Jumps ${c.sheet.lines.join(", ") || "none"} · TES ${c.technicalScore.toFixed(2)}${pcs} · −${c.deductions.toFixed(2)} falls · Total ${c.segmentScore.toFixed(2)}` : pcs;
   el("description").textContent = `${c.index}/${c.event.routine.length} elements · ${c.falls} falls · +${xp} XP${sheet}. ${c.complete ? next : `Time ran out at ${ELEMENTS[c.current].title}. Follow the moves in order and try again.`}${bodyNote()} ${saveNotice}`;
+  // The chapter's ending, then what the history makes of this run (a best, a comeback, a first time ahead).
+  const told = resultStory(career, careerEvent, c.medal, c.complete, career.history.at(-1) !== lastOuting);
+  el("result-story").hidden = told.length === 0;
+  el("result-story").replaceChildren(...told.map(line => makeText("p", line)));
   const field = el("result-standings");
   field.hidden = !c.complete;
   if (c.complete) field.replaceChildren(standingsTable(standings(careerEvent, c.segmentScore), (row: { score: number }) => row.score.toFixed(2), "Score"));
