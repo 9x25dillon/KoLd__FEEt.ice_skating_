@@ -157,7 +157,7 @@ var pick_dance := -1
 var dance_draft: Dictionary = {}
 var dance_slot := -1
 var program_name := "My program"
-const MODE_PAGES := ["arcade","exhibition","creation","create","cast","showcase","dance","newcareer"]
+const MODE_PAGES := ["arcade","exhibition","creation","create","cast","story","showcase","dance","newcareer"]
 var focus_key := ""
 var cruise := false
 var push_pending := false
@@ -868,6 +868,8 @@ func show_page(page: String) -> void:
 				menu.add_child(paragraph(str(seasons[season_now-1].opening),14))
 			for line in frame.career.get("advice",[]):
 				menu.add_child(paragraph("%s: %s" % [str(story.get("coach",{}).get("name","Your coach")),str(line)],13))
+			# game/history.ts + game/lore.ts: the story that remembers (owner, 2026-12-16).
+			menu.add_child(button("The story so far   /   Mara, the field, your record",func():show_page("story")))
 			menu.add_child(button("Learn your controls   /   each new step +%d XP" % int(catalog.lessonXp),func():show_page("learn")))
 			for i in catalog.events.size():
 				var event: Dictionary = catalog.events[i]
@@ -933,6 +935,21 @@ func show_page(page: String) -> void:
 		var chapters: Array = catalog.get("story",{}).get("chapters",[])
 		if focus_event < chapters.size():
 			menu.add_child(paragraph(str(chapters[focus_event].before),14))
+		# game/history.ts remember(): the briefing quotes your past at this event and in this field.
+		var memories: Array = frame.career.get("memories",[])
+		if focus_event < memories.size():
+			for line in memories[focus_event]:
+				menu.add_child(paragraph(str(line),14))
+		# game/lore.ts EVENT_PAST: the event before you, and its roll with this career's winner at the foot.
+		var past = catalog.get("story",{}).get("past",{}).get(str(event.id))
+		if past != null:
+			menu.add_child(paragraph(str(past.history),13))
+			var roll: Array = frame.career.get("rolls",{}).get(str(event.id),[])
+			if not roll.is_empty():
+				var names: Array = []
+				for r in roll:
+					names.append("%s: %s%s" % [str(r.when),str(r.name),"" if r.get("note") == null else " (%s)" % str(r.note)])
+				menu.add_child(paragraph("Champions   /   " + "   ·   ".join(names),12))
 		var saved_plan = frame.career.plans[focus_event]
 		var plan: Array = (event.routine if saved_plan == null else saved_plan).duplicate()
 		var required: Array = event.routine.duplicate()
@@ -1249,6 +1266,9 @@ func show_page(page: String) -> void:
 			menu.add_child(paragraph(str(frame.result.story),16))
 		if not str(frame.result.get("finale","")).is_empty():
 			menu.add_child(paragraph(str(frame.result.finale),16))
+		# game/history.ts afterRun(): a personal best, a comeback, a first time ahead of a rival.
+		for line in frame.result.get("memory",[]):
+			menu.add_child(paragraph(str(line),15))
 		if frame.result.get("protocol") != null:
 			show_protocol(frame.result.protocol)
 		if frame.result.has("xp"):
@@ -1895,6 +1915,34 @@ func show_mode_page(page: String) -> void:
 			menu.add_child(paragraph(str(b.story),14))
 			menu.add_child(paragraph("%s   %s   ·   Dance: %s" % [str(b.shaped),"Style: "+str(b.style).capitalize() if b.style != null else "",dance_name(str(b.dance))],13))
 			menu.add_child(paragraph(stat_line(b.stats),12))
+	elif page == "story":
+		# game/lore.ts and game/history.ts: the coach's past, everyone's season, your rivalries and record.
+		# Words only: nothing on this page changes a score.
+		clear_menu("The story so far","Your coach, the skaters around you this season, and what has happened between you. It is written from what you have actually skated.")
+		var cs: Dictionary = catalog.get("story",{}).get("coachStory",{})
+		if not cs.is_empty():
+			menu.add_child(label("%s   /   %s" % [str(cs.name),str(cs.origin)],19))
+			menu.add_child(paragraph(str(cs.story),14))
+			menu.add_child(paragraph(str(cs.shaped),13))
+		var career_now: Dictionary = frame.get("career",{})
+		menu.add_child(HSeparator.new())
+		menu.add_child(label("This season",21))
+		for life in career_now.get("lives",[]):
+			menu.add_child(label(str(life.name),17,Color("d5bd96")))
+			menu.add_child(paragraph(str(life.life),14))
+		menu.add_child(HSeparator.new())
+		menu.add_child(label("Rivals",21))
+		for r in career_now.get("rivalries",[]):
+			var record := "not met yet" if int(r.met) == 0 else "you %d, %s %d" % [int(r.wins),str(r.name).split(" ")[0],int(r.losses)]
+			menu.add_child(label("%s   /   %s" % [str(r.name),record],17))
+			menu.add_child(paragraph(str(r.says),14))
+		var seasons_done: Array = career_now.get("archive",[])
+		if not seasons_done.is_empty():
+			menu.add_child(HSeparator.new())
+			menu.add_child(label("Your record",21))
+			for a in seasons_done:
+				menu.add_child(paragraph("Season %d   /   %d runs, %d finished, %d personal bests, %d falls skated through" % [int(a.season),int(a.outings),int(a.finished),int(a.bests),int(a.falls)],14))
+		menu.add_child(button("← Career",func():show_page("career")))
 	elif page == "create":
 		var sh = frame.get("sheet")
 		if sh == null:

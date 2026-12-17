@@ -2,7 +2,7 @@ extends SceneTree
 # Independent integration review harness (qwen-code-baf9). Headless behavioral
 # checks against the real scripts/main.gd and scripts/engine_link.gd.
 # Run: godot4 --headless --path games/ice-run-godot --script res://tests/review_controller.gd
-# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, probe.
+# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, probe.
 # Prints CHECK <name> PASS|FAIL <detail>, INFO lines, and SUMMARY; exit 1 if any FAIL.
 
 var failures := 0
@@ -588,6 +588,54 @@ func group_smoke_isolation() -> void:
 	l.queue_free()
 	await process_frame
 
+# The story that remembers (owner, 2026-12-16): the story page, drawn from the real bridge's
+# catalog and career snapshot (tests/story-page.test.mjs writes them to REVIEW_STORY).
+func group_story_page() -> void:
+	var path := OS.get_environment("REVIEW_STORY")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check("story_fixture_loaded", data is Dictionary and data.has("catalog") and data.has("frame"), path)
+	if not (data is Dictionary and data.has("catalog") and data.has("frame")):
+		return
+	var m = make_main()
+	init_ui(m)
+	m.catalog = data.catalog
+	m.frame = data.frame
+	m.show_page("story")
+	await process_frame
+	var text := ""
+	for child in m.menu.get_children():
+		if child is Label:
+			text += str(child.text) + "\n"
+	info("story_page_chars", text.length())
+	var career: Dictionary = data.frame.career
+	var coach: Dictionary = data.catalog.story.coachStory
+	check("story_coach", text.contains(str(coach.origin)) and text.contains(str(coach.story)), str(coach.name))
+	var lives_ok: bool = career.lives.size() > 0
+	for life in career.lives:
+		lives_ok = lives_ok and text.contains(str(life.life))
+	check("story_lives", lives_ok, "%d lives" % career.lives.size())
+	var says_ok: bool = career.rivalries.size() > 0
+	var met := ""
+	for r in career.rivalries:
+		says_ok = says_ok and text.contains(str(r.says))
+		if met.is_empty() and int(r.met) > 0:
+			met = "you %d, %s %d" % [int(r.wins), str(r.name).split(" ")[0], int(r.losses)]
+	check("story_rivals", says_ok, "%d rivals" % career.rivalries.size())
+	check("story_record_with_rival", not met.is_empty() and text.contains(met), met)
+	check("story_season_record", text.contains("Season 1   /   "), "archive rows")
+	# The first event's briefing quotes your last time there and tells the rink's past.
+	m.focus_event = 0
+	m.show_page("event")
+	await process_frame
+	var briefing := ""
+	for child in m.menu.get_children():
+		if child is Label:
+			briefing += str(child.text) + "\n"
+	var first_id := str(data.catalog.events[0].id)
+	check("briefing_memory", career.memories[0].size() > 0 and briefing.contains(str(career.memories[0][0])), str(career.memories[0]))
+	check("briefing_past", briefing.contains(str(data.catalog.story.past[first_id].history)), first_id)
+	await free_main(m)
+
 func _run() -> void:
 	get_root().size = Vector2i(1440, 900)
 	info("user_data_dir", OS.get_user_data_dir())
@@ -617,5 +665,7 @@ func _run() -> void:
 		await group_missing_tracks()
 	elif mode == "smoke-isolation":
 		await group_smoke_isolation()
+	elif mode == "story":
+		await group_story_page()
 	print("SUMMARY checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
