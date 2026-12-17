@@ -15,6 +15,7 @@ import { Pad } from "../app/pad.ts";
 import { MenuInput, navigateMenu } from "./menu.ts";
 // The story that remembers (owner, 2026-12-16): history.ts + lore.ts, in words chosen by storyview.ts.
 import { eventStory, resultStory, storySoFar } from "./storyview.ts";
+import { resultsCard } from "./results.ts";
 import { newSchemeState, SCHEME } from "../app/schemes.ts";
 import type { GameScheme as Scheme } from "./controls.ts";
 import { FULL_SCHEME, ACTIONS, bindingLabel, loadControllerProfile, digStatus } from "./full-controls.ts";
@@ -227,6 +228,7 @@ try { best = Math.max(0, Number(localStorage.getItem("edgework-ice-run-best")) |
 el("record").textContent = `Personal best · ${best.toLocaleString()} pts`;
 
 function start() {
+  el("results").hidden = true;
   params = applyProfile(setup ? setupParams(setup, assistance) : beginner ? BEGINNER_PARAMS : GAME_PARAMS, careerMode ? career.bodyProfile : SAMPLE_PROFILES[profileIndex]);
   // Only career trades balance for line; every other mode has both at once (game/armfocus.ts).
   armDrill = drillNext ? new ArmDrill(career.armFocus) : null; drillNext = false;
@@ -863,10 +865,7 @@ function refreshCareer() {
     const locked = i > career.unlocked;
     const button = makeButton(`skate-${i}`, !locked ? (career.medals[i] ? "Replay program →" : "Skate this program →")
       : i > career.medalCap ? "Complete the previous event to unlock"
-      : career.lockReason(i), () => {
-      carveMode = false; careerEvent = i; careerMode = true; courseMode = false; tutorialMode = false; freeSkate = true; cruise = true;
-      resumeAfterCareer = false; careerBoard.close(); start();
-    }, locked);
+      : career.lockReason(i), () => skateEvent(i), locked);
     // The chapter's briefing, your past at this event, and the event's own past: open on the next event to skate.
     const story = document.createElement("details"); story.className = "career-story"; story.open = i === career.unlocked;
     const storySummary = document.createElement("summary"); storySummary.textContent = "The story";
@@ -1016,6 +1015,33 @@ function finishDrill() {
   el("help").hidden = true; el("start").textContent = "Free skate →";
   el("overlay").hidden = false; el("pause").hidden = true; el("start").focus();
 }
+/** Skate career event `i`: from its card on the career board, or the results card's next-event button. */
+function skateEvent(i: number) {
+  carveMode = false; careerEvent = i; careerMode = true; courseMode = false; tutorialMode = false; freeSkate = true; cruise = true;
+  resumeAfterCareer = false; careerBoard.close(); start();
+}
+/** game/results.ts's card after a career program (PR #174). */
+function renderResults(c: Choreography, xp: number, newBest: boolean) {
+  const nextIndex = careerEvent + 1, last = nextIndex >= CAREER_EVENTS.length;
+  const card = resultsCard(c, xp, career.best[careerEvent], newBest, !last && career.unlocked >= nextIndex ? CAREER_EVENTS[nextIndex] : null, last);
+  el("results-eyebrow").textContent = card.eyebrow;
+  el("results-title").textContent = card.title;
+  el("results-score").textContent = card.score;
+  el("results-medal").textContent = card.medal;
+  el("results-best").textContent = card.best;
+  el("results-breakdown").replaceChildren(...card.breakdown.map(line => makeText("li", line)));
+  el("results-judges-list").replaceChildren(...card.judges.map(line => makeText("li", line)));
+  el("results-next").textContent = card.next;
+  const action = el("results-next-action") as HTMLButtonElement;
+  action.hidden = card.nextAction === null;
+  action.textContent = card.nextAction ?? "";
+  el("results").hidden = false;
+}
+el("results-career").addEventListener("click", () => openCareer());
+el("results-next-action").addEventListener("click", () => {
+  const nextIndex = careerEvent + 1;
+  if (nextIndex < CAREER_EVENTS.length && career.unlocked >= nextIndex) skateEvent(nextIndex);
+});
 function openCareer() { resumeAfterCareer = mode === "playing"; pause(); refreshCareer(); careerBoard.showModal(); }
 el("career-menu").addEventListener("click", openCareer);
 el("career-open").addEventListener("click", openCareer);
@@ -1053,16 +1079,14 @@ function drawCareer() {
 function finishCareer() {
   if (!choreography) return;
   mode = "done"; musicEl.pause();
+  const previousBest = career.best[careerEvent];
   const c = choreography, lastOuting = career.history.at(-1), xp = career.award(c); saveCareer();
+  // A new personal best only when award() actually recorded one.
+  renderResults(c, xp, career.best[careerEvent] !== previousBest);
   el("title").textContent = c.complete ? `${MEDALS[c.medal]} on ice.` : "One more rehearsal.";
   const next = seasonEnds(careerEvent) && careerEvent < CAREER_EVENTS.length - 1 ? `Season ${seasonOf(careerEvent)} complete! Season ${seasonOf(careerEvent + 1)} opens with ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.`
     : careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
-  // sim/pcs.ts's own score, never shown anywhere before this — silently absent (rather than a
-  // misleading "0.00") whenever finalizePcs left it null (no segmentRules/ice at construction).
-  const pcs = c.pcsScore ? ` · PCS ${c.pcsScore.total.toFixed(2)} (Comp ${c.pcsScore.composition.toFixed(2)} / Pres ${c.pcsScore.presentation.toFixed(2)} / Skills ${c.pcsScore.skatingSkills.toFixed(2)})` : "";
-  // sim/sheet.ts's protocol: jump elements as called (a repeat marked *), then the segment total.
-  const sheet = c.sheet ? ` · Jumps ${c.sheet.lines.join(", ") || "none"} · TES ${c.technicalScore.toFixed(2)}${pcs} · −${c.deductions.toFixed(2)} falls · Total ${c.segmentScore.toFixed(2)}` : pcs;
-  el("description").textContent = `${c.index}/${c.event.routine.length} elements · ${c.falls} falls · +${xp} XP${sheet}. ${c.complete ? next : `Time ran out at ${ELEMENTS[c.current].title}. Follow the moves in order and try again.`}${bodyNote()} ${saveNotice}`;
+  el("description").textContent = `${c.index}/${c.event.routine.length} elements · ${c.falls} falls · +${xp} XP. ${c.complete ? next : `Time ran out at ${ELEMENTS[c.current].title}. Follow the moves in order and try again.`}${bodyNote()} ${saveNotice}`;
   // The chapter's ending, then what the history makes of this run (a best, a comeback, a first time ahead).
   const told = resultStory(career, careerEvent, c.medal, c.complete, career.history.at(-1) !== lastOuting);
   el("result-story").hidden = told.length === 0;
