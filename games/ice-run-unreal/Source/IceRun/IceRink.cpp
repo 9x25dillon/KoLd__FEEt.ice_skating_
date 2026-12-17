@@ -599,15 +599,18 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 	MarkerMaterials.Reset();
 	MarkerCentres.Reset();
 	MarkerJumps.Reset();
+	MarkerRadii.Reset();
 	Markers->ClearAllMeshSections();
 	Target = -1;
 	const bool bRookie = Mode == TEXT("rookie");
 	const bool bCircuit = Mode == TEXT("circuit");
 	const bool bAurora = Mode == TEXT("aurora");
-	const bool bGates = bRookie || bCircuit || bAurora;
-	CourseKind = bRookie ? 1 : bCircuit ? 2 : bAurora ? 3 : 0;
+	// game/carvefeel.ts: the figure eight's two circles, thin rings at their own 6 m.
+	const bool bCarve = Mode == TEXT("carvefeel");
+	const bool bGates = bRookie || bCircuit || bAurora || bCarve;
+	CourseKind = bRookie ? 1 : bCircuit ? 2 : bAurora ? 3 : bCarve ? 4 : 0;
 	bMarkerGates = bGates;
-	const TCHAR* FieldKey = bRookie ? TEXT("gates") : bCircuit ? TEXT("circuitNodes") : bAurora ? TEXT("auroraGates") : TEXT("lights");
+	const TCHAR* FieldKey = bRookie ? TEXT("gates") : bCircuit ? TEXT("circuitNodes") : bAurora ? TEXT("auroraGates") : bCarve ? TEXT("carveCircles") : TEXT("lights");
 	const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
 	if (!Catalog.IsValid() || !(bGates || Mode == TEXT("timed")) || !Catalog->TryGetArrayField(FieldKey, Points))
 	{
@@ -628,9 +631,12 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 		}
 		MarkerCentres.Add(IceSimSpace::Point(X, Y) + FVector(0, 0, MarkerLift));
 		MarkerJumps.Add(bGates && bJump);
+		double Radius = 0.0;
+		if (bCarve) P->TryGetNumberField(TEXT("r"), Radius);
+		MarkerRadii.Add(Radius * IceSimSpace::CmPerM);
 		LayMarker(I, 1.0, 0.0, true);
 		// arena.gd set_course: blue rings to carve, amber to jump, electric cyan on Silicon Bus, emerald-violet on Aurora Drift.
-		const TCHAR* BaseHex = !bGates ? CourseLight : bJump ? JumpGate : bCircuit ? TEXT("3ef2ff") : bAurora ? TEXT("a898ff") : CarveGate;
+		const TCHAR* BaseHex = !bGates ? CourseLight : bJump ? JumpGate : bCircuit ? TEXT("3ef2ff") : bAurora ? TEXT("a898ff") : bCarve ? TEXT("7fd3ff") : CarveGate;
 		UMaterialInstanceDynamic* Glow = Surface(Hex(BaseHex), .4f, .1f, DimGlow);
 		Markers->SetMaterial(I, Glow);
 		MarkerMaterials.Add(Glow);
@@ -672,7 +678,8 @@ void AIceRink::LayMarker(int32 Section, double Scale, double Lift, bool bCreate)
 	{
 		const double A = K * UE_DOUBLE_TWO_PI / Segments;
 		const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.0);
-		V.Append({Centre + Dir * MarkerInner * Scale, Centre + Dir * MarkerOuter * Scale});
+		const double Own = MarkerRadii.IsValidIndex(Section) ? MarkerRadii[Section] : 0.0;
+		V.Append({Centre + Dir * (Own > 0.0 ? Own - 6.0 : MarkerInner * Scale), Centre + Dir * (Own > 0.0 ? Own + 6.0 : MarkerOuter * Scale)});
 		N.Append({FVector::UpVector, FVector::UpVector});
 	}
 	if (!bCreate)
@@ -695,6 +702,18 @@ void AIceRink::UpdateCourse(int32 Index, double Seconds)
 	const int32 Count = MarkerMaterials.Num();
 	if (Count == 0)
 	{
+		return;
+	}
+	// The figure eight: the lobe being traced glows, the other waits faint; neither pulses nor shrinks.
+	if (CourseKind == 4)
+	{
+		if (Index == Target) return;
+		Target = Index;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), Hex(I == Index ? TEXT("7fd3ff") : TEXT("3d5a6a")));
+			MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), I == Index ? TargetGlow : DimGlow * .3f);
+		}
 		return;
 	}
 	// The rookie's index runs 0..8 and stops; the lights' collected count wraps (arena.gd: % 12).

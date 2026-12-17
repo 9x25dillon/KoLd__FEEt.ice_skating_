@@ -314,6 +314,8 @@ void AIceRunGameMode::Configure()
 	{
 		Options->SetStringField(TEXT("steady"), SteadyChoice);
 	}
+	if (TierChoice.IsEmpty()) Options->SetField(TEXT("tier"), MakeShared<FJsonValueNull>());
+	else Options->SetStringField(TEXT("tier"), TierChoice);
 	if (DanceStyle.IsEmpty()) Options->SetField(TEXT("danceStyle"), MakeShared<FJsonValueNull>());
 	else Options->SetStringField(TEXT("danceStyle"), DanceStyle);
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
@@ -587,6 +589,11 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 			ArrowAim = FVector2D((*ATarget)->GetNumberField(TEXT("x")), (*ATarget)->GetNumberField(TEXT("y")));
 		}
 	}
+	else if (Latest.Mode == TEXT("carvefeel") && Latest.Raw->TryGetObjectField(TEXT("carve"), Progress) && Progress->IsValid())
+	{
+		// game/carvefeel.ts: the lobe being traced glows, the other waits.
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("lobe"))), Seconds);
+	}
 	Rink->PointArrow(Skater->GetActorLocation(), ArrowAim);
 	Rink->UpdateSpecialVenue(Seconds, CircuitChargeNorm, bCircuitOverload);
 }
@@ -840,7 +847,7 @@ void AIceRunGameMode::OnReply(const FIceBridge::FReply& Reply)
 			RebuildPage();
 		}
 	}
-	else if (Reply.Op == TEXT("ghost") || Reply.Op == TEXT("commentary") || Reply.Op == TEXT("auroraReference"))
+	else if (Reply.Op == TEXT("ghost") || Reply.Op == TEXT("commentary") || Reply.Op == TEXT("auroraReference") || Reply.Op == TEXT("tierDecision"))
 	{
 		Present(FIceFrame::Parse(Reply.Data), false);
 		if (bPaused)
