@@ -95,12 +95,15 @@ Invented or adapted numbers, all commented `# AUTHORED` in arena.gd:
 | aurora curtains | ribbon z `-90/-59/-121`, freq `.027/.034/.023`, span `±180`, arch `16.0`, wave amps `11.2/5.3` | horizontal compression of Unreal ribbons (−145/−95/−195, ±290, arch 26, amps 18/8.5) into the 170 m far plane; heights/colours/offsets stay Unreal's |
 | aurora glow | energies `3.2/2.6/2.4`, volumetric fog `.4` | arena-scale conversion of Unreal 24000/19000/18000 cd |
 
+## Decisions
+
+- **2026-12-16, owner: keep the aurora curtains static at phase 0.** Unreal animates them per
+  frame (`UpdateSpecialVenue`); Godot motion would need a per-frame rebuild or a shader and is
+  deferred. The scenery stays as delivered in `adf0492`.
+
 ## Open questions for the owner
 
-1. Aurora curtains are static at phase 0; Unreal animates them per frame
-   (`UpdateSpecialVenue`). Animating in Godot would need a per-frame rebuild or a shader; left
-   static to keep this lane scenery-only and cheap. Want motion?
-2. Fjord ice reuses the river shader at tarn tint + 3.4 m depth (Unreal parity). If a dedicated
+1. Fjord ice reuses the river shader at tarn tint + 3.4 m depth (Unreal parity). If a dedicated
    sea-ice look is wanted later, that is a shader change, out of this lane's scope.
-3. The aurora lake keeps the default outdoor ice (Unreal does not set river mode there), so its
+2. The aurora lake keeps the default outdoor ice (Unreal does not set river mode there), so its
    high-camera view reads brighter than the ice-level black glass. Parity, not a defect.
