@@ -89,6 +89,12 @@ export interface Venue {
   works?: true;
   /** A printed circuit board arena: FR-4 emerald solder mask, ENIG gold traces, and IC/capacitor obstacles. */
   circuit?: boolean;
+  /** Frozen volcanic crater lake: hexagonal basalt organ-pipe cliffs, glowing magma fissures, obsidian ice, and three basalt spires. */
+  caldera?: boolean;
+  /** Vintage striped Big Top circus tent on ice: crimson-and-cream canopy, carnival bunting lights, and gilded ring pedestals. */
+  circus?: boolean;
+  /** Prime-time "AI on Ice" TV special: glowing neural-network lattice canopy, obsidian server monoliths, and tensor beacons. */
+  aiSpecial?: boolean;
 }
 
 export const VENUES: readonly Venue[] = [
@@ -218,6 +224,51 @@ export const VENUES: readonly Venue[] = [
     light: { sky: "040915", ambient: "4c8fa8", ambientScale: 0.72, fog: "0a1b2d", fogScale: 0.32, key: "9ce8ff", keyScale: 0.75,
       fixtures: 0, fixtureColor: "5bf2c8", fixtureScale: 0, exposure: 1.08, wash: ["3df5c4", "8a7cff"], stringLights: 0 },
     aurora: true,
+  },
+  {
+    // Frozen volcanic crater lake at polar twilight: obsidian mirror ice ringed by hexagonal basalt
+    // organ-pipe cliffs, distant glowing magma fissures, snow-dusted crater peaks, and three basalt spires. AUTHORED.
+    id: "obsidian-caldera", name: "The Obsidian Caldera",
+    description: "Mirror-black volcanic crater ice ringed by towering hexagonal basalt columns, distant glowing magma fissures, snow-dusted caldera peaks, and three sculpted basalt spires to carve around.",
+    crowd: 0, banner: "", fascia: "", lighting: "dusk", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "1b1c2e", ambient: "687a9c", ambientScale: 0.92, fog: "2b2128", fogScale: 0.34, key: "ffba7e", keyScale: 1.55,
+      fixtures: 0, fixtureColor: "ff8a42", fixtureScale: 0, exposure: 1.06, wash: ["ff6a2b", "4e7ec2"], stringLights: 0 },
+    stones: [
+      { x: -10.5, y: 16, r: 1.5, height: 2.4 },
+      { x: 11.0, y: 20, r: 1.4, height: 2.1 },
+      { x: 0.5, y: 34, r: 1.35, height: 2.7 },
+    ],
+    caldera: true,
+  },
+  {
+    // Vintage crimson-and-cream striped Big Top circus tent over glossy three-ring show ice, with
+    // carnival festoon lights, gilded king-poles, and three acrobatic ring pedestals to carve around. AUTHORED.
+    id: "big-top-circus", name: "The Big Top Circus",
+    description: "Skate beneath a soaring crimson-and-cream striped Big Top canopy: warm carnival bunting lights, golden three-ring show ice, and three gilded circus pedestals and acrobatic hoops to carve around.",
+    crowd: 0, banner: "", fascia: "", lighting: "gala", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "1b0a12", ambient: "d8a882", ambientScale: 1.05, fog: "2c121a", fogScale: 0.28, key: "ffe5b8", keyScale: 1.75,
+      fixtures: 0, fixtureColor: "ffcf66", fixtureScale: 0, exposure: 1.08, wash: ["e63946", "f6c453", "35c9e8"], stringLights: 0 },
+    stones: [
+      { x: -11.0, y: 17, r: 1.45, height: 2.3 },
+      { x: 11.0, y: 19, r: 1.45, height: 2.3 },
+      { x: 0.0, y: 35, r: 1.5, height: 2.6 },
+    ],
+    circus: true,
+  },
+  {
+    // Prime-time "AI on Ice" broadcast TV special: suspended holographic neural-network lattice overhead,
+    // obsidian GPU monolith towers around the stage, token-grid mirror ice, and three glowing tensor beacons. AUTHORED.
+    id: "ai-on-ice", name: "AI on Ice Special",
+    description: "A dazzling prime-time 'AI on Ice' broadcast special: skate across neural token-grid mirror ice beneath a glowing overhead attention lattice, obsidian server monoliths, and three holographic tensor beacons.",
+    crowd: 0, banner: "", fascia: "", lighting: "night", outdoor: true, kissAndCry: false, judges: false,
+    light: { sky: "06081a", ambient: "5874c4", ambientScale: 0.95, fog: "0c112b", fogScale: 0.30, key: "c2ecff", keyScale: 1.50,
+      fixtures: 0, fixtureColor: "38f0ff", fixtureScale: 0, exposure: 1.08, wash: ["32f0ff", "b45cff", "ffd166"], stringLights: 0 },
+    stones: [
+      { x: -10.0, y: 17, r: 1.4, height: 2.5 },
+      { x: 10.5, y: 19, r: 1.4, height: 2.5 },
+      { x: -0.5, y: 34.5, r: 1.5, height: 2.8 },
+    ],
+    aiSpecial: true,
   },
 ];
 

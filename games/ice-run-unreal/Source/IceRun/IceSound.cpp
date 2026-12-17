@@ -130,26 +130,26 @@ int32 UIceSound::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)
 		SkidFilter += (N - SkidFilter) * .34f;
 		const float SkidGrit = (N - SkidFilter) * (.72f + .28f * FMath::Abs(FMath::Sin(EdgePhase * .37f))) * SmSkid * .14f;
 
-		// 3. Natural black-ice resonance & sub-arctic breeze (river=1, tarn=2, fjord=3, aurora=4).
+		// 3. Natural black-ice resonance & sub-arctic breeze (river=1, tarn=2, fjord=3, aurora=4, caldera=6).
 		float NaturalIce = 0.f;
 		float AirWhisper = 0.f;
-		if (NowVenue >= 1 && NowVenue <= 4)
+		if ((NowVenue >= 1 && NowVenue <= 4) || NowVenue == 6)
 		{
-			const float PingScale = NowVenue == 3 ? .38f : NowVenue == 4 ? .46f : .42f;
-			const float PingHz = FMath::Clamp(NowEdgeHz * PingScale, 145.f, 380.f);
+			const float PingScale = NowVenue == 6 ? .34f : (NowVenue == 3 ? .38f : NowVenue == 4 ? .46f : .42f);
+			const float PingHz = FMath::Clamp(NowEdgeHz * PingScale, 125.f, 380.f);
 			IcePingPhase += PingHz * UE_TWO_PI / float(Rate);
 			if (IcePingPhase > UE_TWO_PI) IcePingPhase -= UE_TWO_PI;
-			const float PingGain = NowVenue == 3 ? .054f : NowVenue == 2 ? .048f : NowVenue == 4 ? .044f : .032f;
+			const float PingGain = NowVenue == 6 ? .058f : (NowVenue == 3 ? .054f : NowVenue == 2 ? .048f : NowVenue == 4 ? .044f : .032f);
 			NaturalIce = FMath::Sin(IcePingPhase) * SmEdge * PingGain;
-			WindPhase += .14f * UE_TWO_PI / float(Rate);
+			WindPhase += (NowVenue == 6 ? .09f : .14f) * UE_TWO_PI / float(Rate);
 			if (WindPhase > UE_TWO_PI) WindPhase -= UE_TWO_PI;
-			WindFilter += (N - WindFilter) * .028f;
+			WindFilter += (N - WindFilter) * (NowVenue == 6 ? .016f : .028f);
 			const float Gust = .65f + .35f * FMath::Sin(WindPhase);
-			const float WindGain = NowVenue == 3 ? .042f : NowVenue == 2 ? .038f : NowVenue == 4 ? .018f : .022f;
+			const float WindGain = NowVenue == 6 ? .034f : (NowVenue == 3 ? .042f : NowVenue == 2 ? .038f : NowVenue == 4 ? .018f : .022f);
 			AirWhisper = WindFilter * Gust * WindGain * (1.f - NowInteriority * .6f) * (bNowLive ? 1.f : .35f);
 		}
 
-		// 3b. Silicon Bus electronic harmonic sweep & capacitor static arc crackle (circuit=5).
+		// 3b. Silicon Bus electronic sweep (circuit=5), Big Top warm organ fifth (circus=7), and AI on Ice neural chord (ai=8).
 		float CircuitSig = 0.f;
 		if (NowVenue == 5 && bNowLive)
 		{
@@ -160,6 +160,14 @@ int32 UIceSound::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)
 			ArcFilter += (N - ArcFilter) * .48f;
 			const float ArcSnap = (N - ArcFilter) * FMath::Clamp(SmSkid * .85f + NowToe * .9f, 0.f, 1.f) * .14f;
 			CircuitSig = BusHum + ArcSnap;
+		}
+		else if ((NowVenue == 7 || NowVenue == 8) && bNowLive)
+		{
+			const float BaseHz = NowVenue == 7 ? FMath::Clamp(220.f + NowEdgeHz * .25f, 220.f, 480.f) : FMath::Clamp(165.f + NowEdgeHz * .40f, 165.f, 520.f);
+			BusPhase += BaseHz * UE_TWO_PI / float(Rate);
+			if (BusPhase > UE_TWO_PI) BusPhase -= UE_TWO_PI;
+			const float Overtone = NowVenue == 7 ? FMath::Sin(BusPhase * 1.5f) : FMath::Sin(BusPhase * 2.5f);
+			CircuitSig = (FMath::Sin(BusPhase) * .6f + Overtone * .4f) * (.008f + SmEdge * .034f);
 		}
 
 		// 4. Cloth rush, rhythmic breath, toe-pick transient, and earned clap-along.

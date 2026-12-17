@@ -69,6 +69,9 @@ var dusk_sky: Sky
 var circuit_sky: Sky
 var fjord_sky: Sky
 var aurora_sky: Sky
+var caldera_sky: Sky
+var circus_sky: Sky
+var ai_sky: Sky
 var charge_sparks: GPUParticles3D
 var on_natural_ice := false
 var glass_material: ShaderMaterial
@@ -973,7 +976,7 @@ func apply_venue(v: Dictionary) -> void:
 		add_wash(wc, k, wash.size())
 	if string_lights > 0:
 		add_string_lights(fixture_color, string_lights)
-	# The frozen river, alpine tarn, water treatment works, Silicon Bus, glacier fjord & aurora lake.
+	# The frozen river, alpine tarn, water treatment works, Silicon Bus, glacier fjord, aurora lake, obsidian caldera, circus & AI on Ice.
 	var river: Dictionary = v.get("river",{})
 	var on_river := not river.is_empty()
 	var is_tarn := bool(v.get("tarn",false))
@@ -981,11 +984,14 @@ func apply_venue(v: Dictionary) -> void:
 	var is_circuit := bool(v.get("circuit",false))
 	var is_fjord := bool(v.get("fjord",false))
 	var is_aurora := bool(v.get("aurora",false))
-	on_natural_ice = on_river or is_fjord or is_aurora
-	boards.visible = not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora
-	floor_slab.visible = not on_river and not is_circuit and not is_fjord and not is_aurora
+	var is_caldera := bool(v.get("caldera",false))
+	var is_circus := bool(v.get("circus",false))
+	var is_ai := bool(v.get("aiSpecial",false))
+	on_natural_ice = on_river or is_fjord or is_aurora or is_caldera or is_circus or is_ai
+	boards.visible = not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora and not is_caldera and not is_circus and not is_ai
+	floor_slab.visible = not on_river and not is_circuit and not is_fjord and not is_aurora and not is_caldera and not is_circus and not is_ai
 	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river or is_fjord else (Vector2(380,380) if is_circuit else Vector2(56,56))
-	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-11,-52,0) if is_tarn else (Vector3(-21,-38,0) if on_river else (Vector3(-48,-24,0) if is_circuit else (Vector3(-17,-125,0) if on_works else (Vector3(-16,-34,0) if is_fjord else (Vector3(-24,42,0) if is_aurora else key_rotation)))))
+	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-11,-52,0) if is_tarn else (Vector3(-21,-38,0) if on_river else (Vector3(-48,-24,0) if is_circuit else (Vector3(-17,-125,0) if on_works else (Vector3(-16,-34,0) if is_fjord else (Vector3(-24,42,0) if is_aurora else (Vector3(-18,-142,0) if is_caldera else (Vector3(-54,-28,0) if is_circus else (Vector3(-42,30,0) if is_ai else key_rotation))))))))
 	if trace_node != null:
 		trace_node.material_override = circuit_trace_mat if is_circuit else trace_shader_mat
 	if on_river:
@@ -1079,10 +1085,55 @@ func apply_venue(v: Dictionary) -> void:
 		env.background_mode = Environment.BG_SKY
 		env.fog_sky_affect = .25
 		add_aurora_lake()
+	elif is_caldera:
+		if caldera_sky == null:
+			var cal_mat := ProceduralSkyMaterial.new()
+			cal_mat.sky_top_color = Color("080e1d")
+			cal_mat.sky_horizon_color = Color("8f3c26")
+			cal_mat.ground_horizon_color = Color("28181b")
+			cal_mat.ground_bottom_color = Color("120d12")   # AUTHORED
+			cal_mat.sky_curve = .18   # AUTHORED
+			cal_mat.sun_angle_max = 12.0   # AUTHORED
+			caldera_sky = Sky.new()
+			caldera_sky.sky_material = cal_mat
+		env.sky = caldera_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .28
+		add_caldera(v.get("stones",[]))
+	elif is_circus:
+		if circus_sky == null:
+			var cir_mat := ProceduralSkyMaterial.new()
+			cir_mat.sky_top_color = Color("14070d")
+			cir_mat.sky_horizon_color = Color("5a1c28")
+			cir_mat.ground_horizon_color = Color("261015")
+			cir_mat.ground_bottom_color = Color("12070a")   # AUTHORED
+			cir_mat.sky_curve = .24   # AUTHORED
+			cir_mat.sun_angle_max = 8.0
+			circus_sky = Sky.new()
+			circus_sky.sky_material = cir_mat
+		env.sky = circus_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .22
+		add_circus(v.get("stones",[]))
+	elif is_ai:
+		if ai_sky == null:
+			var ai_mat := ProceduralSkyMaterial.new()
+			ai_mat.sky_top_color = Color("040614")
+			ai_mat.sky_horizon_color = Color("181d4a")
+			ai_mat.ground_horizon_color = Color("0a0d24")
+			ai_mat.ground_bottom_color = Color("040510")   # AUTHORED
+			ai_mat.sky_curve = .22   # AUTHORED
+			ai_mat.sun_angle_max = 8.0
+			ai_sky = Sky.new()
+			ai_sky.sky_material = ai_mat
+		env.sky = ai_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .26
+		add_ai_special(v.get("stones",[]))
 	else:
 		env.background_mode = Environment.BG_COLOR
 		env.fog_sky_affect = 1.0
-	if outdoor and not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora:
+	if outdoor and not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora and not is_caldera and not is_circus and not is_ai:
 		add_pines()
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
@@ -1103,14 +1154,17 @@ func apply_venue(v: Dictionary) -> void:
 		ice_material.set_shader_parameter("circuit_mode",1.0 if is_circuit else 0.0)
 		ice_material.set_shader_parameter("circuit_pulse",flash_policy)
 		ice_material.set_shader_parameter("circuit_charge",0.25)
+		ice_material.set_shader_parameter("caldera_mode",1.0 if is_caldera else 0.0)
+		ice_material.set_shader_parameter("circus_mode",1.0 if is_circus else 0.0)
+		ice_material.set_shader_parameter("ai_mode",1.0 if is_ai else 0.0)
 		ice_material.set_shader_parameter("river_depth",3.4 if is_fjord else (2.0 if is_aurora else float(river.get("depth",1.1))))   # 3.4 m Unreal fjord parity; 2.0 m AUTHORED boreal lake
 		ice_material.set_shader_parameter("sky_tint",Color(str(l.get("sky","a9c1dc"))))
 		# A few old skaters' arcs on natural ice, a warm-up's worth in a rink.
-		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn or is_fjord or is_aurora else (.1 if on_river else 1.0))
+		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn or is_fjord or is_aurora or is_caldera or is_circus or is_ai else (.1 if on_river else 1.0))
 		var stones: Array = v.get("stones",[])
 		var centres: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 		var radii: Array[Vector3] = [Vector3.ONE, Vector3.ONE, Vector3.ONE, Vector3.ONE]
-		var count := mini(stones.size(), 4) if on_river or is_fjord else 0
+		var count := mini(stones.size(), 4) if on_river or is_fjord or is_caldera or is_ai else 0
 		for i in count:
 			var rock := boulder_shape(stones[i])
 			centres[i] = rock[0]
@@ -2501,4 +2555,644 @@ func add_aurora_glow() -> void:
 		l.light_energy = lamp["energy"]   # AUTHORED
 		l.omni_range = lamp["range"]
 		l.light_volumetric_fog_energy = .4   # AUTHORED
+		glow.add_child(l)
+
+# ── The Obsidian Caldera (game/venues.ts "obsidian-caldera") ──────────────────
+# Frozen volcanic crater lake at polar twilight: obsidian mirror ice ringed by hexagonal
+# basalt organ-pipe cliffs, distant glowing magma fissures, snow-dusted caldera peaks,
+# and three sculpted hexagonal basalt spires standing at Venue.stones. Look parity with
+# Unreal IceRinkSpecialVenues.cpp §5 (basalt seed 8401).
+
+func add_caldera(stones: Array) -> void:
+	var obsidian := mat(Color("151822"), .18, .38)
+	var basalt := mat(Color("242a38"), .08, .72)
+	var frost := mat(Color("93a4ba"), 0, .78)
+	var ember := mat(Color("ff6e24"), .05, .35, 1.35)   # AUTHORED warm volcanic seam glow
+	var magma := mat(Color("ff9234"), .02, .25, 2.4)   # AUTHORED distant caldera fissure core
+	add_caldera_apron(basalt)
+	add_caldera_shore(obsidian, ember)
+	add_caldera_columns(obsidian, basalt, frost)
+	add_caldera_peaks()
+	add_caldera_fissures(ember, magma)
+	for i in stones.size():
+		add_caldera_spire(stones[i], i, obsidian, basalt, frost, ember)
+	add_caldera_glow()
+
+# Dark volcanic basalt shelf surrounding the 56 m skating clearing (inner faces at +-28.05 m).
+func add_caldera_apron(basalt: Material) -> void:
+	var apron := Node3D.new()
+	apron.name = "CalderaApron"
+	dressing.add_child(apron)
+	box(Vector3(360.0, .28, 152.0), Vector3(0, -.12, -104.05), basalt, apron)
+	box(Vector3(360.0, .28, 152.0), Vector3(0, -.12, 104.05), basalt, apron)
+	box(Vector3(152.0, .28, 56.1), Vector3(-104.05, -.12, 0), basalt, apron)
+	box(Vector3(152.0, .28, 56.1), Vector3(104.05, -.12, 0), basalt, apron)
+
+# Low basalt curb ringing the cleared crater sheet outside +-28.35 m with subtle amber seams.
+func add_caldera_shore(obsidian: Material, ember: Material) -> void:
+	var shore := Node3D.new()
+	shore.name = "CalderaShore"
+	dressing.add_child(shore)
+	var pts: Array[Vector2] = []
+	var corners := [Vector2(19, 19), Vector2(-19, 19), Vector2(-19, -19), Vector2(19, -19)]
+	for c in 4:
+		var start := float(c) * PI * .5
+		for k in 9:
+			var a := start + PI * .5 * float(k) / 8.0
+			pts.append(corners[c] + Vector2(cos(a), sin(a)) * 10.15)   # AUTHORED outside clearing
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var mid := (a + b) * .5
+		var seg_len := a.distance_to(b)
+		var yaw := atan2(b.x - a.x, b.y - a.y)
+		var curb := box(Vector3(1.15, .36, seg_len + .14), Vector3(mid.x, .16, mid.y), obsidian, shore)
+		curb.rotation.y = yaw
+		curb.layers = 1 | MIRROR_LAYER
+		if i % 3 == 0:
+			var seam := box(Vector3(.12, .05, seg_len * .65), Vector3(mid.x, .35, mid.y), ember, shore)
+			seam.rotation.y = yaw
+			seam.layers = 1 | MIRROR_LAYER
+
+# 144 towering hexagonal basalt organ-pipe columns rising in staggered volcanic terraces (seed 8401).
+func add_caldera_columns(obsidian: Material, basalt: Material, frost: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8401
+	var hex := CylinderMesh.new()
+	hex.top_radius = 1.0
+	hex.bottom_radius = 1.04
+	hex.height = 1.0
+	hex.radial_segments = 6   # hexagonal basalt prism
+	var obs_t: Array[Transform3D] = []
+	var bas_t: Array[Transform3D] = []
+	var cap_t: Array[Transform3D] = []
+	for i in 144:
+		var ang := TAU * float(i) / 144.0 + rng.randf_range(-.025, .025)
+		var tier := i % 3
+		var rad := (45.0 + rng.randf_range(0.0, 7.5)) if tier == 0 else ((54.0 + rng.randf_range(0.0, 9.5)) if tier == 1 else (64.0 + rng.randf_range(0.0, 12.0)))
+		var ht := rng.randf_range(12.0, 24.0) if tier == 0 else (rng.randf_range(22.0, 36.0) if tier == 1 else rng.randf_range(32.0, 50.0))
+		var col_r := rng.randf_range(2.1, 3.4) if tier == 0 else rng.randf_range(2.6, 4.1)
+		var px := cos(ang) * rad
+		var pz := sin(ang) * rad
+		var yaw := rng.randf_range(0.0, TAU)
+		var tr := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(col_r, ht, col_r)), Vector3(px, ht * .48, pz))
+		if i % 2 == 0:
+			obs_t.append(tr)
+		else:
+			bas_t.append(tr)
+		if tier >= 1 and i % 2 == 0:
+			cap_t.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(col_r * .98, .75, col_r * .98)), Vector3(px, ht * .98 + .25, pz)))
+	var cols := Node3D.new()
+	cols.name = "BasaltColumns"
+	dressing.add_child(cols)
+	for batch in [[obs_t, obsidian], [bas_t, basalt], [cap_t, frost]]:
+		var ts: Array[Transform3D] = batch[0]
+		var colors: Array[Color] = []
+		colors.resize(ts.size())
+		colors.fill(Color.WHITE)
+		instances(hex, ts, colors, batch[1], cols)
+		(cols.get_child(cols.get_child_count() - 1) as GeometryInstance3D).layers = 1 | MIRROR_LAYER
+
+# 360° snow-dusted volcanic caldera rim peaks (outer foot 158 m inside Godot's 170 m camera far plane).
+func add_caldera_peaks() -> void:
+	var segs := 144
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot_col := Color("121016")
+	var glow_flank := Color("3b1e1c")
+	var mid_col := Color("242a38")
+	var snow_crest := Color("a4b5c8")
+	for i in segs + 1:
+		var ang := TAU * float(i) / float(segs)
+		var ca := cos(ang)
+		var sa := sin(ang)
+		var peak_h := 44.0 + 24.0 * pow(absf(sin(ang * 4.0 + .5)), .78) + 16.0 * absf(cos(ang * 7.0 - 1.1)) + 8.0 * absf(sin(ang * 13.0 + .4))
+		st.set_color(foot_col); st.add_vertex(Vector3(ca * 86.0, 1.0, sa * 86.0))
+		st.set_color(glow_flank); st.add_vertex(Vector3(ca * 102.0, peak_h * .36, sa * 102.0))
+		st.set_color(mid_col); st.add_vertex(Vector3(ca * 124.0, peak_h * .76, sa * 124.0))
+		st.set_color(snow_crest); st.add_vertex(Vector3(ca * 142.0, peak_h, sa * 142.0))
+		st.set_color(foot_col); st.add_vertex(Vector3(ca * 158.0, 2.0, sa * 158.0))
+	for i in segs:
+		var a := i * 5
+		var b := a + 5
+		for j in 4:
+			st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
+			st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
+	st.generate_normals()
+	var m := mat(Color.WHITE, 0, .92)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var node := MeshInstance3D.new()
+	node.name = "CalderaPeaks"
+	node.mesh = st.commit()
+	node.material_override = m
+	node.layers = 1 | MIRROR_LAYER
+	dressing.add_child(node)
+
+# Eight glowing magma fissures recessed into the outer basalt caldera walls (radius 52..68 m).
+func add_caldera_fissures(ember: Material, magma: Material) -> void:
+	var fissures := Node3D.new()
+	fissures.name = "LavaFissures"
+	dressing.add_child(fissures)
+	for k in 8:
+		var ang := TAU * float(k) / 8.0 + .34
+		var rad := 54.0 + float(k % 2) * 9.0
+		var ht := 14.0 + float((k * 5) % 9) * 1.6
+		var pos := Vector3(cos(ang) * rad, ht * .48 + 1.5, sin(ang) * rad)
+		var yaw := atan2(-pos.x, -pos.z)
+		var outer := box(Vector3(2.4, ht, .65), pos, ember, fissures)
+		outer.rotation = Vector3(deg_to_rad(5.0), yaw, deg_to_rad(-8.0 if k % 2 == 0 else 8.0))
+		outer.layers = 1 | MIRROR_LAYER
+		var core := box(Vector3(.95, ht * .86, .85), pos + Vector3(-cos(ang) * .25, 0.0, -sin(ang) * .25), magma, fissures)
+		core.rotation = outer.rotation
+		core.layers = 1 | MIRROR_LAYER
+
+# A clustered hexagonal basalt spire at a Venue.stones coordinate: ember waterline collar,
+# main obsidian hex column, angled companion column, stepped volcanic shelf, and frost cap.
+func add_caldera_spire(stone: Dictionary, i: int, obsidian: Material, basalt: Material, frost: Material, ember: Material) -> void:
+	var sx := float(stone.get("x", 0.0))
+	var sy := float(stone.get("y", 18.0))
+	var r := float(stone.get("r", 1.4))
+	var h := float(stone.get("height", 2.2))
+	var yaw := deg_to_rad(18.0 + float(i) * 57.0)
+	var spire := Node3D.new()
+	spire.name = "BasaltSpire%d" % i
+	dressing.add_child(spire)
+	var collar := cylinder(r * 1.12, .18, SimSpace.point(sx, sy, .06), ember, spire)
+	collar.layers = 1 | MIRROR_LAYER
+	var main_col := MeshInstance3D.new()
+	main_col.mesh = caldera_hex_mesh(r * .70, h * 1.04)
+	main_col.material_override = obsidian
+	main_col.position = SimSpace.point(sx, sy, h * .52)
+	main_col.rotation = Vector3(deg_to_rad(3.0), yaw, 0.0)
+	main_col.layers = 1 | MIRROR_LAYER
+	spire.add_child(main_col)
+	var cap := MeshInstance3D.new()
+	cap.mesh = caldera_hex_mesh(r * .68, .12)
+	cap.material_override = frost
+	cap.position = SimSpace.point(sx, sy, h * 1.04)
+	cap.rotation = Vector3(deg_to_rad(3.0), yaw, 0.0)
+	cap.layers = 1 | MIRROR_LAYER
+	spire.add_child(cap)
+	var spur := MeshInstance3D.new()
+	spur.mesh = caldera_hex_mesh(r * .48, h * .74)
+	spur.material_override = basalt
+	spur.position = SimSpace.point(sx + r * .34, sy - r * .22, h * .37)
+	spur.rotation = Vector3(deg_to_rad(-5.0), yaw + deg_to_rad(36.0), 0.0)
+	spur.layers = 1 | MIRROR_LAYER
+	spire.add_child(spur)
+	var shelf := MeshInstance3D.new()
+	shelf.mesh = caldera_hex_mesh(r * .46, h * .42)
+	shelf.material_override = obsidian
+	shelf.position = SimSpace.point(sx - r * .30, sy + r * .24, h * .21)
+	shelf.rotation = Vector3(0.0, yaw - deg_to_rad(28.0), 0.0)
+	shelf.layers = 1 | MIRROR_LAYER
+	spire.add_child(shelf)
+
+func caldera_hex_mesh(radius: float, height: float) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = radius * .94
+	m.bottom_radius = radius
+	m.height = height
+	m.radial_segments = 6   # hexagonal basalt column
+	return m
+
+# Warm volcanic rim bounce from caldera magma fissures + cool polar twilight fill overhead.
+func add_caldera_glow() -> void:
+	var glow := Node3D.new()
+	glow.name = "CalderaGlow"
+	dressing.add_child(glow)
+	var lamps := [
+		{"pos": Vector3(-24.0, 14.0, -26.0), "col": Color("ff6a2b"), "energy": 2.8, "range": 70.0},
+		{"pos": Vector3(26.0, 12.0, 10.0), "col": Color("ff8838"), "energy": 2.4, "range": 68.0},
+		{"pos": Vector3(0.0, 26.0, 4.0), "col": Color("5280c4"), "energy": 2.0, "range": 76.0},
+	]
+	for lamp in lamps:
+		var l := OmniLight3D.new()
+		l.position = lamp["pos"]
+		l.light_color = lamp["col"]
+		l.light_energy = lamp["energy"]   # AUTHORED
+		l.omni_range = lamp["range"]
+		l.light_volumetric_fog_energy = .35   # AUTHORED
+		glow.add_child(l)
+
+# ── The Big Top Circus (game/venues.ts "big-top-circus") ─────────────────────
+# Vintage crimson-and-cream striped Big Top circus tent over glossy three-ring show ice:
+# velvet apron, padded ring curb, soaring striped canopy + gilded king-poles, stepped wooden
+# bleachers, carnival bunting bulbs, and three gilded ring pedestals/hoops at Venue.stones.
+
+func add_circus(stones: Array) -> void:
+	var crimson := mat(Color("b81d2c"), .08, .58)
+	var cream := mat(Color("f4e9d2"), .02, .72)
+	var velvet := mat(Color("45111b"), .04, .82)
+	var timber := mat(Color("5c3724"), .05, .78)
+	var gold := mat(Color("f0c048"), .82, .22, .45)
+	var bulb_gold := mat(Color("ffd468"), .05, .25, 2.2)   # AUTHORED carnival fairy light
+	var bulb_rose := mat(Color("ff4f7a"), .05, .25, 2.0)
+	var bulb_teal := mat(Color("42e3ff"), .05, .25, 2.0)
+	add_circus_apron(velvet)
+	add_circus_ring(crimson, gold)
+	add_circus_tent(crimson, cream, gold)
+	add_circus_bleachers(timber, crimson)
+	add_circus_bunting(bulb_gold, bulb_rose, bulb_teal)
+	for i in stones.size():
+		add_circus_prop(stones[i], i, crimson, cream, gold, bulb_gold)
+	add_circus_glow()
+
+func add_circus_apron(velvet: Material) -> void:
+	var apron := Node3D.new()
+	apron.name = "CircusApron"
+	dressing.add_child(apron)
+	box(Vector3(240.0, .28, 120.0), Vector3(0, -.12, -88.05), velvet, apron)
+	box(Vector3(240.0, .28, 120.0), Vector3(0, -.12, 88.05), velvet, apron)
+	box(Vector3(120.0, .28, 56.1), Vector3(-88.05, -.12, 0), velvet, apron)
+	box(Vector3(120.0, .28, 56.1), Vector3(88.05, -.12, 0), velvet, apron)
+
+func add_circus_ring(crimson: Material, gold: Material) -> void:
+	var ring := Node3D.new()
+	ring.name = "CircusRing"
+	dressing.add_child(ring)
+	var pts: Array[Vector2] = []
+	var corners := [Vector2(19, 19), Vector2(-19, 19), Vector2(-19, -19), Vector2(19, -19)]
+	for c in 4:
+		var start := float(c) * PI * .5
+		for k in 9:
+			var a := start + PI * .5 * float(k) / 8.0
+			pts.append(corners[c] + Vector2(cos(a), sin(a)) * 10.15)
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var mid := (a + b) * .5
+		var seg_len := a.distance_to(b)
+		var yaw := atan2(b.x - a.x, b.y - a.y)
+		var curb := box(Vector3(1.1, .52, seg_len + .14), Vector3(mid.x, .24, mid.y), crimson, ring)
+		curb.rotation.y = yaw
+		curb.layers = 1 | MIRROR_LAYER
+		var trim := box(Vector3(.22, .10, seg_len + .12), Vector3(mid.x, .52, mid.y), gold, ring)
+		trim.rotation.y = yaw
+		trim.layers = 1 | MIRROR_LAYER
+
+# Soaring 36-panel crimson-and-cream striped conical Big Top tent canopy + 4 gilded king-poles.
+func add_circus_tent(crimson: Material, cream: Material, gold: Material) -> void:
+	var tent := Node3D.new()
+	tent.name = "CircusTent"
+	dressing.add_child(tent)
+	var segs := 36
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var red_c := Color("b81d2c")
+	var cream_c := Color("f4e9d2")
+	var dark_wall := Color("7a1220")
+	for i in segs:
+		var a0 := TAU * float(i) / float(segs)
+		var a1 := TAU * float(i + 1) / float(segs)
+		var col := red_c if i % 2 == 0 else cream_c
+		var wall_col := dark_wall if i % 2 == 0 else Color("cbbda3")
+		# Outer canvas wall (r = 56 m, y = 0..15 m) -> sloped canopy roof (r = 56 -> 12 m, y = 15 -> 38 m).
+		var p0 := Vector3(cos(a0) * 56.0, 0.0, sin(a0) * 56.0)
+		var p1 := Vector3(cos(a1) * 56.0, 0.0, sin(a1) * 56.0)
+		var e0 := Vector3(cos(a0) * 56.0, 15.0, sin(a0) * 56.0)
+		var e1 := Vector3(cos(a1) * 56.0, 15.0, sin(a1) * 56.0)
+		var m0 := Vector3(cos(a0) * 34.0, 27.5, sin(a0) * 34.0)
+		var m1 := Vector3(cos(a1) * 34.0, 27.5, sin(a1) * 34.0)
+		var t0 := Vector3(cos(a0) * 10.0, 39.0, sin(a0) * 10.0)
+		var t1 := Vector3(cos(a1) * 10.0, 39.0, sin(a1) * 10.0)
+		for quad in [[p0, p1, e1, e0, wall_col], [e0, e1, m1, m0, col], [m0, m1, t1, t0, col]]:
+			st.set_color(quad[4]); st.add_vertex(quad[0])
+			st.set_color(quad[4]); st.add_vertex(quad[1])
+			st.set_color(quad[4]); st.add_vertex(quad[2])
+			st.set_color(quad[4]); st.add_vertex(quad[0])
+			st.set_color(quad[4]); st.add_vertex(quad[2])
+			st.set_color(quad[4]); st.add_vertex(quad[3])
+	st.generate_normals()
+	var tm := mat(Color.WHITE, 0, .82)
+	tm.vertex_color_use_as_albedo = true
+	tm.vertex_color_is_srgb = true
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var canopy := MeshInstance3D.new()
+	canopy.name = "BigTopCanopy"
+	canopy.mesh = st.commit()
+	canopy.material_override = tm
+	canopy.layers = 1 | MIRROR_LAYER
+	tent.add_child(canopy)
+	# Four gilded king-poles standing outside the 56 m skating sheet at (+-34, +-34).
+	for px: float in [-34.0, 34.0]:
+		for pz: float in [-34.0, 34.0]:
+			var pole := cylinder(.58, 34.0, Vector3(px, 17.0, pz), gold, tent)
+			pole.layers = 1 | MIRROR_LAYER
+			var cap := cylinder(1.15, .5, Vector3(px, 34.2, pz), crimson, tent)
+			cap.layers = 1 | MIRROR_LAYER
+			var flag := box(Vector3(3.2, 1.4, .18), Vector3(px + (1.8 if px < 0 else -1.8), 32.5, pz), cream, tent)
+			flag.layers = 1 | MIRROR_LAYER
+
+func add_circus_bleachers(timber: Material, crimson: Material) -> void:
+	var bleachers := Node3D.new()
+	bleachers.name = "CircusBleachers"
+	dressing.add_child(bleachers)
+	var segs := 32
+	for tier in 4:
+		var rad := 37.5 + float(tier) * 2.4
+		var h := 1.0 + float(tier) * 1.35
+		for i in segs:
+			var a := TAU * float(i) / float(segs)
+			var pos := Vector3(cos(a) * rad, h * .5, sin(a) * rad)
+			var bench := box(Vector3(TAU * rad / float(segs) * .96, h, 2.1), pos, timber if tier % 2 == 0 else crimson, bleachers)
+			bench.rotation.y = atan2(-pos.x, -pos.z)
+			bench.layers = 1 | MIRROR_LAYER
+
+func add_circus_bunting(bulb_gold: Material, bulb_rose: Material, bulb_teal: Material) -> void:
+	var bunting := Node3D.new()
+	bunting.name = "CircusBunting"
+	dressing.add_child(bunting)
+	var sph := SphereMesh.new()
+	sph.radius = .36
+	sph.height = .72
+	var mats := [bulb_gold, bulb_rose, bulb_teal]
+	var buckets: Array = [[], [], []]
+	for i in 48:
+		var a := TAU * float(i) / 48.0
+		var sag := sin(float(i % 6) / 6.0 * PI) * 1.4
+		var pos := Vector3(cos(a) * 32.5, 12.6 - sag, sin(a) * 32.5)
+		buckets[i % 3].append(Transform3D(Basis.IDENTITY, pos))
+	for k in 3:
+		var ts: Array[Transform3D] = []
+		for t in buckets[k]:
+			ts.append(t)
+		var colors: Array[Color] = []
+		colors.resize(ts.size())
+		colors.fill(Color.WHITE)
+		instances(sph, ts, colors, mats[k], bunting)
+		(bunting.get_child(bunting.get_child_count() - 1) as GeometryInstance3D).layers = 1 | MIRROR_LAYER
+
+# Striped circus drum pedestal + upright gilded acrobatic hoop (or Ringmaster's star crown on prop 2).
+func add_circus_prop(stone: Dictionary, i: int, crimson: Material, cream: Material, gold: Material, glow: Material) -> void:
+	var sx := float(stone.get("x", 0.0))
+	var sy := float(stone.get("y", 18.0))
+	var r := float(stone.get("r", 1.45))
+	var h := float(stone.get("height", 2.3))
+	var prop := Node3D.new()
+	prop.name = "CircusProp%d" % i
+	dressing.add_child(prop)
+	var base := cylinder(r * 1.02, .24, SimSpace.point(sx, sy, .10), gold, prop)
+	base.layers = 1 | MIRROR_LAYER
+	var drum := cylinder(r * .88, h * .48, SimSpace.point(sx, sy, h * .24 + .12), crimson, prop)
+	drum.layers = 1 | MIRROR_LAYER
+	var band := cylinder(r * .92, h * .14, SimSpace.point(sx, sy, h * .26 + .12), cream, prop)
+	band.layers = 1 | MIRROR_LAYER
+	var rim := cylinder(r * .94, .14, SimSpace.point(sx, sy, h * .50 + .12), gold, prop)
+	rim.layers = 1 | MIRROR_LAYER
+	if i < 2:
+		var hoop := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = r * .46
+		torus.outer_radius = r * .62
+		hoop.mesh = torus
+		hoop.material_override = glow
+		hoop.position = SimSpace.point(sx, sy, h * .76)
+		hoop.rotation = Vector3(PI * .5, deg_to_rad(25.0 if i == 0 else -25.0), 0.0)
+		hoop.layers = 1 | MIRROR_LAYER
+		prop.add_child(hoop)
+	else:
+		var tier2 := cylinder(r * .56, h * .30, SimSpace.point(sx, sy, h * .68), cream, prop)
+		tier2.layers = 1 | MIRROR_LAYER
+		var star := box(Vector3(r * .65, r * .65, .28), SimSpace.point(sx, sy, h * .95), glow, prop)
+		star.rotation.z = PI * .25
+		star.layers = 1 | MIRROR_LAYER
+
+func add_circus_glow() -> void:
+	var glow := Node3D.new()
+	glow.name = "CircusGlow"
+	dressing.add_child(glow)
+	var lamps := [
+		{"pos": Vector3(0.0, 22.0, 0.0), "col": Color("ffd479"), "energy": 3.4, "range": 74.0},
+		{"pos": Vector3(-20.0, 15.0, -14.0), "col": Color("ff5277"), "energy": 2.4, "range": 62.0},
+		{"pos": Vector3(20.0, 15.0, 14.0), "col": Color("46d9ff"), "energy": 2.4, "range": 62.0},
+	]
+	for lamp in lamps:
+		var l := OmniLight3D.new()
+		l.position = lamp["pos"]
+		l.light_color = lamp["col"]
+		l.light_energy = lamp["energy"]   # AUTHORED
+		l.omni_range = lamp["range"]
+		l.light_volumetric_fog_energy = .35   # AUTHORED
+		glow.add_child(l)
+
+# ── AI on Ice Special (game/venues.ts "ai-on-ice") ───────────────────────────
+# Prime-time "AI on Ice" TV broadcast special: obsidian soundstage apron, LED stage curb,
+# 24 obsidian GPU server monoliths, north broadcast stage arch with "AI ON ICE" marquee,
+# overhead 3D neural-network attention lattice, and three glowing tensor beacons at Venue.stones.
+
+func add_ai_special(stones: Array) -> void:
+	var chassis := mat(Color("0d1020"), .42, .28)
+	var rack := mat(Color("161c36"), .32, .38)
+	var cyan := mat(Color("32f0ff"), .15, .18, 2.2)   # AUTHORED broadcast neon cyan
+	var violet := mat(Color("b45cff"), .15, .18, 2.0)   # AUTHORED broadcast neon violet
+	var gold := mat(Color("ffd166"), .35, .22, 1.6)
+	add_ai_apron(chassis)
+	add_ai_ring(rack, cyan, violet)
+	add_ai_monoliths(chassis, cyan, violet, gold)
+	add_ai_stage(rack, cyan, violet, gold)
+	add_ai_neural_canopy(cyan, violet, gold)
+	for i in stones.size():
+		add_ai_beacon(stones[i], i, chassis, cyan, violet, gold)
+	add_ai_glow()
+
+func add_ai_apron(chassis: Material) -> void:
+	var apron := Node3D.new()
+	apron.name = "AiApron"
+	dressing.add_child(apron)
+	box(Vector3(260.0, .28, 120.0), Vector3(0, -.12, -88.05), chassis, apron)
+	box(Vector3(260.0, .28, 120.0), Vector3(0, -.12, 88.05), chassis, apron)
+	box(Vector3(120.0, .28, 56.1), Vector3(-88.05, -.12, 0), chassis, apron)
+	box(Vector3(120.0, .28, 56.1), Vector3(88.05, -.12, 0), chassis, apron)
+
+func add_ai_ring(rack: Material, cyan: Material, violet: Material) -> void:
+	var ring := Node3D.new()
+	ring.name = "AiRing"
+	dressing.add_child(ring)
+	var pts: Array[Vector2] = []
+	var corners := [Vector2(19, 19), Vector2(-19, 19), Vector2(-19, -19), Vector2(19, -19)]
+	for c in 4:
+		var start := float(c) * PI * .5
+		for k in 9:
+			var a := start + PI * .5 * float(k) / 8.0
+			pts.append(corners[c] + Vector2(cos(a), sin(a)) * 10.15)
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var mid := (a + b) * .5
+		var seg_len := a.distance_to(b)
+		var yaw := atan2(b.x - a.x, b.y - a.y)
+		var curb := box(Vector3(1.0, .44, seg_len + .14), Vector3(mid.x, .20, mid.y), rack, ring)
+		curb.rotation.y = yaw
+		curb.layers = 1 | MIRROR_LAYER
+		var led := box(Vector3(.16, .08, seg_len * .86), Vector3(mid.x, .45, mid.y), cyan if i % 2 == 0 else violet, ring)
+		led.rotation.y = yaw
+		led.layers = 1 | MIRROR_LAYER
+
+# 24 towering obsidian accelerator server monoliths ringing the soundstage (radius 44..58 m, seed 9201).
+func add_ai_monoliths(chassis: Material, cyan: Material, violet: Material, gold: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9201
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	var body_t: Array[Transform3D] = []
+	var cyan_t: Array[Transform3D] = []
+	var viol_t: Array[Transform3D] = []
+	var gold_t: Array[Transform3D] = []
+	for i in 24:
+		var a := TAU * float(i) / 24.0 + .12
+		var rad := 45.0 + float(i % 3) * 4.5
+		var ht := rng.randf_range(16.0, 32.0)
+		var wd := rng.randf_range(3.6, 5.4)
+		var px := cos(a) * rad
+		var pz := sin(a) * rad
+		var yaw := atan2(-px, -pz)
+		body_t.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(wd, ht, 3.2)), Vector3(px, ht * .5, pz)))
+		var inward := Vector3(-cos(a), 0.0, -sin(a)) * 1.66
+		for s in 3:
+			var sy := ht * (.24 + float(s) * .26)
+			var strip := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(wd * .82, .38, .18)), Vector3(px, sy, pz) + inward)
+			if (i + s) % 3 == 0:
+				cyan_t.append(strip)
+			elif (i + s) % 3 == 1:
+				viol_t.append(strip)
+			else:
+				gold_t.append(strip)
+	var mono := Node3D.new()
+	mono.name = "AiMonoliths"
+	dressing.add_child(mono)
+	for batch in [[body_t, chassis], [cyan_t, cyan], [viol_t, violet], [gold_t, gold]]:
+		var ts: Array[Transform3D] = batch[0]
+		var colors: Array[Color] = []
+		colors.resize(ts.size())
+		colors.fill(Color.WHITE)
+		instances(unit, ts, colors, batch[1], mono)
+		(mono.get_child(mono.get_child_count() - 1) as GeometryInstance3D).layers = 1 | MIRROR_LAYER
+
+# North prime-time TV special broadcast proscenium arch & "AI ON ICE · LIVE SPECIAL" marquee.
+func add_ai_stage(rack: Material, cyan: Material, violet: Material, gold: Material) -> void:
+	var stage := Node3D.new()
+	stage.name = "AiBroadcastStage"
+	dressing.add_child(stage)
+	var arch_z := -42.0
+	for sgn: float in [-1.0, 1.0]:
+		var pier := box(Vector3(3.4, 22.0, 3.4), Vector3(sgn * 20.0, 11.0, arch_z), rack, stage)
+		pier.layers = 1 | MIRROR_LAYER
+		var trim := box(Vector3(.45, 21.0, .45), Vector3(sgn * 18.2, 11.0, arch_z + 1.6), cyan if sgn < 0 else violet, stage)
+		trim.layers = 1 | MIRROR_LAYER
+	var header := box(Vector3(44.0, 4.4, 3.0), Vector3(0.0, 21.5, arch_z), rack, stage)
+	header.layers = 1 | MIRROR_LAYER
+	var top_bar := box(Vector3(44.4, .42, 3.2), Vector3(0.0, 23.8, arch_z), cyan, stage)
+	top_bar.layers = 1 | MIRROR_LAYER
+	var bot_bar := box(Vector3(44.4, .36, 3.2), Vector3(0.0, 19.2, arch_z), gold, stage)
+	bot_bar.layers = 1 | MIRROR_LAYER
+	var marquee := Label3D.new()
+	marquee.name = "AiMarquee"
+	marquee.text = "AI ON ICE  ·  LIVE SPECIAL"
+	marquee.font_size = 180
+	marquee.pixel_size = .016
+	marquee.modulate = Color("e8f9ff")
+	marquee.outline_size = 14
+	marquee.outline_modulate = Color("121d42")
+	marquee.position = Vector3(0.0, 21.5, arch_z + 1.65)
+	marquee.layers = 1 | MIRROR_LAYER
+	stage.add_child(marquee)
+
+# Suspended 3D neural-network attention rings & token constellation floating at y = 21..34 m.
+func add_ai_neural_canopy(cyan: Material, violet: Material, gold: Material) -> void:
+	var canopy := Node3D.new()
+	canopy.name = "NeuralCanopy"
+	dressing.add_child(canopy)
+	var rings := [
+		{"r": 16.0, "y": 24.0, "tilt": Vector3(deg_to_rad(10.0), 0.0, deg_to_rad(-8.0)), "mat": cyan},
+		{"r": 24.0, "y": 28.5, "tilt": Vector3(deg_to_rad(-9.0), 0.0, deg_to_rad(11.0)), "mat": violet},
+		{"r": 10.5, "y": 32.5, "tilt": Vector3(deg_to_rad(6.0), 0.0, deg_to_rad(6.0)), "mat": gold},
+	]
+	for rd in rings:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = float(rd["r"]) - .26
+		torus.outer_radius = float(rd["r"]) + .26
+		torus.rings = 48
+		ring.mesh = torus
+		ring.material_override = rd["mat"]
+		ring.position = Vector3(0.0, float(rd["y"]), 0.0)
+		ring.rotation = rd["tilt"]
+		ring.layers = 1 | MIRROR_LAYER
+		canopy.add_child(ring)
+	var sph := SphereMesh.new()
+	sph.radius = .65
+	sph.height = 1.3
+	var node_t: Array[Transform3D] = []
+	for i in 28:
+		var a := TAU * float(i) / 28.0
+		var rad := 11.0 + float(i % 3) * 6.8
+		var ny := 22.5 + float((i * 5) % 9) * 1.25
+		node_t.append(Transform3D(Basis.IDENTITY, Vector3(cos(a) * rad, ny, sin(a) * rad)))
+	var colors: Array[Color] = []
+	colors.resize(node_t.size())
+	colors.fill(Color.WHITE)
+	instances(sph, node_t, colors, cyan, canopy)
+	(canopy.get_child(canopy.get_child_count() - 1) as GeometryInstance3D).layers = 1 | MIRROR_LAYER
+
+# Glowing Attention Core / Attention Beacon / Mainframe Monolith standing at Venue.stones.
+func add_ai_beacon(stone: Dictionary, i: int, chassis: Material, cyan: Material, violet: Material, gold: Material) -> void:
+	var sx := float(stone.get("x", 0.0))
+	var sy := float(stone.get("y", 18.0))
+	var r := float(stone.get("r", 1.4))
+	var h := float(stone.get("height", 2.5))
+	var accent := cyan if i == 0 else (violet if i == 1 else gold)
+	var beacon := Node3D.new()
+	beacon.name = "AiBeacon%d" % i
+	dressing.add_child(beacon)
+	var collar := cylinder(r * 1.06, .18, SimSpace.point(sx, sy, .07), accent, beacon)
+	collar.layers = 1 | MIRROR_LAYER
+	var plinth := MeshInstance3D.new()
+	var oct := CylinderMesh.new()
+	oct.top_radius = r * .62
+	oct.bottom_radius = r * .78
+	oct.height = h * .82
+	oct.radial_segments = 8
+	plinth.mesh = oct
+	plinth.material_override = chassis
+	plinth.position = SimSpace.point(sx, sy, h * .41)
+	plinth.layers = 1 | MIRROR_LAYER
+	beacon.add_child(plinth)
+	var core := cylinder(r * .28, h * .96, SimSpace.point(sx, sy, h * .50), accent, beacon)
+	core.layers = 1 | MIRROR_LAYER
+	var halo := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = r * .68
+	torus.outer_radius = r * .78
+	halo.mesh = torus
+	halo.material_override = cyan if i == 2 else accent
+	halo.position = SimSpace.point(sx, sy, h * .76)
+	halo.rotation = Vector3(deg_to_rad(22.0), deg_to_rad(float(i) * 45.0), deg_to_rad(-16.0))
+	halo.layers = 1 | MIRROR_LAYER
+	beacon.add_child(halo)
+	var crown := box(Vector3(r * .42, r * .42, r * .42), SimSpace.point(sx, sy, h * 1.02), gold if i == 2 else accent, beacon)
+	crown.rotation = Vector3(PI * .25, PI * .25, 0.0)
+	crown.layers = 1 | MIRROR_LAYER
+
+func add_ai_glow() -> void:
+	var glow := Node3D.new()
+	glow.name = "AiGlow"
+	dressing.add_child(glow)
+	var lamps := [
+		{"pos": Vector3(-18.0, 18.0, -22.0), "col": Color("32f0ff"), "energy": 3.0, "range": 72.0},
+		{"pos": Vector3(18.0, 18.0, 14.0), "col": Color("b45cff"), "energy": 2.8, "range": 72.0},
+		{"pos": Vector3(0.0, 24.0, -34.0), "col": Color("ffd166"), "energy": 2.4, "range": 68.0},
+	]
+	for lamp in lamps:
+		var l := OmniLight3D.new()
+		l.position = lamp["pos"]
+		l.light_color = lamp["col"]
+		l.light_energy = lamp["energy"]   # AUTHORED
+		l.omni_range = lamp["range"]
+		l.light_volumetric_fog_energy = .35   # AUTHORED
 		glow.add_child(l)

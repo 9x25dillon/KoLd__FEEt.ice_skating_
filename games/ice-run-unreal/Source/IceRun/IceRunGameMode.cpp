@@ -1181,7 +1181,10 @@ void AIceRunGameMode::Tick(float DeltaSeconds)
 				: VenueStr == TEXT("alpine-tarn") ? 2
 				: VenueStr == TEXT("glacier-fjord") ? 3
 				: VenueStr == TEXT("aurora-lake") ? 4
-				: VenueStr == TEXT("silicon-bus") ? 5 : 0;
+				: VenueStr == TEXT("silicon-bus") ? 5
+				: VenueStr == TEXT("obsidian-caldera") ? 6
+				: VenueStr == TEXT("big-top-circus") ? 7
+				: VenueStr == TEXT("ai-on-ice") ? 8 : 0;
 			double ChargeVal = 25.0;
 			bool bOverloadNow = false;
 			const TSharedPtr<FJsonObject>* CircuitObj = nullptr;

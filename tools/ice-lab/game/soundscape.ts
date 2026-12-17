@@ -48,6 +48,12 @@ export const VENUE_ACOUSTICS: Readonly<Record<string, VenueAcoustics>> = {
   "glacier-fjord": { id: "glacier-fjord", reverbTailSec: 1.15, reverbWet: 0.19, crowdCapacity: 0.0, homeWarmth: 0.0 },
   // Alaskan boreal night lake: hushed sub-arctic silence with pure deep-ice sub-harmonic resonance.
   "aurora-lake": { id: "aurora-lake", reverbTailSec: 0.55, reverbWet: 0.11, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // Frozen volcanic caldera: wide basalt-wall amphitheatre echo over deep obsidian crater ice.
+  "obsidian-caldera": { id: "obsidian-caldera", reverbTailSec: 1.55, reverbWet: 0.24, crowdCapacity: 0.0, homeWarmth: 0.0 },
+  // Vintage Big Top circus tent: lively warm canvas-canopy resonance and carnival ring acoustics.
+  "big-top-circus": { id: "big-top-circus", reverbTailSec: 1.85, reverbWet: 0.30, crowdCapacity: 0.0, homeWarmth: 0.80 },
+  // Prime-time "AI on Ice" TV soundstage: crisp crystalline broadcast hall with neural harmonic bloom.
+  "ai-on-ice": { id: "ai-on-ice", reverbTailSec: 2.35, reverbWet: 0.34, crowdCapacity: 0.0, homeWarmth: 0.55 },
 };
 
 export function acousticsForVenue(venueId: string): VenueAcoustics {

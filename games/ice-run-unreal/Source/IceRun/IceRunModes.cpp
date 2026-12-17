@@ -290,13 +290,16 @@ void AIceRunGameMode::BuildExhibition(FMenuPage& P)
 	P.Kicker = TEXT("EXHIBITION  ·  VENUES & FREE SKATE");
 	P.Accent = Accent(TEXT("exhibition"));
 	P.Title = TEXT("Exhibition & Free skate");
-	P.Subtitle = TEXT("Twelve rinks, fjords, lakes & boards  ·  nobody judging");
-	P.Story = TEXT("A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or choose any sheet of ice — an Arctic tidewater glacier fjord, an Alaskan aurora borealis night lake, a dusk water-treatment basin, a macro circuit board, or a quiet lakeside rink.");
+	P.Subtitle = TEXT("Fifteen rinks, volcano, circus, AI special, fjords & boards  ·  nobody judging");
+	P.Story = TEXT("A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or choose any sheet of ice — a frozen volcanic caldera, a striped Big Top circus, the prime-time AI on Ice special, an Arctic glacier fjord, an Alaskan aurora lake, a water-treatment basin, a macro circuit board, or a quiet lakeside rink.");
 
 	P.Items.Add(Header(TEXT("Free skate venues")));
 	struct FVenuePick { const TCHAR* Label; const TCHAR* Tag; const TCHAR* Id; const TCHAR* Blurb; };
 	static const FVenuePick FreeVenues[] = {
 		{TEXT("Free skate   ·   Lakeside rink at night"), TEXT("string lights"), TEXT("outdoor-night"), TEXT("Outdoors under a dark sky and the pines, warm bulbs strung along the boards.")},
+		{TEXT("Free skate   ·   The Obsidian Caldera"), TEXT("volcanic ice"), TEXT("obsidian-caldera"), TEXT("Mirror-black volcanic crater ice ringed by towering hexagonal basalt columns, distant glowing magma fissures, and three sculpted basalt spires.")},
+		{TEXT("Free skate   ·   The Big Top Circus"), TEXT("three-ring show"), TEXT("big-top-circus"), TEXT("A soaring crimson-and-cream striped Big Top canopy over golden three-ring show ice, carnival bunting lights, and three gilded ring pedestals.")},
+		{TEXT("Free skate   ·   AI on Ice Special"), TEXT("TV spectacular"), TEXT("ai-on-ice"), TEXT("Prime-time 'AI on Ice' broadcast special: neural token-grid mirror ice, overhead attention lattice, obsidian GPU monoliths, and three tensor beacons.")},
 		{TEXT("Free skate   ·   The Glacier Fjord"), TEXT("Arctic sea-ice"), TEXT("glacier-fjord"), TEXT("Black sea-ice inside an Arctic tidewater fjord: a towering calving blue-ice glacier wall ahead, sheer granite cliffs, and three sculpted icebergs.")},
 		{TEXT("Free skate   ·   Alaskan Aurora Borealis Night Lake"), TEXT("Northern Lights"), TEXT("aurora-lake"), TEXT("Midnight black-glass ice on a frozen Alaskan boreal lake beneath shimmering emerald, teal and violet curtains of the Aurora Borealis.")},
 		{TEXT("Free skate   ·   The Glacial Tarn"), TEXT("golden hour"), TEXT("alpine-tarn"), TEXT("Golden-hour alpine black glass over deep glacial water, ringed by peaks and three granite erratics.")},

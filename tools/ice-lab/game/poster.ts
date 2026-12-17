@@ -14,7 +14,7 @@ import { JUMP_PHASE, JUMP_CODE } from "../sim/jump.ts";
 import { RINK } from "./rink.ts";
 import type { Stone } from "./venues.ts";
 
-export type PosterThemeId = "northlight" | "championship" | "gala" | "blueprint" | "tarn" | "pcb" | "aurora";
+export type PosterThemeId = "northlight" | "championship" | "gala" | "blueprint" | "tarn" | "pcb" | "aurora" | "caldera" | "circus" | "ai-special";
 
 export interface PosterTheme {
   readonly id: PosterThemeId;
@@ -146,6 +146,54 @@ export const POSTER_THEMES: Readonly<Record<PosterThemeId, PosterTheme>> = {
     airArc: "#d6c8ff",
     fallMark: "#ff6b8b",
   },
+  caldera: {
+    id: "caldera",
+    name: "The Obsidian Caldera",
+    bg: "#0b0a10",
+    sheet: "#14121b",
+    sheetStroke: "#e07840",
+    guide: "#2b2434",
+    textPrimary: "#f4eee9",
+    textMuted: "#a89994",
+    accent: "#ff7a36",
+    leftBlade: "#d8ebff",
+    rightBlade: "#ff9d5c",
+    deepEdge: "#ffc066",
+    airArc: "#ff6b3d",
+    fallMark: "#ff425e",
+  },
+  circus: {
+    id: "circus",
+    name: "The Big Top Circus",
+    bg: "#1c090e",
+    sheet: "#291018",
+    sheetStroke: "#f4c553",
+    guide: "#4c1d28",
+    textPrimary: "#fdf4e3",
+    textMuted: "#d4b092",
+    accent: "#f4c553",
+    leftBlade: "#ffe7a8",
+    rightBlade: "#ff5964",
+    deepEdge: "#ffd452",
+    airArc: "#4fe0f5",
+    fallMark: "#ff3b5c",
+  },
+  "ai-special": {
+    id: "ai-special",
+    name: "AI on Ice Special",
+    bg: "#06081a",
+    sheet: "#0c112b",
+    sheetStroke: "#38f0ff",
+    guide: "#1c2654",
+    textPrimary: "#eef8ff",
+    textMuted: "#8ea8e0",
+    accent: "#b45cff",
+    leftBlade: "#38f0ff",
+    rightBlade: "#d284ff",
+    deepEdge: "#ffd166",
+    airArc: "#6efaff",
+    fallMark: "#ff4d7d",
+  },
 };
 
 export interface BladePoint {
@@ -220,6 +268,9 @@ export function themeForVenue(venueId: string): PosterThemeId {
   if (venueId === "alpine-tarn" || venueId === "frozen-river" || venueId === "glacier-fjord") return "tarn";
   if (venueId === "aurora-lake") return "aurora";
   if (venueId === "silicon-bus") return "pcb";
+  if (venueId === "obsidian-caldera") return "caldera";
+  if (venueId === "big-top-circus") return "circus";
+  if (venueId === "ai-on-ice") return "ai-special";
   return "northlight";
 }
 
