@@ -28,7 +28,8 @@
       "ice_variance": false,
       "hud": "full",
       "score_multiplier": 0.78,
-      "auto_routable": true
+      "auto_routable": true,
+      "game_assists": { "balance_assist": 1.0, "steadying_hand": "light", "boards_assist": 1 }
     },
     {
       "id": "novice",
@@ -42,6 +43,7 @@
       "hud": "reduced",
       "score_multiplier": 0.92,
       "auto_routable": true,
+      "game_assists": { "balance_assist": 0.75, "steadying_hand": "light", "boards_assist": 0 },
       "is_fallback_default": true
     },
     {
@@ -56,6 +58,7 @@
       "hud": "minimal",
       "score_multiplier": 1.00,
       "auto_routable": true,
+      "game_assists": { "balance_assist": 0.5, "steadying_hand": "off", "boards_assist": 0 },
       "notes": "The intended experience. The game is balanced and marketed around this tier."
     },
     {
