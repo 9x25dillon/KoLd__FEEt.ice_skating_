@@ -1,7 +1,7 @@
 {
  "bench": "beatcross",
  "date": "2026-12-17",
- "commit": "928117e",
+ "commit": "556fc12",
  "question": "Hand_off.md open question 2: does the jump depend on the music?",
  "baseline": {
   "source": "jpse/baseline.ts BASELINE — test/backjump.test.ts, measured 2026-11-14",
