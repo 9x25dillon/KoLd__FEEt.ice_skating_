@@ -96,4 +96,39 @@ test("carving drill: completed tracing ends early and reports the closing LFO st
   assert.ok(result.elapsed < 30);
   assert.equal(result.stage, 2);
   assert.match(carveDrillResult(result), /Stage reached 3\/3 \(LFO\) · Figure eight complete/);
+  // A finished clean figure is a router attempt; on the line, drift and RMS are both ~0.
+  const attempt = drill.attempt();
+  assert.ok(attempt, "a finished figure without a fall counts for the router");
+  assert.ok(Math.abs(attempt.rms - result.rms) < 1e-12);
+  assert.equal(attempt.edgeShare, result.edgeShare);
+  assert.ok(Math.abs(attempt.drift) < 0.01 && attempt.rms < 0.01, `drift ${attempt.drift} rms ${attempt.rms}`);
+});
+
+test("carving drill: a figure traced wide reports a + drift, and a fall or a timeout is no router attempt", () => {
+  const p = setupParams("explorer");
+  const run = (r: number, fallAt: number) => {
+    const s = createState(p, 4.5), drill = new CarveFeelDrill(s);
+    let n = 0;
+    const arc = (cy: number, start: number, sweep: number) => {
+      for (let i = 1; i <= 100 && !drill.done; i++, n++) {
+        const a = start + sweep * i / 100, pos = { x: r * Math.cos(a), y: cy + r * Math.sin(a) };
+        const fixture: SkaterState = { ...s, pos, fallen: n === fallAt, blade: s.blade.map(b => ({ ...b, contact: { ...pos }, inContact: true })) as SkaterState["blade"] };
+        drill.sample(fixture, SIM_DT);
+      }
+    };
+    arc(6, -Math.PI / 2, Math.PI); arc(18, -Math.PI / 2, -Math.PI * 2); arc(6, Math.PI / 2, Math.PI);
+    return drill;
+  };
+  // Lobes 0.3 m wide of the figure (authored fixture): the circles still meet where the lobes do.
+  const wide = run(6.3, -1);
+  assert.equal(wide.snapshot().completed, true);
+  assert.ok(wide.drift > 0.2, `drift ${wide.drift}`);
+  assert.ok(Math.abs(wide.attempt()!.drift - wide.drift) < 1e-12);
+  const fell = run(6, 50);
+  assert.equal(fell.snapshot().falls, 1);
+  assert.equal(fell.attempt(), null, "a fall is not graded");
+  const timedOut = new CarveFeelDrill(createState(p, 4.5));
+  timedOut.sample(createState(p, 4.5), 30);
+  assert.equal(timedOut.done, true);
+  assert.equal(timedOut.attempt(), null, "an unfinished figure is no attempt");
 });

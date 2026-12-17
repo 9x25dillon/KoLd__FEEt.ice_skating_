@@ -30,8 +30,17 @@ import { SkateScene } from "./scene.ts";
 import { SKINS, skinById, skinPreviewSvg } from "./appearance.ts";
 import { Practice, LESSONS } from "./practice.ts";
 import { CarveFeelDrill, CARVE_DRILL_TITLE, carveDrillResult } from "./carvefeel-drill.ts";
+import { parseRouter, loadHistory, pushHistory } from "../app/router.ts";
+import type { RouterConfig } from "../app/router.ts";
+import { parseTierAssists, assistsFor, isRoutedTier, decide, loadDecisions, pushDecision } from "./tiers.ts";
+import type { RoutedTier, TierAssists } from "./tiers.ts";
+import { tierOffer, tierName, loadPlayed, savePlayed } from "./tieroffer.ts";
 import { sensoryFeedback } from "./carvefeel.ts";
 let carveMode = false, carveDrill: CarveFeelDrill | null = null;
+/** app/router.ts: finished clean figures (shared with the rig's Figure Eight), and the answers to offers. */
+let routerHistory = loadHistory(globalThis.localStorage), routerDecisions = loadDecisions(globalThis.localStorage);
+/** Seconds skated on this machine, for D4's first hour. */
+let played = loadPlayed(globalThis.localStorage);
 import { BeginnerCoach, BEGINNER_PARAMS } from "./beginner.ts";
 import { Playground } from "./playground.ts";
 import { RookieCourse } from "./rookie.ts";
@@ -130,6 +139,10 @@ let replayNotice = "Recording your skating · first five minutes";
 let spinThresholds: SpinFeatureThresholds | null = null;
 const spinTracker = new SpinLevelTracker();
 let lastSpinLabel = "", wasSpinning = false;
+// data/assist-tiers.json: the tiers' assists and the router's bands. Until it loads, no tier applies.
+void fetch("../data/assist-tiers.json").then(r => r.ok ? r.text() : Promise.reject(r.status)).then(text => {
+  tierTable = parseTierAssists(text); routerCfg = parseRouter(text); renderSetup();
+}).catch(() => { /* No tiers: the game plays exactly as without them. */ });
 void fetch("../data/spin-features.json").then(r => r.ok ? r.text() : Promise.reject(r.status))
   .then(json => { spinThresholds = loadSpinFeatureThresholds(json); }).catch(() => { /* Spin level stays unshown. */ });
 let stepThresholds: StepFeatureThresholds | null = null;
@@ -158,15 +171,21 @@ try { const saved = Number(localStorage.getItem("edgework-control-scheme") ?? SC
 let setup: Setup | null = "explorer", assistance = 0.75;
 /** game/steady.ts: null follows the setup's default (off in Simulation, Experimental and Dig Gate, light elsewhere). */
 let steadyChoice: SteadyLevel | null = null;
+/** game/tiers.ts: the router tier the player chose, or null (plays as Novice, today's game). */
+let tierChoice: RoutedTier | null = null;
+let tierTable: Record<RoutedTier, TierAssists> | null = null, routerCfg: RouterConfig | null = null;
+/** The assists the chosen tier asks for, inside what the setup allows; null when none is chosen. */
+const tierNow = (): TierAssists | null => tierChoice && tierTable ? assistsFor(setup, tierTable[tierChoice]) : null;
 try {
   const saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? "null");
   if (saved && (isSetup(saved.setup) || saved.setup === null)) {
     setup = saved.setup;
     if (Number.isFinite(saved.assistance) && saved.assistance >= 0.5 && saved.assistance <= 1) assistance = saved.assistance;
     if (isSteadyLevel(saved.steady)) steadyChoice = saved.steady;
+    if (isRoutedTier(saved.tier)) tierChoice = saved.tier;
   }
 } catch { /* Use the exploration starting point. */ }
-const steadyLevel = (): SteadyLevel => steadyChoice ?? steadyDefault(setup);
+const steadyLevel = (): SteadyLevel => steadyChoice ?? tierNow()?.steadyingHand ?? steadyDefault(setup);
 const hand = new SteadyHand(steadyStrength(steadyLevel()));
 if (setup) { scheme = FULL_SCHEME; beginner = setup === "repertoire"; cruise = false; }
 let freeSkate = true, cantilever = false, lowHeld = false;
@@ -215,11 +234,12 @@ function start() {
   // The career skater's style (game/styles.ts): career only, like the arms' trade.
   if (careerMode && career.activeStyle) params = styleParams(params, career.activeStyle, career.styleMastery[career.style] ?? 0);
   // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial (the owner, 2026-11-27).
-  params = { ...params, boardsAssistMode: beginner || tutorialMode ? 1 : 0 };
+  // A chosen tier may add them anywhere its setup allows (game/tiers.ts assistsFor).
+  params = { ...params, boardsAssistMode: beginner || tutorialMode || tierNow()?.boardsAssist === 1 ? 1 : 0 };
   // Only the floating rink tilts: a career run or the tutorial always skates a level sheet.
   if (careerMode || tutorialMode) floatingMode = false;
   if (floatingMode) params = floatingParams(params);
-  el("result-standings").hidden = true; el("result-story").hidden = true;
+  el("result-standings").hidden = true; el("result-story").hidden = true; el("tier-offer").hidden = true;
   fallWatch = careerMode || armDrill ? new FallWatch() : null; newInjuries = [];
   applyTrack(params);
   document.body.dataset.career = String(careerMode);
@@ -398,7 +418,7 @@ function renderFullBindings() {
 const setupSelect = el("setup-select") as HTMLSelectElement;
 (el("ghost-toggle") as HTMLInputElement).checked = ghostOn;
 el("ghost-toggle").addEventListener("change", e => setGhost((e.target as HTMLInputElement).checked));
-function saveSetup() { try { localStorage.setItem(SETUP_KEY, JSON.stringify({ setup, assistance, steady: steadyChoice })); } catch { /* Session only. */ } }
+function saveSetup() { try { localStorage.setItem(SETUP_KEY, JSON.stringify({ setup, assistance, steady: steadyChoice, tier: tierChoice })); } catch { /* Session only. */ } }
 function renderSetup() {
   renderCourses();
   setupSelect.value = setup ?? "custom";
@@ -408,7 +428,9 @@ function renderSetup() {
   (el("assistance") as HTMLInputElement).disabled = setup !== "explorer";
   hand.strength = steadyStrength(steadyLevel());
   (el("steady-select") as HTMLSelectElement).value = steadyChoice ?? "";
-  (el("steady-select") as HTMLSelectElement).options[0].text = `Setup default (${steadyDefault(setup)})`;
+  (el("steady-select") as HTMLSelectElement).options[0].text = tierNow() ? `Tier default (${tierNow()!.steadyingHand})` : `Setup default (${steadyDefault(setup)})`;
+  (el("tier-select") as HTMLSelectElement).value = tierChoice ?? "";
+  (el("tier-select") as HTMLSelectElement).disabled = tierTable === null;
   el("assistance-value").textContent = `${Math.round(assistance * 100)}%`;
   (el("difficulty") as HTMLSelectElement).disabled = setup !== null && setup !== "repertoire";
   (el("difficulty") as HTMLSelectElement).value = beginner ? "beginner" : "simulation";
@@ -423,6 +445,16 @@ setupSelect.addEventListener("change", () => {
 el("steady-select").addEventListener("change", e => {
   const value = (e.target as HTMLSelectElement).value;
   steadyChoice = isSteadyLevel(value) ? value : null; saveSetup(); renderSetup();
+});
+/** Take a tier: its balance assist moves the slider, and the hand follows it until set by hand again. */
+function chooseTier(t: RoutedTier | null) {
+  tierChoice = t;
+  if (t && tierTable) { assistance = tierTable[t].balanceAssist; steadyChoice = null; }
+  saveSetup(); renderSetup();
+}
+el("tier-select").addEventListener("change", e => {
+  const value = (e.target as HTMLSelectElement).value;
+  chooseTier(isRoutedTier(value) ? value : null); start(); pause();
 });
 el("assistance").addEventListener("change", e => {
   assistance = Number((e.target as HTMLInputElement).value); saveSetup(); renderSetup(); start(); pause();
@@ -469,7 +501,7 @@ canvas.addEventListener("wheel", e => { e.preventDefault(); scene.zoom = Math.ma
 window.addEventListener("keydown", e => { if (e.key.toLowerCase() === "u") lowHeld = true; if(e.key === " ") pushHeld = true; if (e.key === "/" && !e.repeat) setGhost(!ghostOn); if (e.key === "`" && !e.repeat) document.body.classList.toggle("hud-hidden"); });
 window.addEventListener("keyup", e => { if (e.key.toLowerCase() === "u") lowHeld = false; if(e.key === " ") pushHeld = false; });
 window.addEventListener("blur", () => { lowHeld = false; pushHeld = false; pause(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { pause(); savePlayed(localStorage, played); } });
 
 const activeVenue = () => circuitMode ? venueById("silicon-bus") ?? null : tutorialMode && lessonCourse?.venue ? venueById(lessonCourse.venue) ?? null : null;
 
@@ -706,7 +738,7 @@ function frame(now: number) {
       if(tables && skater.landed.tick >= 0 && scoredTick !== skater.landed.tick) {
         scoredTick = skater.landed.tick; technical += scoreJump(tables, skater.landed)?.score ?? 0;
       }
-      elapsedSkate += SIM_DT;
+      elapsedSkate += SIM_DT; played += SIM_DT;
       if (carveDrill) {
         carveDrill.sample(skater, SIM_DT);
         if (carveDrill.done) finishCarveDrill();
@@ -931,12 +963,39 @@ function drawCarveDrill() {
   el("edge-fill").style.width = `${feel.gripHeadroom * 100}%`;
   setText("edge-label", `GRIP ${Math.round(feel.gripHeadroom * 100)}% · ${feel.edgeState} edge${feel.chatter > 0.1 ? " · chatter: ease the lean" : ""}`);
 }
+/** The drill's end card: the router's reading, and if it recommends a change, every tier to pick from. */
+function renderTierOffer() {
+  const box = el("tier-offer");
+  if (!routerCfg) { box.hidden = true; return; }
+  const cfg = routerCfg, offer = tierOffer(cfg, routerHistory, tierChoice);
+  box.replaceChildren();
+  const p = document.createElement("p"); p.textContent = offer.text; box.append(p);
+  if (offer.kind === "offer") {
+    const row = document.createElement("div"); row.className = "choices";
+    for (const t of offer.choices) {
+      const b = document.createElement("button"); b.className = "secondary";
+      b.textContent = t === offer.recommended ? `Skate as ${tierName(cfg, t)} (recommended)` : tierName(cfg, t);
+      b.addEventListener("click", () => {
+        routerDecisions = pushDecision(localStorage, routerDecisions, decide(offer.recommended, t, played));
+        chooseTier(t);
+        p.textContent = `Skating as ${tierName(cfg, t)}. Change it any time in Controls.`; row.remove(); el("start").focus();
+      });
+      row.append(b);
+    }
+    box.append(row);
+  }
+  box.hidden = false;
+}
 function finishCarveDrill() {
   if (!carveDrill) return;
   mode = "done"; musicEl.pause();
   el("title").textContent = CARVE_DRILL_TITLE;
   el("description").textContent = carveDrillResult(carveDrill.snapshot());
   el("help").hidden = true; el("start").textContent = "Try figure eight again →";
+  savePlayed(localStorage, played);
+  const attempt = carveDrill.attempt();
+  if (attempt) routerHistory = pushHistory(localStorage, routerHistory, attempt);
+  renderTierOffer();
   el("overlay").hidden = false; el("pause").hidden = true; el("start").focus();
 }
 function drawDrill() {
