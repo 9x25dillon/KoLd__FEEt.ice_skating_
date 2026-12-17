@@ -414,6 +414,7 @@ void AIceRunGameMode::LoadPreferences()
 	P->TryGetStringField(TEXT("danceStyle"), DanceStyle);
 	double V = 0;
 	if (P->TryGetNumberField(TEXT("assistance"), V)) Assistance = FMath::Clamp(V, .5, 1.0);
+	if (P->TryGetNumberField(TEXT("floatingBest"), V) && V > 0.0 && V < 3600.0) FloatingBest = V;
 	if (P->TryGetNumberField(TEXT("profile"), V)) ProfileIndex = FMath::Clamp(int32(V), 0, 3);
 	if (P->TryGetNumberField(TEXT("character"), V)) CharacterIndex = Wrap(int32(V), UE_ARRAY_COUNT(Characters));
 	if (P->TryGetNumberField(TEXT("costume"), V)) CostumeIndex = FMath::Max(0, int32(V));
@@ -456,6 +457,7 @@ void AIceRunGameMode::SavePreferences() const
 	P->SetStringField(TEXT("tier"), TierChoice);
 	P->SetStringField(TEXT("danceStyle"), DanceStyle);
 	P->SetNumberField(TEXT("assistance"), Assistance);
+	P->SetNumberField(TEXT("floatingBest"), FloatingBest);
 	P->SetNumberField(TEXT("profile"), ProfileIndex);
 	P->SetNumberField(TEXT("character"), CharacterIndex);
 	P->SetNumberField(TEXT("costume"), CostumeIndex);
@@ -539,6 +541,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	P.Items.Add(Line(TEXT("Pairs challenge"), TEXT("90 s"), TEXT("The pairs phrases against the clock."), [this] { bPairsChallenge = true; StartMode(TEXT("pairs")); }));
 	P.Items.Add(Line(TEXT("Rookie gates"), TEXT(""), TEXT("A curved lane of eight gates and two foam bars to jump."), [this] { StartMode(TEXT("rookie")); }));
 	P.Items.Add(Line(TEXT("Light course"), TEXT("90 s"), TEXT("Carve from light to light against the clock."), [this] { StartMode(TEXT("timed")); }));
+	P.Items.Add(Line(TEXT("Floating rink"), FloatingBest > 0.0 ? FString::Printf(TEXT("best %.1f s"), FloatingBest) : FString(TEXT("8 beacons")), TEXT("The sheet tilts and turns under you, a degree or so, like a slow top: read the slope and reach the eight beacons in order."), [this] { StartMode(TEXT("floating")); }));
 	P.Items.Add(Line(TEXT("Carving feel"), TEXT("figure eight · 30 s"), TEXT("Trace two 6 m circles on outside edges, left then right. Finished, clean figures tell the game which assist tier suits you."), [this] { StartMode(TEXT("carvefeel")); }));
 	FMenuItem BusItem = Line(TEXT("The Silicon Bus"), TEXT("circuit board"), TEXT("Skate as an electrical charge across a live emerald-and-gold motherboard: collect bus charge across capacitors and copper pads into Voltage Overload."), [this] { StartMode(TEXT("circuit")); });
 	BusItem.Chip = ModeAccent(TEXT("circuit"));

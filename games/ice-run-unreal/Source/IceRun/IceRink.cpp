@@ -600,6 +600,7 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 	MarkerCentres.Reset();
 	MarkerJumps.Reset();
 	MarkerRadii.Reset();
+	MarkerBands.Reset();
 	Markers->ClearAllMeshSections();
 	Target = -1;
 	const bool bRookie = Mode == TEXT("rookie");
@@ -607,10 +608,12 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 	const bool bAurora = Mode == TEXT("aurora");
 	// game/carvefeel.ts: the figure eight's two circles, thin rings at their own 6 m.
 	const bool bCarve = Mode == TEXT("carvefeel");
-	const bool bGates = bRookie || bCircuit || bAurora || bCarve;
-	CourseKind = bRookie ? 1 : bCircuit ? 2 : bAurora ? 3 : bCarve ? 4 : 0;
+	// game/floating.ts: eight amber beacons, rings at their own 2.2 m.
+	const bool bFloating = Mode == TEXT("floating");
+	const bool bGates = bRookie || bCircuit || bAurora || bCarve || bFloating;
+	CourseKind = bRookie ? 1 : bCircuit ? 2 : bAurora ? 3 : bCarve ? 4 : bFloating ? 5 : 0;
 	bMarkerGates = bGates;
-	const TCHAR* FieldKey = bRookie ? TEXT("gates") : bCircuit ? TEXT("circuitNodes") : bAurora ? TEXT("auroraGates") : bCarve ? TEXT("carveCircles") : TEXT("lights");
+	const TCHAR* FieldKey = bRookie ? TEXT("gates") : bCircuit ? TEXT("circuitNodes") : bAurora ? TEXT("auroraGates") : bCarve ? TEXT("carveCircles") : bFloating ? TEXT("floatingBeacons") : TEXT("lights");
 	const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
 	if (!Catalog.IsValid() || !(bGates || Mode == TEXT("timed")) || !Catalog->TryGetArrayField(FieldKey, Points))
 	{
@@ -632,11 +635,13 @@ void AIceRink::SetCourse(const FString& Mode, const TSharedPtr<FJsonObject>& Cat
 		MarkerCentres.Add(IceSimSpace::Point(X, Y) + FVector(0, 0, MarkerLift));
 		MarkerJumps.Add(bGates && bJump);
 		double Radius = 0.0;
-		if (bCarve) P->TryGetNumberField(TEXT("r"), Radius);
-		MarkerRadii.Add(Radius * IceSimSpace::CmPerM);
+		if (bCarve || bFloating) P->TryGetNumberField(TEXT("r"), Radius);
+		// arena.gd: the figure eight a thin line astride its circle, a beacon a 16 cm band inside its own.
+		MarkerRadii.Add(Radius * IceSimSpace::CmPerM + (bCarve ? 6.0 : 0.0));
+		MarkerBands.Add(bCarve ? 12.0 : 16.0);
 		LayMarker(I, 1.0, 0.0, true);
 		// arena.gd set_course: blue rings to carve, amber to jump, electric cyan on Silicon Bus, emerald-violet on Aurora Drift.
-		const TCHAR* BaseHex = !bGates ? CourseLight : bJump ? JumpGate : bCircuit ? TEXT("3ef2ff") : bAurora ? TEXT("a898ff") : bCarve ? TEXT("7fd3ff") : CarveGate;
+		const TCHAR* BaseHex = !bGates ? CourseLight : bJump ? JumpGate : bCircuit ? TEXT("3ef2ff") : bAurora ? TEXT("a898ff") : bCarve ? TEXT("7fd3ff") : bFloating ? TEXT("ffb347") : CarveGate;
 		UMaterialInstanceDynamic* Glow = Surface(Hex(BaseHex), .4f, .1f, DimGlow);
 		Markers->SetMaterial(I, Glow);
 		MarkerMaterials.Add(Glow);
@@ -679,7 +684,8 @@ void AIceRink::LayMarker(int32 Section, double Scale, double Lift, bool bCreate)
 		const double A = K * UE_DOUBLE_TWO_PI / Segments;
 		const FVector Dir(FMath::Cos(A), FMath::Sin(A), 0.0);
 		const double Own = MarkerRadii.IsValidIndex(Section) ? MarkerRadii[Section] : 0.0;
-		V.Append({Centre + Dir * (Own > 0.0 ? Own - 6.0 : MarkerInner * Scale), Centre + Dir * (Own > 0.0 ? Own + 6.0 : MarkerOuter * Scale)});
+		const double Band = MarkerBands.IsValidIndex(Section) ? MarkerBands[Section] : 0.0;
+		V.Append({Centre + Dir * (Own > 0.0 ? Own * Scale - Band : MarkerInner * Scale), Centre + Dir * (Own > 0.0 ? Own * Scale : MarkerOuter * Scale)});
 		N.Append({FVector::UpVector, FVector::UpVector});
 	}
 	if (!bCreate)
@@ -745,7 +751,8 @@ void AIceRink::UpdateCourse(int32 Index, double Seconds)
 		const bool bCleared = I < Next;
 		if (bActive)
 		{
-			LayMarker(I, Pulse, 0.0, false);
+			// The floating rink's next beacon bobs as well as pulsing: arena.gd .05 + sin(ms * .006) * .03 m.
+			LayMarker(I, Pulse, CourseKind == 5 ? 5.0 + FMath::Sin(Seconds * PulseRate) * 3.0 : 0.0, false);
 		}
 		else if (bChanged)
 		{
@@ -758,6 +765,11 @@ void AIceRink::UpdateCourse(int32 Index, double Seconds)
 				const TCHAR* Base = MarkerJumps[I] ? JumpGate : TEXT("3ef2ff");
 				MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), bCleared ? Hex(TEXT("f0c250")) : bActive ? Hex(Base) : Darkened(Base, AheadDark));
 				MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow * 1.15f : bCleared ? DimGlow * 1.4f : DimGlow);
+			}
+			else if (CourseKind == 5)
+			{
+				MarkerMaterials[I]->SetVectorParameterValue(TEXT("Color"), Hex(bCleared ? TEXT("f0c250") : bActive ? TEXT("ffb347") : TEXT("6b5a44")));
+				MarkerMaterials[I]->SetScalarParameterValue(TEXT("Emissive"), bActive ? TargetGlow * 1.2f : bCleared ? DimGlow * 1.3f : DimGlow * .4f);
 			}
 			else if (CourseKind == 3)
 			{

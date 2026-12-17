@@ -55,6 +55,8 @@ private:
 	TWeakObjectPtr<class AIceSkater> Watched;
 	int32 CameraMode = 0;
 	bool bPlaced = false;
+	/** The gameplay shot's place before the floating rink's tilt, and the place it was set at after it. */
+	FVector DeckAt = FVector::ZeroVector, TiltedAt = FVector::ZeroVector;
 	FVector FollowDirection = FVector(1.0, 0.0, 0.0);
 	FShot Shot;
 	/** Vertical FOV in degrees (matching Godot's Camera3D); converted to horizontal at SetFieldOfView. */

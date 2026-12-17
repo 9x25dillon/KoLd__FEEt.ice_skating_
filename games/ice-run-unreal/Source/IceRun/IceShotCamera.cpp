@@ -275,9 +275,28 @@ void AIceShotCamera::Follow(const FIceState& S, const FVector& SkaterLocation, f
 		Desired = Focus - FollowDirection * 3.5 * M + Side * 1.8 * M + FVector(0, 0, -.25 * M);
 		Look = Focus + FVector(0, 0, -.3 * M);
 	}
-	const FVector At = bPlaced ? FMath::Lerp(GetActorLocation(), Desired, Ease(3.0, Dt)) : Desired;
+	// Eased where the shot would be on a level sheet; if nothing else has moved the camera since this
+	// path last placed it, from there rather than from the tilted place it was set at.
+	const FVector From = GetActorLocation().Equals(TiltedAt, 1e-3) ? DeckAt : GetActorLocation();
+	const FVector At = bPlaced ? FMath::Lerp(From, Desired, Ease(3.0, Dt)) : Desired;
 	bPlaced = true;
 	Fov = FMath::Lerp(Fov, TargetFov, Ease(2.5, Dt));
-	SetActorLocationAndRotation(At, (Look - At).Rotation());
+	DeckAt = At;
+	FQuat Tilt;
+	if (Game && Game->FloatingTilt(Tilt))
+	{
+		// main.gd tilts the deck under a level camera: the same picture is the camera turned the other way,
+		// about the skater for the shots that ride with her, about the rink's centre for the fixed ones.
+		const FQuat Back = Tilt.Inverse();
+		const FVector Pivot = Use == 1 || Use == 2 ? FVector::ZeroVector : SkaterLocation;
+		const FVector TAt = Pivot + Back.RotateVector(At - Pivot), TLook = Pivot + Back.RotateVector(Look - Pivot);
+		TiltedAt = TAt;
+		SetActorLocationAndRotation(TAt, FRotationMatrix::MakeFromXZ(TLook - TAt, Back.RotateVector(FVector::UpVector)).Rotator());
+	}
+	else
+	{
+		TiltedAt = At;
+		SetActorLocationAndRotation(At, (Look - At).Rotation());
+	}
 	GetCameraComponent()->SetFieldOfView(float(HorizontalFov(Fov)));
 }

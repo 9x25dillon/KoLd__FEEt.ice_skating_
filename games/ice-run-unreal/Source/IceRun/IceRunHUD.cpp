@@ -559,6 +559,20 @@ void AIceRunHUD::DrawHUD()
 			int32(Num(Circuit, TEXT("score"))));
 		Cue = Str(Circuit, TEXT("message"));
 	}
+	else if (F.Mode == TEXT("floating"))
+	{
+		// game/floating.ts: beacons reached, the slope she is on, the tilt, and the best on this machine.
+		const TSharedPtr<FJsonObject> Floating = Obj(Raw, TEXT("floating"));
+		const double Best = Mode ? Mode->FloatingBestTime() : 0.0;
+		Title = Str(Floating, TEXT("title"));
+		Tip = Str(Floating, TEXT("hint"));
+		Progress = FString::Printf(TEXT("Beacons %d / %d   ·   %s   ·   tilt %.1f°%s"),
+			FMath::Min(int32(Num(Floating, TEXT("index"))), int32(Num(Floating, TEXT("total"), 8.0))),
+			int32(Num(Floating, TEXT("total"), 8.0)),
+			*Str(Floating, TEXT("slope")),
+			FMath::RadiansToDegrees(Num(Floating, TEXT("angle"))),
+			Best > 0.0 ? *FString::Printf(TEXT("   ·   best %.1f s"), Best) : TEXT(""));
+	}
 	else if (F.Mode == TEXT("carvefeel"))
 	{
 		// game/carvefeel.ts: the stage, the edge it asks for, the drift, the share on edge and the time left.
@@ -1146,6 +1160,10 @@ void AIceRunHUD::RinkMap(const AIceRunGameMode* Mode, const FIceFrame& F, float 
 		else if (F.Mode == TEXT("aurora"))
 		{
 			DrawCourseDots(TEXT("auroraGates"), TEXT("aurora"), FLinearColor(.36f, .95f, .78f, .9f), FLinearColor(.72f, .64f, 1.f, .85f));
+		}
+		else if (F.Mode == TEXT("floating"))
+		{
+			DrawCourseDots(TEXT("floatingBeacons"), TEXT("floating"), FLinearColor(.94f, .76f, .31f, .9f), FLinearColor(1.f, .70f, .28f, .85f));
 		}
 		else if (F.Mode == TEXT("carvefeel"))
 		{
