@@ -349,7 +349,7 @@ function main(): void {
       on: hsOn,
     },
     holdSuppressRobust: {
-      source: "jpse/hold-suppress.ts HOLD_SUPPRESS_ROBUST_ENTRANCE — the beat-robust clean double (#892) of the 2026-12-17 re-run, best of all 43 doubles swept across the beat (--doubles-sweep); owner 2026-12-17: pin both, decide later",
+      source: "jpse/hold-suppress.ts HOLD_SUPPRESS_ROBUST_ENTRANCE — the beat-robust clean double (#892) of the 2026-12-17 re-run, best of all 43 doubles swept across the beat (--doubles-sweep); owner 2026-12-17: the option ships with this entrance",
       knobs: HOLD_SUPPRESS_ROBUST_ENTRANCE,
       sweep: "the same 57 offsets of one beat, the entrance's structure fixed",
       off: rbOff,

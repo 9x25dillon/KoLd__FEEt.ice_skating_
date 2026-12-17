@@ -116,8 +116,9 @@ test("the sweep is deterministic: the same offset twice is the same run, digest 
 // is HOLD_SUPPRESS_ENTRANCE (#237); sweeping all 43 doubles across the beat
 // (bench/beatcross.ts --doubles-sweep) tops out at 45/57 with HOLD_SUPPRESS_ROBUST_ENTRANCE
 // (#892), and a guarded long-hold extension (HOLD_SUPPRESS_GRID_LONG) found nothing
-// better — holds past 120 ticks lose the takeoff. Owner decision 2026-12-17: pin both,
-// decide later which the option ships with; the shipped default stays 0. The counts
+// better — holds past 120 ticks lose the takeoff. Owner decision 2026-12-17: pin both;
+// later the same day (after 928117e) the owner chose the robust entrance as the one the
+// option ships with. The shipped default stays 0. The counts
 // below are the measured sweeps (docs/beatcross-2026-11.md, 2026-12-17 section).
 
 test("on, offset 0: the §1-nearest entrance stands a clean 2Lo, digest pinned", () => {

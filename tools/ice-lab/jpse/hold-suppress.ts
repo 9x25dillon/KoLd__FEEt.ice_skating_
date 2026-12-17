@@ -327,6 +327,10 @@ export function nearestToCanonical(report: HSSearchReport): number {
  * identical; the §1-nearest is this same point (#237), replay digest 2740349028.
  * The 57-phase beat sweep with it, off and on, is in docs/beatcross-2026-11.md
  * (2026-12-17 section) and pinned in test/beatcross.test.ts.
+ *
+ * Superseded as the option's shipping entrance by owner decision 2026-12-17
+ * (after 928117e): the option ships with HOLD_SUPPRESS_ROBUST_ENTRANCE below.
+ * This export stays the §1-faithful research pin.
  */
 export const HOLD_SUPPRESS_ENTRANCE: HoldSuppressKnobs = {
   speed: -7, glideTicks: 180, pushCount: 2, pushEvery: 60, pushPull: 0.65,
@@ -347,9 +351,10 @@ export const HOLD_SUPPRESS_ENTRANCE: HoldSuppressKnobs = {
  * off count is in docs/beatcross-2026-11.json (holdSuppressRobust). A guarded
  * long-hold extension (HOLD_SUPPRESS_GRID_LONG, holds to 300 ticks) found no
  * double beyond 45/57 — holds past 120 ticks lose the takeoff — so full
- * music-independence is unreachable on these grids. Which entrance the option
- * ships with when the lever is turned on is the owner's deferred call; the
- * shipped default stays 0 and BASELINE is untouched.
+ * music-independence is unreachable on these grids. Owner decision 2026-12-17
+ * (after 928117e, on the lane's recommendation): the option SHIPS WITH THIS
+ * ENTRANCE when the lever is turned on. The shipped default stays 0 and
+ * BASELINE is untouched.
  */
 export const HOLD_SUPPRESS_ROBUST_ENTRANCE: HoldSuppressKnobs = {
   speed: -8, glideTicks: 120, pushCount: 0, pushEvery: 60, pushPull: 0.65,

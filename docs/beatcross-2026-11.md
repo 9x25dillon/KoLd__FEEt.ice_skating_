@@ -397,10 +397,15 @@ replay digest 3368087667. Sweep: **on 45/57** (falls at offsets 9–11, 24–26,
 
 ### Owner decision (2026-12-17)
 
-**Pin both, decide later.** `HOLD_SUPPRESS_ENTRANCE` stays the §1-nearest exactly as the
-brief's rule picks; `HOLD_SUPPRESS_ROBUST_ENTRANCE` is the measured best across the beat.
-Which entrance the option ships with when the lever is turned on is the owner's deferred
-call. The shipped default stays 0 and `jpse/baseline.ts` BASELINE is untouched. Pins:
+**Pin both — then ship with the robust one.** `HOLD_SUPPRESS_ENTRANCE` stays the §1-nearest
+exactly as the brief's rule picks; `HOLD_SUPPRESS_ROBUST_ENTRANCE` is the measured best
+across the beat. **Owner decision, later 2026-12-17 (after commit 928117e, on the lane's
+recommendation): the option ships with `HOLD_SUPPRESS_ROBUST_ENTRANCE`** — 45/57 with the
+lever on vs 3/57 for the nearest, check 0.475 s inside the canonical skill window, better
+air (0.431 m / 0.593 s). `HOLD_SUPPRESS_ENTRANCE` remains the §1-faithful research pin.
+Nothing in the game reads either entrance (they are pad scripts for search and bench); the
+decision names the entrance the option's documentation and pins present as canonical. The
+shipped default stays 0 and `jpse/baseline.ts` BASELINE is untouched. Pins:
 `test/beatcross.test.ts` — both digests at offset 0, the 3/57, 45/57 and 3/57 counts,
 one-footed loads, crossovers only in the released glide, and sweep determinism.
 

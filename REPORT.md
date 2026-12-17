@@ -4,7 +4,8 @@ Worktree `/home/kill/KoLd__FEEt.ice_skating_/.delivery/beatcross`, branch `beatc
 fast-forwarded from the WIP `71ffbe8` to current main `c5b01b9` (both lane commits were
 already in main). Porter session `qwen-fjord-aurora-74e0`; claims on the brief's owned
 files plus the archived report. Owner go-ahead 2026-12-17: finish the brief; mid-lane
-decision: **pin both entrances, decide later which the option ships with**.
+decision: pin both entrances; after commit 928117e: **ship with the robust entrance**
+(recorded below and in the docs/provenance).
 
 ## What changed
 
@@ -63,11 +64,20 @@ flake in the pad harness, not a regression. Evidence: /tmp/pad-acceptance-hgpkqK
 solo rerun 1/1, final suite 147/147. No test was loosened; the one pin corrected during the
 lane was my own new assertion (share is −1 at offsets that fall before the load starts).
 
+## Owner decisions
+
+- 2026-12-17 (mid-lane): pin both entrances, decide later which the option ships with.
+- 2026-12-17 (after commit 928117e, on the lane's recommendation): **the option ships with
+  `HOLD_SUPPRESS_ROBUST_ENTRANCE` (#892)** — 45/57 load phases with the lever on vs 3/57 for
+  the §1-nearest, check 0.475 s inside the canonical skill window, better air (0.431 m /
+  0.593 s), digest 3368087667 pinned. `HOLD_SUPPRESS_ENTRANCE` remains the §1-faithful
+  research pin. Nothing in the game reads either entrance (they are pad scripts for search
+  and bench); the decision names the entrance the option's documentation and pins present
+  as canonical. The shipped default stays 0; BASELINE untouched.
+
 ## Open questions for the owner
 
-1. Which entrance the option ships with when the lever is turned on (deferred by decision
-   2026-12-17). My recommendation: the robust one — see the hand-back message.
-2. The robust entrance's 12 failing offsets cluster near quarter-beat phases (9–11, 24–26,
+1. The robust entrance's 12 failing offsets cluster near quarter-beat phases (9–11, 24–26,
    39–41, 54–56); a future structural search (glide length against the quarter beat) might
    close them. Not required for the option to be useful; lever stays 0 meanwhile.
 
