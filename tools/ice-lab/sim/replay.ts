@@ -416,6 +416,8 @@ function number(value: unknown, path: string, min: number, max: number): number 
 const LATE_PARAMS: Partial<Record<keyof Params, number>> = {
   boardsAssistMode: 0, boardsUnstickMode: 0,
   startPushMode: 0, startPushBeta: Math.PI / 2, startPushGain: 2, startPushSpeed: 3,
+  // A floating rink's tilt (2026-12-16): every clip before it skated a level sheet.
+  rinkTilt: 0, rinkTiltPeriod: 60, rinkTiltNod: 0, rinkTiltNodPeriod: 15,
 };
 
 function params(value: unknown, path: string): Params {

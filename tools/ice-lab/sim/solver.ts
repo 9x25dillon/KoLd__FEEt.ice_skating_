@@ -56,7 +56,7 @@ import type {
 } from "./types.ts";
 import type { Params } from "./params.ts";
 import { SIM_DT } from "./params.ts";
-import { effectiveRocker, carveRadius, biteCapacity, muLong, equilibriumLean, rinkSlopeAccel } from "./blade.ts";
+import { effectiveRocker, carveRadius, biteCapacity, muLong, equilibriumLean, rinkSlopeAccel, rinkTiltAccel } from "./blade.ts";
 import type { IceGrid } from "./ice.ts";
 import type { Vec2 } from "./math.ts";
 import { onBeat, accentCredit } from "./music.ts";
@@ -1579,7 +1579,12 @@ export function step(
     // speed, as this whole block does — a blade standing still is held by
     // static friction far above any slope a rink has. Not applied in the air
     // or through a turn's pivot, which leave this block before it runs.
-    if (p.rinkRelief !== 0) speed = Math.max(0, speed - dv + dot(rinkSlopeAccel(s.pos, p), dir) * dt);
+    // A floating rink's tilt (rinkTilt) pulls the same way, along the travel only, timed by the tick.
+    if (p.rinkRelief !== 0 || p.rinkTilt !== 0) {
+      let pull = p.rinkRelief !== 0 ? dot(rinkSlopeAccel(s.pos, p), dir) : 0;
+      if (p.rinkTilt !== 0) pull += dot(rinkTiltAccel(s.tick * dt, p), dir);
+      speed = Math.max(0, speed - dv + pull * dt);
+    }
     else speed = Math.max(0, speed - dv);
     // Of this block's losses only the glide's friction runs along the blade.
     // Drag and the slope act on the body; a skid's friction (muSkid, the
