@@ -29,6 +29,9 @@ import { IceRun } from "./run.ts";
 import { SkateScene } from "./scene.ts";
 import { SKINS, skinById, skinPreviewSvg } from "./appearance.ts";
 import { Practice, LESSONS } from "./practice.ts";
+import { CarveFeelDrill, CARVE_DRILL_TITLE, carveDrillResult } from "./carvefeel-drill.ts";
+import { sensoryFeedback } from "./carvefeel.ts";
+let carveMode = false, carveDrill: CarveFeelDrill | null = null;
 import { BeginnerCoach, BEGINNER_PARAMS } from "./beginner.ts";
 import { Playground } from "./playground.ts";
 import { RookieCourse } from "./rookie.ts";
@@ -227,6 +230,10 @@ function start() {
   recorder = new ReplayRecorder(params, 4.5); unrecorded = false; playback = null; replayJson = "";
   technical = 0; scoredTick = -1; replayNotice = "Recording your skating · first five minutes";
   skater = createState(params, 4.5); steering = newSchemeState(); run = new IceRun();
+  carveDrill = carveMode ? new CarveFeelDrill(skater) : null;
+  if (carveDrill) el("coach-label").textContent = "DRILL / CARVING FEEL";
+  el("overlay-label").textContent = carveDrill ? "EDGEWORK / CARVING DRILL" : "EDGEWORK / OPEN PRACTICE";
+  el("record").hidden = carveDrill !== null;
   ice = new IceGrid(params.rinkHalfLength, params.rinkHalfWidth);
   // Choreography's own PCS scoring (sim/pcs.ts) reads `ice.coverage()` at the
   // end of the routine — it must hold the SAME grid instance play actually
@@ -247,7 +254,7 @@ function start() {
   circuit = circuitMode ? new CircuitCourse() : null;
   floating = floatingMode ? new FloatingCourse(floatingBest()) : null; floatingSaved = false;
   lineRecorder = new LineRecorder();
-  ghost = tutorial ? tutorialGhost(tutorial.step, null, skater, ghostOn) : ghostOn ? new Ghost(skater) : null;
+  ghost = carveDrill ? null : tutorial ? tutorialGhost(tutorial.step, null, skater, ghostOn) : ghostOn ? new Ghost(skater) : null;
   el("overlay").hidden = true; el("pause").hidden = false;
   // A run's tick zero is the beat grid's phase origin (sim/music.ts): the
   // track restarts from its own zero at the same moment, so the two stay in
@@ -285,12 +292,17 @@ function finish() {
 }
 el("start").addEventListener("click", () => mode === "paused" && !playback?.done ? resume() : start());
 el("pause").addEventListener("click", pause);
-el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = setup === null; start(); });
-el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise=setup === null; start(); });
-el("circuit-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = true; cruise = setup === null; start(); });
-el("aurora-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; circuitMode = false; auroraMode = true; cruise = setup === null; start(); });
-el("floating-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; floatingMode = true; cruise = setup === null; start(); });
-el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = false; start(); });
+el("free").addEventListener("click", () => { carveMode = false; careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = setup === null; start(); });
+el("rookie").addEventListener("click", () => { carveMode = false; careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise=setup === null; start(); });
+el("circuit-mode").addEventListener("click", () => { carveMode = false; careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = true; cruise = setup === null; start(); });
+el("aurora-mode").addEventListener("click", () => { carveMode = false; careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; circuitMode = false; auroraMode = true; cruise = setup === null; start(); });
+el("floating-mode").addEventListener("click", () => { carveMode = false; careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; floatingMode = true; cruise = setup === null; start(); });
+el("timed").addEventListener("click", () => { carveMode = false; careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = false; start(); });
+el("carvefeel-drill").addEventListener("click", () => {
+  carveMode = true; careerMode = false; freeSkate = false; courseMode = false;
+  tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = false;
+  start();
+});
 const auroraRefSelect = el("aurora-reference-select") as HTMLSelectElement;
 AURORA_REFERENCE_LIBRARY.forEach((ref, idx) => {
   const opt = document.createElement("option"); opt.value = String(idx); opt.textContent = ref.name; auroraRefSelect.append(opt);
@@ -327,7 +339,7 @@ function renderCourses() {
 el("course-loop").addEventListener("click", () => startCourse(COURSES.find(c => c.id === "doubleloop") ?? null));
 el("course").addEventListener("click", () => startCourse(COURSES.find(c => c.id !== "paddles" && c.id !== "doubleloop" && setup !== null && c.setups.includes(setup)) ?? null));
 el("course-paddles").addEventListener("click", () => startCourse(COURSES.find(c => c.id === "paddles") ?? null));
-function startTutorial() { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = true; cruise = false; start(); }
+function startTutorial() { carveMode = false; careerMode = false; freeSkate = true; courseMode = false; tutorialMode = true; cruise = false; start(); }
 el("tutorial").addEventListener("click", () => startCourse(null));
 el("tutorial-skip").addEventListener("click", e => {
   (e.currentTarget as HTMLButtonElement).blur(); // Space is the push: it must not press this again.
@@ -430,7 +442,7 @@ el("save-replay").addEventListener("click", () => {
   try {
     if(file.size > MAX_REPLAY_BYTES) throw new Error("Replay exceeds the 64 MiB limit");
     const json = await file.text(), clip = parseReplay(json);
-    careerMode = false; courseMode = false; tutorialMode = false; start(); playback = new ReplayPlayer(clip); replayJson = json;
+    carveMode = false; careerMode = false; courseMode = false; tutorialMode = false; start(); playback = new ReplayPlayer(clip); replayJson = json;
     skater = playback.state; params = playback.params; freeSkate = true;
     scene.reset(skater); resumeAfterGuide = false; guide.close();
     replayNotice = `Playing ${file.name} · inputs locked`;
@@ -469,7 +481,7 @@ function draw(_now: number) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   scene.stepMotion = stepClipFrame(skater, !playback && choreography && !choreography.done ? choreography.current : null);
-  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !aurora && !circuit && !floating ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, !playback ? activeVenue() : null, !playback ? aurora : null, !playback ? circuit : null, !playback ? floating : null);
+  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate || carveDrill ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !aurora && !circuit && !floating ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, !playback ? activeVenue() : null, !playback ? aurora : null, !playback ? circuit : null, !playback ? carveDrill?.snapshot() ?? null : null, !playback ? floating : null);
   const note = el("ghost-note");
   note.hidden = !ghost || !!playback;
   if (ghost && !playback) {
@@ -544,6 +556,7 @@ function draw(_now: number) {
   drawCareer();
   drawTutorial();
   drawDrill();
+  drawCarveDrill();
 }
 function frame(now: number) {
   const elapsed = Math.min((now - (last || now)) / 1000, 0.1); last = now;
@@ -650,7 +663,7 @@ function frame(now: number) {
       }
       wasSpinning = spinning;
       if (sound) audio.onTick(input, events, skater);
-      practice.sample(skater, cantilever, SIM_DT);
+      if (!carveDrill) practice.sample(skater, cantilever, SIM_DT);
       if(freeSkate && !courseMode && !careerMode && !tutorial && !armDrill && !floating) {
         playground.sample(skater,SIM_DT);
         for (const reward of playground.rewards) scene.effects.reward(reward);
@@ -694,7 +707,11 @@ function frame(now: number) {
         scoredTick = skater.landed.tick; technical += scoreJump(tables, skater.landed)?.score ?? 0;
       }
       elapsedSkate += SIM_DT;
-      if (!freeSkate) {
+      if (carveDrill) {
+        carveDrill.sample(skater, SIM_DT);
+        if (carveDrill.done) finishCarveDrill();
+      }
+      if (!freeSkate && !carveDrill) {
         const target = run.target, previousScore = run.score;
         if (run.sample(skater, SIM_DT)) {
           flash = 1.2;
@@ -706,7 +723,7 @@ function frame(now: number) {
       comboFlash = Math.max(0, comboFlash - SIM_DT);
       traceBlades();
       accumulator -= SIM_DT;
-      if (!freeSkate && run.done) finish();
+      if (!freeSkate && !carveDrill && run.done) finish();
       if (choreography && !playback) {
         const previous = choreography.index;
         choreography.sample(skater, cantilever, SIM_DT, events);
@@ -815,7 +832,7 @@ function refreshCareer() {
     const button = makeButton(`skate-${i}`, !locked ? (career.medals[i] ? "Replay program →" : "Skate this program →")
       : i > career.medalCap ? "Complete the previous event to unlock"
       : career.lockReason(i), () => {
-      careerEvent = i; careerMode = true; courseMode = false; tutorialMode = false; freeSkate = true; cruise = true;
+      carveMode = false; careerEvent = i; careerMode = true; courseMode = false; tutorialMode = false; freeSkate = true; cruise = true;
       resumeAfterCareer = false; careerBoard.close(); start();
     }, locked);
     // The chapter's briefing, your past at this event, and the event's own past: open on the next event to skate.
@@ -834,7 +851,7 @@ function refreshCareer() {
     arms.append(row);
   });
   arms.append(makeButton("arm-drill", `Drill ${ARM_FOCUS[career.armFocus].title} · 45 seconds`, () => {
-    drillNext = true; careerMode = false; courseMode = false; tutorialMode = false; freeSkate = true; cruise = setup === null;
+    carveMode = false; drillNext = true; careerMode = false; courseMode = false; tutorialMode = false; freeSkate = true; cruise = setup === null;
     resumeAfterCareer = false; careerBoard.close(); start();
   }));
   const styles = el("career-style"); styles.replaceChildren();
@@ -900,6 +917,27 @@ function refreshCareer() {
     const after = Array.from(careerBoard.querySelectorAll<HTMLElement>("[data-focus]")).filter(n => !n.matches(":disabled") && n.getClientRects().length > 0);
     (after.find(n => n.dataset.focus === key) ?? after[Math.min(Math.max(at, 0), after.length - 1)])?.focus();
   }
+}
+function drawCarveDrill() {
+  if (!carveDrill || playback) return;
+  const d = carveDrill.snapshot(skater), feel = sensoryFeedback(skater, params);
+  setText("lesson-title", d.title);
+  setText("lesson-tip", d.hint);
+  setText("lesson-progress", `Stage ${d.stage + 1}/3 · RMS deviation ${d.rms.toFixed(2)} m`);
+  setText("time-label", "Drill time"); setText("time", d.seconds.toFixed(1));
+  setText("score", String(d.score)); setText("combo-label", "Stage"); setText("combo", `${d.stage + 1}/3`);
+  setText("hint", skater.fallen ? "Down on the ice — tap Space / A to get up" : "Trace the marked circles · LFO → RFO → LFO · P / Menu pauses");
+  // Sensory telemetry only drives the existing visual grip bar; the sim and controls never read it.
+  el("edge-fill").style.width = `${feel.gripHeadroom * 100}%`;
+  setText("edge-label", `GRIP ${Math.round(feel.gripHeadroom * 100)}% · ${feel.edgeState} edge${feel.chatter > 0.1 ? " · chatter: ease the lean" : ""}`);
+}
+function finishCarveDrill() {
+  if (!carveDrill) return;
+  mode = "done"; musicEl.pause();
+  el("title").textContent = CARVE_DRILL_TITLE;
+  el("description").textContent = carveDrillResult(carveDrill.snapshot());
+  el("help").hidden = true; el("start").textContent = "Try figure eight again →";
+  el("overlay").hidden = false; el("pause").hidden = true; el("start").focus();
 }
 function drawDrill() {
   if (!armDrill || playback) return;
