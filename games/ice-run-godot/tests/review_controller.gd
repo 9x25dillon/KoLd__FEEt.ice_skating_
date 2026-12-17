@@ -352,6 +352,12 @@ func group_scroll_restore() -> void:
 	var target = find_button(m.menu, "Elite paddles")
 	check("settings_page_built", target != null, "below-fold paddles toggle present")
 	if target == null:
+		var names := []
+		for c in m.menu.get_children():
+			if c is Button: names.append(str(c.text).substr(0,30))
+		# Intermittent in full parallel runs only (2026-12-17, not reproduced alone): say what the page held.
+		info("settings_page_buttons", "page=%s %s" % [str(m.current_page), str(names)])
+	if target == null:
 		await free_main(m)
 		return
 	target.grab_focus()

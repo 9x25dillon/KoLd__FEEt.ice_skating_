@@ -117,7 +117,8 @@ function infoLine(out, key) {
 
 let mainRun = null;
 function mainResult() {
-  mainRun ??= runHarness('main');
+  // REVIEW_DUMP=<file> keeps the whole harness output, for a failure that only shows in a full parallel run.
+  mainRun ??= runHarness('main').then(r => { if (process.env.REVIEW_DUMP) writeFileSync(process.env.REVIEW_DUMP, r.out); return r; });
   return mainRun;
 }
 
