@@ -738,21 +738,22 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	targets.clear()
 	target_materials.clear()
 	target_is_jump.clear()
-	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("floatingBeacons",[]) if mode == "floating" else []
+	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("floatingBeacons",[]) if mode == "floating" else catalog.get("carveCircles",[]) if mode == "carvefeel" else []
 	for p in points:
 		var node := MeshInstance3D.new()
 		var torus := TorusMesh.new()
-		var sized := mode == "circuit" or mode == "floating"
+		var sized := mode == "circuit" or mode == "floating" or mode == "carvefeel"
 		var rad := float(p.get("r",1.83)) if sized else 1.83
-		torus.inner_radius = rad - .16 if sized else 1.7
-		torus.outer_radius = rad
+		# The figure eight is a line to trace: a thin ring at the circle itself.
+		torus.inner_radius = rad - .06 if mode == "carvefeel" else rad - .16 if sized else 1.7
+		torus.outer_radius = rad + .06 if mode == "carvefeel" else rad
 		torus.rings = 32
 		torus.ring_segments = 8
 		node.mesh = torus
 		node.position = SimSpace.point(p.x,p.y,.04)
 		var kind := str(p.get("kind",""))
 		var is_jump := bool(p.get("jump",false)) or kind == "jump"
-		var base_col := Color("ffbe42") if is_jump else Color("3ef2ff") if mode == "circuit" else Color("ffb347") if mode == "floating" else Color("9fc7d5")
+		var base_col := Color("ffbe42") if is_jump else Color("3ef2ff") if mode == "circuit" else Color("ffb347") if mode == "floating" else Color("7fd3ff") if mode == "carvefeel" else Color("9fc7d5")
 		var target_material := mat(base_col,.1,.4,0.35)
 		node.material_override = target_material
 		markers.add_child(node)
@@ -848,6 +849,20 @@ func update_course(frame: Dictionary) -> void:
 			var deep := maxf(blade_edges[0], blade_edges[1])
 			var skid := maxf(blade_skids[0], blade_skids[1])
 			charge_sparks.emitting = not bool(s.get("fallen",false)) and spd > 2.2 and (deep > .28 or skid > .18)
+	# game/carvefeel.ts: the lobe being traced glows; the other waits faint.
+	if frame.mode == "carvefeel":
+		var cv = frame.get("carve")
+		var lobe := int(cv.get("lobe",0)) if cv is Dictionary else 0
+		for i in targets.size():
+			var on := i == lobe
+			targets[i].visible = true
+			targets[i].position.y = .02
+			var cm := target_materials[i]
+			cm.albedo_color = Color("7fd3ff") if on else Color("3d5a6a")
+			cm.emission = Color("7fd3ff")
+			cm.emission_energy_multiplier = 1.6 if on else .1
+			cm.emission_enabled = true
+		return
 	# game/floating.ts: the next beacon glows and bobs, reached ones go gold, the rest wait dim.
 	if frame.mode == "floating":
 		var fl = frame.get("floating")

@@ -3,18 +3,20 @@ import {mkdirSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:f
 import {resolve,join} from 'node:path';
 import {IceEngine} from './engine.mjs';
 const saveDir=resolve(process.argv[2]??'.');mkdirSync(saveDir,{recursive:true});
-const savePath=join(saveDir,'career-v1.json'),wardrobePath=join(saveDir,'wardrobe-v1.json'),studioPath=join(saveDir,'studio-v1.json'),boardPath=join(saveDir,'arcade-v1.json');
+const savePath=join(saveDir,'career-v1.json'),wardrobePath=join(saveDir,'wardrobe-v1.json'),studioPath=join(saveDir,'studio-v1.json'),boardPath=join(saveDir,'arcade-v1.json'),routerPath=join(saveDir,'router-v1.json');
 let saved=null;try{saved=readFileSync(savePath,'utf8');}catch{}
 let worn=null;try{worn=readFileSync(wardrobePath,'utf8');}catch{}
 let made=null;try{made=readFileSync(studioPath,'utf8');}catch{}
 let scores=null;try{scores=readFileSync(boardPath,'utf8');}catch{}
-const engine=new IceEngine(saved,worn,made,scores);
+let routed=null;try{routed=readFileSync(routerPath,'utf8');}catch{}
+const engine=new IceEngine(saved,worn,made,scores,routed);
 function keep(path,data){writeFileSync(path+'.tmp',data);renameSync(path+'.tmp',path);}
 function save(){
  const data=engine.career.serialize();if(data!==saved){keep(savePath,data);saved=data;}
  const wardrobe=engine.wardrobe.serialize();if(wardrobe!==worn){keep(wardrobePath,wardrobe);worn=wardrobe;}
  const studio=engine.studio.serialize();if(studio!==made){keep(studioPath,studio);made=studio;}
  const board=engine.board.serialize();if(board!==scores){keep(boardPath,board);scores=board;}
+ const router=engine.routerSerialize();if(router!==(routed??'{}')){keep(routerPath,router);routed=router;}
 }
 const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
 lines.on('line',line=>{
@@ -30,6 +32,7 @@ lines.on('line',line=>{
    case 'ghost':data=engine.setGhost(req.enabled);break;
    case 'commentary':engine.commentaryEnabled=Boolean(req.enabled);data=engine.snapshot();break;
    case 'auroraReference':data=engine.setAuroraReference(req.index);break;
+   case 'tierDecision':data=engine.tierDecision(req.options??{});break;
    case 'frame':data=engine.advance(req.controls,req.ticks,req.low);break;
    case 'train':engine.train(req.stat);data=engine.snapshot();break;
    case 'armFocus':engine.setArmFocus(req.focus);data=engine.snapshot();break;

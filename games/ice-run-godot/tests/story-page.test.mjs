@@ -2,6 +2,7 @@
 // The bridge's catalog and career snapshot, with a real history, drawn by scripts/main.gd's
 // story page in headless Godot (tests/review_controller.gd, REVIEW_MODE=story); and main.gd's
 // event briefing and result reading the bridge's memories, past, rolls and after-run lines.
+import {QUIET_PADS} from './quiet-pads.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
@@ -58,7 +59,7 @@ test('headless Godot draws the story page from the bridge: coach, lives, rivals,
   writeFileSync(path, JSON.stringify(await storyFixture()));
   const out = await new Promise((resolve, reject) => {
     const child = spawn(godot, ['--headless', '--path', root, '--script', 'res://tests/review_controller.gd'], {
-      env: {...process.env, REVIEW_MODE: 'story', REVIEW_STORY: path}, stdio: ['ignore', 'pipe', 'pipe'],
+      env: {...process.env, ...QUIET_PADS, REVIEW_MODE: 'story', REVIEW_STORY: path}, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let text = '';
     child.stdout.on('data', d => { text += d; });

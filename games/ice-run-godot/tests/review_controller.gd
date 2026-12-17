@@ -641,6 +641,54 @@ func group_tiers() -> void:
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(m.settings_path))
 	check("tiers_saved", saved is Dictionary and str(saved.get("tier","")) == "club", str(saved.get("tier","")) if saved is Dictionary else "no prefs")
 
+# The figure eight (game/carvefeel.ts) and the router's offer after it (game/tieroffer.ts): the HUD
+# counts the stages down, the arena draws the two circles and lights the lobe being traced, and the
+# result page offers every tier, recommended first; an answer goes to the bridge and the settings follow.
+func group_carvefeel() -> void:
+	var path := OS.get_environment("REVIEW_CARVE")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var ok: bool = data is Dictionary and data.has("catalog") and data.get("running",{}).get("carve") is Dictionary and data.get("offered",{}).get("result") is Dictionary
+	check("carve_fixture_loaded", ok, path)
+	if not ok:
+		return
+	var m = make_main()
+	m.settings_path = "user://review-carve-prefs.json"
+	init_ui(m)
+	m.catalog = data.catalog
+	var a = load("res://scripts/arena.gd").new()
+	get_root().add_child(a)
+	await process_frame
+	m.arena = a
+	m.deck = Node3D.new()
+	m.add_child(m.deck)
+	m.skater = Node3D.new()
+	m.deck.add_child(m.skater)
+	m.frame = data.running
+	m.update_hud()
+	check("carve_hud", str(m.coach_progress.text).begins_with("Stage 1 / 3   ·   LFO") and str(m.hud_time.text).ends_with("s left"), "%s | %s" % [m.coach_progress.text, m.hud_time.text])
+	a.set_course("carvefeel", data.catalog)
+	a.update_course(data.running)
+	var lit := []
+	for mat in a.target_materials: lit.append(mat.emission_energy_multiplier)
+	check("carve_circles", a.targets.size() == 2 and lit.size() == 2 and lit[0] > lit[1], "%d rings, glow %s" % [a.targets.size(), str(lit)])
+	m.active_mode = "carvefeel"
+	m.frame = data.offered
+	m.tier_choice = ""
+	m.assistance = .75
+	m.show_page("result")
+	await process_frame
+	var names := []
+	for c in m.menu.get_children():
+		if c is Button: names.append(str(c.text))
+	check("carve_offer_buttons", names.slice(0, 3) == ["Skate as Club (recommended)", "Novice", "Senior"] and not names.any(func(n): return n.begins_with("Continue your career")), str(names))
+	var fake = FakeLink.new()
+	m.link = fake
+	menu_button(m, "Senior").pressed.emit()
+	await process_frame
+	check("carve_answer_sent", fake.sent.size() == 1 and fake.sent[0][0] == "tierDecision" and str(fake.sent[0][1].options.chosen) == "senior", str(fake.sent))
+	check("carve_settings_follow", m.tier_choice == "senior" and absf(m.assistance - .5) < 1e-6, "%s %.2f" % [m.tier_choice, m.assistance])
+	m.link = null
+
 func group_floating_rink() -> void:
 	var path := OS.get_environment("REVIEW_FLOATING")
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -774,5 +822,7 @@ func _run() -> void:
 		await group_floating_rink()
 	elif mode == "tiers":
 		await group_tiers()
+	elif mode == "carvefeel":
+		await group_carvefeel()
 	print("SUMMARY checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
