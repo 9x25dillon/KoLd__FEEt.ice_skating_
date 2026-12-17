@@ -659,6 +659,24 @@ export interface Params {
   /** m, half the rink's length (along x) and width (along y). */
   rinkHalfLength: number;
   rinkHalfWidth: number;
+  /**
+   * rad: a floating rink's tilt (the owner, 2026-12-16: "a floating ice rink
+   * that slowly shifts and sways beneath the skater like a spinning top").
+   * The sheet is a plane tipped by this angle whose low side goes round the
+   * compass once every `rinkTiltPeriod` (a top's precession), the angle itself
+   * swelling and easing by `rinkTiltNod` of itself every `rinkTiltNodPeriod`
+   * (its nutation). Gravity along the ice is g sin(tilt) toward the low side
+   * (sim/blade.ts `rinkTiltAccel`), applied like the relief: along the travel
+   * only, and only with speed. 0 in every preset, and the solver then skips
+   * it. Set by game/floating.ts; every value there is AUTHORED (L3).
+   */
+  rinkTilt: number;
+  /** s: one turn of the low side round the compass. */
+  rinkTiltPeriod: number;
+  /** Share of rinkTilt the angle swells and eases by, 0..<1. */
+  rinkTiltNod: number;
+  /** s: one swell-and-ease of the angle. */
+  rinkTiltNodPeriod: number;
 
   // ── ice wear ──────────────────────────────────────────────────────────────
   // sim/ice.ts, design-bible.md §3.2: a grid over the rink storing damage and
@@ -1284,6 +1302,10 @@ export const DEFAULT_PARAMS: Params = {
   rinkRelief: 0,
   rinkHalfLength: 30,        // a 60 x 30 m sheet
   rinkHalfWidth: 15,
+  rinkTilt: 0,
+  rinkTiltPeriod: 60,
+  rinkTiltNod: 0,
+  rinkTiltNodPeriod: 15,
 
   iceGridMode: 0,
   iceDamagePerPass: 0.004,   // ~250 passes over one cell to fully chew it
@@ -1459,6 +1481,12 @@ export function validate(p: Params): string[] {
     errs.push("crossoverLean is below flatThreshold, so a push on a flat blade would count as a crossover");
   if (Math.abs(p.rinkRelief) > 0.05)
     errs.push("rinkRelief is over 5 cm: that is not a rink's shape, it is a hill");
+  if (!(p.rinkTilt >= 0 && p.rinkTilt <= 0.1))
+    errs.push("rinkTilt must be 0..0.1 rad (under 6°): past that the sheet is a ramp");
+  if (!(p.rinkTiltPeriod > 0) || !(p.rinkTiltNodPeriod > 0))
+    errs.push("rinkTiltPeriod and rinkTiltNodPeriod must be positive seconds");
+  if (!(p.rinkTiltNod >= 0 && p.rinkTiltNod < 1))
+    errs.push("rinkTiltNod must be 0..<1, a share of rinkTilt");
   if (p.rinkHalfLength <= 0 || p.rinkHalfWidth <= 0)
     errs.push("rinkHalfLength and rinkHalfWidth must be positive");
   if (p.internalMax > 2.0 && p.internalRateGain <= 0)

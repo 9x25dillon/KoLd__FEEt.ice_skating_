@@ -17,6 +17,8 @@ import type { Playground } from "./playground.ts";
 import { ROOKIE_GATES } from "./rookie.ts";
 import type { TutorialTarget } from "./tutorial.ts";
 import type { RookieCourse } from "./rookie.ts";
+import { BEACONS, REACH, FLOATING_TILT } from "./floating.ts";
+import type { FloatingCourse } from "./floating.ts";
 import { Camera, VIEW } from "../app/camera.ts";
 import type { Ghost } from "./ghost.ts";
 import type { Stone } from "./venues.ts";
@@ -54,7 +56,7 @@ export class SkateScene {
     trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null,
     ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null,
     venue: { tarn?: boolean; circuit?: boolean; stones?: readonly Stone[] } | null = null,
-    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null) {
+    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null, floating: FloatingCourse | null = null) {
     const isTarn = Boolean(venue?.tarn);
     const isCircuit = Boolean(venue?.circuit || circuit);
     const isAurora = Boolean(aurora);
@@ -66,7 +68,10 @@ export class SkateScene {
     const cx = cam.cx, cy = cam.cy;
     const project = (v: V3): [number, number] => cam.project(v.x,v.y,v.z);
     const ice = ctx.createLinearGradient(0, 0, 0, h);
-    if (isAurora) {
+    if (floating) {
+      // The floating rink hangs in a dusk void: nothing below the sheet but its shadow.
+      ice.addColorStop(0, "#0b1020"); ice.addColorStop(0.6, "#1c2944"); ice.addColorStop(1, "#27375a");
+    } else if (isAurora) {
       ice.addColorStop(0, "#050b19"); ice.addColorStop(0.45, "#0d2438"); ice.addColorStop(1, "#0b1a2d");
     } else if (isCircuit) {
       ice.addColorStop(0, "#030d0b"); ice.addColorStop(0.55, "#092720"); ice.addColorStop(1, "#041411");
@@ -100,6 +105,12 @@ export class SkateScene {
       ctx.restore();
     }
     ctx.save(); ctx.transform(...matrix);
+    if (floating) {
+      // Its shadow on the void slides toward the low side as the sheet tips and swells.
+      const k = 120 * floating.angle;
+      ctx.fillStyle = "#00000066"; ctx.beginPath();
+      ctx.roundRect(-32 + Math.cos(floating.downhill) * k, -14 + Math.sin(floating.downhill) * k + 2.5, 64, 64, 12); ctx.fill();
+    }
     // A dark apron (or snowbank on the alpine tarn) frames the sheet; all surface details stay in world space.
     ctx.beginPath(); ctx.roundRect(-32, -14, 64, 64, 12);
     ctx.fillStyle = isCircuit ? "#0b221a" : isAurora ? "#101b32" : isTarn ? "#d8d3cc" : "#45566f"; ctx.fill();
@@ -180,6 +191,28 @@ export class SkateScene {
     ctx.strokeStyle = isTarn ? "#e7c59d77" : "#526c8866"; ctx.lineWidth = 0.45;
     ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.stroke();
     ctx.strokeStyle = isTarn ? "#f3ebe2" : "#f9ffff"; ctx.lineWidth = 0.15; ctx.stroke();
+    if (floating) {
+      // Downhill darkens the sheet, more as the tilt swells (sim/blade.ts rinkTiltAt).
+      const dx = Math.cos(floating.downhill), dy = Math.sin(floating.downhill);
+      const depth = Math.min(1, floating.angle / (FLOATING_TILT.rinkTilt * (1 + FLOATING_TILT.rinkTiltNod)));
+      ctx.save(); ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.clip();
+      const slope = ctx.createLinearGradient(-dx * 28, 18 - dy * 28, dx * 28, 18 + dy * 28);
+      slope.addColorStop(0, "#ffffff00"); slope.addColorStop(1, `rgba(20,34,84,${(.45 * depth).toFixed(3)})`);
+      ctx.fillStyle = slope; ctx.fillRect(-28, -10, 56, 56); ctx.restore();
+      BEACONS.forEach((b, i) => {
+        const now = i === floating.index, done = i < floating.index;
+        const r = now ? REACH + Math.sin(s.tick * .05) * .3 : REACH * .6;
+        ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = done ? "#8fd6b844" : now ? "#ffd27a40" : "#ffffff10"; ctx.fill();
+        ctx.strokeStyle = done ? "#8fd6b8" : now ? "#ffc85a" : "#ffffff40"; ctx.lineWidth = now ? .12 : .05; ctx.stroke();
+      });
+      // The way down, from the skater: longer as the tilt swells.
+      const len = 1.4 + 2.4 * depth, ax = s.pos.x + dx * len, ay = s.pos.y + dy * len;
+      ctx.beginPath(); ctx.moveTo(s.pos.x, s.pos.y); ctx.lineTo(ax, ay);
+      ctx.moveTo(ax, ay); ctx.lineTo(ax - dx * .6 + dy * .35, ay - dy * .6 - dx * .35);
+      ctx.moveTo(ax, ay); ctx.lineTo(ax - dx * .6 - dy * .35, ay - dy * .6 + dx * .35);
+      ctx.strokeStyle = "#7fb4ffcc"; ctx.lineWidth = .1; ctx.stroke();
+    }
     if(rookie) {
       ctx.beginPath();ctx.arc(0,18,18,-Math.PI/2,Math.PI/6);ctx.strokeStyle="#9f7acc20";ctx.lineWidth=7.2;ctx.stroke();
       ctx.setLineDash([.4,.6]);ctx.strokeStyle="#85659a88";ctx.lineWidth=.045;ctx.stroke();ctx.setLineDash([]);

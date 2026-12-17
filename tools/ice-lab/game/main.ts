@@ -13,6 +13,8 @@ import { createState, step } from "../sim/solver.ts";
 import { SIM_DT } from "../sim/params.ts";
 import { Pad } from "../app/pad.ts";
 import { MenuInput, navigateMenu } from "./menu.ts";
+// The story that remembers (owner, 2026-12-16): history.ts + lore.ts, in words chosen by storyview.ts.
+import { eventStory, resultStory, storySoFar } from "./storyview.ts";
 import { newSchemeState, SCHEME } from "../app/schemes.ts";
 import type { GameScheme as Scheme } from "./controls.ts";
 import { FULL_SCHEME, ACTIONS, bindingLabel, loadControllerProfile, digStatus } from "./full-controls.ts";
@@ -30,6 +32,8 @@ import { Practice, LESSONS } from "./practice.ts";
 import { BeginnerCoach, BEGINNER_PARAMS } from "./beginner.ts";
 import { Playground } from "./playground.ts";
 import { RookieCourse } from "./rookie.ts";
+// The floating rink (owner, 2026-12-16): a tilting sheet to learn to read the ice on.
+import { FloatingCourse, floatingParams, FLOATING_BEST_KEY } from "./floating.ts";
 import { Tutorial, STAGES, STEPS, tutorialGhost, entryState, entryOnBeat } from "./tutorial.ts";
 import { SteadyHand, steadyDefault, steadyStrength, isSteadyLevel } from "./steady.ts";
 import type { SteadyLevel } from "./steady.ts";
@@ -52,6 +56,8 @@ try { career = CareerState.restore(localStorage.getItem("edgework-career-v1")); 
 let courseMode = false, rookie: RookieCourse | null = null;
 let auroraMode = false, aurora: AuroraCourse | null = null, auroraRefIdx = -1;
 let circuitMode = false, circuit: CircuitCourse | null = null;
+let floatingMode = false, floating: FloatingCourse | null = null, floatingSaved = false;
+const floatingBest = (): number | null => { try { const v = Number(localStorage.getItem(FLOATING_BEST_KEY)); return v > 0 ? v : null; } catch { return null; } };
 let lineRecorder = new LineRecorder();
 /** The Tutorial (game/tutorial.ts): balance, edges, travel, scrape & dig, air. */
 let rustGate = new RustGate({ toe: 0, edge: 0 });
@@ -207,7 +213,10 @@ function start() {
   if (careerMode && career.activeStyle) params = styleParams(params, career.activeStyle, career.styleMastery[career.style] ?? 0);
   // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial (the owner, 2026-11-27).
   params = { ...params, boardsAssistMode: beginner || tutorialMode ? 1 : 0 };
-  el("result-standings").hidden = true;
+  // Only the floating rink tilts: a career run or the tutorial always skates a level sheet.
+  if (careerMode || tutorialMode) floatingMode = false;
+  if (floatingMode) params = floatingParams(params);
+  el("result-standings").hidden = true; el("result-story").hidden = true;
   fallWatch = careerMode || armDrill ? new FallWatch() : null; newInjuries = [];
   applyTrack(params);
   document.body.dataset.career = String(careerMode);
@@ -236,6 +245,7 @@ function start() {
   practice = new Practice(); scene.reset(skater);
   aurora = auroraMode ? new AuroraCourse(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null) : null;
   circuit = circuitMode ? new CircuitCourse() : null;
+  floating = floatingMode ? new FloatingCourse(floatingBest()) : null; floatingSaved = false;
   lineRecorder = new LineRecorder();
   ghost = tutorial ? tutorialGhost(tutorial.step, null, skater, ghostOn) : ghostOn ? new Ghost(skater) : null;
   el("overlay").hidden = true; el("pause").hidden = false;
@@ -275,11 +285,12 @@ function finish() {
 }
 el("start").addEventListener("click", () => mode === "paused" && !playback?.done ? resume() : start());
 el("pause").addEventListener("click", pause);
-el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; cruise = setup === null; start(); });
-el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; auroraMode = false; circuitMode = false; cruise=setup === null; start(); });
-el("circuit-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = true; cruise = setup === null; start(); });
-el("aurora-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; circuitMode = false; auroraMode = true; cruise = setup === null; start(); });
-el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; cruise = false; start(); });
+el("free").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = setup === null; start(); });
+el("rookie").addEventListener("click", () => { careerMode=false; freeSkate=true; courseMode=true; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise=setup === null; start(); });
+el("circuit-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = true; cruise = setup === null; start(); });
+el("aurora-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; floatingMode = false; circuitMode = false; auroraMode = true; cruise = setup === null; start(); });
+el("floating-mode").addEventListener("click", () => { careerMode = false; freeSkate = true; courseMode = false; tutorialMode = false; auroraMode = false; circuitMode = false; floatingMode = true; cruise = setup === null; start(); });
+el("timed").addEventListener("click", () => { careerMode = false; freeSkate = false; courseMode = false; tutorialMode = false; floatingMode = false; auroraMode = false; circuitMode = false; cruise = false; start(); });
 const auroraRefSelect = el("aurora-reference-select") as HTMLSelectElement;
 AURORA_REFERENCE_LIBRARY.forEach((ref, idx) => {
   const opt = document.createElement("option"); opt.value = String(idx); opt.textContent = ref.name; auroraRefSelect.append(opt);
@@ -458,7 +469,7 @@ function draw(_now: number) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   scene.stepMotion = stepClipFrame(skater, !playback && choreography && !choreography.done ? choreography.current : null);
-  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !aurora && !circuit ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, !playback ? activeVenue() : null, !playback ? aurora : null, !playback ? circuit : null);
+  scene.draw(ctx, width, height, skater, params, trail, cantilever, freeSkate ? null : run.collected % 12, freeSkate && !playback && !courseMode && !careerMode && !tutorial && !armDrill && !aurora && !circuit && !floating ? playground : null, !playback ? rookie : null, playback ? null : ghost, tutorial && !playback ? { targets: tutorial.targets, next: tutorial.target } : null, !playback ? activeVenue() : null, !playback ? aurora : null, !playback ? circuit : null, !playback ? floating : null);
   const note = el("ghost-note");
   note.hidden = !ghost || !!playback;
   if (ghost && !playback) {
@@ -505,9 +516,9 @@ function draw(_now: number) {
   (el("trick") as HTMLButtonElement).disabled=!beginner || !!playback || mode!=="playing" || speed<2.5 || skater.fallen || skater.jump.phase!==JUMP_PHASE.None;
   el("trick").textContent=beginner ? speed<2.5 ? "Build speed to spin jump" : "J · Launch a spin jump" : "Simulation · manual jumps";
   const next = practice.next;
-  el("lesson-title").textContent = rookie && !playback ? rookie.title : beginner && freeSkate ? "Stay up. Get fast. Send it." : freeSkate ? next < 0 ? "You have the moves." : LESSONS[next][0] : "Chase the gold lights";
-  el("lesson-tip").textContent = rookie && !playback ? rookie.hint : beginner && freeSkate && scheme !== FULL_SCHEME ? "A / D or left stick to carve; Space / A to push. J / D-pad up launches a coached spin jump; Y holds a spin. Collect snowflakes and bump pucks into gold circles." : freeSkate ? next < 0 ? "Try linking back crossovers, a jump and a spin. Make it your own." : LESSONS[next][1] : "Start turning before each light. Keep pickups within 8 seconds to build your chain.";
-  el("lesson-progress").textContent = rookie && !playback ? `${rookie.index}/8 gates · ${rookie.cleared} clean` : freeSkate ? practice.done.map(v => v ? "●" : "○").join("  ") : "90 SECOND TIME ATTACK";
+  el("lesson-title").textContent = floating && !playback ? floating.title : rookie && !playback ? rookie.title : beginner && freeSkate ? "Stay up. Get fast. Send it." : freeSkate ? next < 0 ? "You have the moves." : LESSONS[next][0] : "Chase the gold lights";
+  el("lesson-tip").textContent = floating && !playback ? floating.hint : rookie && !playback ? rookie.hint : beginner && freeSkate && scheme !== FULL_SCHEME ? "A / D or left stick to carve; Space / A to push. J / D-pad up launches a coached spin jump; Y holds a spin. Collect snowflakes and bump pucks into gold circles." : freeSkate ? next < 0 ? "Try linking back crossovers, a jump and a spin. Make it your own." : LESSONS[next][1] : "Start turning before each light. Keep pickups within 8 seconds to build your chain.";
+  el("lesson-progress").textContent = floating && !playback ? `${floating.index}/8 beacons · ${floating.elapsed.toFixed(1)} s` : rookie && !playback ? `${rookie.index}/8 gates · ${rookie.cleared} clean` : freeSkate ? practice.done.map(v => v ? "●" : "○").join("  ") : "90 SECOND TIME ATTACK";
   el("charge").style.width = `${skater.knee * 100}%`;
   el("charge-label").textContent = skater.jump.phase === JUMP_PHASE.Load ? skater.jump.t < 0.18 ? "Loading…" : skater.jump.t < 0.6 ? "Release to jump" : "Load held too long" : "Knee pressure";
   const backward = skater.vel.x * skater.heading.x + skater.vel.y * skater.heading.y < -0.1;
@@ -640,11 +651,19 @@ function frame(now: number) {
       wasSpinning = spinning;
       if (sound) audio.onTick(input, events, skater);
       practice.sample(skater, cantilever, SIM_DT);
-      if(freeSkate && !courseMode && !careerMode && !tutorial && !armDrill) {
+      if(freeSkate && !courseMode && !careerMode && !tutorial && !armDrill && !floating) {
         playground.sample(skater,SIM_DT);
         for (const reward of playground.rewards) scene.effects.reward(reward);
       }
       rookie?.sample(skater,SIM_DT);
+      if (floating && !playback) {
+        floating.sample(skater, SIM_DT, params);
+        if (floating.done && !floatingSaved) {
+          floatingSaved = true;
+          const best = floatingBest();
+          if (best === null || floating.elapsed < best) try { localStorage.setItem(FLOATING_BEST_KEY, floating.elapsed.toFixed(2)); } catch { /* Storage is optional. */ }
+        }
+      }
       if (tutorial && !playback) {
         // It only watches: the pass conditions read the solver's state, nothing else.
         const at = tutorial.step;
@@ -799,7 +818,11 @@ function refreshCareer() {
       careerEvent = i; careerMode = true; courseMode = false; tutorialMode = false; freeSkate = true; cruise = true;
       resumeAfterCareer = false; careerBoard.close(); start();
     }, locked);
-    card.append(title, details, routine, button, planPanel(i)); events.append(card);
+    // The chapter's briefing, your past at this event, and the event's own past: open on the next event to skate.
+    const story = document.createElement("details"); story.className = "career-story"; story.open = i === career.unlocked;
+    const storySummary = document.createElement("summary"); storySummary.textContent = "The story";
+    story.append(storySummary, ...eventStory(career, i).map(line => makeText("p", line)));
+    card.append(title, details, routine, story, button, planPanel(i)); events.append(card);
   });
   const arms = el("career-arms"); arms.replaceChildren();
   ARM_FOCUS.forEach((tier, i) => {
@@ -866,6 +889,10 @@ function refreshCareer() {
       () => { career.rest(region.id); saveCareer(); refreshCareer(); }, career.weeks < 1 || wear <= 0), makeText("p", region.blurb));
     body.append(row);
   }
+  el("career-story").replaceChildren(...storySoFar(career).flatMap(block => {
+    const heading = document.createElement("h4"); heading.textContent = block.heading;
+    return [heading, ...block.lines.map(line => makeText("p", line))];
+  }));
   el("career-season").replaceChildren(standingsTable(seasonTable(career.best, seasonOf(career.unlocked)), (row: { points: number }) => String(row.points), "Points"));
   el("career-save").textContent = `${career.weeks} training weeks left. ${saveNotice}`;
 
@@ -929,7 +956,7 @@ function drawCareer() {
 function finishCareer() {
   if (!choreography) return;
   mode = "done"; musicEl.pause();
-  const c = choreography, xp = career.award(c); saveCareer();
+  const c = choreography, lastOuting = career.history.at(-1), xp = career.award(c); saveCareer();
   el("title").textContent = c.complete ? `${MEDALS[c.medal]} on ice.` : "One more rehearsal.";
   const next = seasonEnds(careerEvent) && careerEvent < CAREER_EVENTS.length - 1 ? `Season ${seasonOf(careerEvent)} complete! Season ${seasonOf(careerEvent + 1)} opens with ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.`
     : careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
@@ -939,6 +966,10 @@ function finishCareer() {
   // sim/sheet.ts's protocol: jump elements as called (a repeat marked *), then the segment total.
   const sheet = c.sheet ? ` · Jumps ${c.sheet.lines.join(", ") || "none"} · TES ${c.technicalScore.toFixed(2)}${pcs} · −${c.deductions.toFixed(2)} falls · Total ${c.segmentScore.toFixed(2)}` : pcs;
   el("description").textContent = `${c.index}/${c.event.routine.length} elements · ${c.falls} falls · +${xp} XP${sheet}. ${c.complete ? next : `Time ran out at ${ELEMENTS[c.current].title}. Follow the moves in order and try again.`}${bodyNote()} ${saveNotice}`;
+  // The chapter's ending, then what the history makes of this run (a best, a comeback, a first time ahead).
+  const told = resultStory(career, careerEvent, c.medal, c.complete, career.history.at(-1) !== lastOuting);
+  el("result-story").hidden = told.length === 0;
+  el("result-story").replaceChildren(...told.map(line => makeText("p", line)));
   const field = el("result-standings");
   field.hidden = !c.complete;
   if (c.complete) field.replaceChildren(standingsTable(standings(careerEvent, c.segmentScore), (row: { score: number }) => row.score.toFixed(2), "Score"));

@@ -97,6 +97,23 @@ export function skidOnsetSpeed(tilt: number, rhoEff: number, p: Params): number 
 }
 
 /**
+ * A floating rink's tilt at time t, s (Params `rinkTilt`): the angle now and
+ * the compass direction of the low side, rad. The low side turns at constant
+ * rate (precession); the angle swells and eases about rinkTilt (nutation).
+ */
+export function rinkTiltAt(t: number, p: Params): { angle: number; downhill: number } {
+  const angle = p.rinkTilt * (1 + p.rinkTiltNod * sin(2 * Math.PI * t / p.rinkTiltNodPeriod));
+  return { angle, downhill: 2 * Math.PI * t / p.rinkTiltPeriod };
+}
+
+/** The tilt's pull along the ice, m/s^2, world frame: g sin(angle) toward the low side. */
+export function rinkTiltAccel(t: number, p: Params): Vec2 {
+  const { angle, downhill } = rinkTiltAt(t, p);
+  const a = p.gravity * sin(angle);
+  return v2(a * cos(downhill), a * sin(downhill));
+}
+
+/**
  * The pull of the rink's shape along the ice, m/s^2, world frame.
  *
  *   h = relief (1 - (x/a)^2 - (y/b)^2),   a = -g grad h = 2 g relief (x/a^2, y/b^2)
