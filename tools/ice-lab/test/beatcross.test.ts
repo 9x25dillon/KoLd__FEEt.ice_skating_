@@ -27,8 +27,9 @@ import { defaultControllerProfile } from "../game/full-controls.ts";
 import type { GameControlState } from "../game/full-controls.ts";
 import { newSchemeState } from "../app/schemes.ts";
 import type { Controls, ControllerHardware } from "../app/pad.ts";
-import { runOffset } from "../bench/beatcross.ts";
+import { runOffset, runHoldSuppressOffset } from "../bench/beatcross.ts";
 import { BASELINE } from "../jpse/baseline.ts";
+import { HOLD_SUPPRESS_ENTRANCE, HOLD_SUPPRESS_ROBUST_ENTRANCE } from "../jpse/hold-suppress.ts";
 
 const off = (): Params => setupParams(BASELINE.setup);
 const on = (): Params => ({ ...off(), beatCrossoverHoldSuppress: 1 });
@@ -107,4 +108,72 @@ test("on: the hold keeps the load one-footed with no crossovers, and the entranc
 test("the sweep is deterministic: the same offset twice is the same run, digest and all", () => {
   assert.deepEqual(runOffset(5, off()), runOffset(5, off()));
   assert.deepEqual(runOffset(5, on()), runOffset(5, on()));
+});
+
+// ── the re-searched entrances (brief qwen-entrance, owner go-ahead 2026-12-17) ──
+// The 2026-12-17 re-run of HOLD_SUPPRESS_GRID on main c5b01b9: 1296 candidates,
+// 43 accepted and all 43 clean doubles, 10/10 repeat digests identical. The §1-nearest
+// is HOLD_SUPPRESS_ENTRANCE (#237); sweeping all 43 doubles across the beat
+// (bench/beatcross.ts --doubles-sweep) tops out at 45/57 with HOLD_SUPPRESS_ROBUST_ENTRANCE
+// (#892), and a guarded long-hold extension (HOLD_SUPPRESS_GRID_LONG) found nothing
+// better — holds past 120 ticks lose the takeoff. Owner decision 2026-12-17: pin both;
+// later the same day (after 928117e) the owner chose the robust entrance as the one the
+// option ships with. The shipped default stays 0. The counts
+// below are the measured sweeps (docs/beatcross-2026-11.md, 2026-12-17 section).
+
+test("on, offset 0: the §1-nearest entrance stands a clean 2Lo, digest pinned", () => {
+  const r = runHoldSuppressOffset(0, on());
+  assert.equal(r.verified, true);
+  assert.equal(r.completed, true);
+  assert.equal(r.revolutions, 2);
+  assert.equal(r.rotationCall, "clean");
+  assert.equal(r.digest, 2740349028);
+  assert.equal(r.shareAtLoadStart, 1);
+  assert.equal(r.shareAtBladeOff, 1);
+  assert.ok(Math.abs(r.takeoffL - 25.25) < 0.05, `L ${r.takeoffL.toFixed(3)}`);
+  const holdAt = HOLD_SUPPRESS_ENTRANCE.glideTicks + HOLD_SUPPRESS_ENTRANCE.pushCount * HOLD_SUPPRESS_ENTRANCE.pushEvery;
+  assert.ok(r.crossoverTicks.filter((t) => t < r.loadStartTick).every((t) => t < holdAt), "crossovers only in the released glide");
+});
+
+test("on: the §1-nearest entrance stands 3 of 57 load phases — the option stays music-dependent", () => {
+  const rs = Array.from({ length: 57 }, (_, k) => runHoldSuppressOffset(k, on()));
+  assert.equal(rs.filter((r) => r.completed).length, 3);
+  assert.ok(rs.every((r) => r.verified));
+  // 52 offsets fall in the entrance before the load starts (share -1 there); every
+  // load that does start is one-footed — the guard held (measured 2026-12-17).
+  assert.ok(rs.filter((r) => r.loadStartTick >= 0).every((r) => r.shareAtLoadStart === 1));
+});
+
+test("off, offset 0: the §1-nearest entrance falls in the load (it rode the crossovers)", () => {
+  const r = runHoldSuppressOffset(0, off());
+  assert.equal(r.outcome, "fell-entry");
+  assert.equal(r.fallReason, "LEAN EXCEEDED");
+});
+
+test("on, offset 0: the beat-robust entrance stands a clean 2Lo, digest pinned", () => {
+  const r = runHoldSuppressOffset(0, on(), HOLD_SUPPRESS_ROBUST_ENTRANCE);
+  assert.equal(r.verified, true);
+  assert.equal(r.completed, true);
+  assert.equal(r.revolutions, 2);
+  assert.equal(r.rotationCall, "clean");
+  assert.equal(r.digest, 3368087667);
+  assert.equal(r.shareAtLoadStart, 1);
+  assert.ok(Math.abs(r.takeoffL - 22.08) < 0.05, `L ${r.takeoffL.toFixed(3)}`);
+});
+
+test("on: the beat-robust entrance stands 45 of 57 load phases — most of the option's point", () => {
+  const rs = Array.from({ length: 57 }, (_, k) => runHoldSuppressOffset(k, on(), HOLD_SUPPRESS_ROBUST_ENTRANCE));
+  assert.equal(rs.filter((r) => r.completed).length, 45);
+  assert.ok(rs.every((r) => r.verified));
+});
+
+test("off: the beat-robust entrance stands 3 of 57 — it is an entrance for the option on", () => {
+  const rs = Array.from({ length: 57 }, (_, k) => runHoldSuppressOffset(k, off(), HOLD_SUPPRESS_ROBUST_ENTRANCE));
+  assert.equal(rs.filter((r) => r.completed).length, 3);
+  assert.ok(rs.every((r) => r.verified));
+});
+
+test("the hold-suppress sweeps are deterministic, digest and all", () => {
+  assert.deepEqual(runHoldSuppressOffset(7, on()), runHoldSuppressOffset(7, on()));
+  assert.deepEqual(runHoldSuppressOffset(7, on(), HOLD_SUPPRESS_ROBUST_ENTRANCE), runHoldSuppressOffset(7, on(), HOLD_SUPPRESS_ROBUST_ENTRANCE));
 });
