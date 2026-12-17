@@ -1428,7 +1428,7 @@ void AIceRink::SetSpecialVenue(const TSharedPtr<FJsonObject>& Venue, const TShar
 			Dress(GSize(D.Size() * .86, .08, .16), Mid + FVector(0, 0, .45 * Cm), Yaw, (I % 2 == 0) ? CyanMat : VioletMat);
 		}
 
-		// 24 obsidian GPU/TPU server monoliths ringing the soundstage (seed 9201).
+		// 24 obsidian accelerator server monoliths ringing the soundstage (seed 9201).
 		FRandomStream AiRng(9201);
 		for (int32 I = 0; I < 24; ++I)
 		{
@@ -1485,7 +1485,7 @@ void AIceRink::SetSpecialVenue(const TSharedPtr<FJsonObject>& Venue, const TShar
 			}
 		}
 
-		// Three glowing AI Tensor Core / Attention Beacon / Mainframe monoliths at Venue.stones.
+		// Three glowing Attention Core / Attention Beacon / Mainframe monoliths at Venue.stones.
 		if (bHasStones)
 		{
 			FProcBuild BeaconHalos;

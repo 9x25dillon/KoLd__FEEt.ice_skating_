@@ -20,7 +20,7 @@ All numeric geometry, lighting, shader, and acoustic values below are **AUTHORED
    - Playable in Free Skate in both Godot (`main.gd`) and Unreal 5.8 (`IceRunMenus.cpp`, `IceRunModes.cpp`).
 
 3. **AI on Ice Special (`"ai-on-ice"`, `aiSpecial: true`)**
-   - Prime-time "AI on Ice" TV broadcast spectacular: deep obsidian-indigo neural token-grid & concentric attention-ring mirror ice (`ai_mode` in `ice.gdshader`, outside `river_mode`), 24 matte-obsidian GPU/TPU server monolith towers with cyan/violet/gold LED strips (seed `9201`), north broadcast proscenium stage arch with `"AI ON ICE · LIVE SPECIAL"` 3D marquee (`AiMarquee` in Godot), suspended overhead 3D neural-network attention rings + 28 glowing neural token nodes, and 3 glowing Tensor Core / Attention Beacon / Mainframe Monolith set pieces (`(-10.0, 17)`, `(10.5, 19)`, `(-0.5, 34.5)`).
+   - Prime-time "AI on Ice" TV broadcast spectacular: deep obsidian-indigo neural token-grid & concentric attention-ring mirror ice (`ai_mode` in `ice.gdshader`, outside `river_mode`), 24 matte-obsidian accelerator server monolith towers with cyan/violet/gold LED strips (seed `9201`), north broadcast proscenium stage arch with `"AI ON ICE · LIVE SPECIAL"` 3D marquee (`AiMarquee` in Godot), suspended overhead 3D neural-network attention rings + 28 glowing neural token nodes, and 3 glowing Attention Core / Attention Beacon / Mainframe Monolith set pieces (`(-10.0, 17)`, `(10.5, 19)`, `(-0.5, 34.5)`).
    - Shared acoustic profile (`reverbTailSec: 2.35`, `reverbWet: 0.34`, `homeWarmth: 0.55`), Unreal neural harmonic chord shimmer (`VKind == 8`), and `"ai-special"` SVG line-poster theme.
    - Playable in Free Skate in both Godot (`main.gd`) and Unreal 5.8 (`IceRunMenus.cpp`, `IceRunModes.cpp`).
 

@@ -3016,7 +3016,7 @@ func add_ai_ring(rack: Material, cyan: Material, violet: Material) -> void:
 		led.rotation.y = yaw
 		led.layers = 1 | MIRROR_LAYER
 
-# 24 towering obsidian GPU/TPU server monoliths ringing the soundstage (radius 44..58 m, seed 9201).
+# 24 towering obsidian accelerator server monoliths ringing the soundstage (radius 44..58 m, seed 9201).
 func add_ai_monoliths(chassis: Material, cyan: Material, violet: Material, gold: Material) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9201
@@ -3122,7 +3122,7 @@ func add_ai_neural_canopy(cyan: Material, violet: Material, gold: Material) -> v
 	instances(sph, node_t, colors, cyan, canopy)
 	(canopy.get_child(canopy.get_child_count() - 1) as GeometryInstance3D).layers = 1 | MIRROR_LAYER
 
-# Glowing AI Tensor Core / Attention Beacon / Mainframe Monolith standing at Venue.stones.
+# Glowing Attention Core / Attention Beacon / Mainframe Monolith standing at Venue.stones.
 func add_ai_beacon(stone: Dictionary, i: int, chassis: Material, cyan: Material, violet: Material, gold: Material) -> void:
 	var sx := float(stone.get("x", 0.0))
 	var sy := float(stone.get("y", 18.0))
