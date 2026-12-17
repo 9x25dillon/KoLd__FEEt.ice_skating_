@@ -31,6 +31,8 @@ import type { BodyRegion, FallHit, Injured, Wear } from "./wear.ts";
 import { parseSheet, sheetProfile } from "./creator.ts";
 import type { SkaterSheet } from "./creator.ts";
 import { ORIGIN_STAT, ORIGIN_STYLE_MASTERY } from "./backstories.ts";
+import { addOuting, isOuting, outing, MAX_OUTINGS } from "./history.ts";
+import type { Outing } from "./history.ts";
 import { checkTimeline, cueResult, parseTimeline, timelineOrder } from "./composer.ts";
 import { styleById } from "./motion/dance.ts";
 import type { BeatGrid, CueResult, CueTime, Timeline } from "./composer.ts";
@@ -542,6 +544,8 @@ export class CareerState {
   nudgeCustom(i: number) { if (i === -1 || STYLES[i]) this.customNudge = i; }
   /** Regions injured: set at INJURED_AT, cleared under HEALED_UNDER. */
   injured: Injured = noInjury();
+  /** Every finished career run, remembered (game/history.ts): words for the story, never a score. */
+  history: Outing[] = [];
   /**
    * game/creator.ts: the created skater this career belongs to, or null for the
    * original "Career skater" (every save from before 2026-11-11). Their body,
@@ -607,6 +611,8 @@ export class CareerState {
     if (improved > 0) this.weeks += improved * WEEKS_PER_TIER;
     if (stuck) this.weeks += PRACTICE_WEEKS;
     if (this.medals[i] === 0 && routine.medal > 0) this.seasonStep();
+    // The story remembers every finished run, read off the scores already decided above.
+    this.history = addOuting(this.history, outing(this.history, i, { complete: routine.complete, score: routine.segmentScore, medal: routine.medal, falls: routine.falls }));
     // The first season's journal: every finished run, until the finale's medal forges the custom style.
     if (!this.customLeanings) {
       this.journal = addJournal(this.journal, routine.journal.finish());
@@ -714,7 +720,7 @@ export class CareerState {
     const plan = this.plans[i];
     return plan ? { ...CAREER_EVENTS[i], routine: plan } : CAREER_EVENTS[i];
   }
-  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats, armFocus: this.armFocus, armBest: this.armBest, lessons: this.lessons, weeks: this.weeks, rust: this.rust, drilled: this.drilled, plans: this.plans, timelines: this.timelines, dances: this.dances, best: this.best, wear: this.wear, injured: this.injured, style: this.style, styleMastery: this.styleMastery, journal: this.journal, customLeanings: this.customLeanings, customNudge: this.customNudge, skater: this.skater }); }
+  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats, armFocus: this.armFocus, armBest: this.armBest, lessons: this.lessons, weeks: this.weeks, rust: this.rust, drilled: this.drilled, plans: this.plans, timelines: this.timelines, dances: this.dances, best: this.best, wear: this.wear, injured: this.injured, style: this.style, styleMastery: this.styleMastery, journal: this.journal, customLeanings: this.customLeanings, customNudge: this.customNudge, skater: this.skater, history: this.history }); }
   static restore(json: string | null): CareerState {
     const career = new CareerState();
     try {
@@ -774,6 +780,8 @@ export class CareerState {
       if (Array.isArray(saved.customLeanings) && saved.customLeanings.length === STYLES.length && saved.customLeanings.every((m: unknown) => unit(m))) career.customLeanings = [...saved.customLeanings];
       if (Number.isInteger(saved.customNudge) && (saved.customNudge === -1 || STYLES[saved.customNudge])) career.customNudge = saved.customNudge;
       if (Number.isInteger(saved.style) && (saved.style === -1 || STYLES[saved.style] || (saved.style === CUSTOM_STYLE && career.customLeanings))) career.style = saved.style;
+      // Saves from before the story remembered start with no history. Untrustworthy outings are dropped, one by one.
+      if (Array.isArray(saved.history)) career.history = saved.history.filter(isOuting).slice(-MAX_OUTINGS);
       if (Array.isArray(saved.lessons) && saved.lessons.length <= 200 && saved.lessons.every((l: unknown) => typeof l === "string" && l.length <= 40)) career.lessons = [...saved.lessons];
     } catch { /* A missing or invalid save starts a playable career. */ }
     return career;
