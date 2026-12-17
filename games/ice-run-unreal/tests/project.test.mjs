@@ -645,20 +645,31 @@ const naturalSources = () => {
 };
 
 test('M_Ice natural ice is ice.gdshader river_mode, number for number', () => {
-  const {shader, hlsl, braced, numbers} = naturalSources();
-  const river = ['float river_centre', 'float river_half', 'float bed_y', 'vec4 pebbles', 'vec3 stone_tone', 'vec4 stones_of', 'vec3 river_bed', 'if(river_mode>.5){'].map(h => braced(shader, h)).join('\n');
+  const {shader, hlsl, cpp, braced, numbers} = naturalSources();
+  const blocks = ['float river_centre', 'float river_half', 'float bed_y', 'vec4 pebbles', 'vec3 stone_tone', 'vec4 stones_of', 'vec3 river_bed', 'if(river_mode>.5){'].map(h => braced(shader, h)).join('\n');
+  // #226 (2026-12-16) gave ice.gdshader fjord_mode and aurora_mode. Unreal dresses both venues
+  // (IceRinkSpecialVenues.cpp) but its natural ice (ICE_NATURAL, IceRinkNatural.cpp) has neither mode
+  // yet. A number is excused only when it appears on those lines (fjord_mode, aurora_mode, their glint
+  // and sheen) and nowhere else in river_mode, so every number the river and tarn use is still compared.
+  // Only while the port is missing: once ICE_NATURAL or IceRinkNatural.cpp names a mode, it counts again.
+  const godotOnly = ['fjord', 'aurora'].filter(v => !new RegExp(v, 'i').test(hlsl + cpp));
+  const lines = blocks.split('\n');
+  const isGodotOnly = line => godotOnly.some(v => line.toLowerCase().includes(v));
+  const shared = new Set(numbers(lines.filter(l => !isGodotOnly(l)).join('\n')));
+  const venueOnly = new Set(numbers(lines.filter(isGodotOnly).join('\n')).filter(n => !shared.has(n)));
+  const river = blocks;
   const ported = new Set(numbers(hlsl));
   // Not ported: the normal map's ripple (noise(p*24)), as the rink's own; and main's bed floor (.1),
   // which the tarn lane's shader raises to .12 for river and tarn alike.
   const allowed = new Set([24, ...(shader.includes('tarn_mode') ? [] : [.1])]);
-  const missing = [...new Set(numbers(river))].filter(n => !ported.has(n) && !allowed.has(n));
+  const missing = [...new Set(numbers(river))].filter(n => !ported.has(n) && !allowed.has(n) && !venueOnly.has(n));
   assert.deepEqual(missing, [], `ICE_NATURAL lacks ice.gdshader's ${missing.join(', ')}`);
   // The ice, the water and the stones work in Godot's own frame: Unreal's (X, Y, Z) cm is Godot's (x, z, y) m.
   assert.match(hlsl, /float3 world = float3\(WP\.x, WP\.z, WP\.y\) \* \.01;/);
   assert.match(hlsl, /refract\(-to_eye, float3\(0\., 1\., 0\.\), 1\. \/ 1\.31\)/);
   // Up to four stones and four bubble rings, as the tarn lane's arrays: every parameter IceRinkNatural
   // sets is one build_content.py makes.
-  const {cpp, py} = naturalSources();
+  const {py} = naturalSources();
   const set = [...cpp.matchAll(/Set(?:Scalar|Vector)ParameterValue\((?:FName\(\*FString::Printf\()?TEXT\("([^"]+)"\)/g)].map(m => m[1]);
   assert.ok(set.length >= 12, `IceRinkNatural sets ${set.length} parameters`);
   for (const name of set) assert.ok(py.includes(`"${name}"`), `build_content.py makes ${name}`);
@@ -720,7 +731,7 @@ test('Unreal dresses the Glacial Tarn as add_tarn: shore, basin, ridges, golden 
   for (const hex of ['1f2a3e', '364258', 'f7c392', '5e7498', '13264c', '8c7d78', '2b3545']) assert.ok(arena.includes(`Color("${hex}")`) && cpp.includes(`"${hex}"`), hex);
   const sun = arena.match(/Vector3\((-?\d+),(-?\d+),0\) if is_tarn/);
   assert.deepEqual(cpp.match(/TarnSun\[2\] = \{([^}]+)\}/)[1].split(',').map(Number), [Number(sun[1]), Number(sun[2])]);
-  assert.equal(Number(cpp.match(/TarnTracings = ([\d.]+);/)[1]), Number(arena.match(/(\.\d+) if is_tarn else \(\.\d+ if on_river/)[1]));
+  assert.equal(Number(cpp.match(/TarnTracings = ([\d.]+);/)[1]), Number(arena.match(/(\.\d+) if is_tarn(?: or is_\w+)* else \(\.\d+ if on_river/)[1]));  // #226 shares the tarn's tracing with the fjord and aurora
   assert.equal(Number(cpp.match(/while \(Planted < (\d+)\)\n\t\t\{\n\t\t\tconst double A = Woods/)[1]), Number(arena.match(/while transforms\.size\(\) < (\d+):\n\t\tvar ang := rng\.randf\(\) \* TAU\n\t\tvar u := 6\.0/)[1]));
   // The tarn's water, rock and snow in the ice, as the lane's ice.gdshader.
   for (const v of ['1.05,.46,.19', '.006,.024,.064', '.13,.15,.18', '.28,.31,.35', '.92,.88,.84']) {
