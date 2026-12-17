@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import { clean, MAX_BODY, MAX_CARD_LANDINGS } from "../app/card.ts";
 import { MAX_LANDINGS } from "../sim/session.ts";
+import { MAX_CARD_FIGURES } from "../app/playtest.ts";
 
 const landing = (i: number): Record<string, number> => ({
   second: 12.345678901234567 + i, kind: 3, revolutions: 2, shortBy: 0.123456789012345,
@@ -85,4 +86,54 @@ test("the biggest honest card fits under the collector's body cap", () => {
   const sent = JSON.stringify({ ...big, metrics: { ...(big.metrics as object),
     landings: many.slice(0, MAX_LANDINGS) } }, null, 2);
   assert.ok(sent.length < MAX_BODY, `${sent.length} bytes against ${MAX_BODY}`);
+});
+
+// /3 — what the §8 kill gate reads off a folder of cards (app/gate.ts).
+const figure = (i: number): Record<string, number> =>
+  ({ second: 60.123456 + i * 30, rms: 0.912345678, edgeShare: 0.71234, drift: 0.2345678, seconds: 24.56789 });
+const card3 = (extra: Record<string, unknown> = {}): Record<string, unknown> => card({
+  schema: "edgework-session/3", tester: "t07", session: 2, segment: "sim", block: "figure8",
+  figures: [figure(0), figure(1)], router: { recommended: "novice", fallback: false }, ...extra,
+});
+
+test("a /3 card keeps the tester's code, session, segment, block, figures and router reading", () => {
+  const c = clean(card3(), at)!;
+  assert.equal(c.schema, "edgework-session/3");
+  assert.equal(c.tester, "T07", "codes are upper-cased, so t07 and T07 are one tester");
+  assert.equal(c.session, 2);
+  assert.equal(c.segment, "sim");
+  assert.equal(c.block, "figure8");
+  assert.deepEqual(c.figures![0], { second: 60.1235, rms: 0.9123, edgeShare: 0.7123, drift: 0.2346, seconds: 24.5679 });
+  assert.deepEqual(c.router, { recommended: "novice", fallback: false });
+  assert.equal(c.metrics.hops, 1, "and everything a /2 card keeps");
+});
+
+test("a /3 field that is not exactly what the gate expects is dropped, not repaired", () => {
+  const c = clean(card3({
+    tester: "Jane Doe", session: 3, segment: "everyone", block: "jumps",
+    figures: [{ second: 1 }, { rms: -1 }, "x", figure(0)], router: { recommended: "<b>", fallback: false },
+  }), at)!;
+  assert.equal(c.tester, undefined, "a name is not a code");
+  assert.equal(c.session, undefined);
+  assert.equal(c.segment, undefined);
+  assert.equal(c.block, undefined);
+  assert.equal(c.figures!.length, 1, "attempts without a deviation are not attempts");
+  assert.equal(c.router, undefined);
+});
+
+test("/3 fields on a /2 card do not survive: the format, not the payload, says what is read", () => {
+  const c = clean(card({ tester: "T07", session: 2, segment: "sim", block: "free", figures: [figure(0)] }), at)!;
+  for (const k of ["tester", "session", "segment", "block", "figures", "router"]) {
+    assert.equal(k in c, false, k);
+  }
+});
+
+test("the biggest honest /3 card still fits under the body cap", () => {
+  const many = Array.from({ length: MAX_LANDINGS }, (_, i) => landing(i));
+  const sent = JSON.stringify(card3({
+    metrics: { ...(card().metrics as object), landings: many },
+    figures: Array.from({ length: MAX_CARD_FIGURES }, (_, i) => figure(i)),
+  }), null, 2);
+  assert.ok(sent.length < MAX_BODY, `${sent.length} bytes against ${MAX_BODY}`);
+  assert.equal(clean(JSON.parse(sent), at)!.figures!.length, MAX_CARD_FIGURES);
 });

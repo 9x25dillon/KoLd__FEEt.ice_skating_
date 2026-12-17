@@ -293,3 +293,35 @@ test("in the lab, clicking L3 no longer changes the course; keyboard G still doe
     Object.defineProperty(nav, "getGamepads", { configurable: true, value: () => [] });
   }
 });
+
+test("a facilitator's figure8 block starts the Figure Eight with no ghost, and its card is /3", async () => {
+  // app/playtest.ts: under ?playtest the G key is locked, so the URL is the
+  // only way into §7's instrumented block. The constructor must start it.
+  type PlaytestLab = LabHarness & { courseKind: string | null; ghostSource: string; course: unknown; sessionCard(): string };
+  installDom();
+  const loc = globalThis.location as unknown as { search: string };
+  const { Lab } = await import("../app/lab.ts");
+  const { clean } = await import("../app/card.ts");
+  const build = (): PlaytestLab => new Lab(new El("canvas") as unknown as HTMLCanvasElement,
+    new El("aside") as unknown as HTMLElement) as unknown as PlaytestLab;
+  loc.search = "?playtest=1&block=figure8&tester=t07&session=1&segment=sim";
+  try {
+    const lab = build();
+    assert.equal(lab.courseKind, "figure8");
+    assert.equal(lab.ghostSource, "off", "no ghost: attempt 2 must be the same task as attempt 1");
+    assert.ok(lab.course, "the course is running from the first tick");
+    lab.tick();
+    const card = clean(JSON.parse(lab.sessionCard()))!;
+    assert.equal(card.schema, "edgework-session/3");
+    assert.deepEqual([card.tester, card.session, card.segment, card.block], ["T07", 1, "sim", "figure8"]);
+    assert.deepEqual(card.figures, [], "no figure finished yet");
+    assert.equal(card.router, undefined, "no figures, no router reading");
+  } finally {
+    loc.search = "";
+  }
+  // Outside playtest the rig is the rig: no block, no tester, no course.
+  const plain = build();
+  assert.equal(plain.courseKind, null);
+  const card = JSON.parse(plain.sessionCard());
+  assert.equal("block" in card || "tester" in card, false);
+});
