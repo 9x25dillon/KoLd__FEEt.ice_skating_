@@ -23,6 +23,9 @@ test('arena.gd builds the fjord and main.gd offers it in free skate next to the 
  assert.match(arena,/func add_fjord_iceberg\(/);
  assert.match(arena,/elif is_fjord:/);
  assert.match(main,/Free skate   \/   The Glacier Fjord",func\(\):start_game\("free",0,false,\{"venue":"glacier-fjord"\}\)/);
+ const shader=readFileSync(new URL('../shaders/ice.gdshader',import.meta.url),'utf8');
+ assert.match(shader,/uniform float fjord_mode = 0\.0;/);
+ assert.match(arena,/set_shader_parameter\("fjord_mode",1.0 if is_fjord else 0.0\)/);
 });
 
 const godotBin=process.env.GODOT_BIN||'godot4';
@@ -123,7 +126,9 @@ func _initialize() -> void:
 			var cl: Dictionary = clearing_stats(mesh_verts(b["mesh"]), xforms)
 			batches.append({"name": str(node.name), "parent": str(node.get_parent().name), "min": box["min"], "max": box["max"], "instances": b["transforms"].size(), "clearing": cl})
 		var sheet: Vector2 = (arena.ice_sheet.mesh as PlaneMesh).size
-		report[str(v["id"])] = {"venue_id": arena.venue_id, "boards_hidden": not arena.boards.visible, "slab_hidden": not arena.floor_slab.visible, "sheet": [sheet.x, sheet.y], "names": names, "groups": groups, "meshes": meshes, "batches": batches}
+		var im := arena.ice_material
+		var ice := {"river": float(im.get_shader_parameter("river_mode")), "tarn": float(im.get_shader_parameter("tarn_mode")), "fjord": float(im.get_shader_parameter("fjord_mode")), "aurora": float(im.get_shader_parameter("aurora_mode")), "depth": float(im.get_shader_parameter("river_depth"))}
+		report[str(v["id"])] = {"venue_id": arena.venue_id, "boards_hidden": not arena.boards.visible, "slab_hidden": not arena.floor_slab.visible, "sheet": [sheet.x, sheet.y], "ice": ice, "names": names, "groups": groups, "meshes": meshes, "batches": batches}
 	print("VENUE_PROBE " + JSON.stringify(report))
 	quit(0)
 `;
@@ -142,6 +147,7 @@ test('glacier-fjord builds its scenery headless and nothing pierces the ice',{sk
   assert.equal(r.boards_hidden,true,'no rink boards on natural fjord ice');
   assert.equal(r.slab_hidden,true,'no floor slab under the fjord sheet');
   assert.deepEqual(r.sheet,[640,300],'the wide natural-ice sheet, like the frozen river');
+  assert.deepEqual(r.ice,{river:1,tarn:1,fjord:1,aurora:0,depth:3.4},'fjord wears the sea-ice mode over 3.4 m tidewater');
   for(const n of ['GlacierWall','FjordCliffs','Iceberg0','Iceberg1','Iceberg2'])
    assert.ok(r.names.includes(n),`scenery node ${n} exists under dressing`);
   const all=[...r.meshes,...r.batches];

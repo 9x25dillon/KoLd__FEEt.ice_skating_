@@ -963,7 +963,7 @@ func apply_venue(v: Dictionary) -> void:
 	var is_circuit := bool(v.get("circuit",false))
 	var is_fjord := bool(v.get("fjord",false))
 	var is_aurora := bool(v.get("aurora",false))
-	on_natural_ice = on_river or is_fjord
+	on_natural_ice = on_river or is_fjord or is_aurora
 	boards.visible = not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora
 	floor_slab.visible = not on_river and not is_circuit and not is_fjord and not is_aurora
 	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river or is_fjord else (Vector2(380,380) if is_circuit else Vector2(56,56))
@@ -1078,15 +1078,17 @@ func apply_venue(v: Dictionary) -> void:
 		ice_material.set_shader_parameter("roof_strength",0.0 if outdoor else clampf(lit*fixture_scale,.15,1.35))
 		ice_material.set_shader_parameter("fixture_tint",fixture_color)
 		ice_material.set_shader_parameter("outdoor_mode",1.0 if outdoor else 0.0)
-		ice_material.set_shader_parameter("river_mode",1.0 if on_river or is_fjord else 0.0)
+		ice_material.set_shader_parameter("river_mode",1.0 if on_river or is_fjord or is_aurora else 0.0)
 		ice_material.set_shader_parameter("tarn_mode",1.0 if is_tarn or is_fjord else 0.0)
+		ice_material.set_shader_parameter("fjord_mode",1.0 if is_fjord else 0.0)
+		ice_material.set_shader_parameter("aurora_mode",1.0 if is_aurora else 0.0)
 		ice_material.set_shader_parameter("circuit_mode",1.0 if is_circuit else 0.0)
 		ice_material.set_shader_parameter("circuit_pulse",flash_policy)
 		ice_material.set_shader_parameter("circuit_charge",0.25)
-		ice_material.set_shader_parameter("river_depth",3.4 if is_fjord else float(river.get("depth",1.1)))   # 3.4 m: Unreal fjord parity
+		ice_material.set_shader_parameter("river_depth",3.4 if is_fjord else (2.0 if is_aurora else float(river.get("depth",1.1))))   # 3.4 m Unreal fjord parity; 2.0 m AUTHORED boreal lake
 		ice_material.set_shader_parameter("sky_tint",Color(str(l.get("sky","a9c1dc"))))
 		# A few old skaters' arcs on natural ice, a warm-up's worth in a rink.
-		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn or is_fjord else (.1 if on_river else 1.0))
+		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn or is_fjord or is_aurora else (.1 if on_river else 1.0))
 		var stones: Array = v.get("stones",[])
 		var centres: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 		var radii: Array[Vector3] = [Vector3.ONE, Vector3.ONE, Vector3.ONE, Vector3.ONE]

@@ -25,6 +25,8 @@ Porter session `qwen-fjord-aurora-7117`; claimed `games/ice-run-godot/scripts/ar
     `add_aurora_curtains` (three additive double-sided ribbons at phase 0), `add_aurora_glow`
     (three omni lights). All under `dressing`.
   - No collision added anywhere in GDScript; stones reach the sim only through the bridge.
+- `games/ice-run-godot/shaders/ice.gdshader` (follow-up): `fjord_mode` / `aurora_mode`
+  presentation-only uniforms; see "Follow-ups delivered".
 - `games/ice-run-godot/scripts/main.gd` (+2): free-skate buttons "The Glacier Fjord" and
   "Alaskan Aurora Borealis Night Lake" immediately after The Glacial Tarn.
 - `games/ice-run-godot/tests/glacier-fjord.test.mjs` (new): static parity checks + headless
@@ -95,6 +97,45 @@ Invented or adapted numbers, all commented `# AUTHORED` in arena.gd:
 | aurora curtains | ribbon z `-90/-59/-121`, freq `.027/.034/.023`, span `±180`, arch `16.0`, wave amps `11.2/5.3` | horizontal compression of Unreal ribbons (−145/−95/−195, ±290, arch 26, amps 18/8.5) into the 170 m far plane; heights/colours/offsets stay Unreal's |
 | aurora glow | energies `3.2/2.6/2.4`, volumetric fog `.4` | arena-scale conversion of Unreal 24000/19000/18000 cd |
 
+## Follow-ups delivered (owner go-ahead, 2026-12-16)
+
+The owner read the review personally and authorized both visual follow-ups plus push + PR
+(overriding the brief's no-push/PR/merge rule for this lane).
+
+- `games/ice-run-godot/shaders/ice.gdshader`: two new presentation-only uniforms,
+  `fjord_mode` and `aurora_mode` (default 0.0; no sim, scoring or replay path touched).
+  - **Fjord sea ice**: the tidewater stays deep under the whole 640×300 sheet (no radial
+    shoaling, which previously left far ice reading as matte shallow bed), sapphire sea-water
+    absorption over a basalt-silt floor, wind-scoured snow instead of the tarn's continuous
+    mantle, cool snow tint, a low Arctic sun glint, and no methane columns (sea ice traps brine).
+  - **Aurora night ice**: the lake now runs the black-ice branch (`river_mode` 1, `aurora_mode` 1,
+    tarn 0) over a 2 m boreal basin with cold dark silt, near-black water, a static emerald/violet
+    aurora sheen at grazing angles, and no sun glint — the high camera now reads the same black
+    glass as the ice-level view.
+- `games/ice-run-godot/scripts/arena.gd`: sets the two uniforms per venue; aurora joins
+  `on_natural_ice`, `river_mode`, and the .08 tracing strength; `river_depth` 2.0 for the lake.
+- Tests: both headless tests now also assert the shader uniforms exist, arena wires them, and the
+  probe reports the live ice parameters (fjord {river 1, tarn 1, fjord 1, aurora 0, depth 3.4};
+  aurora {river 1, tarn 0, fjord 0, aurora 1, depth 2}).
+- All four stills re-captured and reviewed: fjord high view is dark sea ice with pressure cracks
+  and scoured snow patches; aurora high view is black glass with aurora sheen; ice-level views
+  keep their reflections, the fjord gains a sun-glint path.
+- Verification after the follow-ups: Godot suite **147 tests, 147 pass, 0 fail, 0 skipped**;
+  smoke 6/6 `_PASS`; Ice Lab 1345 tests / 1344 pass / 0 fail (1 known TODO); replay
+  `{"verified":true,"ticks":240}`; `prepare.mjs --engine-only` ok.
+
+Additional AUTHORED numbers (commented in ice.gdshader / arena.gd):
+
+| Where | Value | Why |
+|---|---|---|
+| fjord sea floor | silt `vec3(.05,.07,.09)` at mix `.8` | basalt silt, not river gravel |
+| fjord water | absorb `vec3(.95,.38,.26)`, deep `vec3(.004,.030,.052)` | sapphire tidewater |
+| fjord sun | dir `vec3(.50,.28,.82)`, glint colour `vec3(1.0,.94,.82)` | low Arctic sun matching key (−16,−34) |
+| aurora lake bed | silt `vec3(.10,.12,.14)` at mix `.6` | cold boreal silt |
+| aurora water | absorb `vec3(.9,.55,.4)`, deep `vec3(.004,.010,.016)` | midnight black water |
+| aurora sheen | emerald `vec3(.24,.96,.77)` / violet `vec3(.54,.49,1.0)`, spatial freq `.05/.04`, strength `.12` | static curtain glow on the ice (no TIME term: photosensitivity-safe) |
+| aurora depth | `river_depth` 2.0 | AUTHORED boreal lake depth (Unreal sets none) |
+
 ## Decisions
 
 - **2026-12-16, owner: keep the aurora curtains static at phase 0.** Unreal animates them per
@@ -103,7 +144,6 @@ Invented or adapted numbers, all commented `# AUTHORED` in arena.gd:
 
 ## Open questions for the owner
 
-1. Fjord ice reuses the river shader at tarn tint + 3.4 m depth (Unreal parity). If a dedicated
-   sea-ice look is wanted later, that is a shader change, out of this lane's scope.
-2. The aurora lake keeps the default outdoor ice (Unreal does not set river mode there), so its
-   high-camera view reads brighter than the ice-level black glass. Parity, not a defect.
+None remaining from the first delivery: both visual follow-ups (dedicated fjord sea-ice look,
+aurora high-camera brightness) were implemented under the owner's 2026-12-16 go-ahead — see
+"Follow-ups delivered" above.

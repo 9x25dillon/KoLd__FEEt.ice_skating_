@@ -25,6 +25,9 @@ test('arena.gd builds the aurora lake and main.gd offers it in free skate next t
  assert.match(arena,/func add_aurora_glow\(\)/);
  assert.match(arena,/elif is_aurora:/);
  assert.match(main,/Free skate   \/   Alaskan Aurora Borealis Night Lake",func\(\):start_game\("free",0,false,\{"venue":"aurora-lake"\}\)/);
+ const shader=readFileSync(new URL('../shaders/ice.gdshader',import.meta.url),'utf8');
+ assert.match(shader,/uniform float aurora_mode = 0\.0;/);
+ assert.match(arena,/set_shader_parameter\("aurora_mode",1.0 if is_aurora else 0.0\)/);
 });
 
 const godotBin=process.env.GODOT_BIN||'godot4';
@@ -125,7 +128,9 @@ func _initialize() -> void:
 			var cl: Dictionary = clearing_stats(mesh_verts(b["mesh"]), xforms)
 			batches.append({"name": str(node.name), "parent": str(node.get_parent().name), "min": box["min"], "max": box["max"], "instances": b["transforms"].size(), "clearing": cl})
 		var sheet: Vector2 = (arena.ice_sheet.mesh as PlaneMesh).size
-		report[str(v["id"])] = {"venue_id": arena.venue_id, "boards_hidden": not arena.boards.visible, "slab_hidden": not arena.floor_slab.visible, "sheet": [sheet.x, sheet.y], "names": names, "groups": groups, "meshes": meshes, "batches": batches}
+		var im := arena.ice_material
+		var ice := {"river": float(im.get_shader_parameter("river_mode")), "tarn": float(im.get_shader_parameter("tarn_mode")), "fjord": float(im.get_shader_parameter("fjord_mode")), "aurora": float(im.get_shader_parameter("aurora_mode")), "depth": float(im.get_shader_parameter("river_depth"))}
+		report[str(v["id"])] = {"venue_id": arena.venue_id, "boards_hidden": not arena.boards.visible, "slab_hidden": not arena.floor_slab.visible, "sheet": [sheet.x, sheet.y], "ice": ice, "names": names, "groups": groups, "meshes": meshes, "batches": batches}
 	print("VENUE_PROBE " + JSON.stringify(report))
 	quit(0)
 `;
@@ -144,6 +149,7 @@ test('aurora-lake builds its scenery headless and nothing pierces the ice',{skip
   assert.equal(r.boards_hidden,true,'no rink boards on the frozen lake');
   assert.equal(r.slab_hidden,true,'no floor slab under the lake clearing');
   assert.deepEqual(r.sheet,[56,56],'the lake keeps the 56 m clearing, like the Glacial Tarn');
+  assert.deepEqual(r.ice,{river:1,tarn:0,fjord:0,aurora:1,depth:2},'the lake wears night black-glass mode over 2 m of boreal water');
   for(const n of ['LakeApron','AuroraShore','AuroraPeaks','AuroraSpruce','AuroraStars','AuroraCurtains','AuroraGlow'])
    assert.ok(r.names.includes(n),`scenery node ${n} exists under dressing`);
   const all=[...r.meshes,...r.batches];
