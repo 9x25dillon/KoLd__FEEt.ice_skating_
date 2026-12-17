@@ -49,6 +49,7 @@ import {IceRun,LIGHTS} from '../runtime/game/run.js';
 import {RookieCourse,ROOKIE_GATES} from '../runtime/game/rookie.js';
 import {CircuitCourse,CIRCUIT_NODES} from '../runtime/game/circuit.js';
 import {AuroraCourse,AURORA_GATES,AURORA_REFERENCE_LIBRARY} from '../runtime/game/aurora.js';
+import {FloatingCourse,BEACONS as FLOATING_BEACONS,REACH as FLOATING_REACH,FLOATING_TILT} from '../runtime/game/floating.js';
 import {SKINS} from '../runtime/game/appearance.js';
 import {SKATES_CATALOG,lookOf,parseSkates} from '../runtime/game/skates.js';
 import {Wardrobe,PARTS,FABRICS,CRYSTALS,MAX_DESIGNS,NAME_LIMIT,designFromPreset,designSkin,parseDesign} from '../runtime/game/atelier.js';
@@ -94,17 +95,17 @@ export class IceEngine {
   this.ghostEnabled=false; this.ghost=null;
   // game/commentary.ts & game/poster.ts: presentation-only broadcast booth and "The Line" poster.
   this.commentaryEnabled=true; this.commentary=null; this.lineRecorder=null; this.soundscape=null;
-  this.auroraReference=-1; this.aurora=null;
+  this.auroraReference=-1; this.aurora=null; this.floating=null;
   // game/steady.ts: null follows the setup's own default (the owner's pick); a level is the player's choice.
   this.steadyChoice=null; this.hand=new SteadyHand(steadyStrength(this.steadyLevel()));
   // game/choreo.ts: the skater's style of movement, and the choreographer that dances it on the states.
   this.style='classical'; this.choreo=new Choreographer(this.style);
   this.start({mode:'free'});
  }
- catalog() {return {motion:libraryIndex(),story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,auroraGates:AURORA_GATES,auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:VENUES,booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:VENUE_ACOUSTICS};}
+ catalog() {return {motion:libraryIndex(),story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,auroraGates:AURORA_GATES,floatingBeacons:FLOATING_BEACONS.map(b=>({x:b.x,y:b.y,r:FLOATING_REACH})),auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:VENUES,booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:VENUE_ACOUSTICS};}
  start(options={}) {
   const mode=options.mode??this.mode??'free';
-  if(!['free','career','rookie','timed','composer','pairs','armdrill','lesson','arcade','exhibition','showcase','circuit','aurora'].includes(mode)) throw Error('Unknown skating mode');
+  if(!['free','career','rookie','timed','composer','pairs','armdrill','lesson','arcade','exhibition','showcase','circuit','aurora','floating'].includes(mode)) throw Error('Unknown skating mode');
   if(mode==='arcade'&&(!this.arcade||this.arcade.over))throw Error('Start an arcade climb first');
   // game/modes.ts: who skates an arcade round, an exhibition or a showcase. The career skater by default.
   const who=['arcade','exhibition','showcase'].includes(mode)?this.character(mode==='arcade'?this.arcade.character:options.character??'career'):null;
@@ -156,6 +157,8 @@ export class IceEngine {
   // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial lessons (the owner,
   // 2026-11-27). In Params so the recorder carries it and playback answers the boards the same way.
   this.params.boardsAssistMode=(this.beginner&&mode!=='showcase')||mode==='lesson'?1:0;
+  // Only the floating rink tilts (game/floating.ts FLOATING_TILT); in Params, so its replay skates the same slope.
+  if(mode==='floating')Object.assign(this.params,FLOATING_TILT);
   this.state=createState(this.params,4.5);
   this.pairs=mode==='pairs'?new PairsSession(this.state,this.params,options.pairsChallenge??false):null;
   this.pairFrames=[];this.pairPlayback=null;this.pairMismatch=false;this.partnerTrace=[];
@@ -164,7 +167,9 @@ export class IceEngine {
    this.auroraReference=Number.isInteger(options.auroraReference)&&options.auroraReference>=0&&options.auroraReference<AURORA_REFERENCE_LIBRARY.length?options.auroraReference:-1;
   }
   const auroraRef=this.auroraReference>=0?AURORA_REFERENCE_LIBRARY[this.auroraReference]??null:null;
-  this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();this.circuit=mode==='circuit'?new CircuitCourse():null;this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;this.playground=new Playground();
+  this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();this.circuit=mode==='circuit'?new CircuitCourse():null;this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;
+  // game/floating.ts: the beacon drill on a sheet that tilts and turns (sim rinkTilt). The client keeps the best time.
+  this.floating=mode==='floating'?new FloatingCourse(Number.isFinite(options.floatingBest)&&options.floatingBest>0?options.floatingBest:null):null;this.playground=new Playground();
   this.rusty=mode==='career'?new RustGate(this.career.rust):null;
   this.routine=mode==='career'?new Choreography(this.career.planned(index),tables,spinThresholds,stepThresholds,segmentRules,this.ice,competitionFormats):mode==='composer'?new Choreography({id:'authored',title:'Your signature program',venue:'Composer rehearsal',seconds:180,routine:this.sequence,discipline:'women',segment:'free'},tables,spinThresholds,stepThresholds,segmentRules,this.ice):null;
   // game/modes.ts: an arcade round is its career event at full time, so its score compares with the rival's measured one.
@@ -494,6 +499,7 @@ export class IceEngine {
   if(this.mode==='rookie')this.rookie.sample(this.state,SIM_DT);
   if(this.circuit)this.circuit.sample(this.state,SIM_DT);
   if(this.aurora)this.aurora.sample(this.state,SIM_DT);
+  if(this.floating)this.floating.sample(this.state,SIM_DT,this.params);
   if(this.drill&&!this.drill.done)this.drill.sample(this.state,input,SIM_DT);
   if(this.lesson&&!this.lesson.done){
    const at=this.lesson.step;this.lesson.sample(this.state,SIM_DT);
@@ -780,6 +786,7 @@ export class IceEngine {
    rookie:{index:this.rookie.index,cleared:this.rookie.cleared,title:this.rookie.title,hint:this.rookie.hint,target:this.rookie.target},
    circuit:this.circuit?this.circuit.snapshot():null,
    aurora:this.auroraView(),
+   floating:this.floating?{index:this.floating.index,total:FLOATING_BEACONS.length,done:this.floating.done,elapsed:this.floating.elapsed,splits:this.floating.splits,best:this.floating.best,slope:this.floating.slope,title:this.floating.title,hint:this.floating.hint,target:this.floating.target,downhill:this.floating.downhill,angle:this.floating.angle}:null,
    run:{seconds:this.run.seconds,score:this.run.score,collected:this.run.collected,target:this.run.target},
    career:{recent:this.career.history.slice(-10),archive:archive(this.career.history).map(({outings,...season})=>({...season,outings:outings.length})),memories:CAREER_EVENTS.map((_,i)=>remember(this.career.history,i)),rivalries:RIVALS.filter(x=>x.season<=seasonOf(this.career.unlocked)).map(x=>{const l=ledger(this.career.history,x.name);return {...l,says:rivalSays(x.name,l)};}),lives:livesFor(seasonOf(this.career.unlocked)),rolls:Object.fromEntries(Object.keys(EVENT_PAST).map(id=>[id,rollOfHonour(id,this.career.history)])),skater:this.career.skater,style:this.career.style,styleMastery:this.career.styleMastery,advice:coachAdvice({xp:this.career.profile.xp,weeks:this.career.weeks,outOfWeeks:this.career.outOfWeeks,unlocked:this.career.unlocked,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)])),rust:this.career.rust,wear:this.career.wear,injured:this.career.injured}),wear:this.career.wear,injured:this.career.injured,weeks:this.career.weeks,rust:this.career.rust,plans:this.career.plans,timelines:this.career.timelines,dances:this.career.dances,eventTracks:this.eventTracks(),best:this.career.best,field:CAREER_EVENTS.map((_,i)=>standings(i,this.career.best[i])),season:seasonTable(this.career.best,seasonOf(this.career.unlocked)),seasonNumber:seasonOf(this.career.unlocked),overall:overall(this.career.profile),floors:EVENT_FLOORS,locks:CAREER_EVENTS.map((_,i)=>this.career.lockReason(i)),lessons:this.career.lessons,armFocus:this.career.armFocus,armBest:this.career.armBest,medals:this.career.medals,unlocked:this.career.unlocked,xp:this.career.profile.xp,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)]))}};
  }
