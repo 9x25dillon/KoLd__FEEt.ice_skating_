@@ -853,6 +853,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
 		menu.add_child(button("The Silicon Bus   /   Skate as an electrical charge across a circuit board",func():start_game("circuit")))
 		menu.add_child(button("Floating rink   /   The sheet tilts and turns under you: read the slope, reach the beacons",func():start_game("floating")))
+		menu.add_child(button("Carving feel   /   A 30 s figure eight: trace the circles, and it reads which tier suits you",func():start_game("carvefeel")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("Controls, music & assists",func():show_page("settings")))
 		menu.add_child(button("Quit",func():get_tree().quit()))
@@ -1333,7 +1334,17 @@ func show_page(page: String) -> void:
 			return
 		if frame.result.get("lesson",false):
 			menu.add_child(button("More lessons →",func():show_page("learn"),true))
-		menu.add_child(button("Continue your career →",func():show_page("career"),not frame.result.get("lesson",false)))
+		# game/tieroffer.ts after the figure eight: the router's reading, and every tier to pick from (recommended first).
+		var offer = frame.result.get("tierOffer")
+		if offer is Dictionary:
+			menu.add_child(paragraph(str(offer.get("text","")),16))
+			if str(offer.get("kind","")) == "offer":
+				for c in offer.get("choices",[]):
+					var cid := str(c.get("id",""))
+					var rec := bool(c.get("recommended",false))
+					menu.add_child(button(("Skate as %s (recommended)" if rec else "%s") % str(c.get("name",cid)),func():choose_offered_tier(cid),rec))
+		if active_mode != "carvefeel":
+			menu.add_child(button("Continue your career →",func():show_page("career"),not frame.result.get("lesson",false)))
 		menu.add_child(button("Skate again",func():start_game(active_mode,event_index)))
 		menu.add_child(button("Save performance replay",func():link.send("export")))
 		menu.add_child(button("Return to the rink menu",func():show_page("home")))
@@ -2180,6 +2191,9 @@ func on_engine(op: String, data: Dictionary) -> void:
 		notice.text = "Saved: "+str(data.path)
 		return
 	frame = data
+	if op == "tierDecision":
+		show_page("result")
+		return
 	if op == "train" or op == "armFocus" or op == "drill" or op == "rest":
 		show_page("career")
 		return
@@ -2681,6 +2695,13 @@ func update_hud() -> void:
 			coach_progress.text = "Pads %d / %d   ·   %.1f V   ·   %d mA   ·   Charge %d%%%s" % [int(ci.get("cleared",0)),int(ci.get("total",6)),float(ci.get("voltageV",3.3)),int(ci.get("currentMa",0)),int(ci.get("charge",0)),"\n"+msg if msg != "" else ""]
 			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
 			hud_technical.text = "BUS %.1f V  ·  %d pts" % [float(ci.get("voltageV",3.3)),int(ci.get("score",0))]
+	elif frame.mode == "carvefeel":
+		var cv = frame.get("carve")
+		if cv is Dictionary:
+			coach_title.text = str(cv.get("title","Carving feel"))
+			coach_tip.text = str(cv.get("hint",""))
+			coach_progress.text = "Stage %d / 3   ·   %s   ·   RMS %.2f m   ·   on edge %d%%" % [mini(int(cv.get("stage",0))+1,3),str(cv.get("requiredEdge","")),float(cv.get("rms",0.0)),roundi(float(cv.get("edgeShare",0.0))*100.0)]
+			hud_time.text = "%.1f s left" % maxf(0.0,float(cv.get("seconds",30.0))-float(cv.get("elapsed",0.0)))
 	elif frame.mode == "floating":
 		var fl = frame.get("floating")
 		if fl is Dictionary:
@@ -3576,6 +3597,17 @@ func apply_flash_policy() -> void:
 	arena.flash_policy = policy
 	broadcast.flash_policy = policy
 	arena.refresh_flashes()
+
+# The answer to the figure eight's offer: the bridge records it for D4 and takes the tier; here the
+# settings follow it, as the settings page's own tier button does.
+func choose_offered_tier(id: String) -> void:
+	link.send("tierDecision",{"options":{"chosen":id}})
+	tier_choice = id
+	for t in catalog.get("tiers",[]):
+		if str(t.get("id","")) == id:
+			assistance = clampf(float(t.get("balanceAssist",.75)),.5,1)
+			steady_choice = ""
+	save_preferences()
 
 # Where the skater is in the world: the deck carries her on the floating rink.
 func skater_world() -> Vector3:

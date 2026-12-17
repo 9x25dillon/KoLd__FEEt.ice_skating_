@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {QUIET_PADS} from './quiet-pads.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {IceEngine,emptyControls} from '../bridge/engine.mjs';
@@ -75,7 +76,7 @@ test('headless Godot tilts the deck the sim\'s way, reads the drill and lights t
   writeFileSync(path, JSON.stringify({catalog: e.catalog(), frame}));
   const out = await new Promise((resolve, reject) => {
     const child = spawn(godot, ['--headless', '--path', root, '--script', 'res://tests/review_controller.gd'], {
-      env: {...process.env, REVIEW_MODE: 'floating', REVIEW_FLOATING: path}, stdio: ['ignore', 'pipe', 'pipe'],
+      env: {...process.env, ...QUIET_PADS, REVIEW_MODE: 'floating', REVIEW_FLOATING: path}, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let text = '';
     child.stdout.on('data', d => { text += d; });

@@ -4,6 +4,7 @@
 // real scripts/main.gd and scripts/engine_link.gd headless via review_controller.gd.
 // The tests below named defects (D2, D3, D4, diggate cruise parity) found in review; the fixes
 // landed with the vertical slice (#134), so they now stand as regressions.
+import {QUIET_PADS} from './quiet-pads.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
@@ -91,7 +92,7 @@ test('D-parity: configure forces cruise off for diggate as it does for simulatio
 function runHarness(mode, extraArgs = [], env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(godot, ['--headless', '--path', root, '--script', 'res://tests/review_controller.gd', ...extraArgs], {
-      env: {...process.env, REVIEW_MODE: mode, ...env},
+      env: {...process.env, ...QUIET_PADS, REVIEW_MODE: mode, ...env},
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
