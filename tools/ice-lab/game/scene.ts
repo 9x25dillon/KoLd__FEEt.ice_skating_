@@ -26,6 +26,8 @@ import { AURORA_GATES } from "./aurora.ts";
 import type { AuroraCourse } from "./aurora.ts";
 import { CIRCUIT_NODES } from "./circuit.ts";
 import type { CircuitCourse } from "./circuit.ts";
+import { CARVE_CENTRES, CARVE_RADIUS } from "./carvefeel.ts";
+import type { DrillSnapshot } from "./carvefeel-drill.ts";
 
 /** The ghost's costume: pale, so it reads as a guide and not a second player.
  *  Skin is the three wardrobe costumes' literal type; the drawing only reads
@@ -56,7 +58,7 @@ export class SkateScene {
     trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null,
     ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null,
     venue: { tarn?: boolean; circuit?: boolean; stones?: readonly Stone[] } | null = null,
-    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null, floating: FloatingCourse | null = null) {
+    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null, carve: DrillSnapshot | null = null, floating: FloatingCourse | null = null) {
     const isTarn = Boolean(venue?.tarn);
     const isCircuit = Boolean(venue?.circuit || circuit);
     const isAurora = Boolean(aurora);
@@ -251,6 +253,24 @@ export class SkateScene {
     }
     // A lesson's travel targets (game/tutorial.ts): each ring is the reach its step measures; a cone to go round;
     // bubble targets render as frozen methane bubble clusters beneath the glass ice.
+    if (carve) {
+      ctx.save();
+      CARVE_CENTRES.forEach((c, i) => {
+        const active = !carve.done && i === carve.lobe;
+        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS, 0, Math.PI * 2);
+        ctx.strokeStyle = active ? "#a36518" : "#4c7899"; ctx.lineWidth = active ? .14 : .08;
+        ctx.setLineDash(active ? [] : [.25, .2]); ctx.stroke(); ctx.setLineDash([]);
+        // Arrowheads show CCW on the lower LFO lobe, CW on the upper RFO lobe.
+        const dir = i === 0 ? 1 : -1;
+        ctx.beginPath(); ctx.moveTo(c.x + CARVE_RADIUS - .3, c.y - dir * .45);
+        ctx.lineTo(c.x + CARVE_RADIUS, c.y); ctx.lineTo(c.x + CARVE_RADIUS + .3, c.y - dir * .45); ctx.stroke();
+      });
+      if (!carve.done) {
+        ctx.beginPath(); ctx.arc(carve.guide.x, carve.guide.y, .25, 0, Math.PI * 2);
+        ctx.fillStyle = "#a36518"; ctx.fill();
+      }
+      ctx.restore();
+    }
     if (aurora) {
       AURORA_GATES.forEach((g, i) => {
         const active = i === aurora.index && !aurora.done;
@@ -528,7 +548,7 @@ export class SkateScene {
       ctx.lineTo(x, y + radius); ctx.lineTo(x - radius * .5, y); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-    const lessonDest = lesson?.next && lesson.next.kind !== "cone" ? lesson.next : null;
+    const lessonDest = carve && !carve.done ? carve.guide : lesson?.next && lesson.next.kind !== "cone" ? lesson.next : null;
     if (target !== null || (rookie && !rookie.done) || (aurora && !aurora.done) || (circuit && !circuit.done) || lessonDest) {
       const dest=lessonDest ?? (aurora && !aurora.done ? aurora.target : circuit && !circuit.done ? circuit.target : rookie && !rookie.done ? rookie.target : LIGHTS[target!]), [tx,ty]=project({...dest,z:.4});
       const ax=Math.max(35,Math.min(w-35,tx)), ay=Math.max(140,Math.min(h-160,ty));
