@@ -1,0 +1,91 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {IceEngine,emptyControls} from '../bridge/engine.mjs';
+import {verifyReplay,parseReplay} from '../runtime/sim/replay.js';
+import {FLOATING_TILT,BEACONS} from '../runtime/game/floating.js';
+
+// The floating rink natively (game/floating.ts, sim rinkTilt): the bridge skates the drill,
+// and the Godot client draws its beacons and tilts the sheet it is told about.
+
+test('floating mode tilts the sim, samples the beacon drill and sends its view', () => {
+ const e = new IceEngine();
+ assert.equal(e.catalog().floatingBeacons.length, BEACONS.length);
+ assert.ok(e.catalog().floatingBeacons.every(b => b.r > 0 && Number.isFinite(b.x) && Number.isFinite(b.y)));
+ let f = e.start({mode: 'floating'});
+ assert.equal(e.params.rinkTilt, FLOATING_TILT.rinkTilt);
+ assert.equal(e.params.rinkTiltPeriod, FLOATING_TILT.rinkTiltPeriod);
+ assert.ok(f.floating, 'the frame carries the drill');
+ assert.equal(f.floating.index, 0);
+ assert.equal(f.floating.total, BEACONS.length);
+ assert.equal(f.floating.best, null);
+ for (let i = 0; i < 12; i++) f = e.advance(emptyControls(), 12);
+ assert.ok(f.floating.elapsed > 0.5, 'the clock runs');
+ assert.ok(f.floating.angle > 0 && f.floating.angle <= FLOATING_TILT.rinkTilt * (1 + FLOATING_TILT.rinkTiltNod) + 1e-12, `angle ${f.floating.angle}`);
+ assert.ok(Number.isFinite(f.floating.downhill));
+ assert.ok(['downhill', 'uphill', 'across'].includes(f.floating.slope));
+ assert.match(f.floating.title, /^Beacon 1 of 8$/);
+ // The tilt is in Params, so the run's replay skates the same slope.
+ const clip = parseReplay(e.exportReplay());
+ assert.equal(clip.initial.params.rinkTilt, FLOATING_TILT.rinkTilt);
+ assert.equal(verifyReplay(clip).divergence, null, 'the tilted run replays tick for tick');
+});
+
+test('every other mode stays level, and a saved best reaches the drill only if it is a real time', () => {
+ const e = new IceEngine();
+ let f = e.start({mode: 'free'});
+ assert.equal(e.params.rinkTilt, 0);
+ assert.equal(f.floating, null);
+ f = e.start({mode: 'floating', floatingBest: 41.5});
+ assert.equal(f.floating.best, 41.5);
+ for (const bad of [-3, 0, NaN, 'fast', null]) assert.equal(e.start({mode: 'floating', floatingBest: bad}).floating.best, null);
+ f = e.start({mode: 'circuit'});
+ assert.equal(e.params.rinkTilt, 0, 'leaving the floating rink levels the sheet again');
+ assert.equal(f.floating, null);
+});
+
+test('the Godot client offers the floating rink, draws its beacons, tilts the deck and keeps the best', () => {
+ const main = readFileSync(new URL('../scripts/main.gd', import.meta.url), 'utf8');
+ const arena = readFileSync(new URL('../scripts/arena.gd', import.meta.url), 'utf8');
+ assert.match(main, /start_game\("floating"/);
+ assert.match(main, /frame\.mode == "floating"/);
+ assert.match(main, /"floatingBest"/);
+ assert.match(main, /floating_best/);
+ assert.match(main, /deck\.transform/);
+ assert.match(arena, /floatingBeacons/);
+});
+
+// Headless Godot: the real main.gd and arena.gd against a bridge frame (tests/review_controller.gd, REVIEW_MODE=floating).
+import {spawn, spawnSync} from 'node:child_process';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const godot = process.env.GODOT_BIN || 'godot4';
+const needsGodot = spawnSync(godot, ['--version'], {encoding: 'utf8'}).status === 0 ? false : `no Godot (${godot})`;
+
+test('headless Godot tilts the deck the sim\'s way, reads the drill and lights the next beacon', {skip: needsGodot, timeout: 180000}, async () => {
+  const e = new IceEngine();
+  e.start({mode: 'floating'});
+  let frame;
+  for (let i = 0; i < 40; i++) frame = e.advance(emptyControls(), 12);
+  const path = join(mkdtempSync(join(tmpdir(), 'floating-')), 'fixture.json');
+  writeFileSync(path, JSON.stringify({catalog: e.catalog(), frame}));
+  const out = await new Promise((resolve, reject) => {
+    const child = spawn(godot, ['--headless', '--path', root, '--script', 'res://tests/review_controller.gd'], {
+      env: {...process.env, REVIEW_MODE: 'floating', REVIEW_FLOATING: path}, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let text = '';
+    child.stdout.on('data', d => { text += d; });
+    child.stderr.on('data', d => { text += d; });
+    child.on('error', reject);
+    child.on('close', () => resolve(text));
+  });
+  for (const name of ['floating_fixture_loaded', 'floating_deck_angle', 'floating_low_side_downhill', 'floating_camera_follows_deck', 'floating_hud', 'floating_best_kept', 'floating_level_elsewhere', 'floating_beacons']) {
+    const m = out.match(new RegExp(`^CHECK ${name} (PASS|FAIL) (.*)$`, 'm'));
+    assert.ok(m, `${name} ran\n${out.slice(-3000)}`);
+    assert.equal(m[1], 'PASS', `${name}: ${m[2]}`);
+  }
+});

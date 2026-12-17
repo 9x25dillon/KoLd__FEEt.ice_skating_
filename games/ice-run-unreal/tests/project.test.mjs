@@ -281,8 +281,9 @@ test("photo mode orbits, zooms and saves as main.gd's does, from the pause menu 
   const mode = read('Source/IceRun/IceRunGameMode.cpp');
   const camera = read('Source/IceRun/IceShotCamera.cpp');
   const pc = read('Source/IceRun/IceRunPlayerController.cpp');
-  // main.gd step_photo's rates and limits, and the orbit's centre over the skater.
-  const g = main.match(/photo_yaw \+= ox \* dt \* ([\d.]+)\s+photo_pitch = clampf\(photo_pitch - oy \* dt \* ([\d.]+), ([\d.]+), ([\d.]+)\)\s+photo_dist = clampf\(photo_dist \+ zoom \* dt \* ([\d.]+), ([\d.]+), ([\d.]+)\)\s+var target := skater\.position \+ Vector3\(0, ([\d.]+), 0\)/);
+  // main.gd step_photo's rates and limits, and the orbit's centre over the skater (skater_world(): her world
+  // position, which the floating rink's tilted deck carries; Unreal has no deck, so its actor location is the same thing).
+  const g = main.match(/photo_yaw \+= ox \* dt \* ([\d.]+)\s+photo_pitch = clampf\(photo_pitch - oy \* dt \* ([\d.]+), ([\d.]+), ([\d.]+)\)\s+photo_dist = clampf\(photo_dist \+ zoom \* dt \* ([\d.]+), ([\d.]+), ([\d.]+)\)\s+var target := (?:skater\.position|skater_world\(\)) \+ Vector3\(0, ([\d.]+), 0\)/);
   assert.ok(g, 'main.gd step_photo moved');
   const [orbit, tilt, minPitch, maxPitch, zoom, minDist, maxDist, height] = g.slice(1).map(Number);
   const u = name => Number(field.match(new RegExp(`constexpr double ${name} = ([\\d.]+);`))?.[1]);

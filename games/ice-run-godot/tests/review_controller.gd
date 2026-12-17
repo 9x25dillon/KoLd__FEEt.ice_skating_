@@ -1,8 +1,9 @@
 extends SceneTree
+const SimSpace = preload("res://scripts/sim_space.gd")
 # Independent integration review harness (qwen-code-baf9). Headless behavioral
 # checks against the real scripts/main.gd and scripts/engine_link.gd.
 # Run: godot4 --headless --path games/ice-run-godot --script res://tests/review_controller.gd
-# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, probe.
+# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, floating, probe.
 # Prints CHECK <name> PASS|FAIL <detail>, INFO lines, and SUMMARY; exit 1 if any FAIL.
 
 var failures := 0
@@ -590,6 +591,58 @@ func group_smoke_isolation() -> void:
 
 # The story that remembers (owner, 2026-12-16): the story page, drawn from the real bridge's
 # catalog and career snapshot (tests/story-page.test.mjs writes them to REVIEW_STORY).
+# The floating rink (game/floating.ts): main.gd tilts the deck by the sim's angle toward its low side,
+# the HUD reads the drill and keeps a best, and the arena draws the beacons with the next one lit.
+func group_floating_rink() -> void:
+	var path := OS.get_environment("REVIEW_FLOATING")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check("floating_fixture_loaded", data is Dictionary and data.has("catalog") and data.has("frame") and data.frame.get("floating") is Dictionary, path)
+	if not (data is Dictionary and data.has("frame") and data.frame.get("floating") is Dictionary):
+		return
+	var m = make_main()
+	init_ui(m)
+	m.catalog = data.catalog
+	m.frame = data.frame
+	var a = load("res://scripts/arena.gd").new()
+	get_root().add_child(a)
+	await process_frame
+	m.arena = a
+	m.deck = Node3D.new()
+	m.add_child(m.deck)
+	m.skater = Node3D.new()
+	m.deck.add_child(m.skater)
+	var fl: Dictionary = data.frame.floating
+	m.apply_floating_tilt()
+	var basis: Basis = m.deck.transform.basis
+	var tilt := basis.y.angle_to(Vector3.UP)
+	check("floating_deck_angle", absf(tilt - float(fl.angle)) < 1e-4, "deck %.5f sim %.5f rad" % [tilt, float(fl.angle)])
+	var dh := float(fl.downhill)
+	var low: Vector3 = m.deck.transform * SimSpace.point(10.0 * cos(dh), 18.0 + 10.0 * sin(dh))
+	var high: Vector3 = m.deck.transform * SimSpace.point(-10.0 * cos(dh), 18.0 - 10.0 * sin(dh))
+	check("floating_low_side_downhill", low.y < -0.1 and high.y > 0.1, "low %.3f high %.3f m" % [low.y, high.y])
+	m.skater.position = SimSpace.point(10.0 * cos(dh), 18.0 + 10.0 * sin(dh))
+	check("floating_camera_follows_deck", m.skater_world().distance_to(low) < 1e-4, str(m.skater_world()))
+	m.update_hud()
+	check("floating_hud", str(m.coach_progress.text).begins_with("Beacons 0 / 8") and str(m.coach_progress.text).contains("tilt"), str(m.coach_progress.text))
+	var done: Dictionary = data.frame.duplicate(true)
+	done.floating.done = true
+	done.floating.elapsed = 33.25
+	m.frame = done
+	m.floating_best = 0.0
+	m.floating_recorded = false
+	m.update_hud()
+	check("floating_best_kept", absf(float(m.floating_best) - 33.25) < 1e-6, str(m.floating_best))
+	var level: Dictionary = data.frame.duplicate(true)
+	level.mode = "free"
+	m.frame = level
+	m.apply_floating_tilt()
+	check("floating_level_elsewhere", m.deck.transform == Transform3D.IDENTITY, str(m.deck.transform))
+	a.set_course("floating", data.catalog)
+	a.update_course(data.frame)
+	var lit: float = a.target_materials[0].emission_energy_multiplier if a.target_materials.size() > 0 else 0.0
+	var dim: float = a.target_materials[1].emission_energy_multiplier if a.target_materials.size() > 1 else 9.0
+	check("floating_beacons", a.targets.size() == 8 and lit > dim, "%d beacons, next %.2f, rest %.2f" % [a.targets.size(), lit, dim])
+
 func group_story_page() -> void:
 	var path := OS.get_environment("REVIEW_STORY")
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -667,5 +720,7 @@ func _run() -> void:
 		await group_smoke_isolation()
 	elif mode == "story":
 		await group_story_page()
+	elif mode == "floating":
+		await group_floating_rink()
 	print("SUMMARY checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

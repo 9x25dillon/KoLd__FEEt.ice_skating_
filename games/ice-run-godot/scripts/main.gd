@@ -23,6 +23,12 @@ const CHARACTERS: Array[Dictionary] = [
 ]
 var link: Node
 var arena: Node3D
+# The floating rink (game/floating.ts): the arena and the skaters ride this node, which tilts with the sim's
+# rinkTilt while the camera and sky stay level. Identity in every other mode, so nothing else moves.
+var deck: Node3D
+# Best floating-rink time on this machine, s (0 before the first); kept in preferences.
+var floating_best := 0.0
+var floating_recorded := false
 var skater: Node3D
 # scripts/podium.gd: the top three after a career result.
 var podium: Node3D
@@ -247,11 +253,14 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--costume="):
 			costume = maxi(int(arg.trim_prefix("--costume=")),0)
+	deck = Node3D.new()
+	deck.name = "Deck"
+	add_child(deck)
 	arena = Arena.new()
-	add_child(arena)
+	deck.add_child(arena)
 	skater = Skater.new()
 	skater.model_path = CHARACTERS[character].path
-	add_child(skater)
+	deck.add_child(skater)
 	podium = Podium.new()
 	add_child(podium)
 	kiss_cry = KissCry.new()
@@ -262,13 +271,13 @@ func _ready() -> void:
 	var partner_model := "res://assets/generated/skater-partner.glb"
 	partner.model_path = partner_model if ResourceLoader.exists(partner_model) else CHARACTERS[2].path
 	partner.visible = false
-	add_child(partner)
+	deck.add_child(partner)
 	ghost_skater = Skater.new()
 	ghost_skater.model_path = CHARACTERS[0].path
 	ghost_skater.ghost_mode = true
 	ghost_skater.effects_active = false
 	ghost_skater.visible = false
-	add_child(ghost_skater)
+	deck.add_child(ghost_skater)
 	ghost_skater.set_ghost_mode(true, 1.0)
 	ghost_label = Label3D.new()
 	ghost_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -279,7 +288,7 @@ func _ready() -> void:
 	ghost_label.outline_modulate = Color(0.03, 0.08, 0.14, 0.92)
 	ghost_label.layers = 1
 	ghost_label.visible = false
-	add_child(ghost_label)
+	deck.add_child(ghost_label)
 	camera = Camera3D.new()
 	camera.fov = 40
 	camera.near = .08
@@ -841,6 +850,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Pairs challenge   /   90 seconds",func():start_game("pairs",0,true)))
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
 		menu.add_child(button("The Silicon Bus   /   Skate as an electrical charge across a circuit board",func():start_game("circuit")))
+		menu.add_child(button("Floating rink   /   The sheet tilts and turns under you: read the slope, reach the beacons",func():start_game("floating")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("Controls, music & assists",func():show_page("settings")))
 		menu.add_child(button("Quit",func():get_tree().quit()))
@@ -2074,6 +2084,9 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	var intro := not boot_test and (not screenshot_test or "--capture-intro" in OS.get_cmdline_user_args())
 	var options := {"mode":mode,"event":index,"sequence":sequence if mode=="composer" else null,"pairsChallenge":challenge,"course":lesson_course if mode=="lesson" else null,"warmup":warm,"intro":intro}
 	options.merge(extra,true)
+	if mode == "floating" and floating_best > 0.0:
+		options["floatingBest"] = floating_best
+	floating_recorded = false
 	if mode == "arcade" and extra.has("character"):
 		link.send("arcade",{"character":extra.character})
 	else:
@@ -2108,7 +2121,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 		if boot_test:
 			start_game("career")
 		elif screenshot_test:
-			start_game("career" if "--capture-warmup" in OS.get_cmdline_user_args() else "free")
+			start_game("career" if "--capture-warmup" in OS.get_cmdline_user_args() else "floating" if "--capture-floating" in OS.get_cmdline_user_args() else "free")
 		return
 	if op == "controller":
 		controller_profile = data.profile
@@ -2438,7 +2451,7 @@ func enter_photo_mode() -> void:
 		ghost_skater.visible = false
 	if ghost_label != null:
 		ghost_label.visible = false
-	var off := camera.global_position - skater.position
+	var off := camera.global_position - skater_world()
 	photo_dist = clampf(off.length(), 2.0, 14.0)
 	photo_pitch = clampf(asin(clampf(off.y / maxf(off.length(), .001), -1.0, 1.0)), .05, 1.2)
 	photo_yaw = atan2(off.x, off.z)
@@ -2495,7 +2508,7 @@ func step_photo(dt: float) -> void:
 	photo_yaw += ox * dt * 1.6
 	photo_pitch = clampf(photo_pitch - oy * dt * 1.1, .05, 1.2)
 	photo_dist = clampf(photo_dist + zoom * dt * 4.0, 2.0, 14.0)
-	var target := skater.position + Vector3(0, 1.0, 0)
+	var target := skater_world() + Vector3(0, 1.0, 0)
 	camera.global_position = target + Vector3(sin(photo_yaw) * cos(photo_pitch), sin(photo_pitch), cos(photo_yaw) * cos(photo_pitch)) * photo_dist
 	camera.look_at(target, Vector3.UP)
 	camera.cull_mask = 3
@@ -2641,6 +2654,20 @@ func update_hud() -> void:
 			coach_progress.text = "Pads %d / %d   ·   %.1f V   ·   %d mA   ·   Charge %d%%%s" % [int(ci.get("cleared",0)),int(ci.get("total",6)),float(ci.get("voltageV",3.3)),int(ci.get("currentMa",0)),int(ci.get("charge",0)),"\n"+msg if msg != "" else ""]
 			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
 			hud_technical.text = "BUS %.1f V  ·  %d pts" % [float(ci.get("voltageV",3.3)),int(ci.get("score",0))]
+	elif frame.mode == "floating":
+		var fl = frame.get("floating")
+		if fl is Dictionary:
+			coach_title.text = str(fl.get("title","The floating rink"))
+			coach_tip.text = str(fl.get("hint",""))
+			var best_text := ("   ·   best %.1f s" % floating_best) if floating_best > 0.0 else ""
+			coach_progress.text = "Beacons %d / %d   ·   %s   ·   tilt %.1f°%s" % [mini(int(fl.get("index",0)),int(fl.get("total",8))),int(fl.get("total",8)),str(fl.get("slope","across")),rad_to_deg(float(fl.get("angle",0.0))),best_text]
+			hud_time.text = "%.1f s" % float(fl.get("elapsed",0.0))
+			if bool(fl.get("done",false)) and not floating_recorded:
+				floating_recorded = true
+				var t := float(fl.get("elapsed",0.0))
+				if t > 0.0 and (floating_best <= 0.0 or t < floating_best):
+					floating_best = t
+					save_preferences()
 	elif frame.mode == "timed":
 		coach_title.text = "Follow the lights"
 		coach_tip.text = "Carve toward the next marker. Push through the curve and keep your line."
@@ -3215,6 +3242,19 @@ func capture() -> void:
 		print("GODOT_CAPTURE_PASS")
 		get_tree().quit()
 		return
+	if "--capture-floating" in OS.get_cmdline_user_args():
+		# The floating rink a few seconds in, the sheet tilted under her: follow camera, then the high one.
+		await get_tree().create_timer(5.0).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/edgework-godot-floating.png")
+		camera_mode = 1
+		await get_tree().create_timer(2.0).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/edgework-godot-floating-high.png")
+		print("GODOT_FLOATING_CAPTURE: tilt %.2f deg" % rad_to_deg(float(frame.get("floating",{}).get("angle",0.0))))
+		print("GODOT_CAPTURE_PASS")
+		get_tree().quit()
+		return
 	if "--capture-warmup" in OS.get_cmdline_user_args():
 		# The group a few seconds in, from the follow camera and from the high one.
 		await get_tree().create_timer(6.0).timeout
@@ -3390,7 +3430,8 @@ func update_camera(dt: float) -> void:
 	if velocity.length()>.5 and int(s.jump.phase)!=2:
 		follow_direction = follow_direction.lerp(velocity.normalized(),1-exp(-dt*2.4)).normalized()
 	shot = Shot.blend(shot,Shot.framing(s),1-exp(-dt*3.4))
-	var fx := director.step(camera,skater.position,s,follow_direction,shot,camera_mode,podium.visible,overlay.visible,presentation_clock,dt)
+	apply_floating_tilt()
+	var fx := director.step(camera,skater_world(),s,follow_direction,shot,camera_mode,podium.visible,overlay.visible,presentation_clock,dt)
 	broadcast.set_screen_fx(fx)
 	update_carve_haptics(dt)
 	arena.update_mirror(camera)
@@ -3491,6 +3532,7 @@ func load_preferences() -> void:
 	rumble_enabled = bool(saved.get("rumble",true))
 	flashes_enabled = bool(saved.get("flashes",true))
 	paddle_layout = clampi(int(saved.get("paddles",0)),0,PADDLE_LAYER)
+	floating_best = maxf(float(saved.get("floatingBest",0.0)),0.0)
 	var ids = saved.get("sequence",[])
 	if ids is Array and ids.size()>0 and ids.size()<=16:
 		var valid := true
@@ -3505,12 +3547,30 @@ func apply_flash_policy() -> void:
 	broadcast.flash_policy = policy
 	arena.refresh_flashes()
 
+# Where the skater is in the world: the deck carries her on the floating rink.
+func skater_world() -> Vector3:
+	return deck.transform * skater.position if deck != null else skater.position
+
+# The floating rink's sheet: tilted by the sim's own angle, low side toward its downhill (sim compass, rad),
+# about the rink's centre (the world origin). Level in every other mode.
+func apply_floating_tilt() -> void:
+	if deck == null:
+		return
+	var fl = frame.get("floating") if frame.get("mode","") == "floating" else null
+	if not fl is Dictionary:
+		deck.transform = Transform3D.IDENTITY
+		return
+	var dh := float(fl.get("downhill",0.0))
+	var down := SimSpace.direction(cos(dh),sin(dh)).normalized()
+	var axis := Vector3.UP.cross(down).normalized()
+	deck.transform = Transform3D(Basis(axis,float(fl.get("angle",0.0))),Vector3.ZERO) if axis.length() > .5 else Transform3D.IDENTITY
+
 func save_preferences() -> void:
 	if boot_test or screenshot_test:
 		return
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"floatingBest":floating_best,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
