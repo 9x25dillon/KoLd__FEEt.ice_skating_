@@ -67,6 +67,8 @@ var day_sky: Sky
 var tarn_sky: Sky
 var dusk_sky: Sky
 var circuit_sky: Sky
+var fjord_sky: Sky
+var aurora_sky: Sky
 var charge_sparks: GPUParticles3D
 var on_natural_ice := false
 var glass_material: ShaderMaterial
@@ -953,17 +955,19 @@ func apply_venue(v: Dictionary) -> void:
 		add_wash(wc, k, wash.size())
 	if string_lights > 0:
 		add_string_lights(fixture_color, string_lights)
-	# The frozen river, alpine tarn, water treatment works & Silicon Bus circuit board.
+	# The frozen river, alpine tarn, water treatment works, Silicon Bus, glacier fjord & aurora lake.
 	var river: Dictionary = v.get("river",{})
 	var on_river := not river.is_empty()
 	var is_tarn := bool(v.get("tarn",false))
 	var on_works := bool(v.get("works",false))
 	var is_circuit := bool(v.get("circuit",false))
-	on_natural_ice = on_river
-	boards.visible = not on_river and not on_works and not is_circuit
-	floor_slab.visible = not on_river and not is_circuit
-	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river else (Vector2(380,380) if is_circuit else Vector2(56,56))
-	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-11,-52,0) if is_tarn else (Vector3(-21,-38,0) if on_river else (Vector3(-48,-24,0) if is_circuit else (Vector3(-17,-125,0) if on_works else key_rotation)))
+	var is_fjord := bool(v.get("fjord",false))
+	var is_aurora := bool(v.get("aurora",false))
+	on_natural_ice = on_river or is_fjord
+	boards.visible = not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora
+	floor_slab.visible = not on_river and not is_circuit and not is_fjord and not is_aurora
+	(ice_sheet.mesh as PlaneMesh).size = Vector2(640,300) if on_river or is_fjord else (Vector2(380,380) if is_circuit else Vector2(56,56))
+	(key_lights[0][0] as DirectionalLight3D).rotation_degrees = Vector3(-11,-52,0) if is_tarn else (Vector3(-21,-38,0) if on_river else (Vector3(-48,-24,0) if is_circuit else (Vector3(-17,-125,0) if on_works else (Vector3(-16,-34,0) if is_fjord else (Vector3(-24,42,0) if is_aurora else key_rotation)))))
 	if trace_node != null:
 		trace_node.material_override = circuit_trace_mat if is_circuit else trace_shader_mat
 	if on_river:
@@ -1027,10 +1031,40 @@ func apply_venue(v: Dictionary) -> void:
 		env.background_mode = Environment.BG_SKY
 		env.fog_sky_affect = .35
 		add_circuit_board(v.get("stones",[]))
+	elif is_fjord:
+		if fjord_sky == null:
+			var f_mat := ProceduralSkyMaterial.new()
+			f_mat.sky_top_color = Color("1b4875")
+			f_mat.sky_horizon_color = Color("9dc4e0")
+			f_mat.ground_horizon_color = Color("26394d")
+			f_mat.ground_bottom_color = Color("141f2b")   # AUTHORED
+			f_mat.sky_curve = .22   # AUTHORED
+			f_mat.sun_angle_max = 24.0
+			fjord_sky = Sky.new()
+			fjord_sky.sky_material = f_mat
+		env.sky = fjord_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .25
+		add_fjord(v.get("stones",[]))
+	elif is_aurora:
+		if aurora_sky == null:
+			var a_mat := ProceduralSkyMaterial.new()
+			a_mat.sky_top_color = Color("020611")
+			a_mat.sky_horizon_color = Color("0b233a")
+			a_mat.ground_horizon_color = Color("030913")
+			a_mat.ground_bottom_color = Color("01040a")   # AUTHORED
+			a_mat.sky_curve = .22   # AUTHORED
+			a_mat.sun_angle_max = 6.0   # AUTHORED
+			aurora_sky = Sky.new()
+			aurora_sky.sky_material = a_mat
+		env.sky = aurora_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .25
+		add_aurora_lake()
 	else:
 		env.background_mode = Environment.BG_COLOR
 		env.fog_sky_affect = 1.0
-	if outdoor and not on_river and not on_works and not is_circuit:
+	if outdoor and not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora:
 		add_pines()
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
@@ -1044,19 +1078,19 @@ func apply_venue(v: Dictionary) -> void:
 		ice_material.set_shader_parameter("roof_strength",0.0 if outdoor else clampf(lit*fixture_scale,.15,1.35))
 		ice_material.set_shader_parameter("fixture_tint",fixture_color)
 		ice_material.set_shader_parameter("outdoor_mode",1.0 if outdoor else 0.0)
-		ice_material.set_shader_parameter("river_mode",1.0 if on_river else 0.0)
-		ice_material.set_shader_parameter("tarn_mode",1.0 if is_tarn else 0.0)
+		ice_material.set_shader_parameter("river_mode",1.0 if on_river or is_fjord else 0.0)
+		ice_material.set_shader_parameter("tarn_mode",1.0 if is_tarn or is_fjord else 0.0)
 		ice_material.set_shader_parameter("circuit_mode",1.0 if is_circuit else 0.0)
 		ice_material.set_shader_parameter("circuit_pulse",flash_policy)
 		ice_material.set_shader_parameter("circuit_charge",0.25)
-		ice_material.set_shader_parameter("river_depth",float(river.get("depth",1.1)))
+		ice_material.set_shader_parameter("river_depth",3.4 if is_fjord else float(river.get("depth",1.1)))   # 3.4 m: Unreal fjord parity
 		ice_material.set_shader_parameter("sky_tint",Color(str(l.get("sky","a9c1dc"))))
 		# A few old skaters' arcs on natural ice, a warm-up's worth in a rink.
-		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn else (.1 if on_river else 1.0))
+		ice_material.set_shader_parameter("tracing_strength",.08 if is_tarn or is_fjord else (.1 if on_river else 1.0))
 		var stones: Array = v.get("stones",[])
 		var centres: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 		var radii: Array[Vector3] = [Vector3.ONE, Vector3.ONE, Vector3.ONE, Vector3.ONE]
-		var count := mini(stones.size(), 4) if on_river else 0
+		var count := mini(stones.size(), 4) if on_river or is_fjord else 0
 		for i in count:
 			var rock := boulder_shape(stones[i])
 			centres[i] = rock[0]
@@ -2104,3 +2138,347 @@ func add_circuit_skyline(heatsink: Material, epoxy: Material, pcb_green: Materia
 				var bx := (-0.30 + float(b) * .20) * body_len
 				var band_cyl := cylinder(body_r * 1.03, body_len * .085, Vector3(bx, elev, 0), bands[b], prop_root)
 				band_cyl.rotation.z = PI * .5
+
+# ── The Glacier Fjord (game/venues.ts "glacier-fjord") ───────────────────────
+# An Arctic tidewater fjord: a calving sapphire glacier wall across the north head, sheer dark
+# granite cliffs along both shores, brash floes at the waterline, and three sculpted blue
+# icebergs standing at Venue.stones. Look parity with Unreal IceRinkSpecialVenues.cpp §3
+# (glacier seed 7701); the sheet wears the river shader at tarn tint and 3.4 m depth.
+
+func add_fjord(stones: Array) -> void:
+	var deep := mat(Color("2b78b8"), .04, .26, .6)   # AUTHORED emission (Unreal 45 nits)
+	var turq := mat(Color("62c4e8"), .04, .22, 1.0)   # AUTHORED emission (Unreal 85 nits)
+	var snow := mat(Color("eef7ff"), 0, .75)
+	add_fjord_glacier_wall(deep, turq, snow)
+	add_fjord_cliffs()
+	for i in stones.size():
+		add_fjord_iceberg(stones[i], i, deep, turq, snow)
+
+# 29 serac columns, each with a brighter calving face and a snow cap; brash floes along the
+# waterline on every other column. Sizes, jitter and seed are the Unreal builder's.
+func add_fjord_glacier_wall(deep: Material, turq: Material, snow: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7701
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	var deep_t: Array[Transform3D] = []
+	var turq_t: Array[Transform3D] = []
+	var face_t: Array[Transform3D] = []
+	var cap_t: Array[Transform3D] = []
+	var floe_t: Array[Transform3D] = []
+	for k in range(-14, 15):
+		var gx := float(k) * 8.2 + rng.randf_range(-1.4, 1.4)
+		var gz := -84.0 - absf(float(k)) * 1.15 + rng.randf_range(-4.5, 4.5)
+		var ht := rng.randf_range(34.0, 56.0)
+		var wd := rng.randf_range(7.8, 11.5)
+		var yaw := deg_to_rad(rng.randf_range(-18.0, 18.0))
+		var body := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(wd, ht, 14.0)), Vector3(gx, ht * .46, gz))
+		if k % 2 == 0:
+			deep_t.append(body)
+		else:
+			turq_t.append(body)
+		face_t.append(Transform3D(Basis(Vector3.UP, yaw + deg_to_rad(12.0)).scaled(Vector3(wd * .72, ht * .82, 4.5)), Vector3(gx + 1.4, ht * .41, gz + 5.8)))
+		cap_t.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(wd * 1.04, 3.6, 14.4)), Vector3(gx, ht * .92, gz)))
+		if k % 2 == 0:
+			var floe_z := gz + rng.randf_range(11.0, 22.0)
+			var floe_s := Vector3(rng.randf_range(3.2, 6.4), rng.randf_range(.45, 1.15), rng.randf_range(2.6, 5.2))
+			floe_t.append(Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(0.0, 180.0))).scaled(floe_s), Vector3(gx, .25, floe_z)))
+	var wall := Node3D.new()
+	wall.name = "GlacierWall"
+	dressing.add_child(wall)
+	for batch in [[deep_t, deep], [turq_t, turq], [face_t, turq], [cap_t, snow], [floe_t, snow]]:
+		var ts: Array[Transform3D] = batch[0]
+		var colors: Array[Color] = []
+		colors.resize(ts.size())
+		colors.fill(Color.WHITE)
+		instances(unit, ts, colors, batch[1], wall)
+		(wall.get_child(wall.get_child_count() - 1) as GeometryInstance3D).layers = 1 | MIRROR_LAYER
+
+# Sheer dark Arctic granite cliffs rising along port and starboard, snow ledges on the crests.
+func add_fjord_cliffs() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var basalt := Color("1f2b3a")
+	var slate := Color("3b4c61")
+	var snow_ledge := Color("e4eff8")
+	var rows := 36
+	var base := 0
+	for side: float in [-1.0, 1.0]:
+		for i in rows + 1:
+			var z := lerpf(-210.0, 210.0, float(i) / float(rows))
+			var bend := 5.5 * sin(z * .024 + side)
+			var crest := 78.0 + 36.0 * absf(sin(z * .031 + side * .7)) + 18.0 * cos(z * .073)
+			st.set_color(basalt); st.add_vertex(Vector3(side * (48.0 + bend), -.5, z))
+			st.set_color(slate); st.add_vertex(Vector3(side * (66.0 + bend), crest * .44, z))
+			st.set_color(snow_ledge); st.add_vertex(Vector3(side * (98.0 + bend), crest, z))
+			st.set_color(basalt); st.add_vertex(Vector3(side * (155.0 + bend), crest * .35, z))
+		for i in rows:
+			var a := base + i * 4
+			var b := a + 4
+			for j in 3:
+				st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
+				st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
+		base += (rows + 1) * 4
+	st.generate_normals()
+	var m := mat(Color.WHITE, 0, .92)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var node := MeshInstance3D.new()
+	node.name = "FjordCliffs"
+	node.mesh = st.commit()
+	node.material_override = m
+	node.layers = 1 | MIRROR_LAYER
+	dressing.add_child(node)
+
+# A sculpted blue glacial iceberg at a Venue.stones coordinate: turq waterline collar, a deep
+# main spire, a turq spur and a snow shelf. Yaws and proportions are the Unreal builder's.
+func add_fjord_iceberg(stone: Dictionary, i: int, deep: Material, turq: Material, snow: Material) -> void:
+	var sx := float(stone.get("x", 0.0))
+	var sy := float(stone.get("y", 18.0))
+	var r := float(stone.get("r", 1.4))
+	var h := float(stone.get("height", 1.25))
+	var yaw := deg_to_rad(24.0 + float(i) * 53.0)
+	var berg := Node3D.new()
+	berg.name = "Iceberg%d" % i
+	dressing.add_child(berg)
+	var collar := cylinder(r * 1.14, .22, SimSpace.point(sx, sy, .08), turq, berg)
+	collar.layers = 1 | MIRROR_LAYER
+	var spire := MeshInstance3D.new()
+	spire.mesh = fjord_cone_mesh(r * .875, h * 1.05)
+	spire.material_override = deep
+	spire.position = SimSpace.point(sx, sy, h * .52)
+	spire.rotation = Vector3(deg_to_rad(4.0), yaw, 0.0)
+	spire.layers = 1 | MIRROR_LAYER
+	berg.add_child(spire)
+	var spur := MeshInstance3D.new()
+	spur.mesh = fjord_cone_mesh(r * .625, h * .78)
+	spur.material_override = turq
+	spur.position = SimSpace.point(sx + r * .28, sy - r * .18, h * .38)
+	spur.rotation = Vector3(deg_to_rad(6.0), yaw + deg_to_rad(48.0), 0.0)
+	spur.layers = 1 | MIRROR_LAYER
+	berg.add_child(spur)
+	var shelf := box(Vector3(r * 1.15, h * .28, r * .92), SimSpace.point(sx - r * .18, sy + r * .12, h * .16), snow, berg)
+	shelf.rotation.y = yaw - deg_to_rad(22.0)
+	shelf.layers = 1 | MIRROR_LAYER
+
+func fjord_cone_mesh(radius: float, height: float) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = 0.0
+	m.bottom_radius = radius
+	m.height = height
+	m.radial_segments = 20   # AUTHORED
+	return m
+
+# ── Alaskan Aurora Borealis Night Lake (game/venues.ts "aurora-lake") ────────
+# Midnight black-glass clearing on a frozen boreal lake: a snow apron with glowing shore trim,
+# a 360° snow-capped Alaskan range, black-spruce shoreline, sub-arctic stars, three shimmering
+# aurora curtains and their coloured glow on the ice. Look parity with Unreal
+# IceRinkSpecialVenues.cpp §4 (spruce seed 2049, star seed 907); curtains are built at phase 0.
+
+func add_aurora_lake() -> void:
+	var night_snow := mat(Color("14243b"), 0, .88)
+	add_aurora_apron(night_snow)
+	add_aurora_shore(night_snow)
+	add_aurora_peaks()
+	add_aurora_spruce()
+	add_aurora_stars()
+	add_aurora_curtains()
+	add_aurora_glow()
+
+# Snow-rimmed midnight lake apron around the 56 m clearing (Unreal's four slabs).
+func add_aurora_apron(night_snow: Material) -> void:
+	var apron := Node3D.new()
+	apron.name = "LakeApron"
+	dressing.add_child(apron)
+	box(Vector3(360.0, .28, 150.0), Vector3(0, -.12, -104.0), night_snow, apron)
+	box(Vector3(360.0, .28, 150.0), Vector3(0, -.12, 104.0), night_snow, apron)
+	box(Vector3(150.0, .28, 60.0), Vector3(-104.0, -.12, 0), night_snow, apron)
+	box(Vector3(150.0, .28, 60.0), Vector3(104.0, -.12, 0), night_snow, apron)
+
+# Where the boards would stand: a low snow bank round the sheet's rounded edge, every other
+# segment trimmed with an emerald aurora glow line (Unreal RoundedOutline(.45)).
+func add_aurora_shore(night_snow: Material) -> void:
+	var trim := mat(Color("5bf2c8"), .1, .28, 1.6)   # AUTHORED emission (Unreal 220 nits)
+	var shore := Node3D.new()
+	shore.name = "AuroraShore"
+	dressing.add_child(shore)
+	var pts: Array[Vector2] = []
+	var corners := [Vector2(19, 19), Vector2(-19, 19), Vector2(-19, -19), Vector2(19, -19)]
+	for c in 4:
+		var start := float(c) * PI * .5
+		for k in 9:
+			var a := start + PI * .5 * float(k) / 8.0
+			pts.append(corners[c] + Vector2(cos(a), sin(a)) * 9.45)
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var mid := (a + b) * .5
+		var seg_len := a.distance_to(b)
+		var yaw := atan2(b.x - a.x, b.y - a.y)
+		var bank := box(Vector3(1.45, .36, seg_len + .15), Vector3(mid.x, .14, mid.y), night_snow, shore)
+		bank.rotation.y = yaw
+		bank.layers = 1 | MIRROR_LAYER
+		if i % 2 == 0:
+			var glow := box(Vector3(.14, .05, seg_len * .8), Vector3(mid.x, .33, mid.y), trim, shore)
+			glow.rotation.y = yaw
+			glow.layers = 1 | MIRROR_LAYER
+
+# 360° Alaskan snow-capped range (Brooks / Chugach silhouette). The outer foot is AUTHORED at
+# 158 m, pulled in from Unreal's 185 m to stay inside this client's 170 m camera far plane.
+func add_aurora_peaks() -> void:
+	var segs := 144
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot_col := Color("08111f")
+	var mid_col := Color("132640")
+	var snow_peak := Color("7fb4dc")
+	for i in segs + 1:
+		var ang := TAU * float(i) / float(segs)
+		var ca := cos(ang)
+		var sa := sin(ang)
+		var peak_h := 32.0 + 26.0 * pow(absf(sin(ang * 3.0 + .6)), .82) + 18.0 * absf(cos(ang * 6.0 - .9)) + 9.5 * absf(sin(ang * 11.0 + .3))
+		st.set_color(foot_col); st.add_vertex(Vector3(ca * 92.0, 1.5, sa * 92.0))
+		st.set_color(mid_col); st.add_vertex(Vector3(ca * 118.0, peak_h * .52, sa * 118.0))
+		st.set_color(snow_peak); st.add_vertex(Vector3(ca * 142.0, peak_h, sa * 142.0))
+		st.set_color(foot_col); st.add_vertex(Vector3(ca * 158.0, 2.0, sa * 158.0))   # AUTHORED outer radius
+	for i in segs:
+		var a := i * 4
+		var b := a + 4
+		for j in 3:
+			st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
+			st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
+	st.generate_normals()
+	var m := mat(Color.WHITE, 0, .92)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var node := MeshInstance3D.new()
+	node.name = "AuroraPeaks"
+	node.mesh = st.commit()
+	node.material_override = m
+	node.layers = 1 | MIRROR_LAYER
+	dressing.add_child(node)
+
+# 180 Alaskan boreal black-spruce ringing the snow-covered shore (Unreal seed 2049).
+func add_aurora_spruce() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2049
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 1.0
+	cone.height = 1.0
+	cone.radial_segments = 8
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for i in 180:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(44.0, 82.0)
+		var h := rng.randf_range(7.5, 16.5)
+		var w := h * rng.randf_range(.22, .30)
+		transforms.append(Transform3D(Basis().scaled(Vector3(w, h, w)), Vector3(cos(a) * r, h * .5 - .12, sin(a) * r)))
+		colors.append(Color.WHITE)
+	var tree := mat(Color("0c2026"), 0, .92)
+	tree.vertex_color_use_as_albedo = true
+	instances(cone, transforms, colors, tree, dressing)
+	dressing.get_child(dressing.get_child_count() - 1).name = "AuroraSpruce"
+
+# 520 sub-arctic stars (Unreal seed 907). Distance and dot size are AUTHORED for the 170 m
+# camera far plane: Unreal hangs them 2400 m out, this client's sky lives at 155 m.
+func add_aurora_stars() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 907
+	var dot := SphereMesh.new()
+	dot.radius = .5
+	dot.height = 1.0
+	dot.radial_segments = 4
+	dot.rings = 2
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for i in 520:
+		var az := rng.randf() * TAU
+		var el := deg_to_rad(rng.randf_range(8.0, 86.0))
+		var d := 155.0   # AUTHORED
+		var s := rng.randf_range(.2, .55)   # AUTHORED
+		transforms.append(Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(cos(el) * cos(az) * d, sin(el) * d, cos(el) * sin(az) * d)))
+		colors.append(Color.WHITE)
+	var star_mat := mat(Color("e4f2ff"), 0, 1, 3.0)   # AUTHORED emission (Unreal 3400 nits)
+	instances(dot, transforms, colors, star_mat, dressing)
+	dressing.get_child(dressing.get_child_count() - 1).name = "AuroraStars"
+
+# Three shimmering aurora curtains at phase 0. Span, arch, wave lengths and frequencies are
+# AUTHORED adaptations of the Unreal ribbons to the 170 m far plane; heights, colours and
+# phase offsets are the Unreal builder's. Additive double-sided vertex-coloured ribbons.
+func add_aurora_curtains() -> void:
+	var ribbons := [
+		{"z": -90.0, "y": 58.0, "h": 54.0, "freq": .027, "off": 0.0, "bottom": Color("3df5c4"), "top": Color("186e8c")},   # AUTHORED z/freq
+		{"z": -59.0, "y": 68.0, "h": 62.0, "freq": .034, "off": 1.9, "bottom": Color("4affd6"), "top": Color("8a7cff")},   # AUTHORED z/freq
+		{"z": -121.0, "y": 52.0, "h": 48.0, "freq": .023, "off": 3.7, "bottom": Color("38d8ff"), "top": Color("b06cff")},   # AUTHORED z/freq
+	]
+	var cols := 56
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base := 0
+	for ribbon in ribbons:
+		var base_z: float = ribbon["z"]
+		var base_y: float = ribbon["y"]
+		var h: float = ribbon["h"]
+		var freq: float = ribbon["freq"]
+		var off: float = ribbon["off"]
+		var bottom: Color = ribbon["bottom"]
+		var top: Color = ribbon["top"]
+		for i in cols + 1:
+			var u := float(i) / float(cols)
+			var x := lerpf(-180.0, 180.0, u)   # AUTHORED span
+			var arch := cos((u - .5) * 2.2) * 16.0   # AUTHORED
+			var wave_z := sin(x * freq + off) * 11.2 + cos(x * freq * 2.3) * 5.3   # AUTHORED amplitudes, phase 0
+			var wave_y := sin(x * .019 + off) * 6.5
+			var shimmer := (.58 + .42 * sin(x * .045 + off)) * sin(u * PI)
+			var z0 := base_z + arch + wave_z
+			var y0 := base_y + wave_y
+			st.set_color(bottom * (shimmer * 1.15)); st.add_vertex(Vector3(x, y0, z0))
+			st.set_color(bottom.lerp(top, .5) * (shimmer * .85)); st.add_vertex(Vector3(x, y0 + h * .45, z0 + wave_z * .18))
+			st.set_color(top * (shimmer * .18)); st.add_vertex(Vector3(x, y0 + h, z0 + wave_z * .34))
+		for i in cols:
+			var a := base + i * 3
+			var b := a + 3
+			for j in 2:
+				st.add_index(a + j); st.add_index(b + j); st.add_index(a + j + 1)
+				st.add_index(b + j); st.add_index(b + j + 1); st.add_index(a + j + 1)
+		base += (cols + 1) * 3
+	st.generate_normals()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var node := MeshInstance3D.new()
+	node.name = "AuroraCurtains"
+	node.mesh = st.commit()
+	node.material_override = m
+	node.layers = 1 | MIRROR_LAYER
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dressing.add_child(node)
+
+# The curtains' coloured glow pooling on the ice. Positions and ranges are the Unreal
+# builder's; energies are AUTHORED arena-scale conversions of its 24000/19000/18000 cd.
+func add_aurora_glow() -> void:
+	var glow := Node3D.new()
+	glow.name = "AuroraGlow"
+	dressing.add_child(glow)
+	var lamps := [
+		{"pos": Vector3(-14.0, 16.0, -18.0), "col": Color("3df5c4"), "energy": 3.2, "range": 65.0},
+		{"pos": Vector3(14.0, 18.0, 12.0), "col": Color("8a7cff"), "energy": 2.6, "range": 65.0},
+		{"pos": Vector3(0.0, 22.0, -4.0), "col": Color("38d8ff"), "energy": 2.4, "range": 70.0},
+	]
+	for lamp in lamps:
+		var l := OmniLight3D.new()
+		l.position = lamp["pos"]
+		l.light_color = lamp["col"]
+		l.light_energy = lamp["energy"]   # AUTHORED
+		l.omni_range = lamp["range"]
+		l.light_volumetric_fog_energy = .4   # AUTHORED
+		glow.add_child(l)

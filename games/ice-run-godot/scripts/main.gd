@@ -1811,6 +1811,8 @@ func show_mode_page(page: String) -> void:
 		# game/venues.ts: natural ice, industrial settling basin, and printed circuit board free-skate venues.
 		menu.add_child(button("Free skate   /   Frozen river",func():start_game("free",0,false,{"venue":"frozen-river"})))
 		menu.add_child(button("Free skate   /   The Glacial Tarn",func():start_game("free",0,false,{"venue":"alpine-tarn"})))
+		menu.add_child(button("Free skate   /   The Glacier Fjord",func():start_game("free",0,false,{"venue":"glacier-fjord"})))
+		menu.add_child(button("Free skate   /   Alaskan Aurora Borealis Night Lake",func():start_game("free",0,false,{"venue":"aurora-lake"})))
 		menu.add_child(button("Free skate   /   Water treatment works",func():start_game("free",0,false,{"venue":"water-treatment"})))
 		menu.add_child(button("Free skate   /   The Silicon Bus (circuit board)",func():start_game("free",0,false,{"venue":"silicon-bus"})))
 		menu.add_child(HSeparator.new())
