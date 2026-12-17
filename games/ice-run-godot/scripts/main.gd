@@ -140,6 +140,8 @@ var skating_setup := "explorer"
 var assistance := 0.75
 ## game/steady.ts: "" follows the setup's default (off in Simulation, Experimental and Dig Gate, light elsewhere).
 var steady_choice := ""
+# game/tiers.ts: the assist tier the player chose (club / novice / senior), or "" for none (plays as Novice).
+var tier_choice := ""
 # game/motion/dance.ts: the style whose arms dress a run, "" for none (presentation only).
 var dance_style := ""
 var controller_profile: Dictionary = {}
@@ -1121,8 +1123,30 @@ func show_page(page: String) -> void:
 			menu.add_child(keyed(assist_slider,"settings-assist"))
 		if skating_setup.is_empty() or skating_setup == "repertoire":
 			menu.add_child(keyed(button("Landing coach: "+("On" if beginner else "Off"),func():beginner=not beginner;save_preferences();show_page("settings")),"settings-coach"))
+		# The router's tiers (game/tiers.ts, the owner 2026-12-16): one choice that sets the balance assist, the hand and the
+		# boards assist together, inside what the setup allows. Not chosen plays as Novice, today's game.
+		var tiers: Array = catalog.get("tiers",[])
+		var tier_entry := {}
+		for t in tiers:
+			if str(t.get("id","")) == tier_choice: tier_entry = t
+		if not tiers.is_empty():
+			menu.add_child(keyed(button("Assist tier: "+(str(tier_entry.get("name",tier_choice)) if not tier_entry.is_empty() else "Not chosen (plays as Novice)"),func():
+				var order := [""]
+				for t in tiers: order.append(str(t.get("id","")))
+				tier_choice=order[(order.find(tier_choice)+1)%order.size()]
+				for t in tiers:
+					if str(t.get("id","")) == tier_choice:
+						assistance=clampf(float(t.get("balanceAssist",.75)),.5,1)
+						steady_choice=""
+				save_preferences();show_page("settings")),"settings-tier"))
+			menu.add_child(paragraph("Club, Novice or Senior: the balance assist, the steadying hand and the boards together, from most help to least. A setup that promises minimal assistance keeps the hand and the boards off whatever the tier.",12))
 		var steady_default := str(catalog.get("steady",{}).get("defaults",{}).get(skating_setup,"light"))
-		var steady_names := {"":"Setup default (%s)" % steady_default.capitalize(),"off":"Off","light":"Light","firm":"Firm"}
+		var default_label := "Setup default (%s)" % steady_default.capitalize()
+		if not tier_entry.is_empty():
+			var within = tier_entry.get("within",{}).get(skating_setup)
+			var tier_hand := str(within.get("steadyingHand",steady_default)) if within is Dictionary else (steady_default if steady_default == "off" else str(tier_entry.get("steadyingHand",steady_default)))
+			default_label = "Tier default (%s)" % tier_hand.capitalize()
+		var steady_names := {"":default_label,"off":"Off","light":"Light","firm":"Firm"}
 		menu.add_child(keyed(button("Steadying hand: "+str(steady_names[steady_choice]),func():
 			var order := ["","off","light","firm"]
 			steady_choice=order[(order.find(steady_choice)+1)%order.size()];save_preferences();show_page("settings")),"settings-steady"))
@@ -2080,7 +2104,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	partner.visible = false
 	if ghost_skater: ghost_skater.visible = false
 	if ghost_label: ghost_label.visible = false
-	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled}})
+	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled}})
 	# A career program opens with its warm-up group (game/warmup.ts); the tests skate straight in.
 	var warm := mode == "career" and not boot_test and (not screenshot_test or "--capture-warmup" in OS.get_cmdline_user_args())
 	# The moment before the music (game/motion/intro.ts): she stands at her start spot. The tests skate straight in.
@@ -2111,7 +2135,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 			startup_controller_sync = true
 			link.send("controller",{"profile":saved_controller_profile})
 		if not boot_test and not screenshot_test:
-			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
 		skater.apply_frame(frame,true)
 		show_page(current_page)
 		if probe_on and probe_menu_ms < 0:
@@ -2544,7 +2568,7 @@ func resume_game() -> void:
 	elif current_page == "settings":
 		save_preferences()
 	if link != null and link.operational:
-		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
 	clear_pending_inputs()
 	paused_by_disconnect = false
 	overlay.hide()
@@ -3518,6 +3542,9 @@ func load_preferences() -> void:
 	dance_style = str(saved.get("danceStyle",""))
 	if steady_choice not in ["","off","light","firm"]:
 		steady_choice = ""
+	tier_choice = str(saved.get("tier",""))
+	if tier_choice not in ["","club","novice","senior"]:
+		tier_choice = ""
 	beginner = bool(saved.get("beginner",true))
 	scheme = clampi(int(saved.get("scheme",1)),0,3)
 	if saved.get("controllerProfile") is Dictionary:
@@ -3574,6 +3601,6 @@ func save_preferences() -> void:
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"floatingBest":floating_best,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"floatingBest":floating_best,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")

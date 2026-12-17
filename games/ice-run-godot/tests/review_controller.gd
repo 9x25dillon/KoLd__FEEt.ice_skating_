@@ -3,7 +3,7 @@ const SimSpace = preload("res://scripts/sim_space.gd")
 # Independent integration review harness (qwen-code-baf9). Headless behavioral
 # checks against the real scripts/main.gd and scripts/engine_link.gd.
 # Run: godot4 --headless --path games/ice-run-godot --script res://tests/review_controller.gd
-# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, floating, probe.
+# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, floating, tiers, probe.
 # Prints CHECK <name> PASS|FAIL <detail>, INFO lines, and SUMMARY; exit 1 if any FAIL.
 
 var failures := 0
@@ -593,6 +593,54 @@ func group_smoke_isolation() -> void:
 # catalog and career snapshot (tests/story-page.test.mjs writes them to REVIEW_STORY).
 # The floating rink (game/floating.ts): main.gd tilts the deck by the sim's angle toward its low side,
 # the HUD reads the drill and keeps a best, and the arena draws the beacons with the next one lit.
+func menu_button(m: Node, prefix: String) -> Button:
+	for child in m.menu.get_children():
+		if child is Button and str(child.text).begins_with(prefix):
+			return child
+	return null
+
+# The router's tiers on the settings page (game/tiers.ts): one button cycles Not chosen → Club → Novice →
+# Senior; each moves the balance assist and lets the steadying hand follow the tier, inside the setup.
+func group_tiers() -> void:
+	var path := OS.get_environment("REVIEW_TIERS")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check("tiers_fixture_loaded", data is Dictionary and data.get("catalog",{}).get("tiers") is Array, path)
+	if not (data is Dictionary and data.get("catalog",{}).get("tiers") is Array):
+		return
+	var m = make_main()
+	# Its own prefs file: other harness runs in parallel share TEMP_PREFS.
+	m.settings_path = "user://review-tiers-prefs.json"
+	init_ui(m)
+	m.catalog = data.catalog
+	m.skating_setup = "explorer"
+	m.tier_choice = ""
+	m.steady_choice = ""
+	m.assistance = .75
+	m.show_page("settings")
+	await process_frame
+	var b := menu_button(m, "Assist tier:")
+	check("tiers_button", b != null and str(b.text) == "Assist tier: Not chosen (plays as Novice)", str(b.text) if b else "none")
+	if b == null:
+		return
+	var seen := []
+	for i in 3:
+		menu_button(m, "Assist tier:").pressed.emit()
+		await process_frame
+		var hand := menu_button(m, "Steadying hand:")
+		seen.append("%s %.2f %s" % [m.tier_choice, m.assistance, str(hand.text) if hand else "?"])
+	check("tiers_cycle_explorer", seen == ["club 1.00 Steadying hand: Tier default (Light)", "novice 0.75 Steadying hand: Tier default (Light)", "senior 0.50 Steadying hand: Tier default (Off)"], str(seen))
+	menu_button(m, "Assist tier:").pressed.emit()
+	await process_frame
+	check("tiers_back_to_none", m.tier_choice == "" and str(menu_button(m, "Steadying hand:").text).begins_with("Steadying hand: Setup default"), "%s / %s" % [m.tier_choice, str(menu_button(m, "Steadying hand:").text)])
+	m.skating_setup = "simulation"
+	m.tier_choice = "club"
+	m.show_page("settings")
+	await process_frame
+	check("tiers_minimal_setup_keeps_hand_off", str(menu_button(m, "Steadying hand:").text) == "Steadying hand: Tier default (Off)", str(menu_button(m, "Steadying hand:").text))
+	m.save_preferences()
+	var saved = JSON.parse_string(FileAccess.get_file_as_string(m.settings_path))
+	check("tiers_saved", saved is Dictionary and str(saved.get("tier","")) == "club", str(saved.get("tier","")) if saved is Dictionary else "no prefs")
+
 func group_floating_rink() -> void:
 	var path := OS.get_environment("REVIEW_FLOATING")
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -600,6 +648,8 @@ func group_floating_rink() -> void:
 	if not (data is Dictionary and data.has("frame") and data.frame.get("floating") is Dictionary):
 		return
 	var m = make_main()
+	# Its own prefs file: other harness runs in parallel share TEMP_PREFS.
+	m.settings_path = "user://review-floating-prefs.json"
 	init_ui(m)
 	m.catalog = data.catalog
 	m.frame = data.frame
@@ -722,5 +772,7 @@ func _run() -> void:
 		await group_story_page()
 	elif mode == "floating":
 		await group_floating_rink()
+	elif mode == "tiers":
+		await group_tiers()
 	print("SUMMARY checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)
