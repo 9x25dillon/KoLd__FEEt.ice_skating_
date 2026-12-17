@@ -38,6 +38,13 @@ uniform vec3 sky_tint : source_color = vec3(.66,.76,.86);
 uniform float circuit_mode = 0.0;
 uniform float circuit_pulse = 1.0;
 uniform float circuit_charge = 0.25;
+// The Obsidian Caldera (game/venues.ts "obsidian-caldera", scripts/arena.gd add_caldera):
+// mirror-black volcanic crater ice with deeply veiled geothermal fracture veins and basalt ash rim.
+uniform float caldera_mode = 0.0;
+// The Big Top Circus ("big-top-circus", add_circus): vintage crimson-and-gold three-ring show ice.
+uniform float circus_mode = 0.0;
+// AI on Ice Special ("ai-on-ice", add_ai_special): prime-time neural token-grid broadcast mirror ice.
+uniform float ai_mode = 0.0;
 varying vec3 world;
 void vertex() { world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -103,8 +110,8 @@ void fragment() {
  vec2 p=world.xz;
  vec2 q=abs(p)-vec2(19.0);
  float rink_sdf=length(max(q,vec2(0)))+min(max(q.x,q.y),0.0);
- // On the river or silicon circuit board the sheet extends past the skating bounds.
- if(rink_sdf>9.0&&river_mode<.5&&circuit_mode<.5) discard;
+ // On the river, silicon circuit board, obsidian caldera, big top circus, or AI on Ice the sheet extends past the rounded rink edge.
+ if(rink_sdf>9.0&&river_mode<.5&&circuit_mode<.5&&caldera_mode<.5&&circus_mode<.5&&ai_mode<.5) discard;
  float cloud=noise(p*.22)*.65+noise(p*1.4)*.25+noise(p*8.0)*.1;
  float grain=hash(floor(p*270.0));
  float grooming=pow(abs(sin(p.x*3.2+p.y*.018)),75.0);
@@ -447,5 +454,115 @@ void fragment() {
   SPECULAR=mix(.58,.25,horizon_fade);
   NORMAL_MAP=vec3(.5+(weave-.5)*.032*(1.0-horizon_fade),.5+(gold_mask-.5)*.055*(1.0-horizon_fade),1.0);
   NORMAL_MAP_DEPTH=.24*(1.0-horizon_fade*.7);
+ }
+ if(caldera_mode>.5){
+  // Mirror-black volcanic crater glass over deeply submerged hexagonal basalt fractures. AUTHORED.
+  vec4 hex_cell=pebbles(p*.28);
+  float deep_seam=1.0-smoothstep(.015,.085+pixel*.35,hex_cell.w);
+  float fine_crack=1.0-smoothstep(.012,.045+pixel*.3,abs(noise(p*1.15)-.5)*2.0);
+  // Calm geothermal ember warmth veiled far below thick obsidian ice (photosensitivity-safe, no fast flicker).
+  float ember_pocket=smoothstep(.48,.82,noise(p*.12+4.3));
+  float seam_glow=deep_seam*(.22+.78*ember_pocket);
+  // Subtle thermal halo around each standing basalt spire on the ice.
+  float spire_halo=0.0;
+  for(int si=0;si<4;si++){
+   if(si>=stone_count) break;
+   vec3 sc=stone_centres[si], sr=max(stone_radii[si],vec3(.01));
+   float d_edge=length(p-sc.xz)-sr.x;
+   float halo=exp(-max(d_edge,0.0)*1.35)*step(-.2,d_edge);
+   spire_halo=max(spire_halo,halo);
+  }
+  float cleared_cal=1.0-smoothstep(8.9,9.6,rink_sdf);
+  float ash_rim=(1.0-cleared_cal)*smoothstep(.12,.38,noise(p*.35)*.65+noise(p*1.7)*.35);
+  vec3 obsidian=mix(vec3(.022,.026,.038),vec3(.048,.054,.072),cloud*.7+grain*.3);
+  obsidian+=vec3(.10,.14,.18)*(fine_crack*.16);
+  // Blade tracings frost white starkly against the obsidian glass.
+  float cal_frost=clamp(skate_wear*.78+traced*.80+scuff*.05,0.0,1.0)*cleared_cal;
+  vec3 ice_col=mix(obsidian,vec3(.86,.90,.95),cal_frost);
+  vec3 ash_col=vec3(.13,.13,.16)*(.88+.24*noise(p*2.8));
+  float clear_glass=1.0-ash_rim;
+  float cal_mirror=clamp(fresnel*.82+.08,0.0,.56)*mirror_strength*held.a*clear_glass;
+  float sky_ref=fresnel*.88*(1.0-cal_frost*.62)*clear_glass;
+  vec3 twilight_ref=mix(vec3(.11,.19,.34),vec3(.56,.25,.16),clamp(.5+.5*sin(p.x*.035-p.y*.025),0.0,1.0));
+  vec3 ember_col=mix(vec3(.86,.26,.09),vec3(1.0,.58,.20),ember_pocket);
+  vec3 volcano_sun=normalize(vec3(-.58,.30,-.75));
+  float rim_glint=pow(max(dot(reflect(-to_eye,vec3(0.0,1.0,0.0)),volcano_sun),0.0),36.0)*(1.0-cal_frost*.72)*clear_glass;
+  ALBEDO=mix(ice_col*(1.0-cal_mirror)*(1.0-sky_ref*.75),ash_col,ash_rim);
+  EMISSION=twilight_ref*(sky_ref*.72)+ember_col*(seam_glow*.34+spire_halo*.36)*clear_glass*(1.0-cal_frost*.65)+vec3(1.0,.68,.38)*(rim_glint*.68)+held.rgb*cal_mirror;
+  ROUGHNESS=mix(clamp(.05+cal_frost*.42+scuff*.05,0.0,.72),.88,ash_rim);
+  SPECULAR=mix(.56,.22,ash_rim);
+  NORMAL_MAP=vec3(.5+(noise(p*20.0)-.5)*(.025+ash_rim*.22+cal_frost*.05),.5+(grain-.5)*(.025+ash_rim*.22),1.0);
+ }
+ if(circus_mode>.5){
+  // Vintage three-ring Big Top show ice: warm ivory-champagne ice with crimson & gold painted circus rings. AUTHORED.
+  float pw=max(pixel*.45,.014);
+  float r_center=length(p);
+  float r_west=length(p-vec2(-13.5,0.0));
+  float r_east=length(p-vec2(13.5,0.0));
+  float ring_c=1.0-smoothstep(.16,.16+pw,abs(r_center-8.8));
+  float ring_c_inner=1.0-smoothstep(.08,.08+pw,abs(r_center-7.9));
+  float ring_w=1.0-smoothstep(.12,.12+pw,abs(r_west-5.8));
+  float ring_e=1.0-smoothstep(.12,.12+pw,abs(r_east-5.8));
+  float ang_c=atan(p.y,p.x);
+  float star_rays=smoothstep(.45,.55,abs(sin(ang_c*6.0)))*smoothstep(1.2,2.4,r_center)*(1.0-smoothstep(7.4,8.0,r_center));
+  float center_disc=1.0-smoothstep(1.6,1.75,r_center);
+  float cleared_cir=1.0-smoothstep(8.9,9.6,rink_sdf);
+  vec3 show_ice=mix(vec3(.74,.71,.66),vec3(.86,.83,.78),.55+(cloud-.5)*.08);
+  vec3 crimson=vec3(.74,.12,.18);
+  vec3 gold=vec3(.92,.72,.26);
+  show_ice=mix(show_ice,crimson,clamp(star_rays*.28+center_disc*.45+ring_c*.68,0.0,1.0)*ice_clarity);
+  show_ice=mix(show_ice,gold,clamp(ring_c_inner*.75+ring_w*.62+ring_e*.62,0.0,1.0)*ice_clarity);
+  // Warm carnival spotlight pools (ruby, champagne gold, turquoise).
+  float pool_gold=exp(-dot(p,p)/140.0);
+  float pool_ruby=exp(-dot(p-vec2(-12.0,-8.0),p-vec2(-12.0,-8.0))/120.0);
+  float pool_teal=exp(-dot(p-vec2(12.0,8.0),p-vec2(12.0,8.0))/120.0);
+  vec3 spot_wash=vec3(1.0,.86,.56)*pool_gold*.22+vec3(.95,.28,.38)*pool_ruby*.16+vec3(.26,.82,.95)*pool_teal*.14;
+  float cir_frost=clamp(skate_wear*.68+traced*.62+scuff*.05,0.0,1.0)*cleared_cir;
+  show_ice=mix(show_ice,vec3(.96,.95,.93),cir_frost);
+  vec3 velvet_edge=vec3(.24,.06,.09);
+  float cir_mirror=clamp(fresnel*.74+.06,0.0,.46)*mirror_strength*held.a*cleared_cir;
+  ALBEDO=mix(velvet_edge,show_ice*(1.0-cir_mirror),cleared_cir);
+  EMISSION=(spot_wash*(1.0-cir_frost*.45)+gold*(ring_c_inner*.16+ring_w*.12+ring_e*.12))*cleared_cir+held.rgb*cir_mirror;
+  ROUGHNESS=mix(.82,clamp(.09+cir_frost*.38+scuff*.05,0.0,.70),cleared_cir);
+  SPECULAR=mix(.20,.54,cleared_cir);
+  NORMAL_MAP=vec3(.5+(grain-.5)*.025,.5+(noise(p*16.0)-.5)*.025,1.0);
+ }
+ if(ai_mode>.5){
+  // Prime-time "AI on Ice" broadcast stage mirror ice: neural token grid, concentric attention rings, cyan-violet data trails. AUTHORED.
+  float pw=max(pixel*.45,.014);
+  vec2 tok_grid=abs(fract(p/2.8+.5)-.5)*2.8;
+  float grid_line=max(1.0-smoothstep(.022,.022+pw,tok_grid.x),1.0-smoothstep(.022,.022+pw,tok_grid.y))*min(1.0,.06/max(pixel,1e-4));
+  float r_stage=length(p);
+  float ring1=1.0-smoothstep(.07,.07+pw,abs(r_stage-6.0));
+  float ring2=1.0-smoothstep(.08,.08+pw,abs(r_stage-13.5));
+  float ring3=1.0-smoothstep(.09,.09+pw,abs(r_stage-21.5));
+  float stage_rings=max(ring1,max(ring2,ring3));
+  // Subtle glowing attention node halos around the 3 AI beacons on the sheet.
+  float node_halo=0.0;
+  for(int si=0;si<4;si++){
+   if(si>=stone_count) break;
+   vec3 sc=stone_centres[si], sr=max(stone_radii[si],vec3(.01));
+   float d_edge=length(p-sc.xz)-sr.x;
+   float ring_b=1.0-smoothstep(.06,.06+pw,abs(d_edge-.55));
+   node_halo=max(node_halo,max(exp(-max(d_edge,0.0)*1.4)*step(-.2,d_edge)*.65,ring_b*.85));
+  }
+  float cleared_ai=1.0-smoothstep(8.9,9.6,rink_sdf);
+  vec3 ai_glass=mix(vec3(.020,.028,.072),vec3(.042,.054,.125),cloud*.65+grain*.35);
+  vec3 cyan=vec3(.20,.94,1.0);
+  vec3 violet=vec3(.72,.38,1.0);
+  vec3 gold_tok=vec3(1.0,.82,.42);
+  float ai_frost=clamp(skate_wear*.85+traced*.76+scuff*.04,0.0,1.0)*cleared_ai;
+  vec3 data_trail=mix(vec3(.84,.96,1.0),cyan,smoothstep(.15,.75,skate_wear));
+  vec3 stage_col=mix(ai_glass,data_trail,ai_frost);
+  vec3 border_col=vec3(.04,.05,.11);
+  float ai_mirror=clamp(fresnel*.84+.08,0.0,.56)*mirror_strength*held.a*cleared_ai;
+  float sky_sheen=fresnel*.72*(1.0-ai_frost*.55)*cleared_ai;
+  float wave_sweep=.5+.5*sin(r_stage*.42-TIME*1.4);
+  vec3 lattice_glow=mix(cyan,violet,.5+.5*sin(p.x*.06-p.y*.05))*(grid_line*.16+stage_rings*(.36+.20*wave_sweep)+node_halo*.55)+gold_tok*(ring1*.24);
+  ALBEDO=mix(border_col,stage_col*(1.0-ai_mirror),cleared_ai);
+  EMISSION=(lattice_glow*(1.0-ai_frost*.45)+mix(cyan,violet,.5)*sky_sheen*.22+cyan*(skate_wear*.52))*cleared_ai+held.rgb*ai_mirror;
+  ROUGHNESS=mix(.78,clamp(.05+ai_frost*.36+scuff*.04,0.0,.68),cleared_ai);
+  SPECULAR=mix(.25,.60,cleared_ai);
+  NORMAL_MAP=vec3(.5+(grain-.5)*.02,.5+(noise(p*24.0)-.5)*.02,1.0);
  }
 }

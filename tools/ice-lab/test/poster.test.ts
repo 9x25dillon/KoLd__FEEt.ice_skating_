@@ -159,5 +159,32 @@ test("renderLinePoster produces valid XML-safe SVG, respects Free Skate score si
   });
   assert.ok(pcbSvg.includes(POSTER_THEMES.pcb.sheet));
   assert.equal((pcbSvg.match(/data-component="true"/g) ?? []).length, 2, "renders IC pads on PCB poster");
+  assert.equal(themeForVenue("obsidian-caldera"), "caldera");
+  const calderaSvg = renderLinePoster(samples, markers, {
+    venueName: "The Obsidian Caldera",
+    mode: "free",
+    theme: themeForVenue("obsidian-caldera"),
+    stones: [{ x: -10.5, y: 16, r: 1.5, height: 2.4 }, { x: 11.0, y: 20, r: 1.4, height: 2.1 }],
+  });
+  assert.ok(calderaSvg.includes(POSTER_THEMES.caldera.sheet));
+  assert.equal((calderaSvg.match(/data-stone="true"/g) ?? []).length, 2, "renders basalt spires on caldera poster");
+  assert.equal(themeForVenue("big-top-circus"), "circus");
+  const circusSvg = renderLinePoster(samples, markers, {
+    venueName: "The Big Top Circus",
+    mode: "free",
+    theme: themeForVenue("big-top-circus"),
+    stones: [{ x: -11, y: 17, r: 1.45, height: 2.3 }, { x: 11, y: 19, r: 1.45, height: 2.3 }],
+  });
+  assert.ok(circusSvg.includes(POSTER_THEMES.circus.sheet));
+  assert.equal((circusSvg.match(/data-stone="true"/g) ?? []).length, 2, "renders circus pedestals on circus poster");
+  assert.equal(themeForVenue("ai-on-ice"), "ai-special");
+  const aiSvg = renderLinePoster(samples, markers, {
+    venueName: "AI on Ice Special",
+    mode: "free",
+    theme: themeForVenue("ai-on-ice"),
+    stones: [{ x: -10, y: 17, r: 1.4, height: 2.5 }, { x: 10.5, y: 19, r: 1.4, height: 2.5 }],
+  });
+  assert.ok(aiSvg.includes(POSTER_THEMES["ai-special"].sheet));
+  assert.equal((aiSvg.match(/data-stone="true"/g) ?? []).length, 2, "renders AI tensor pylons on AI on Ice poster");
   assert.equal(JUMP_PHASE.Air, 2);
 });

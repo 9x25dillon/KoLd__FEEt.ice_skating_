@@ -4,6 +4,12 @@
 //   3. The Glacier Fjord ("glacier-fjord", Arctic tidewater calving glacier wall, fjord cliffs & blue icebergs)
 //   4. Alaskan Aurora Borealis Night Lake ("aurora-lake", shimmering 3D emerald/teal/violet aurora curtains,
 //      Alaskan snow-capped peaks, boreal black-spruce shoreline, stars, and night-lake aurora glow)
+//   5. The Obsidian Caldera ("obsidian-caldera", hexagonal basalt organ-pipe cliffs, snow-dusted volcanic
+//      crater rim peaks, glowing magma fissures, and three hexagonal basalt spires on mirror-black ice)
+//   6. The Big Top Circus ("big-top-circus", crimson-and-cream striped circus tent canopy, gilded
+//      king-poles, stepped wooden bleachers, carnival bunting bulbs, and three ring pedestals/hoops)
+//   7. AI on Ice Special ("ai-on-ice", prime-time neural broadcast stage, 24 GPU server monoliths,
+//      overhead 3D attention lattice canopy, and three glowing tensor beacons)
 
 #include "IceRink.h"
 #include "IceRun.h"
@@ -240,15 +246,18 @@ void AIceRink::UpdateSpecialVenue(double Elapsed, double ChargeNorm, bool bOverl
 void AIceRink::SetSpecialVenue(const TSharedPtr<FJsonObject>& Venue, const TSharedPtr<FJsonObject>& Light)
 {
 	using namespace IceSpecial;
-	bool bWorks = false, bCircuit = false, bFjord = false, bAurora = false;
+	bool bWorks = false, bCircuit = false, bFjord = false, bAurora = false, bCaldera = false, bCircus = false, bAiSpecial = false;
 	if (Venue.IsValid())
 	{
 		Venue->TryGetBoolField(TEXT("works"), bWorks);
 		Venue->TryGetBoolField(TEXT("circuit"), bCircuit);
 		Venue->TryGetBoolField(TEXT("fjord"), bFjord);
 		Venue->TryGetBoolField(TEXT("aurora"), bAurora);
+		Venue->TryGetBoolField(TEXT("caldera"), bCaldera);
+		Venue->TryGetBoolField(TEXT("circus"), bCircus);
+		Venue->TryGetBoolField(TEXT("aiSpecial"), bAiSpecial);
 	}
-	bSpecialVenue = bWorks || bCircuit || bFjord || bAurora;
+	bSpecialVenue = bWorks || bCircuit || bFjord || bAurora || bCaldera || bCircus || bAiSpecial;
 	bAuroraActive = bAurora;
 	bCircuitActive = bCircuit;
 	CircuitCyanMat = nullptr;
@@ -1010,5 +1019,497 @@ void AIceRink::SetSpecialVenue(const TSharedPtr<FJsonObject>& Venue, const TShar
 		AddPoint(G(-14.0, 16.0, -18.0), HexColor(TEXT("3df5c4")), 24000.f, 6500.f);
 		AddPoint(G(14.0, 18.0, 12.0), HexColor(TEXT("8a7cff")), 19000.f, 6500.f);
 		AddPoint(G(0.0, 22.0, -4.0), HexColor(TEXT("38d8ff")), 18000.f, 7000.f);
+		return;
+	}
+
+	// ── 5. THE OBSIDIAN CALDERA ("obsidian-caldera") ────────────────────────────
+	if (bCaldera)
+	{
+		if (KeyLight)
+		{
+			KeyLight->SetWorldRotation(GodotSunRot(-18.0, -142.0));
+		}
+		if (SkyBase)
+		{
+			UMaterialInstanceDynamic* SkyMat = UMaterialInstanceDynamic::Create(SkyBase, this);
+			SkyMat->SetScalarParameterValue(TEXT("Glow"), SkyNits * .34f);
+			FProcBuild SkyDome;
+			BuildSkyDome(SkyDome, HexColor(TEXT("080e1d")), HexColor(TEXT("8f3c26")), HexColor(TEXT("181216")));
+			SkyDome.Commit(DressMesh(SkyMat, false));
+		}
+
+		UMaterialInstanceDynamic* ObsidianMat = Surface(HexColor(TEXT("151822")), .38f, .18f);
+		UMaterialInstanceDynamic* BasaltMat = Surface(HexColor(TEXT("242a38")), .72f, .08f);
+		UMaterialInstanceDynamic* EmberMat = Surface(HexColor(TEXT("ff6e24")), .35f, .05f, 320.f);
+		UMaterialInstanceDynamic* MagmaMat = Surface(HexColor(TEXT("ff9234")), .25f, .02f, 680.f);
+
+		// Dark volcanic basalt shelf surrounding the 56 m skating clearing.
+		Dress(GSize(360.0, .28, 152.0), G(0, -.12, -104.05), 0.0, BasaltMat);
+		Dress(GSize(360.0, .28, 152.0), G(0, -.12, 104.05), 0.0, BasaltMat);
+		Dress(GSize(152.0, .28, 56.1), G(-104.05, -.12, 0), 0.0, BasaltMat);
+		Dress(GSize(152.0, .28, 56.1), G(104.05, -.12, 0), 0.0, BasaltMat);
+
+		const TArray<FVector2D> ShorePts = RoundedOutline(1.15, 8);
+		for (int32 I = 0; I < ShorePts.Num(); ++I)
+		{
+			const FVector S = W(ShorePts[I].X, ShorePts[I].Y);
+			const FVector E = W(ShorePts[(I + 1) % ShorePts.Num()].X, ShorePts[(I + 1) % ShorePts.Num()].Y);
+			const FVector D = (E - S) / Cm;
+			const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+			const FVector Mid((S.X + E.X) * .5, (S.Y + E.Y) * .5, 0.0);
+			Dress(GSize(D.Size() + .14, .42, 1.15), Mid + FVector(0, 0, .16 * Cm), Yaw, ObsidianMat);
+			if (I % 3 == 0)
+			{
+				Dress(GSize(D.Size() * .65, .06, .12), Mid + FVector(0, 0, .38 * Cm), Yaw, EmberMat);
+			}
+		}
+
+		// Helper: flat-faced hexagonal basalt prism appended into a procedural mesh.
+		auto AddHexColumn = [](FProcBuild& B, const FVector& BaseGodotM, double BotR, double TopR, double H, double YawRad, const FLinearColor& SideCol, const FLinearColor& CapCol)
+		{
+			constexpr int32 Sides = 6;
+			int32 BotIdx[Sides], TopIdx[Sides];
+			for (int32 K = 0; K < Sides; ++K)
+			{
+				const double A = YawRad + UE_DOUBLE_TWO_PI * double(K) / double(Sides);
+				const double Ca = FMath::Cos(A), Sa = FMath::Sin(A);
+				BotIdx[K] = B.Add(BaseGodotM + FVector(Ca * BotR, 0.0, Sa * BotR), SideCol);
+				TopIdx[K] = B.Add(BaseGodotM + FVector(Ca * TopR, H, Sa * TopR), SideCol);
+			}
+			for (int32 K = 0; K < Sides; ++K)
+			{
+				const int32 N = (K + 1) % Sides;
+				const double MidA = YawRad + UE_DOUBLE_TWO_PI * (double(K) + .5) / double(Sides);
+				const FVector Out(FMath::Cos(MidA), 0.0, FMath::Sin(MidA));
+				B.Tri(BotIdx[K], BotIdx[N], TopIdx[K], Out);
+				B.Tri(BotIdx[N], TopIdx[N], TopIdx[K], Out);
+			}
+			const int32 Center = B.Add(BaseGodotM + FVector(0.0, H, 0.0), CapCol);
+			int32 CapRing[Sides];
+			for (int32 K = 0; K < Sides; ++K)
+			{
+				const double A = YawRad + UE_DOUBLE_TWO_PI * double(K) / double(Sides);
+				CapRing[K] = B.Add(BaseGodotM + FVector(FMath::Cos(A) * TopR, H, FMath::Sin(A) * TopR), CapCol);
+			}
+			for (int32 K = 0; K < Sides; ++K)
+			{
+				B.Tri(Center, CapRing[K], CapRing[(K + 1) % Sides], FVector(0.0, 1.0, 0.0));
+			}
+		};
+
+		// 144 towering hexagonal basalt organ-pipe columns in staggered volcanic terraces (seed 8401).
+		UMaterialInstanceDynamic* ColumnMat = TintedBase ? UMaterialInstanceDynamic::Create(TintedBase, this) : BasaltMat;
+		if (TintedBase && ColumnMat) ColumnMat->SetScalarParameterValue(TEXT("Roughness"), .68f);
+		FProcBuild Columns;
+		FRandomStream BasaltRng(8401);
+		const FLinearColor ObsCol = HexColor(TEXT("151822"));
+		const FLinearColor BasCol = HexColor(TEXT("242a38"));
+		const FLinearColor FrostCol = HexColor(TEXT("93a4ba"));
+		for (int32 I = 0; I < 144; ++I)
+		{
+			const double Ang = UE_DOUBLE_TWO_PI * double(I) / 144.0 + BasaltRng.FRandRange(-.025f, .025f);
+			const int32 Tier = I % 3;
+			const double Rad = Tier == 0 ? (45.0 + BasaltRng.FRandRange(0.f, 7.5f))
+				: (Tier == 1 ? (54.0 + BasaltRng.FRandRange(0.f, 9.5f)) : (64.0 + BasaltRng.FRandRange(0.f, 12.f)));
+			const double Ht = Tier == 0 ? BasaltRng.FRandRange(12.f, 24.f)
+				: (Tier == 1 ? BasaltRng.FRandRange(22.f, 36.f) : BasaltRng.FRandRange(32.f, 50.f));
+			const double ColR = Tier == 0 ? BasaltRng.FRandRange(2.1f, 3.4f) : BasaltRng.FRandRange(2.6f, 4.1f);
+			const double Yaw = BasaltRng.FRandRange(0.f, float(UE_DOUBLE_TWO_PI));
+			const FLinearColor Side = (I % 2 == 0) ? ObsCol : BasCol;
+			const FLinearColor Cap = (Tier >= 1 && I % 2 == 0) ? FrostCol : Side;
+			AddHexColumn(Columns, FVector(FMath::Cos(Ang) * Rad, -.4, FMath::Sin(Ang) * Rad), ColR * 1.04, ColR, Ht, Yaw, Side, Cap);
+		}
+		Columns.Commit(DressMesh(ColumnMat, false));
+
+		// 360-degree snow-dusted volcanic caldera rim peaks.
+		UMaterialInstanceDynamic* RidgeMat = TintedBase ? UMaterialInstanceDynamic::Create(TintedBase, this) : BasaltMat;
+		if (TintedBase && RidgeMat) RidgeMat->SetScalarParameterValue(TEXT("Roughness"), .92f);
+		FProcBuild CalderaRim;
+		const FLinearColor FootCol = HexColor(TEXT("121016")), GlowFlank = HexColor(TEXT("3b1e1c")), SnowCrest = HexColor(TEXT("a4b5c8"));
+		constexpr int32 Segs = 144;
+		for (int32 I = 0; I <= Segs; ++I)
+		{
+			const double A = UE_DOUBLE_TWO_PI * double(I) / double(Segs);
+			const double Ca = FMath::Cos(A), Sa = FMath::Sin(A);
+			const double PeakH = 44.0 + 24.0 * FMath::Pow(FMath::Abs(FMath::Sin(A * 4.0 + .5)), .78)
+				+ 16.0 * FMath::Abs(FMath::Cos(A * 7.0 - 1.1)) + 8.0 * FMath::Abs(FMath::Sin(A * 13.0 + .4));
+			CalderaRim.Add(FVector(Ca * 86.0, 1.0, Sa * 86.0), FootCol);
+			CalderaRim.Add(FVector(Ca * 102.0, PeakH * .36, Sa * 102.0), GlowFlank);
+			CalderaRim.Add(FVector(Ca * 124.0, PeakH * .76, Sa * 124.0), BasCol);
+			CalderaRim.Add(FVector(Ca * 142.0, PeakH, Sa * 142.0), SnowCrest);
+			CalderaRim.Add(FVector(Ca * 182.0, 2.0, Sa * 182.0), FootCol);
+		}
+		for (int32 I = 0; I < Segs; ++I)
+		{
+			const int32 A = I * 5, B = A + 5;
+			const FVector In(-FMath::Cos(UE_DOUBLE_TWO_PI * (I + .5) / Segs), .45, -FMath::Sin(UE_DOUBLE_TWO_PI * (I + .5) / Segs));
+			for (int32 K = 0; K < 4; ++K)
+			{
+				CalderaRim.Tri(A + K, A + K + 1, B + K, In);
+				CalderaRim.Tri(B + K, A + K + 1, B + K + 1, In);
+			}
+		}
+		CalderaRim.Commit(DressMesh(RidgeMat, false));
+
+		// Eight glowing magma fissures recessed into the outer basalt caldera walls.
+		for (int32 K = 0; K < 8; ++K)
+		{
+			const double Ang = UE_DOUBLE_TWO_PI * double(K) / 8.0 + .34;
+			const double Rad = 54.0 + double(K % 2) * 9.0;
+			const double Ht = 14.0 + double((K * 5) % 9) * 1.6;
+			const double Px = FMath::Cos(Ang) * Rad, Pz = FMath::Sin(Ang) * Rad;
+			const double YawDeg = FMath::RadiansToDegrees(FMath::Atan2(-Px, -Pz));
+			Dress(GSize(2.4, Ht, .65), G(Px, Ht * .48 + 1.5, Pz), YawDeg, EmberMat);
+			Dress(GSize(.95, Ht * .86, .85), G(Px - FMath::Cos(Ang) * .25, Ht * .48 + 1.5, Pz - FMath::Sin(Ang) * .25), YawDeg, MagmaMat);
+		}
+
+		// Three clustered hexagonal basalt spires standing at Venue.stones coordinates.
+		if (bHasStones)
+		{
+			FProcBuild Spires;
+			for (int32 I = 0; I < Stones->Num(); ++I)
+			{
+				const TSharedPtr<FJsonObject> St = (*Stones)[I]->AsObject();
+				if (!St.IsValid()) continue;
+				double SX = 0, SY = 18, R = 1.4, H = 2.2;
+				St->TryGetNumberField(TEXT("x"), SX);
+				St->TryGetNumberField(TEXT("y"), SY);
+				St->TryGetNumberField(TEXT("r"), R);
+				St->TryGetNumberField(TEXT("height"), H);
+				const double ZSouth = IceSimSpace::RinkCentreY - SY;
+				const double Yaw = FMath::DegreesToRadians(18.0 + double(I) * 57.0);
+				AddCyl(R * 1.12, .18, W(SX, SY, .06), EmberMat);
+				AddHexColumn(Spires, FVector(SX, -.12, ZSouth), R * .70, R * .66, H * 1.04, Yaw, ObsCol, FrostCol);
+				AddHexColumn(Spires, FVector(SX + R * .34, -.12, ZSouth + R * .22), R * .48, R * .45, H * .74, Yaw + .62, BasCol, BasCol);
+				AddHexColumn(Spires, FVector(SX - R * .30, -.12, ZSouth - R * .24), R * .46, R * .43, H * .42, Yaw - .49, ObsCol, ObsCol);
+			}
+			Spires.Commit(DressMesh(ColumnMat, true));
+		}
+
+		AddPoint(G(-24.0, 14.0, -26.0), HexColor(TEXT("ff6a2b")), 22000.f, 7000.f);
+		AddPoint(G(26.0, 12.0, 10.0), HexColor(TEXT("ff8838")), 18000.f, 6800.f);
+		AddPoint(G(0.0, 26.0, 4.0), HexColor(TEXT("5280c4")), 16000.f, 7600.f);
+		return;
+	}
+
+	// Shared procedural ring-tube helper for acrobatic circus hoops and AI neural attention rings.
+	auto AddTorusRing = [](FProcBuild& B, const FVector& CenterGodotM, double MajorR, double MinorR, int32 MajSegs, int32 MinSegs, const FQuat& GodotRot, const FLinearColor& Col)
+	{
+		const int32 Base = B.V.Num();
+		for (int32 I = 0; I <= MajSegs; ++I)
+		{
+			const double U = UE_DOUBLE_TWO_PI * double(I) / double(MajSegs);
+			const double Cu = FMath::Cos(U), Su = FMath::Sin(U);
+			for (int32 J = 0; J <= MinSegs; ++J)
+			{
+				const double V = UE_DOUBLE_TWO_PI * double(J) / double(MinSegs);
+				const double Cv = FMath::Cos(V), Sv = FMath::Sin(V);
+				const double R = MajorR + MinorR * Cv;
+				const FVector Local(Cu * R, MinorR * Sv, Su * R);
+				B.Add(CenterGodotM + GodotRot.RotateVector(Local), Col);
+			}
+		}
+		const int32 Stride = MinSegs + 1;
+		for (int32 I = 0; I < MajSegs; ++I)
+		{
+			const double Um = UE_DOUBLE_TWO_PI * (double(I) + .5) / double(MajSegs);
+			for (int32 J = 0; J < MinSegs; ++J)
+			{
+				const double Vm = UE_DOUBLE_TWO_PI * (double(J) + .5) / double(MinSegs);
+				const FVector Out = GodotRot.RotateVector(FVector(FMath::Cos(Um) * FMath::Cos(Vm), FMath::Sin(Vm), FMath::Sin(Um) * FMath::Cos(Vm)));
+				const int32 A = Base + I * Stride + J;
+				const int32 C = A + Stride;
+				B.Tri(A, A + 1, C, Out);
+				B.Tri(C, A + 1, C + 1, Out);
+			}
+		}
+	};
+
+	// ── 6. THE BIG TOP CIRCUS ("big-top-circus") ────────────────────────────────
+	if (bCircus)
+	{
+		if (KeyLight)
+		{
+			KeyLight->SetWorldRotation(GodotSunRot(-54.0, -28.0));
+		}
+		if (SkyBase)
+		{
+			UMaterialInstanceDynamic* SkyMat = UMaterialInstanceDynamic::Create(SkyBase, this);
+			SkyMat->SetScalarParameterValue(TEXT("Glow"), SkyNits * .24f);
+			FProcBuild SkyDome;
+			BuildSkyDome(SkyDome, HexColor(TEXT("14070d")), HexColor(TEXT("5a1c28")), HexColor(TEXT("12070a")));
+			SkyDome.Commit(DressMesh(SkyMat, false));
+		}
+
+		UMaterialInstanceDynamic* CrimsonMat = Surface(HexColor(TEXT("b81d2c")), .58f, .08f);
+		UMaterialInstanceDynamic* CreamMat = Surface(HexColor(TEXT("f4e9d2")), .72f, .02f);
+		UMaterialInstanceDynamic* VelvetMat = Surface(HexColor(TEXT("45111b")), .82f, .04f);
+		UMaterialInstanceDynamic* TimberMat = Surface(HexColor(TEXT("5c3724")), .78f, .05f);
+		UMaterialInstanceDynamic* GoldMat = Surface(HexColor(TEXT("f0c048")), .22f, .82f, 120.f);
+		UMaterialInstanceDynamic* BulbGold = Surface(HexColor(TEXT("ffd468")), .25f, .05f, 950.f);
+		UMaterialInstanceDynamic* BulbRose = Surface(HexColor(TEXT("ff4f7a")), .25f, .05f, 880.f);
+		UMaterialInstanceDynamic* BulbTeal = Surface(HexColor(TEXT("42e3ff")), .25f, .05f, 880.f);
+
+		// Burgundy velvet floor apron framing the 56 m skating clearing.
+		Dress(GSize(240.0, .28, 120.0), G(0, -.12, -88.05), 0.0, VelvetMat);
+		Dress(GSize(240.0, .28, 120.0), G(0, -.12, 88.05), 0.0, VelvetMat);
+		Dress(GSize(120.0, .28, 56.1), G(-88.05, -.12, 0), 0.0, VelvetMat);
+		Dress(GSize(120.0, .28, 56.1), G(88.05, -.12, 0), 0.0, VelvetMat);
+
+		// Crimson-and-gold padded circus ring curb around the sheet perimeter.
+		const TArray<FVector2D> RingPts = RoundedOutline(1.15, 8);
+		for (int32 I = 0; I < RingPts.Num(); ++I)
+		{
+			const FVector S = W(RingPts[I].X, RingPts[I].Y);
+			const FVector E = W(RingPts[(I + 1) % RingPts.Num()].X, RingPts[(I + 1) % RingPts.Num()].Y);
+			const FVector D = (E - S) / Cm;
+			const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+			const FVector Mid((S.X + E.X) * .5, (S.Y + E.Y) * .5, 0.0);
+			Dress(GSize(D.Size() + .14, .52, 1.1), Mid + FVector(0, 0, .24 * Cm), Yaw, CrimsonMat);
+			Dress(GSize(D.Size() + .12, .10, .22), Mid + FVector(0, 0, .52 * Cm), Yaw, GoldMat);
+		}
+
+		// 36-panel crimson-and-cream striped conical Big Top tent canopy.
+		UMaterialInstanceDynamic* TentMat = TintedBase ? UMaterialInstanceDynamic::Create(TintedBase, this) : CrimsonMat;
+		if (TintedBase && TentMat) TentMat->SetScalarParameterValue(TEXT("Roughness"), .82f);
+		FProcBuild Canopy;
+		const FLinearColor RedCol = HexColor(TEXT("b81d2c")), CreamCol = HexColor(TEXT("f4e9d2"));
+		const FLinearColor WallRed = HexColor(TEXT("7a1220")), WallCream = HexColor(TEXT("cbbda3"));
+		constexpr int32 Panels = 36;
+		for (int32 I = 0; I < Panels; ++I)
+		{
+			const double A0 = UE_DOUBLE_TWO_PI * double(I) / double(Panels);
+			const double A1 = UE_DOUBLE_TWO_PI * double(I + 1) / double(Panels);
+			const double Am = (A0 + A1) * .5;
+			const FLinearColor RoofCol = (I % 2 == 0) ? RedCol : CreamCol;
+			const FLinearColor WallCol = (I % 2 == 0) ? WallRed : WallCream;
+			const FVector In(-FMath::Cos(Am), -.35, -FMath::Sin(Am));
+			auto AddPanelQuad = [&](const FVector& Q0, const FVector& Q1, const FVector& Q2, const FVector& Q3, const FLinearColor& Col)
+			{
+				const int32 V0 = Canopy.Add(Q0, Col), V1 = Canopy.Add(Q1, Col), V2 = Canopy.Add(Q2, Col), V3 = Canopy.Add(Q3, Col);
+				Canopy.Tri(V0, V1, V2, In);
+				Canopy.Tri(V0, V2, V3, In);
+			};
+			const FVector P0(FMath::Cos(A0) * 56.0, 0.0, FMath::Sin(A0) * 56.0), P1(FMath::Cos(A1) * 56.0, 0.0, FMath::Sin(A1) * 56.0);
+			const FVector E0(FMath::Cos(A0) * 56.0, 15.0, FMath::Sin(A0) * 56.0), E1(FMath::Cos(A1) * 56.0, 15.0, FMath::Sin(A1) * 56.0);
+			const FVector M0(FMath::Cos(A0) * 34.0, 27.5, FMath::Sin(A0) * 34.0), M1(FMath::Cos(A1) * 34.0, 27.5, FMath::Sin(A1) * 34.0);
+			const FVector T0(FMath::Cos(A0) * 10.0, 39.0, FMath::Sin(A0) * 10.0), T1(FMath::Cos(A1) * 10.0, 39.0, FMath::Sin(A1) * 10.0);
+			AddPanelQuad(P0, P1, E1, E0, WallCol);
+			AddPanelQuad(E0, E1, M1, M0, RoofCol);
+			AddPanelQuad(M0, M1, T1, T0, RoofCol);
+		}
+		Canopy.Commit(DressMesh(TentMat, false));
+
+		// Four gilded king-poles standing outside the 56 m skating sheet at (+-34, +-34).
+		for (double PX : {-34.0, 34.0})
+		{
+			for (double PZ : {-34.0, 34.0})
+			{
+				AddCyl(.58, 34.0, G(PX, 17.0, PZ), GoldMat);
+				AddCyl(1.15, .5, G(PX, 34.2, PZ), CrimsonMat);
+				Dress(GSize(3.2, 1.4, .18), G(PX + (PX < 0 ? 1.8 : -1.8), 32.5, PZ), 0.0, CreamMat);
+			}
+		}
+
+		// Four stepped concentric circular wooden circus bleachers.
+		constexpr int32 BenchSegs = 32;
+		for (int32 Tier = 0; Tier < 4; ++Tier)
+		{
+			const double Rad = 37.5 + double(Tier) * 2.4;
+			const double H = 1.0 + double(Tier) * 1.35;
+			UMaterialInterface* TierMat = (Tier % 2 == 0) ? TimberMat : CrimsonMat;
+			for (int32 I = 0; I < BenchSegs; ++I)
+			{
+				const double A = UE_DOUBLE_TWO_PI * double(I) / double(BenchSegs);
+				const double Px = FMath::Cos(A) * Rad, Pz = FMath::Sin(A) * Rad;
+				const double YawDeg = FMath::RadiansToDegrees(FMath::Atan2(-Px, -Pz));
+				Dress(GSize(UE_DOUBLE_TWO_PI * Rad / double(BenchSegs) * .96, H, 2.1), G(Px, H * .5, Pz), YawDeg, TierMat);
+			}
+		}
+
+		// 48 carnival fairy-light bunting bulbs slung around the upper circus ring.
+		if (SphMesh)
+		{
+			UMaterialInterface* BulbMats[3] = {BulbGold, BulbRose, BulbTeal};
+			for (int32 K = 0; K < 3; ++K)
+			{
+				UInstancedStaticMeshComponent* Bulbs = NewObject<UInstancedStaticMeshComponent>(this);
+				Bulbs->SetStaticMesh(SphMesh);
+				Bulbs->SetupAttachment(RootComponent);
+				Bulbs->SetMaterial(0, BulbMats[K]);
+				Bulbs->SetCastShadow(false);
+				Bulbs->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Bulbs->RegisterComponent();
+				Dressing.Add(Bulbs);
+				for (int32 I = K; I < 48; I += 3)
+				{
+					const double A = UE_DOUBLE_TWO_PI * double(I) / 48.0;
+					const double Sag = FMath::Sin(double(I % 6) / 6.0 * UE_DOUBLE_PI) * 1.4;
+					Bulbs->AddInstance(FTransform(FRotator::ZeroRotator, G(FMath::Cos(A) * 32.5, 12.6 - Sag, FMath::Sin(A) * 32.5), FVector(.72)), true);
+				}
+			}
+		}
+
+		// Three striped circus ring pedestals with acrobatic hoops / Ringmaster's star crown.
+		if (bHasStones)
+		{
+			FProcBuild Hoops;
+			for (int32 I = 0; I < Stones->Num(); ++I)
+			{
+				const TSharedPtr<FJsonObject> St = (*Stones)[I]->AsObject();
+				if (!St.IsValid()) continue;
+				double SX = 0, SY = 18, R = 1.45, H = 2.3;
+				St->TryGetNumberField(TEXT("x"), SX);
+				St->TryGetNumberField(TEXT("y"), SY);
+				St->TryGetNumberField(TEXT("r"), R);
+				St->TryGetNumberField(TEXT("height"), H);
+				AddCyl(R * 1.02, .24, W(SX, SY, .10), GoldMat);
+				AddCyl(R * .88, H * .48, W(SX, SY, H * .24 + .12), CrimsonMat);
+				AddCyl(R * .92, H * .14, W(SX, SY, H * .26 + .12), CreamMat);
+				AddCyl(R * .94, .14, W(SX, SY, H * .50 + .12), GoldMat);
+				if (I < 2)
+				{
+					const FQuat Upright = FQuat(FVector::UpVector, FMath::DegreesToRadians(I == 0 ? 25.0 : -25.0)) * FQuat(FVector::ForwardVector, UE_DOUBLE_HALF_PI);
+					AddTorusRing(Hoops, FVector(SX, H * .76, IceSimSpace::RinkCentreY - SY), R * .54, R * .08, 28, 10, Upright, HexColor(TEXT("ffd468")));
+				}
+				else
+				{
+					AddCyl(R * .56, H * .30, W(SX, SY, H * .68), CreamMat);
+					Dress(GSize(R * .65, R * .65, .28), W(SX, SY, H * .95), 45.0, BulbGold);
+				}
+			}
+			Hoops.Commit(DressMesh(BulbGold, false));
+		}
+
+		AddPoint(G(0.0, 22.0, 0.0), HexColor(TEXT("ffd479")), 28000.f, 7400.f);
+		AddPoint(G(-20.0, 15.0, -14.0), HexColor(TEXT("ff5277")), 19000.f, 6200.f);
+		AddPoint(G(20.0, 15.0, 14.0), HexColor(TEXT("46d9ff")), 19000.f, 6200.f);
+		return;
+	}
+
+	// ── 7. AI ON ICE SPECIAL ("ai-on-ice") ──────────────────────────────────────
+	if (bAiSpecial)
+	{
+		if (KeyLight)
+		{
+			KeyLight->SetWorldRotation(GodotSunRot(-42.0, 30.0));
+		}
+		if (SkyBase)
+		{
+			UMaterialInstanceDynamic* SkyMat = UMaterialInstanceDynamic::Create(SkyBase, this);
+			SkyMat->SetScalarParameterValue(TEXT("Glow"), SkyNits * .22f);
+			FProcBuild SkyDome;
+			BuildSkyDome(SkyDome, HexColor(TEXT("040614")), HexColor(TEXT("181d4a")), HexColor(TEXT("040510")));
+			SkyDome.Commit(DressMesh(SkyMat, false));
+		}
+
+		UMaterialInstanceDynamic* ChassisMat = Surface(HexColor(TEXT("0d1020")), .28f, .42f);
+		UMaterialInstanceDynamic* RackMat = Surface(HexColor(TEXT("161c36")), .38f, .32f);
+		UMaterialInstanceDynamic* CyanMat = Surface(HexColor(TEXT("32f0ff")), .18f, .15f, 920.f);
+		UMaterialInstanceDynamic* VioletMat = Surface(HexColor(TEXT("b45cff")), .18f, .15f, 840.f);
+		UMaterialInstanceDynamic* GoldMat = Surface(HexColor(TEXT("ffd166")), .22f, .35f, 650.f);
+
+		// Obsidian broadcast soundstage apron framing the 56 m sheet.
+		Dress(GSize(260.0, .28, 120.0), G(0, -.12, -88.05), 0.0, ChassisMat);
+		Dress(GSize(260.0, .28, 120.0), G(0, -.12, 88.05), 0.0, ChassisMat);
+		Dress(GSize(120.0, .28, 56.1), G(-88.05, -.12, 0), 0.0, ChassisMat);
+		Dress(GSize(120.0, .28, 56.1), G(88.05, -.12, 0), 0.0, ChassisMat);
+
+		// Glowing cyan/violet LED broadcast curb outside the rounded sheet.
+		const TArray<FVector2D> StagePts = RoundedOutline(1.15, 8);
+		for (int32 I = 0; I < StagePts.Num(); ++I)
+		{
+			const FVector S = W(StagePts[I].X, StagePts[I].Y);
+			const FVector E = W(StagePts[(I + 1) % StagePts.Num()].X, StagePts[(I + 1) % StagePts.Num()].Y);
+			const FVector D = (E - S) / Cm;
+			const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+			const FVector Mid((S.X + E.X) * .5, (S.Y + E.Y) * .5, 0.0);
+			Dress(GSize(D.Size() + .14, .44, 1.0), Mid + FVector(0, 0, .20 * Cm), Yaw, RackMat);
+			Dress(GSize(D.Size() * .86, .08, .16), Mid + FVector(0, 0, .45 * Cm), Yaw, (I % 2 == 0) ? CyanMat : VioletMat);
+		}
+
+		// 24 obsidian GPU/TPU server monoliths ringing the soundstage (seed 9201).
+		FRandomStream AiRng(9201);
+		for (int32 I = 0; I < 24; ++I)
+		{
+			const double A = UE_DOUBLE_TWO_PI * double(I) / 24.0 + .12;
+			const double Rad = 45.0 + double(I % 3) * 4.5;
+			const double Ht = AiRng.FRandRange(16.f, 32.f);
+			const double Wd = AiRng.FRandRange(3.6f, 5.4f);
+			const double Px = FMath::Cos(A) * Rad, Pz = FMath::Sin(A) * Rad;
+			const double YawDeg = FMath::RadiansToDegrees(FMath::Atan2(-Px, -Pz));
+			Dress(GSize(Wd, Ht, 3.2), G(Px, Ht * .5, Pz), YawDeg, ChassisMat);
+			for (int32 S = 0; S < 3; ++S)
+			{
+				const double Sy = Ht * (.24 + double(S) * .26);
+				UMaterialInterface* Led = ((I + S) % 3 == 0) ? CyanMat : (((I + S) % 3 == 1) ? VioletMat : GoldMat);
+				Dress(GSize(Wd * .82, .38, .18), G(Px - FMath::Cos(A) * 1.66, Sy, Pz - FMath::Sin(A) * 1.66), YawDeg, Led);
+			}
+		}
+
+		// North prime-time "AI ON ICE" broadcast stage proscenium arch.
+		constexpr double ArchZ = -42.0;
+		Dress(GSize(3.4, 22.0, 3.4), G(-20.0, 11.0, ArchZ), 0.0, RackMat);
+		Dress(GSize(3.4, 22.0, 3.4), G(20.0, 11.0, ArchZ), 0.0, RackMat);
+		Dress(GSize(.45, 21.0, .45), G(-18.2, 11.0, ArchZ + 1.6), 0.0, CyanMat);
+		Dress(GSize(.45, 21.0, .45), G(18.2, 11.0, ArchZ + 1.6), 0.0, VioletMat);
+		Dress(GSize(44.0, 4.4, 3.0), G(0.0, 21.5, ArchZ), 0.0, RackMat);
+		Dress(GSize(44.4, .42, 3.2), G(0.0, 23.8, ArchZ), 0.0, CyanMat);
+		Dress(GSize(44.4, .36, 3.2), G(0.0, 19.2, ArchZ), 0.0, GoldMat);
+
+		// Suspended 3D neural-network attention rings + 28 glowing neural token nodes overhead.
+		FProcBuild CyanRings, VioletRings, GoldRings;
+		AddTorusRing(CyanRings, FVector(0.0, 24.0, 0.0), 16.0, .26, 48, 10, FQuat(FRotator(10.0, 0.0, -8.0)), HexColor(TEXT("32f0ff")));
+		AddTorusRing(VioletRings, FVector(0.0, 28.5, 0.0), 24.0, .26, 48, 10, FQuat(FRotator(-9.0, 0.0, 11.0)), HexColor(TEXT("b45cff")));
+		AddTorusRing(GoldRings, FVector(0.0, 32.5, 0.0), 10.5, .26, 40, 10, FQuat(FRotator(6.0, 0.0, 6.0)), HexColor(TEXT("ffd166")));
+		CyanRings.Commit(DressMesh(CyanMat, false));
+		VioletRings.Commit(DressMesh(VioletMat, false));
+		GoldRings.Commit(DressMesh(GoldMat, false));
+
+		if (SphMesh)
+		{
+			UInstancedStaticMeshComponent* Nodes = NewObject<UInstancedStaticMeshComponent>(this);
+			Nodes->SetStaticMesh(SphMesh);
+			Nodes->SetupAttachment(RootComponent);
+			Nodes->SetMaterial(0, CyanMat);
+			Nodes->SetCastShadow(false);
+			Nodes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Nodes->RegisterComponent();
+			Dressing.Add(Nodes);
+			for (int32 I = 0; I < 28; ++I)
+			{
+				const double A = UE_DOUBLE_TWO_PI * double(I) / 28.0;
+				const double Rad = 11.0 + double(I % 3) * 6.8;
+				const double Ny = 22.5 + double((I * 5) % 9) * 1.25;
+				Nodes->AddInstance(FTransform(FRotator::ZeroRotator, G(FMath::Cos(A) * Rad, Ny, FMath::Sin(A) * Rad), FVector(1.3)), true);
+			}
+		}
+
+		// Three glowing AI Tensor Core / Attention Beacon / Mainframe monoliths at Venue.stones.
+		if (bHasStones)
+		{
+			FProcBuild BeaconHalos;
+			for (int32 I = 0; I < Stones->Num(); ++I)
+			{
+				const TSharedPtr<FJsonObject> St = (*Stones)[I]->AsObject();
+				if (!St.IsValid()) continue;
+				double SX = 0, SY = 18, R = 1.4, H = 2.5;
+				St->TryGetNumberField(TEXT("x"), SX);
+				St->TryGetNumberField(TEXT("y"), SY);
+				St->TryGetNumberField(TEXT("r"), R);
+				St->TryGetNumberField(TEXT("height"), H);
+				UMaterialInterface* Accent = I == 0 ? CyanMat : (I == 1 ? VioletMat : GoldMat);
+				AddCyl(R * 1.06, .18, W(SX, SY, .07), Accent);
+				AddCyl(R * .72, H * .82, W(SX, SY, H * .41), ChassisMat);
+				AddCyl(R * .28, H * .96, W(SX, SY, H * .50), Accent);
+				AddTorusRing(BeaconHalos, FVector(SX, H * .76, IceSimSpace::RinkCentreY - SY), R * .73, R * .06, 28, 8, FQuat(FRotator(22.0, double(I) * 45.0, -16.0)), HexColor(TEXT("32f0ff")));
+				Dress(GSize(R * .42, R * .42, R * .42), W(SX, SY, H * 1.02), 45.0, (I == 2) ? GoldMat : Accent);
+			}
+			BeaconHalos.Commit(DressMesh(CyanMat, false));
+		}
+
+		AddPoint(G(-18.0, 18.0, -22.0), HexColor(TEXT("32f0ff")), 24000.f, 7200.f);
+		AddPoint(G(18.0, 18.0, 14.0), HexColor(TEXT("b45cff")), 22000.f, 7200.f);
+		AddPoint(G(0.0, 24.0, -34.0), HexColor(TEXT("ffd166")), 19000.f, 6800.f);
 	}
 }

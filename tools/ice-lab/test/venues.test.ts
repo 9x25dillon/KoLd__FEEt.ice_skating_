@@ -6,8 +6,8 @@ import { RINK } from "../game/rink.ts";
 
 const HEX = /^[0-9a-f]{6}$/;
 
-test("twelve venues, unique ids, every field in range", () => {
-  assert.equal(VENUES.length, 12);
+test("fifteen venues, unique ids, every field in range", () => {
+  assert.equal(VENUES.length, 15);
   assert.equal(new Set(VENUES.map(v => v.id)).size, VENUES.length);
   for (const v of VENUES) {
     assert.ok(v.name && v.description, `${v.id} is named and described`);
@@ -37,15 +37,15 @@ test("the Grand Prix venue is today's arena exactly: every scale 1, the stands' 
 });
 
 test("the set the brief asked for: dawn practice, club, Grand Prix, championship with Kiss & Cry, outdoor night, gala", () => {
-  const lit = Object.fromEntries(VENUES.filter(v => !v.circuit && !v.tarn && !v.fjord && !v.aurora).map(v => [v.lighting, v]));
+  const lit = Object.fromEntries(VENUES.filter(v => !v.circuit && !v.tarn && !v.fjord && !v.aurora && !v.caldera && !v.circus && !v.aiSpecial).map(v => [v.lighting, v]));
   assert.equal(lit.dawn.crowd, 0, "empty stands at dawn");
   assert.ok(lit.club.crowd > 0 && lit.club.crowd < 0.3, "a club crowd is parents, not a house");
   assert.ok(lit.broadcast.kissAndCry && lit.broadcast.crowd > lit.arena.crowd, "a bigger house, Kiss & Cry dressed");
   assert.ok(lit.night.outdoor && lit.night.light.fixtures === 0 && lit.night.light.stringLights > 0, "no roof, no roof lights, bulbs");
   assert.equal(lit.night.crowd, 0, "no stands outdoors, so nobody seated");
   assert.ok(lit.gala.light.wash.length >= 2 && lit.gala.light.ambientScale < 0.5, "a dark room and a coloured wash");
-  // Lakeside rink at night, frozen river, Glacial Tarn, Glacier Fjord, Alaskan Aurora Night Lake, Water Treatment Works, and Silicon Bus.
-  assert.equal(VENUES.filter(v => v.outdoor).length, 7);
+  // Lakeside rink at night, frozen river, Glacial Tarn, Glacier Fjord, Alaskan Aurora Night Lake, Water Treatment Works, Silicon Bus, Obsidian Caldera, Big Top Circus, and AI on Ice Special.
+  assert.equal(VENUES.filter(v => v.outdoor).length, 10);
 });
 
 test("the frozen river: outdoors by day, clear ice over a bed, one boulder on the sheet and clear of the boards", () => {
@@ -57,7 +57,7 @@ test("the frozen river: outdoors by day, clear ice over a bed, one boulder on th
   assert.ok(s.r > 0.5 && s.height > 0.5, "a boulder, not a pebble");
   // Room to skate all the way round it: at least 4 m of ice between the stone and every board.
   assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4);
-  for (const v of VENUES) if (!["frozen-river", "alpine-tarn", "glacier-fjord", "water-treatment", "silicon-bus"].includes(v.id)) assert.equal(v.stones, undefined, `${v.id} has no stones`);
+  for (const v of VENUES) if (!["frozen-river", "alpine-tarn", "glacier-fjord", "water-treatment", "silicon-bus", "obsidian-caldera", "big-top-circus", "ai-on-ice"].includes(v.id)) assert.equal(v.stones, undefined, `${v.id} has no stones`);
   assert.equal(venueFor("free").id, "outdoor-night", "free skating still opens on the lakeside rink; the river is chosen");
 });
 
@@ -74,6 +74,39 @@ test("the glacier fjord and alaskan aurora night lake: Arctic fjord icebergs and
   assert.ok(aurora.outdoor && aurora.aurora && aurora.lighting === "night" && aurora.crowd === 0 && !aurora.judges);
   assert.equal(aurora.stones, undefined);
   assert.equal(venueFor("aurora").id, "aurora-lake");
+});
+
+test("the obsidian caldera: polar-twilight volcanic crater ice with three hexagonal basalt spires clear of boards, spawn, and each other", () => {
+  const caldera = venueById("obsidian-caldera")!;
+  assert.ok(caldera.outdoor && caldera.caldera && caldera.lighting === "dusk" && caldera.crowd === 0 && !caldera.judges);
+  assert.equal(caldera.stones?.length, 3);
+  for (const s of caldera.stones!) {
+    assert.ok(s.r > 1 && s.height > 1.8, "each basalt spire is a standing volcanic pillar");
+    assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4, "clear of boards");
+    assert.ok(Math.hypot(s.x, s.y) > s.r + 10, "clear of spawn (0, 0)");
+  }
+  for (const [i, a] of caldera.stones!.entries()) for (const b of caldera.stones!.slice(i + 1)) {
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r >= 10, "wide skating corridors between basalt spires");
+  }
+});
+
+test("the big top circus and ai on ice special: themed show stages with three sculpted props clear of boards, spawn, and each other", () => {
+  const circus = venueById("big-top-circus")!;
+  assert.ok(circus.outdoor && circus.circus && circus.lighting === "gala" && circus.crowd === 0 && !circus.judges);
+  assert.equal(circus.stones?.length, 3);
+  const ai = venueById("ai-on-ice")!;
+  assert.ok(ai.outdoor && ai.aiSpecial && ai.lighting === "night" && ai.crowd === 0 && !ai.judges);
+  assert.equal(ai.stones?.length, 3);
+  for (const v of [circus, ai]) {
+    for (const s of v.stones!) {
+      assert.ok(s.r > 1 && s.height > 2, `${v.id} prop stands tall`);
+      assert.ok(s.x - s.r > RINK.minX + 4 && s.x + s.r < RINK.maxX - 4 && s.y - s.r > RINK.minY + 4 && s.y + s.r < RINK.maxY - 4, `${v.id} prop clear of boards`);
+      assert.ok(Math.hypot(s.x, s.y) > s.r + 10, `${v.id} prop clear of spawn (0, 0)`);
+    }
+    for (const [i, a] of v.stones!.entries()) for (const b of v.stones!.slice(i + 1)) {
+      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r >= 10, `${v.id} wide corridor between props`);
+    }
+  }
 });
 
 test("the glacial tarn: golden-hour alpine black ice over deep water, three granite erratics clear of boards and spawn", () => {

@@ -543,6 +543,9 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	AuroraItem.Chip = ModeAccent(TEXT("aurora"));
 	P.Items.Add(AuroraItem);
 	P.Items.Add(Line(TEXT("The Glacier Fjord"), TEXT("Arctic sea-ice"), TEXT("Free skate before a towering calving blue-ice glacier wall, flanked by sheer granite fjord cliffs and three sculpted blue icebergs."), [this] { StartFreeVenue(TEXT("glacier-fjord")); }));
+	P.Items.Add(Line(TEXT("The Obsidian Caldera"), TEXT("volcanic ice"), TEXT("Free skate on mirror-black volcanic crater ice ringed by hexagonal basalt cliffs, distant glowing magma fissures, and three basalt spires."), [this] { StartFreeVenue(TEXT("obsidian-caldera")); }));
+	P.Items.Add(Line(TEXT("The Big Top Circus"), TEXT("three-ring show"), TEXT("Free skate beneath a crimson-and-cream striped Big Top canopy with carnival bunting lights, golden three-ring show ice, and three gilded circus pedestals."), [this] { StartFreeVenue(TEXT("big-top-circus")); }));
+	P.Items.Add(Line(TEXT("AI on Ice Special"), TEXT("TV spectacular"), TEXT("Prime-time 'AI on Ice' broadcast special: neural token-grid mirror ice, overhead attention lattice, obsidian server monoliths, and three glowing tensor beacons."), [this] { StartFreeVenue(TEXT("ai-on-ice")); }));
 	P.Items.Add(Line(TEXT("Water Treatment Works"), TEXT("dusk basin"), TEXT("Free skate in a frozen settling basin at dusk: concrete walls, overhead catwalk piers, mixer pylon, frozen aerator, and sodium floodlights."), [this] { StartFreeVenue(TEXT("water-treatment")); }));
 	P.Items.Add(Line(TEXT("The Glacial Tarn"), TEXT("golden hour"), TEXT("Free skate on alpine black glass over deep glacial water, with three granite erratics and mountain ridges."), [this] { StartFreeVenue(TEXT("alpine-tarn")); }));
 	const TArray<TSharedPtr<FJsonObject>> Worn = Costumes();
