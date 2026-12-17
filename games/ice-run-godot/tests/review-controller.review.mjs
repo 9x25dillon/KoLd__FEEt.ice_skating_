@@ -8,7 +8,7 @@ import {test as nodeTest} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
-import {mkdtempSync, rmSync, renameSync, existsSync} from 'node:fs';
+import {mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -194,18 +194,19 @@ test('bridge failures: early exit, stderr surfacing, timeout, child cleanup', {t
   }
 });
 
-test('missing runtime/tracks.json is diagnosed at startup, not left to a Node import error', {timeout: 200000}, async () => {
-  const tracks = join(root, 'runtime/tracks.json');
-  const aside = join(root, 'runtime/tracks.json.review-aside');
-  assert.ok(existsSync(tracks), 'prepare.mjs must have produced runtime/tracks.json');
-  renameSync(tracks, aside);
-  try {
-    const {out} = await runHarness('missing-tracks');
-    const c = checkLine(out, 'missing_tracks_diagnostic');
-    assert.equal(c.pass, true, c.detail);
-  } finally {
-    renameSync(aside, tracks);
-  }
+// The link is pointed at a throwaway base dir that has the bridge and solver but no tracks.json,
+// so a killed run can never leave the shared runtime/tracks.json renamed aside.
+test('missing runtime/tracks.json is diagnosed at startup, not left to a Node import error', {timeout: 200000}, async t => {
+  const base = tempDir(t);
+  mkdirSync(join(base, 'bridge'), {recursive: true});
+  writeFileSync(join(base, 'bridge/host.mjs'), '');
+  mkdirSync(join(base, 'runtime/sim'), {recursive: true});
+  writeFileSync(join(base, 'runtime/sim/solver.js'), '');
+  const {out} = await runHarness('missing-tracks', [], {REVIEW_BASE_DIR: base});
+  const c = checkLine(out, 'missing_tracks_diagnostic');
+  assert.equal(c.pass, true, c.detail);
+  assert.ok(c.detail.includes(join(base, 'runtime/tracks.json')), `diagnostic must name the temp base dir, not the real runtime/: ${c.detail}`);
+  assert.ok(existsSync(join(root, 'runtime/tracks.json')), 'the shared runtime/tracks.json is never moved');
 });
 
 test('smoke runs isolate engine saves under test-runs/<pid>', {timeout: 200000}, async () => {

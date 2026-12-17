@@ -11,6 +11,9 @@ var buffer := PackedByteArray()
 var last_reply := 0
 var operational := false
 var faulted := false
+# Test harness only: set before add_child to resolve bridge/ and runtime/ under another folder,
+# so the missing-file diagnostics can be checked without touching the real runtime/.
+var base_dir_override := ""
 
 func _ready() -> void:
 	var node_path := OS.get_environment("ICE_RUN_NODE")
@@ -19,6 +22,8 @@ func _ready() -> void:
 	node_cmd = node_path
 	var is_editor := OS.has_feature("editor")
 	var base_dir := ProjectSettings.globalize_path("res://") if is_editor else OS.get_executable_path().get_base_dir()
+	if not base_dir_override.is_empty():
+		base_dir = base_dir_override
 	var host := base_dir.path_join("bridge/host.mjs")
 	if not FileAccess.file_exists(host):
 		fail("Missing bridge file (%s). %s" % [host, "Run `node games/ice-run-godot/tools/prepare.mjs` in the repository before starting." if is_editor else "Keep bridge/, runtime/ and ice-run.pck alongside ice-run.x86_64."])

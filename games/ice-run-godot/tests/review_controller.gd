@@ -567,6 +567,9 @@ func group_links() -> void:
 
 func group_missing_tracks() -> void:
 	var l = new_link()
+	# REVIEW_BASE_DIR is a throwaway folder the Node test builds without runtime/tracks.json;
+	# the shared runtime/ stays in place for every other test running alongside.
+	l.base_dir_override = OS.get_environment("REVIEW_BASE_DIR")
 	var got := []
 	l.failed.connect(func(msg: String): got.append(msg))
 	get_root().add_child(l)
