@@ -647,10 +647,11 @@ const naturalSources = () => {
 test('M_Ice natural ice is ice.gdshader river_mode, number for number', () => {
   const {shader, hlsl, cpp, braced, numbers} = naturalSources();
   const blocks = ['float river_centre', 'float river_half', 'float bed_y', 'vec4 pebbles', 'vec3 stone_tone', 'vec4 stones_of', 'vec3 river_bed', 'if(river_mode>.5){'].map(h => braced(shader, h)).join('\n');
-  // Godot-only venues (#226, 2026-12-16): the Glacier Fjord and the Aurora Lake have no Unreal venue
-  // yet. A number is excused only when it appears on their lines (fjord_mode, aurora_mode, their glint
+  // #226 (2026-12-16) gave ice.gdshader fjord_mode and aurora_mode. Unreal dresses both venues
+  // (IceRinkSpecialVenues.cpp) but its natural ice (ICE_NATURAL, IceRinkNatural.cpp) has neither mode
+  // yet. A number is excused only when it appears on those lines (fjord_mode, aurora_mode, their glint
   // and sheen) and nowhere else in river_mode, so every number the river and tarn use is still compared.
-  // Only while Unreal has neither: once it ports one, that venue's numbers count again.
+  // Only while the port is missing: once ICE_NATURAL or IceRinkNatural.cpp names a mode, it counts again.
   const godotOnly = ['fjord', 'aurora'].filter(v => !new RegExp(v, 'i').test(hlsl + cpp));
   const lines = blocks.split('\n');
   const isGodotOnly = line => godotOnly.some(v => line.toLowerCase().includes(v));
