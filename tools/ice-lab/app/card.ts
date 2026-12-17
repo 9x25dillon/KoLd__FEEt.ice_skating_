@@ -13,15 +13,25 @@
 //   /2  edge changes count only what the skater chose (sim/session.ts); jump
 //       counts, qualities and a list of landings; and `clip`, naming the
 //       replay the card belongs with by its tick count and final digest.
+//   /3  /2 plus what the §8 kill gate needs to read a folder of cards
+//       (app/playtest.ts, app/gate.ts): the facilitator's tester code, the §7
+//       session (1 or 2) and recruitment segment, the block skated, each
+//       Figure Eight and each Slalom finished this session, and what D4's
+//       router recommended at the end of it. Still nothing about the person: the code is a key to
+//       the facilitator's own sheet, which never comes here.
 //
 // A card with no schema is taken as /1, which is what the collector always
 // assumed. A schema it does not know is refused: better no card than one whose
 // numbers are read under the wrong definitions.
 
+import { BLOCKS, SEGMENTS, MAX_CARD_FIGURES, MAX_CARD_SLALOMS } from "./playtest.ts";
+
 /** 64 KB is about sixty times the size of an honest /1 card. */
 export const MAX_BODY = 64 * 1024;
-export const CARD_SCHEMAS = ["edgework-session/1", "edgework-session/2"] as const;
+export const CARD_SCHEMAS = ["edgework-session/1", "edgework-session/2", "edgework-session/3"] as const;
 export const MAX_CARD_LANDINGS = 100;
+const FIGURE = ["second", "rms", "edgeShare", "drift", "seconds"] as const;
+const SLALOM = ["second", "seconds", "through", "rms", "score"] as const;
 
 const METRICS = [
   "freePlaySeconds", "skidRatio", "meanLeanDepth", "edgeChangesPerMinute",
@@ -43,6 +53,17 @@ export interface CleanCard {
   params: Record<string, number>;
   clip?: { ticks: number; digest: number };
   metrics: Record<string, number | Array<Record<string, number>>>;
+  // /3 only. Each is absent when the card did not carry a valid one.
+  tester?: string;
+  session?: 1 | 2;
+  segment?: string;
+  block?: string;
+  /** Figure Eights finished this session, in order. */
+  figures?: Array<Record<string, number>>;
+  /** Slaloms finished this session, in order (§7's Slalom ×5, app/slalom.ts). */
+  slaloms?: Array<Record<string, number>>;
+  /** D4's router at the end of the session: the tier it named, and whether that was only its fallback. */
+  router?: { recommended: string; fallback: boolean };
 }
 
 const num = (v: unknown): number | null =>
@@ -99,6 +120,39 @@ export function clean(card: unknown, now: Date = new Date()): CleanCard | null {
     if (ticks !== null && digest !== null && Number.isInteger(ticks) && Number.isInteger(digest)
       && ticks > 0 && ticks <= 36000 && digest >= 0 && digest <= 0xffffffff) {
       out.clip = { ticks, digest };
+    }
+  }
+  if (schema === "edgework-session/3") {
+    if (typeof card.tester === "string" && /^[A-Za-z0-9]{1,8}$/.test(card.tester)) out.tester = card.tester.toUpperCase();
+    if (card.session === 1 || card.session === 2) out.session = card.session;
+    if ((SEGMENTS as readonly unknown[]).includes(card.segment)) out.segment = card.segment as string;
+    if ((BLOCKS as readonly unknown[]).includes(card.block)) out.block = card.block as string;
+    if (Array.isArray(card.figures)) {
+      out.figures = card.figures.slice(0, MAX_CARD_FIGURES).filter(isObject).map((f) => {
+        const row: Record<string, number> = {};
+        for (const k of FIGURE) {
+          const v = num(f[k]);
+          if (v !== null) row[k] = round(v);
+        }
+        return row;
+      // An attempt without its deviation is no attempt to the gate.
+      }).filter((f) => f.rms !== undefined && f.rms >= 0);
+    }
+    if (Array.isArray(card.slaloms)) {
+      out.slaloms = card.slaloms.slice(0, MAX_CARD_SLALOMS).filter(isObject).map((f) => {
+        const row: Record<string, number> = {};
+        for (const k of SLALOM) {
+          const v = num(f[k]);
+          if (v !== null) row[k] = round(v);
+        }
+        return row;
+      // A run without its time is no run under time pressure.
+      }).filter((f) => f.seconds !== undefined && f.seconds > 0 && f.through !== undefined && f.through >= 0);
+    }
+    if (isObject(card.router) && typeof card.router.fallback === "boolean") {
+      // A tier id as data/assist-tiers.json spells them, exactly: refused, not cut down to fit.
+      const recommended = card.router.recommended;
+      if (typeof recommended === "string" && /^[a-z]{1,12}$/.test(recommended)) out.router = { recommended, fallback: card.router.fallback };
     }
   }
   return out;

@@ -27,6 +27,9 @@ import {
 } from "./edges.ts";
 import { loadBest, saveBest, drawPanel, DIM } from "./course.ts";
 import { parseRouter, recommend, loadHistory, pushHistory } from "./router.ts";
+import { parsePlaytest, MAX_CARD_FIGURES, MAX_CARD_SLALOMS } from "./playtest.ts";
+import type { FigureAttempt, SlalomAttempt } from "./playtest.ts";
+import { SlalomCourse, START_SPEED as SLALOM_SPEED, SLALOM_BEST_KEY, drawSlalom, slalomLines } from "./slalom.ts";
 import type { RouterConfig, Attempt } from "./router.ts";
 import type { Best, Course, PanelLine } from "./course.ts";
 import { JumpAttempt, startSpeed as jumpStart, jumpBestKey, jumpLines } from "./jumps.ts";
@@ -38,17 +41,19 @@ import type { GhostRun, GhostSource } from "./race.ts";
  * challenge is only offered while jumps are on (J to full): off by default,
  * like jumps.
  */
-const COURSES = ["figure8", "edges", "jumps"] as const;
+const COURSES = ["figure8", "edges", "slalom", "jumps"] as const;
 type CourseKind = typeof COURSES[number];
 const HINT: Record<CourseKind, string> = {
   figure8: "E/Q foot · Space push · R again · H ghost",
   edges: "E right foot · Q left · R again · H ghost",
+  slalom: "E right foot · Q left · R again · H ghost",
   jumps: "1-6 jump · F toe · C arms, let go · R again",
 };
 
 /** Where a best is stored: a course, or one jump of the challenge ("jumps:4"). */
 const keyOf = (slot: string): string =>
-  slot === "figure8" ? FIGURE_KEY : slot === "edges" ? EDGES_BEST_KEY : jumpBestKey(Number(slot.split(":")[1]));
+  slot === "figure8" ? FIGURE_KEY : slot === "edges" ? EDGES_BEST_KEY : slot === "slalom" ? SLALOM_BEST_KEY
+    : jumpBestKey(Number(slot.split(":")[1]));
 
 /** localStorage, or nothing: private windows and the test stub have none. */
 const storage = (): Storage | undefined => {
@@ -147,8 +152,18 @@ export class Lab {
    * failure during a measured block. A panel showing `assisted` and a slider
    * called "internal authority" explains a great deal.
    */
-  private playtest = typeof location !== "undefined"
-    && new URLSearchParams(location.search).has("playtest");
+  private setupPT = parsePlaytest(typeof location !== "undefined" ? location.search : "");
+  private playtest = this.setupPT.on;
+  /**
+   * Figure Eights finished this session, for the card (app/playtest.ts): the
+   * §8 skill criterion is read off these, attempt by attempt. Kept apart from
+   * `figures`, which is the router's localStorage history and on a shared
+   * playtest machine still holds the previous tester's lines.
+   */
+  private sessionFigures: FigureAttempt[] = [];
+  /** Slaloms finished this session, for the card: §7's Slalom ×5 (app/slalom.ts). */
+  private sessionSlaloms: SlalomAttempt[] = [];
+  private sessionTicks = 0;
   private startSpeed = 4.0;
   private recorder = new ReplayRecorder(this.params, this.startSpeed);
   private player: ReplayPlayer | null = null;
@@ -198,6 +213,17 @@ export class Lab {
     // The moves came the same way, on the operator's say-so, and are contained
     // the same way: no measured block can have a crossover carry the carve.
     if (this.playtest) this.params.movesMode = 0;
+    // §7's instrumented block, picked by the facilitator in the URL
+    // (app/playtest.ts): the Figure Eight, with no ghost. A ghost of the
+    // tester's own best would make attempt 2 onward a different task from
+    // attempt 1, and different between testers.
+    // The Slalom block is the plain weave (app/slalom.ts), never the edge
+    // course: its gates name edges, which would be teaching mid-test.
+    if (this.playtest && (this.setupPT.block === "figure8" || this.setupPT.block === "slalom")) {
+      this.courseKind = this.setupPT.block;
+      this.ghostSource = "off";
+      this.reset();
+    }
     // Audio may only start from a gesture; a gamepad press is not one.
     window.addEventListener("keydown", () => { if (this.sound) this.audio.unlock(); });
     window.addEventListener("pointerdown", () => { if (this.sound) this.audio.unlock(); });
@@ -262,7 +288,7 @@ export class Lab {
     }
     if (c.cycleScheme) this.scheme = ((this.scheme + 1) % 3) as Scheme;
     if (c.toggleGame && !this.playtest) {
-      // Off -> Figure Eight -> edge course -> jump challenge -> off, each from
+      // Off -> Figure Eight -> edge course -> slalom -> jump challenge -> off, each from
       // its own start line; the challenge only while jumps are on.
       let i = this.courseKind === null ? 0 : COURSES.indexOf(this.courseKind) + 1;
       if (COURSES[i] === "jumps" && this.params.jumpMode !== 2) i++;
@@ -314,6 +340,7 @@ export class Lab {
     this.noteLanding(this.state, it, this.events, this.params);
     this.audio.onTick(it, this.events, this.state);
     this.meter.sample(this.state, it, this.events, SIM_DT);
+    this.sessionTicks++;
     this.camera.update(this.state, SIM_DT);
     if (this.course) this.courseTick();
     this.telemetry.capture(this.state);
@@ -361,6 +388,13 @@ export class Lab {
     if (run instanceof FigureEight) {
       const f = run.result();
       this.figures = pushHistory(storage(), this.figures, { rms: f.rms, edgeShare: f.edgeShare, drift: f.drift });
+      if (this.sessionFigures.length < MAX_CARD_FIGURES) {
+        this.sessionFigures.push({ second: this.sessionTicks * SIM_DT, rms: f.rms, edgeShare: f.edgeShare, drift: f.drift, seconds: f.seconds });
+      }
+    }
+    if (run instanceof SlalomCourse && this.sessionSlaloms.length < MAX_CARD_SLALOMS) {
+      const sl = run.result();
+      this.sessionSlaloms.push({ second: this.sessionTicks * SIM_DT, seconds: sl.seconds, through: sl.through, rms: sl.rms, score: sl.score });
     }
     const r = run.result() as ReturnType<Course["result"]> & { rms?: number; edgeShare?: number; clean?: number };
     const clip = this.recorder.toJson();
@@ -391,12 +425,14 @@ export class Lab {
   private makeCourse(kind: CourseKind, s: SkaterState): Course {
     if (kind === "figure8") return new FigureEight(s);
     if (kind === "edges") return new EdgeCourse(s);
+    if (kind === "slalom") return new SlalomCourse(s);
     return new JumpAttempt(s, this.jumpTarget, this.tables);
   }
 
   /** Each course's own start, so two scores are the same task — and the ghost's too. */
   private courseSpeed(kind: CourseKind): number {
-    return kind === "figure8" ? FIGURE_SPEED : kind === "edges" ? EDGES_SPEED : jumpStart(this.jumpTarget);
+    return kind === "figure8" ? FIGURE_SPEED : kind === "edges" ? EDGES_SPEED : kind === "slalom" ? SLALOM_SPEED
+      : jumpStart(this.jumpTarget);
   }
 
   /** The clip the chosen source names on this course, if it has one yet. */
@@ -461,6 +497,7 @@ export class Lab {
     const kind = this.courseKind!, run = this.course;
     const fig = run instanceof FigureEight ? run : null;
     const gates = run instanceof EdgeCourse ? run : null;
+    const weave = run instanceof SlalomCourse ? run : null;
     const leap = run instanceof JumpAttempt ? run : null;
     const ghost = this.ghost && !this.ghost.done ? this.ghost : null;
     const ahead = this.ghostAhead;
@@ -468,6 +505,7 @@ export class Lab {
       ground: (ctx, px) => {
         if (kind === "figure8") drawFigure(ctx, px, fig);
         else if (kind === "edges") drawGates(ctx, px, gates);
+        else if (kind === "slalom") drawSlalom(ctx, px, weave);
       },
       ghost: ghost ? { s: ghost.state, p: ghost.params } : null,
       screen: (ctx, cam, _w, h) => {
@@ -483,9 +521,12 @@ export class Lab {
             : this.ghostSource === "off" ? "no ghost · H for one" : "no ghost yet: land one", DIM]);
         } else {
           lines = kind === "figure8"
+            // In playtest the router stays silent: its line names a tier, and
+            // §7 keeps tiers and parameters off a tester's screen.
             ? figureLines(fig?.result() ?? null, best, this.newBest,
-              this.router ? recommend(this.router, this.figures) : null)
-            : edgeLines(gates, this.state, best, this.newBest);
+              this.router && !this.playtest ? recommend(this.router, this.figures) : null)
+            : kind === "slalom" ? slalomLines(weave, best, this.newBest)
+              : edgeLines(gates, this.state, best, this.newBest);
           lines.push(...(ahead
             ? raceLines(ahead, this.ghostLabel, run?.result() ?? null, run?.ticks ?? 0, this.params, this.splitGap)
             : [[this.ghostSource === "off" ? "no ghost · H for one" : "no ghost yet: finish one", DIM] as PanelLine]));
@@ -741,8 +782,20 @@ export class Lab {
    * position, it is what makes the data comparable between testers.
    */
   private sessionCard(): string {
+    // D4's router read off THIS session's figures, never the machine's
+    // localStorage history (another tester's, on a shared box). Recorded,
+    // never shown to the tester.
+    const rec = this.router && this.sessionFigures.length ? recommend(this.router, this.sessionFigures) : null;
+    const pt = this.setupPT;
     return JSON.stringify({
-      schema: "edgework-session/2",
+      schema: "edgework-session/3",
+      ...(pt.tester ? { tester: pt.tester } : {}),
+      ...(pt.session ? { session: pt.session } : {}),
+      ...(pt.segment ? { segment: pt.segment } : {}),
+      ...(pt.on ? { block: pt.block } : {}),
+      figures: this.sessionFigures,
+      slaloms: this.sessionSlaloms,
+      ...(rec ? { router: { recommended: rec.tier, fallback: rec.fallback } } : {}),
       scheme: SCHEME_LABEL[this.scheme],
       preset: PRESET_NAMES[this.presetIndex],
       params: JSON.parse(this.panel.exportJson()).changed,
