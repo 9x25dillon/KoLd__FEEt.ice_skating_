@@ -1043,6 +1043,17 @@ export interface Params {
   comSwayMode: number;
   /** s for a load change under comSwayMode 1, start to finish (minimum jerk). AUTHORED, 2026-11-20. */
   comSwayTransferTime: number;
+  /**
+   * 1: the arms opening or closing on the ice change the upper body's inertia,
+   * not its angular momentum — the trunk's twist rate scales by old over new
+   * upper inertia when the carriage moves, as a spinner's does. 0: the twist
+   * rate carries across the change, so the upper body's spin (inertia x rate)
+   * jumps with it: the grip search's free L (2026-11-01), where the arms
+   * stepped open on the release tick read L 41.43 for a takeoff worth 14.97.
+   * Changes nothing while the carriage holds still. 2026-12-17, 0 everywhere
+   * until the owner picks.
+   */
+  twistConserveMode: number;
 
   // ── the toe pick ──────────────────────────────────────────────────────────
   /**
@@ -1368,6 +1379,7 @@ export const DEFAULT_PARAMS: Params = {
   crossPlaceMode: 0,
   comSwayMode: 0,
   comSwayTransferTime: 0.35,
+  twistConserveMode: 0,
 
   toePickMode: 0,
   toePickEngage: 0.11,
@@ -1588,6 +1600,7 @@ export function validate(p: Params): string[] {
   if (![0, 1].includes(p.beatCrossoverHoldSuppress)) errs.push("beatCrossoverHoldSuppress is 0 (the beat's crossovers run until a jump loads) or 1 (the standing trigger held toward a load stops them)");
   if (!(p.comSwayTransferTime >= 0.1 && p.comSwayTransferTime <= 1)) errs.push("comSwayTransferTime is s for a whole load change under comSwayMode, 0.1 to 1");
   if (![0, 1].includes(p.comSwayMode)) errs.push("comSwayMode is 0 (the stance slides under the body in a weight shift) or 1 (the body sways over planted blades)");
+  if (![0, 1].includes(p.twistConserveMode)) errs.push("twistConserveMode is 0 (the twist rate carries across an arm change) or 1 (the upper body keeps its angular momentum)");
   if (![0, 1].includes(p.crossPlaceMode)) errs.push("crossPlaceMode is 0 (uncrossed stance) or 1 (crossover places the outside blade past the skating blade's line)");
   if (![0, 1].includes(p.toePickMode)) errs.push("toePickMode is 0 (the pick never trips) or 1 (a pick that bites going forward trips)");
   if (!(p.toePickEngage > 0 && p.toePickEngage < 0.5 * p.bladeLength)) errs.push("toePickEngage must lie between the blade's centre and its toe (0 .. bladeLength / 2)");

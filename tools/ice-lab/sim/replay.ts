@@ -310,6 +310,9 @@ export const REPLAY_SCHEMA = "edgework-replay/1";
 //       2026-11-20, also unbumped: Params comSwayMode (0 everywhere) and
 //       comSwayTransferTime; SkaterState optional loadPlan and swayVel,
 //       present only at 1. Fixture rebased, every digest unchanged.
+//       2026-12-17, also unbumped: Params twistConserveMode (0 everywhere,
+//       LATE_PARAMS); SkaterState optional twistIu, present only at 1. Every
+//       digest unchanged.
 export const REPLAY_SOLVER = "ice-lab-f64/39";
 export const MAX_REPLAY_TICKS = SIM_HZ * 300;
 export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
@@ -418,6 +421,8 @@ const LATE_PARAMS: Partial<Record<keyof Params, number>> = {
   startPushMode: 0, startPushBeta: Math.PI / 2, startPushGain: 2, startPushSpeed: 3,
   // A floating rink's tilt (2026-12-16): every clip before it skated a level sheet.
   rinkTilt: 0, rinkTiltPeriod: 60, rinkTiltNod: 0, rinkTiltNodPeriod: 15,
+  // The upper body keeping its angular momentum through an arm change (2026-12-17): off in every clip before it.
+  twistConserveMode: 0,
 };
 
 function params(value: unknown, path: string): Params {
