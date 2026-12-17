@@ -559,6 +559,19 @@ void AIceRunHUD::DrawHUD()
 			int32(Num(Circuit, TEXT("score"))));
 		Cue = Str(Circuit, TEXT("message"));
 	}
+	else if (F.Mode == TEXT("carvefeel"))
+	{
+		// game/carvefeel.ts: the stage, the edge it asks for, the drift, the share on edge and the time left.
+		const TSharedPtr<FJsonObject> Carve = Obj(Raw, TEXT("carve"));
+		Title = Str(Carve, TEXT("title"));
+		Tip = Str(Carve, TEXT("hint"));
+		Progress = FString::Printf(TEXT("Stage %d / 3   ·   %s   ·   RMS %.2f m   ·   on edge %d%%   ·   %.1f s left"),
+			FMath::Min(int32(Num(Carve, TEXT("stage"))) + 1, 3),
+			*Str(Carve, TEXT("requiredEdge")),
+			Num(Carve, TEXT("rms")),
+			FMath::RoundToInt32(Num(Carve, TEXT("edgeShare")) * 100.0),
+			FMath::Max(0.0, Num(Carve, TEXT("seconds"), 30.0)));   // game/carvefeel.ts: the time left already
+	}
 	else if (F.Mode == TEXT("aurora"))
 	{
 		const TSharedPtr<FJsonObject> Aurora = Obj(Raw, TEXT("aurora"));
@@ -1133,6 +1146,26 @@ void AIceRunHUD::RinkMap(const AIceRunGameMode* Mode, const FIceFrame& F, float 
 		else if (F.Mode == TEXT("aurora"))
 		{
 			DrawCourseDots(TEXT("auroraGates"), TEXT("aurora"), FLinearColor(.36f, .95f, .78f, .9f), FLinearColor(.72f, .64f, 1.f, .85f));
+		}
+		else if (F.Mode == TEXT("carvefeel"))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Circles = nullptr;
+			const int32 Lobe = int32(Num(Obj(F.Raw, TEXT("carve")), TEXT("lobe")));
+			if (Cat->TryGetArrayField(TEXT("carveCircles"), Circles))
+			{
+				for (int32 CI = 0; CI < Circles->Num(); ++CI)
+				{
+					const TSharedPtr<FJsonObject> CObj = (*Circles)[CI]->AsObject();
+					const double CX = Num(CObj, TEXT("x")), CY = Num(CObj, TEXT("y")), CR = Num(CObj, TEXT("r"), 6.0);
+					const FLinearColor CCol = CI == Lobe ? FLinearColor(.50f, .83f, 1.f, .95f) : FLinearColor(.24f, .35f, .42f, .8f);
+					constexpr int32 Segs = 40;
+					for (int32 K = 0; K < Segs; ++K)
+					{
+						const double A0 = K * UE_DOUBLE_TWO_PI / Segs, A1 = (K + 1) * UE_DOUBLE_TWO_PI / Segs;
+						Stroke(At(FVector2D(CX + CR * FMath::Cos(A0), CY + CR * FMath::Sin(A0))), At(FVector2D(CX + CR * FMath::Cos(A1), CY + CR * FMath::Sin(A1))), CCol, (CI == Lobe ? 1.6f : 1.f) * U);
+					}
+				}
+			}
 		}
 	}
 	// Where she is, and which way she faces.

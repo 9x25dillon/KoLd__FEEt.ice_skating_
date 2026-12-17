@@ -409,6 +409,8 @@ void AIceRunGameMode::LoadPreferences()
 		SetupId = Setup == TEXT("none") ? FString() : Setup;
 	}
 	P->TryGetStringField(TEXT("steady"), SteadyChoice);
+	FString Tier;
+	if (P->TryGetStringField(TEXT("tier"), Tier) && (Tier.IsEmpty() || Tier == TEXT("club") || Tier == TEXT("novice") || Tier == TEXT("senior"))) TierChoice = Tier;
 	P->TryGetStringField(TEXT("danceStyle"), DanceStyle);
 	double V = 0;
 	if (P->TryGetNumberField(TEXT("assistance"), V)) Assistance = FMath::Clamp(V, .5, 1.0);
@@ -451,6 +453,7 @@ void AIceRunGameMode::SavePreferences() const
 	TSharedRef<FJsonObject> P = MakeShared<FJsonObject>();
 	P->SetStringField(TEXT("setup"), SetupId.IsEmpty() ? TEXT("none") : SetupId);
 	P->SetStringField(TEXT("steady"), SteadyChoice);
+	P->SetStringField(TEXT("tier"), TierChoice);
 	P->SetStringField(TEXT("danceStyle"), DanceStyle);
 	P->SetNumberField(TEXT("assistance"), Assistance);
 	P->SetNumberField(TEXT("profile"), ProfileIndex);
@@ -536,6 +539,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	P.Items.Add(Line(TEXT("Pairs challenge"), TEXT("90 s"), TEXT("The pairs phrases against the clock."), [this] { bPairsChallenge = true; StartMode(TEXT("pairs")); }));
 	P.Items.Add(Line(TEXT("Rookie gates"), TEXT(""), TEXT("A curved lane of eight gates and two foam bars to jump."), [this] { StartMode(TEXT("rookie")); }));
 	P.Items.Add(Line(TEXT("Light course"), TEXT("90 s"), TEXT("Carve from light to light against the clock."), [this] { StartMode(TEXT("timed")); }));
+	P.Items.Add(Line(TEXT("Carving feel"), TEXT("figure eight · 30 s"), TEXT("Trace two 6 m circles on outside edges, left then right. Finished, clean figures tell the game which assist tier suits you."), [this] { StartMode(TEXT("carvefeel")); }));
 	FMenuItem BusItem = Line(TEXT("The Silicon Bus"), TEXT("circuit board"), TEXT("Skate as an electrical charge across a live emerald-and-gold motherboard: collect bus charge across capacitors and copper pads into Voltage Overload."), [this] { StartMode(TEXT("circuit")); });
 	BusItem.Chip = ModeAccent(TEXT("circuit"));
 	P.Items.Add(BusItem);
@@ -1144,6 +1148,40 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		if (Str(V->AsObject(), TEXT("id")) == SetupId) SetupDetail = Str(V->AsObject(), TEXT("description"));
 	}
 	P.Items.Add(Line(FString::Printf(TEXT("Setup   ◀  %s  ▶"), *SetupName(SetupId)), TEXT(""), SetupDetail, [this] { ChangeSetup(1); SavePreferences(); RebuildPage(); }, [this](int32 By) { ChangeSetup(By); SavePreferences(); RebuildPage(); }));
+	// game/tiers.ts: Club / Novice / Senior as an assist choice. Picking one moves the balance assist to the
+	// tier's and lets the hand follow it; minimal-assist setups keep hand and boards off (assistsFor).
+	{
+		const TArray<TSharedPtr<FJsonValue>>& Tiers = CatalogList(TEXT("tiers"));
+		FString TierName = TEXT("Not chosen (plays as Novice)");
+		for (const TSharedPtr<FJsonValue>& V : Tiers)
+		{
+			if (Str(V->AsObject(), TEXT("id")) == TierChoice) TierName = Str(V->AsObject(), TEXT("name"));
+		}
+		auto StepTier = [this, Tiers](int32 By)
+		{
+			int32 Now = 0;
+			for (int32 I = 0; I < Tiers.Num(); ++I)
+			{
+				if (Str(Tiers[I]->AsObject(), TEXT("id")) == TierChoice) Now = I + 1;
+			}
+			const int32 Next = Wrap(Now + By, Tiers.Num() + 1);
+			TierChoice = Next == 0 ? FString() : Str(Tiers[Next - 1]->AsObject(), TEXT("id"));
+			if (Next > 0)
+			{
+				Assistance = FMath::Clamp(Num(Tiers[Next - 1]->AsObject(), TEXT("balanceAssist"), .75), .5, 1.0);
+				SteadyChoice.Reset();
+			}
+			Configure();
+			SavePreferences();
+			RebuildPage();
+		};
+		if (Tiers.Num() > 0)
+		{
+			P.Items.Add(Line(FString::Printf(TEXT("Assist tier   ◀  %s  ▶"), *TierName), TEXT(""),
+				TEXT("Club, Novice or Senior: how much the game helps you balance, and whether the steadying hand and the boards assist are there. Picking one sets the balance assist; the hand follows it until you set the hand yourself. Simulation, Experimental and Dig Gate keep the hand and boards off whatever the tier. The carving drill can suggest one."),
+				[StepTier] { StepTier(1); }, [StepTier](int32 By) { StepTier(By); }));
+		}
+	}
 	const TSharedPtr<FJsonObject> Steady = Obj(Latest.Raw, TEXT("steady"));
 	const FString Name = Str(Steady, TEXT("name"));
 	auto Step = [this](int32 By)
@@ -1155,7 +1193,7 @@ void AIceRunGameMode::BuildSettings(FMenuPage& P)
 		Configure();
 		SavePreferences();
 	};
-	P.Items.Add(Line(FString::Printf(TEXT("Steadying hand   ◀  %s  ▶"), SteadyChoice.IsEmpty() ? *FString::Printf(TEXT("%s (setup default)"), *Name) : *Name), TEXT(""),
+	P.Items.Add(Line(FString::Printf(TEXT("Steadying hand   ◀  %s  ▶"), SteadyChoice.IsEmpty() ? *(TierChoice.IsEmpty() ? FString::Printf(TEXT("%s (setup default)"), *Name) : FString::Printf(TEXT("%s (tier default)"), *Name)) : *Name), TEXT(""),
 		TEXT("A hand on your stick, never the physics: it keeps the lean you ask for to what your speed can carry. Off by default where a setup promises minimal assistance; Light elsewhere; Firm holds you to the safe lean."),
 		[Step] { Step(1); }, [Step](int32 By) { Step(By); }));
 	// game/motion/dance.ts: the 18 styles from the catalog, and none.
@@ -1356,6 +1394,37 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 		P.Kicker = bShow ? TEXT("CREATION  ·  SHOWCASE") : TEXT("EXHIBITION");
 		P.Accent = ModeAccent(bShow ? TEXT("creation") : TEXT("exhibition"));
 		P.Items.Add(Line(bShow ? TEXT("Back to Creation →") : TEXT("Back to Exhibition →"), TEXT(""), TEXT("Pick another skater, program or dance."), [this, bShow] { OpenMenu(bShow ? TEXT("creation") : TEXT("exhibition")); }));
+	}
+	// game/tieroffer.ts after the figure eight: the router's reading, then every tier to pick from, recommended first.
+	const TSharedPtr<FJsonObject> Offer = Obj(R, TEXT("tierOffer"));
+	if (Offer.IsValid())
+	{
+		P.Notes.Add(Str(Offer, TEXT("text")));
+		if (Str(Offer, TEXT("kind")) == TEXT("offer"))
+		{
+			for (const TSharedPtr<FJsonValue>& V : Arr(Offer, TEXT("choices")))
+			{
+				const TSharedPtr<FJsonObject> C = V->AsObject();
+				const FString Id = Str(C, TEXT("id")), TierLabel = Str(C, TEXT("name"));
+				bool bRecommended = false;
+				if (C.IsValid()) C->TryGetBoolField(TEXT("recommended"), bRecommended);
+				P.Items.Add(Line(bRecommended ? FString::Printf(TEXT("Skate as %s (recommended)"), *TierLabel) : TierLabel, TEXT(""), TEXT("Your answer is kept, and the settings follow it. Change it any time in Settings."), [this, Id]
+				{
+					TSharedRef<FJsonObject> Options = MakeShared<FJsonObject>();
+					Options->SetStringField(TEXT("chosen"), Id);
+					TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
+					Payload->SetObjectField(TEXT("options"), Options);
+					SendOp(TEXT("tierDecision"), Payload);
+					TierChoice = Id;
+					for (const TSharedPtr<FJsonValue>& T : CatalogList(TEXT("tiers")))
+					{
+						if (Str(T->AsObject(), TEXT("id")) == Id) Assistance = FMath::Clamp(Num(T->AsObject(), TEXT("balanceAssist"), .75), .5, 1.0);
+					}
+					SteadyChoice.Reset();
+					SavePreferences();
+				}));
+			}
+		}
 	}
 	if (Replay.HasClip())
 	{

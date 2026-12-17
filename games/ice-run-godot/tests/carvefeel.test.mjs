@@ -31,6 +31,9 @@ test('the drill runs its 30 s, an unfinished figure is not read, and the result 
   let f = e.start({mode: 'carvefeel'});
   assert.ok(f.carve, 'the frame carries the drill');
   assert.equal(f.carve.seconds, 30);
+  // seconds is the time left: one second of ticks takes one second off it.
+  for (let i = 0; i < 10; i++) f = e.advance(emptyControls(), 12);
+  assert.ok(Math.abs(f.carve.seconds - 29) < 1e-9 && Math.abs(f.carve.elapsed - 1) < 1e-9, `${f.carve.seconds} left, ${f.carve.elapsed} gone`);
   f = skate(e, 31);
   assert.equal(f.finished, true);
   assert.equal(f.result.title, 'Carving feel — figure eight');

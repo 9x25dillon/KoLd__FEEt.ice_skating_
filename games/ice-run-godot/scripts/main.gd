@@ -2701,7 +2701,8 @@ func update_hud() -> void:
 			coach_title.text = str(cv.get("title","Carving feel"))
 			coach_tip.text = str(cv.get("hint",""))
 			coach_progress.text = "Stage %d / 3   ·   %s   ·   RMS %.2f m   ·   on edge %d%%" % [mini(int(cv.get("stage",0))+1,3),str(cv.get("requiredEdge","")),float(cv.get("rms",0.0)),roundi(float(cv.get("edgeShare",0.0))*100.0)]
-			hud_time.text = "%.1f s left" % maxf(0.0,float(cv.get("seconds",30.0))-float(cv.get("elapsed",0.0)))
+			# game/carvefeel.ts: seconds is the time left already.
+			hud_time.text = "%.1f s left" % maxf(0.0,float(cv.get("seconds",30.0)))
 	elif frame.mode == "floating":
 		var fl = frame.get("floating")
 		if fl is Dictionary:

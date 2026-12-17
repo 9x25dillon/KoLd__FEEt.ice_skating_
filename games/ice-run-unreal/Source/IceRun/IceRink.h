@@ -214,6 +214,8 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> MarkerMaterials;
 	TArray<FVector> MarkerCentres;
 	TArray<bool> MarkerJumps;
+	/** cm: a marker's own ring radius (the figure eight's 6 m circles); 0 is the gate's torus. */
+	TArray<double> MarkerRadii;
 	bool bMarkerGates = false;
 	int32 CourseKind = 0;
 	int32 Target = -1;

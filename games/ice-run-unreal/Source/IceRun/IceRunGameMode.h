@@ -343,6 +343,8 @@ private:
 	FString FreeVenue;
 	/** The steadying hand (game/steady.ts): empty follows the setup's default, else off / light / firm. */
 	FString SteadyChoice;
+	/** game/tiers.ts: the router's tier as the player's own assist choice (main.gd's "Assist tier"): empty, club, novice or senior. */
+	FString TierChoice;
 	/** game/motion/dance.ts: the style whose arms dress a run, empty for none (presentation only). */
 	FString DanceStyle;
 

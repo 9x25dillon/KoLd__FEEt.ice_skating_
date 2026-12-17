@@ -671,7 +671,7 @@ func group_carvefeel() -> void:
 	m.deck.add_child(m.skater)
 	m.frame = data.running
 	m.update_hud()
-	check("carve_hud", str(m.coach_progress.text).begins_with("Stage 1 / 3   ·   LFO") and str(m.hud_time.text).ends_with("s left"), "%s | %s" % [m.coach_progress.text, m.hud_time.text])
+	check("carve_hud", str(m.coach_progress.text).begins_with("Stage 1 / 3   ·   LFO") and str(m.hud_time.text) == "%.1f s left" % float(data.running.carve.seconds), "%s | %s" % [m.coach_progress.text, m.hud_time.text])
 	a.set_course("carvefeel", data.catalog)
 	a.update_course(data.running)
 	var lit := []
