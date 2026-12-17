@@ -735,12 +735,13 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	targets.clear()
 	target_materials.clear()
 	target_is_jump.clear()
-	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else []
+	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("floatingBeacons",[]) if mode == "floating" else []
 	for p in points:
 		var node := MeshInstance3D.new()
 		var torus := TorusMesh.new()
-		var rad := float(p.get("r",1.83)) if mode == "circuit" else 1.83
-		torus.inner_radius = rad - .16 if mode == "circuit" else 1.7
+		var sized := mode == "circuit" or mode == "floating"
+		var rad := float(p.get("r",1.83)) if sized else 1.83
+		torus.inner_radius = rad - .16 if sized else 1.7
 		torus.outer_radius = rad
 		torus.rings = 32
 		torus.ring_segments = 8
@@ -748,7 +749,7 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 		node.position = SimSpace.point(p.x,p.y,.04)
 		var kind := str(p.get("kind",""))
 		var is_jump := bool(p.get("jump",false)) or kind == "jump"
-		var base_col := Color("ffbe42") if is_jump else Color("3ef2ff") if mode == "circuit" else Color("9fc7d5")
+		var base_col := Color("ffbe42") if is_jump else Color("3ef2ff") if mode == "circuit" else Color("ffb347") if mode == "floating" else Color("9fc7d5")
 		var target_material := mat(base_col,.1,.4,0.35)
 		node.material_override = target_material
 		markers.add_child(node)
@@ -844,6 +845,23 @@ func update_course(frame: Dictionary) -> void:
 			var deep := maxf(blade_edges[0], blade_edges[1])
 			var skid := maxf(blade_skids[0], blade_skids[1])
 			charge_sparks.emitting = not bool(s.get("fallen",false)) and spd > 2.2 and (deep > .28 or skid > .18)
+	# game/floating.ts: the next beacon glows and bobs, reached ones go gold, the rest wait dim.
+	if frame.mode == "floating":
+		var fl = frame.get("floating")
+		var fidx := int(fl.get("index",0)) if fl is Dictionary else 0
+		for i in targets.size():
+			var active := i == fidx
+			var reached := i < fidx
+			targets[i].visible = true
+			targets[i].position.y = .05 + (0.05 + sin(float(Time.get_ticks_msec())*.006)*.03 if active else 0.0)
+			targets[i].scale = Vector3.ONE * (pulse if active else (.85 if reached else 1.0))
+			var fm := target_materials[i]
+			var col := Color("f0c250") if reached else Color("ffb347") if active else Color("6b5a44")
+			fm.albedo_color = col
+			fm.emission = col
+			fm.emission_energy_multiplier = 2.2 if active else (.7 if reached else .15)
+			fm.emission_enabled = true
+		return
 	if frame.mode == "circuit":
 		var c = frame.get("circuit")
 		var cidx := int(c.get("index",0)) if c is Dictionary else 0
