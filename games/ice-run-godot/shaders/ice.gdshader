@@ -22,6 +22,11 @@ uniform float tracing_strength = 1.0;
 uniform float river_mode = 0.0;
 uniform float tarn_mode = 0.0;
 uniform float river_depth = 1.1;
+// The Glacier Fjord ("glacier-fjord", add_fjord): deep sapphire sea water under wind-scoured
+// black sea ice, an Arctic sun glint, no methane columns. The Aurora Lake ("aurora-lake",
+// add_aurora_lake): midnight black glass over a dark boreal lake bed with an aurora sheen.
+uniform float fjord_mode = 0.0;
+uniform float aurora_mode = 0.0;
 uniform int stone_count = 0;
 uniform vec3 stone_centres[4];
 uniform vec3 stone_radii[4];
@@ -44,10 +49,12 @@ float noise(vec2 p) {
 float river_centre(float x) { return x>50.0?.0012*(x-50.0)*(x-50.0):(x<-50.0?-.0012*(x+50.0)*(x+50.0):0.0); }
 float river_half(float x) { return 42.0+2.5*sin(x*.031+1.3)+1.5*sin(x*.083); }
 float bed_y(vec2 q) {
- float across=tarn_mode>.5
+ float across=tarn_mode>.5||aurora_mode>.5
   ? length(q*vec2(.82,1.0))/58.0
   : abs(q.y-river_centre(q.x))/river_half(q.x);
- float d=river_depth*clamp(1.0-across*across*.9,.12,1.0)*(.8+.4*noise(q*.09));
+ float shoal=clamp(1.0-across*across*.9,.12,1.0);
+ if(fjord_mode>.5) shoal=1.0; // tidewater stays deep under the whole fjord sheet
+ float d=river_depth*shoal*(.8+.4*noise(q*.09));
  return -d+(noise(q*.8)-.5)*.07;
 }
 // Voronoi pebbles: the nearest cell's id and distance, and how far inside its edge the point is.
@@ -209,6 +216,8 @@ void fragment() {
   for(int i=0;i<4;i++){ vec3 h=world+down*t; t=max(0.0,-bed_y(h.xz))/dy; }
   vec3 bed_at=world+down*t;
   vec3 seen=river_bed(bed_at.xz,pixel*(1.0+t*.3));
+ if(fjord_mode>.5) seen=mix(seen,vec3(.05,.07,.09),.8); // AUTHORED basalt silt sea floor
+ if(aurora_mode>.5) seen=mix(seen,vec3(.10,.12,.14),.6); // AUTHORED cold boreal lake silt
   // The boulders' bulk below the ice, wet and darker, lit from above (up to 4 erratics).
   for(int si=0;si<4;si++){
    if(si>=stone_count) break;
@@ -231,6 +240,9 @@ void fragment() {
   // River water takes the red first -> silt-teal; deep glacial tarn drops into rich sapphire-indigo.
   vec3 absorb=mix(vec3(.6,.24,.17),vec3(1.05,.46,.19),tarn_mode);
   vec3 deep_col=mix(vec3(.018,.048,.055),vec3(.006,.024,.064),tarn_mode);
+  if(fjord_mode>.5){ absorb=vec3(.95,.38,.26); deep_col=vec3(.004,.030,.052); } // AUTHORED sapphire sea water
+  if(aurora_mode>.5){ absorb=vec3(.9,.55,.4); deep_col=vec3(.004,.010,.016); } // AUTHORED black boreal lake water
+
   vec3 T=exp(-absorb*t);
   vec3 under=seen*T+deep_col*(1.0-T);
   // Frozen into the ice: strings of small bubbles at three depths, and on the alpine tarn stacked
@@ -245,7 +257,8 @@ void fragment() {
   }
   bubbles*=min(1.0,.012/max(pixel,1e-4));
   float methane=0.0;
-  if(tarn_mode>.5){
+  if(tarn_mode>.5&&fjord_mode<.5){ // sea ice traps brine, not methane columns
+
    for(int k=0;k<5;k++){
     float depth=.03+float(k)*.075;
     vec2 pm=p+down.xz*(depth/dy);
@@ -287,7 +300,8 @@ void fragment() {
   float crack=(1.0-smoothstep(0.0,.006+pixel*.25,cr.w*3.33))*step(.72,hash(cr.xy+11.0))*min(1.0,.03/max(pixel,1e-4))*.4;
   // Long sweeping crystalline pressure fractures inside deep glacial black ice (two parallax depths).
   float fault=0.0;
-  if(tarn_mode>.5){
+  if(tarn_mode>.5||aurora_mode>.5){
+
    for(int fk=0;fk<2;fk++){
     vec2 pf=p+down.xz*((.04+float(fk)*.09)/dy);
     vec2 wpf=pf+(vec2(noise(pf*.22+float(fk)*7.0),noise(pf*.22+19.0+float(fk)*7.0))-.5)*2.4;
@@ -323,21 +337,27 @@ void fragment() {
   // Snow lies on the ice past the shovelled sheet (wind-scoured on the river, continuous mantle on the tarn).
   float cleared=1.0-smoothstep(8.9,9.6,rink_sdf);
   float drift=noise(p*.25)*.6+noise(p*1.3)*.4;
-  float outer_snow=mix(smoothstep(.17,.28,drift),smoothstep(.02,.11,drift),tarn_mode);
+  float mantle=max(tarn_mode,aurora_mode)*(1.0-fjord_mode); // fjord sea ice is wind-scoured, not mantled
+ float outer_snow=mix(smoothstep(.17,.28,drift),smoothstep(.02,.11,drift),mantle);
   float snow_cover=max((1.0-cleared)*outer_snow,stone_drift*cleared);
   vec3 ring_tint=mix(vec3(.78,.89,.95),vec3(1.0,.91,.74),ring_active*.55);
   vec3 ice_col=under+vec3(.80,.86,.90)*(bubbles*.55+crack*.6+radial*.4)+vec3(.74,.90,.98)*(fault*.65)+vec3(.80,.90,.96)*(methane*.56)+ring_tint*(ring_bubbles*.78);
   // Skating frosts black ice white: her blade work, a few old arcs, the worn patches.
   float frost=clamp(skate_wear*.7+traced*.75+scuff*.04,0.0,1.0)*cleared;
   ice_col=mix(ice_col,vec3(.84,.89,.92),frost);
-  vec3 snow_col=mix(vec3(.86,.89,.94),vec3(.92,.88,.84),tarn_mode*.35)*(.93+.07*noise(p*3.0));
+  vec3 snow_col=mix(vec3(.86,.89,.94),vec3(.92,.88,.84),tarn_mode*.35*(1.0-fjord_mode))*(.93+.07*noise(p*3.0));
   float clear_ice=1.0-snow_cover;
   // Black ice is a mirror: the sky at every angle, golden sun glint path, and live skater/stone mirror.
-  float sky_ref=fresnel*mix(.85,.92,tarn_mode)*(1.0-frost*.6)*clear_ice;
+  float sky_ref=fresnel*mix(.85,.92,max(tarn_mode,aurora_mode))*(1.0-frost*.6)*clear_ice;
   vec3 sun_dir=normalize(vec3(.76,.20,.62));
-  float sun_glint=pow(max(dot(reflect(-to_eye,wavy),sun_dir),0.0),42.0)*tarn_mode*(1.0-frost*.7)*clear_ice;
+  float sun_glint=pow(max(dot(reflect(-to_eye,wavy),sun_dir),0.0),42.0)*tarn_mode*(1.0-fjord_mode)*(1.0-frost*.7)*clear_ice;
+  vec3 fjord_sun=normalize(vec3(.50,.28,.82)); // AUTHORED low Arctic sun, key light (-16,-34)
+  float fjord_glint=pow(max(dot(reflect(-to_eye,wavy),fjord_sun),0.0),42.0)*fjord_mode*(1.0-frost*.7)*clear_ice;
+  vec3 aurora_sheen=mix(vec3(.24,.96,.77),vec3(.54,.49,1.0),.5+.5*sin(p.x*.05+p.y*.04))*fresnel*aurora_mode*.12; // AUTHORED
+ vec3 fjord_glint_col=vec3(1.0,.94,.82); // AUTHORED warm-white Arctic glint
   ALBEDO=mix(ice_col*(1.0-mirrored*clear_ice)*(1.0-sky_ref),snow_col,snow_cover);
-  EMISSION=sky_tint*sky_ref*1.1+vec3(1.0,.82,.58)*(sun_glint*.85)+held.rgb*mirrored*clear_ice+ring_tint*(ring_bubbles*ring_active*.32*clear_ice);
+  EMISSION=sky_tint*sky_ref*1.1+vec3(1.0,.82,.58)*(sun_glint*.85)+fjord_glint_col*(fjord_glint*.85)+aurora_sheen+held.rgb*mirrored*clear_ice+ring_tint*(ring_bubbles*ring_active*.32*clear_ice);
+
   ROUGHNESS=mix(clamp(.05+frost*.4+scuff*.05,0.0,.7),.9,snow_cover);
   SPECULAR=mix(.5,.3,snow_cover);
   NORMAL_MAP=vec3(.5+(noise(p*24.0)-.5)*(.02+snow_cover*.25+frost*.05),.5+(grain-.5)*(.02+snow_cover*.25),1.0);
