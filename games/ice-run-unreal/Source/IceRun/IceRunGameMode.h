@@ -126,6 +126,8 @@ public:
 	bool FloatingTilt(FQuat& Tilt) const;
 	/** Best floating-rink time on this machine, s; 0 before the first. */
 	double FloatingBestTime() const { return FloatingBest; }
+	/** game/easy.ts: the floating best above was skated on Easy mode (the owner, 2026-12-18: Easy runs are tagged). */
+	bool FloatingBestEasy() const { return bFloatingBestEasy; }
 	/** The photo toast's line, or empty: off while a save is being captured, so it stays out of the picture. */
 	FString PhotoToast() const { return bPhotoMode && PhotoToastTime > 0.0 && PhotoPending.IsEmpty() ? PhotoToastText : FString(); }
 	/** game/podium.ts: true, with the gold block's foot (cm), while a result's podium stands on the ice. */
@@ -542,6 +544,7 @@ private:
 	int32 AuroraRefIndex = -1;
 	/** Best floating-rink time on this machine, s (0 before the first); kept in preferences (main.gd floating_best). */
 	double FloatingBest = 0.0;
+	bool bFloatingBestEasy = false;
 	bool bFloatingRecorded = false;
 	bool bGhostEnabled = false;
 	bool bCommentaryEnabled = true;

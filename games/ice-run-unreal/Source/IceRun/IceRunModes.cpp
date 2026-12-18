@@ -275,7 +275,8 @@ void AIceRunGameMode::BuildArcade(FMenuPage& P)
 	for (const TSharedPtr<FJsonValue>& V : Arr(Latest.Raw, TEXT("board")))
 	{
 		const TSharedPtr<FJsonObject> E = V->AsObject();
-		P.Rows.Add({FString::FromInt(++N), FString::Printf(TEXT("%s   %s"), *Str(E, TEXT("name")), Flag(E, TEXT("cleared")) ? TEXT("· the whole ladder") : *FString::Printf(TEXT("· %d rounds"), int32(Num(E, TEXT("rounds"))))), FString::FromInt(int32(Num(E, TEXT("points")))), false});
+		// game/easy.ts: a climb with any round on Easy mode is marked on the board (the owner, 2026-12-18).
+		P.Rows.Add({FString::FromInt(++N), FString::Printf(TEXT("%s   %s%s"), *Str(E, TEXT("name")), Flag(E, TEXT("cleared")) ? TEXT("· the whole ladder") : *FString::Printf(TEXT("· %d rounds"), int32(Num(E, TEXT("rounds")))), Flag(E, TEXT("easy")) ? TEXT("   · Easy") : TEXT("")), FString::FromInt(int32(Num(E, TEXT("points")))), false});
 	}
 	for (const TSharedPtr<FJsonValue>& V : Arr(Obj(Catalog, TEXT("arcade")), TEXT("ladder")))
 	{

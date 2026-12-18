@@ -394,7 +394,10 @@ void AIceRunHUD::DrawHUD()
 	const TSharedPtr<FJsonObject>& Raw = F.Raw;
 
 	// Top left: the move and the speed, the edges, the technical running total.
-	FString Move = FString::Printf(TEXT("%s   ·   %.1f m/s"), *F.MoveLabel, S.Vel.Size());
+	// game/easy.ts: a run laid with Easy mode says so beside the speed (main.gd's move line).
+	bool bRunEasy = false;
+	const bool bEasyRun = Raw.IsValid() && Raw->TryGetBoolField(TEXT("easy"), bRunEasy) && bRunEasy;
+	FString Move = FString::Printf(TEXT("%s   ·   %.1f m/s%s"), *F.MoveLabel, S.Vel.Size(), bEasyRun ? TEXT("   ·   EASY") : TEXT(""));
 	bool bFootChange = false;
 	if (Raw->TryGetBoolField(TEXT("footChange"), bFootChange) && bFootChange)
 	{
@@ -571,7 +574,7 @@ void AIceRunHUD::DrawHUD()
 			int32(Num(Floating, TEXT("total"), 8.0)),
 			*Str(Floating, TEXT("slope")),
 			FMath::RadiansToDegrees(Num(Floating, TEXT("angle"))),
-			Best > 0.0 ? *FString::Printf(TEXT("   ·   best %.1f s"), Best) : TEXT(""));
+			Best > 0.0 ? *FString::Printf(TEXT("   ·   best %.1f s%s"), Best, Mode->FloatingBestEasy() ? TEXT(" (Easy)") : TEXT("")) : TEXT(""));
 	}
 	else if (F.Mode == TEXT("carvefeel"))
 	{

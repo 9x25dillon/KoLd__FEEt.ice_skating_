@@ -417,6 +417,8 @@ void AIceRunGameMode::LoadPreferences()
 	double V = 0;
 	if (P->TryGetNumberField(TEXT("assistance"), V)) Assistance = FMath::Clamp(V, .5, 1.0);
 	if (P->TryGetNumberField(TEXT("floatingBest"), V) && V > 0.0 && V < 3600.0) FloatingBest = V;
+	bool bSavedBestEasy = false;
+	bFloatingBestEasy = FloatingBest > 0.0 && P->TryGetBoolField(TEXT("floatingBestEasy"), bSavedBestEasy) && bSavedBestEasy;
 	if (P->TryGetNumberField(TEXT("profile"), V)) ProfileIndex = FMath::Clamp(int32(V), 0, 3);
 	if (P->TryGetNumberField(TEXT("character"), V)) CharacterIndex = Wrap(int32(V), UE_ARRAY_COUNT(Characters));
 	if (P->TryGetNumberField(TEXT("costume"), V)) CostumeIndex = FMath::Max(0, int32(V));
@@ -461,6 +463,7 @@ void AIceRunGameMode::SavePreferences() const
 	P->SetStringField(TEXT("danceStyle"), DanceStyle);
 	P->SetNumberField(TEXT("assistance"), Assistance);
 	P->SetNumberField(TEXT("floatingBest"), FloatingBest);
+	P->SetBoolField(TEXT("floatingBestEasy"), bFloatingBestEasy);
 	P->SetNumberField(TEXT("profile"), ProfileIndex);
 	P->SetNumberField(TEXT("character"), CharacterIndex);
 	P->SetNumberField(TEXT("costume"), CostumeIndex);
@@ -546,7 +549,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	P.Items.Add(Line(TEXT("Pairs challenge"), TEXT("90 s"), TEXT("The pairs phrases against the clock."), [this] { bPairsChallenge = true; StartMode(TEXT("pairs")); }));
 	P.Items.Add(Line(TEXT("Rookie gates"), TEXT(""), TEXT("A curved lane of eight gates and two foam bars to jump."), [this] { StartMode(TEXT("rookie")); }));
 	P.Items.Add(Line(TEXT("Light course"), TEXT("90 s"), TEXT("Carve from light to light against the clock."), [this] { StartMode(TEXT("timed")); }));
-	P.Items.Add(Line(TEXT("Floating rink"), FloatingBest > 0.0 ? FString::Printf(TEXT("best %.1f s"), FloatingBest) : FString(TEXT("8 beacons")), TEXT("The sheet tilts and turns under you, a degree or so, like a slow top: read the slope and reach the eight beacons in order."), [this] { StartMode(TEXT("floating")); }));
+	P.Items.Add(Line(TEXT("Floating rink"), FloatingBest > 0.0 ? FString::Printf(TEXT("best %.1f s%s"), FloatingBest, bFloatingBestEasy ? TEXT(" (Easy)") : TEXT("")) : FString(TEXT("8 beacons")), TEXT("The sheet tilts and turns under you, a degree or so, like a slow top: read the slope and reach the eight beacons in order."), [this] { StartMode(TEXT("floating")); }));
 	P.Items.Add(Line(TEXT("Carving feel"), TEXT("figure eight · 30 s"), TEXT("Trace two 6 m circles on outside edges, left then right. Finished, clean figures tell the game which assist tier suits you."), [this] { StartMode(TEXT("carvefeel")); }));
 	FMenuItem BusItem = Line(TEXT("The Silicon Bus"), TEXT("circuit board"), TEXT("Skate as an electrical charge across a live emerald-and-gold motherboard: collect bus charge across capacitors and copper pads into Voltage Overload."), [this] { StartMode(TEXT("circuit")); });
 	BusItem.Chip = ModeAccent(TEXT("circuit"));
@@ -860,6 +863,8 @@ void AIceRunGameMode::BuildStyle(FMenuPage& P)
 	const TSharedPtr<FJsonObject> Career = CareerObject();
 	const int32 Focus = int32(Num(Career, TEXT("armFocus")));
 	const TArray<TSharedPtr<FJsonValue>>& Best = Arr(Career, TEXT("armBest"));
+	// game/easy.ts: a drill best set on Easy mode is marked (the owner, 2026-12-18).
+	const TArray<TSharedPtr<FJsonValue>>& BestEasy = Arr(Career, TEXT("armBestEasy"));
 	const TArray<TSharedPtr<FJsonValue>>& Tiers = CatalogList(TEXT("armFocus"));
 	P.Title = TEXT("Skating style");
 	P.Subtitle = TEXT("What your arms do most in competition");
@@ -867,7 +872,7 @@ void AIceRunGameMode::BuildStyle(FMenuPage& P)
 	for (int32 I = 0; I < Tiers.Num(); ++I)
 	{
 		const TSharedPtr<FJsonObject> T = Tiers[I]->AsObject();
-		P.Items.Add(Line(FString::Printf(TEXT("%s%s"), I == Focus ? TEXT("● ") : TEXT(""), *Str(T, TEXT("title"))), Best.IsValidIndex(I) ? FString::Printf(TEXT("drill best %d"), int32(Best[I]->AsNumber())) : FString(), Str(T, TEXT("blurb")), [this, I]
+		P.Items.Add(Line(FString::Printf(TEXT("%s%s"), I == Focus ? TEXT("● ") : TEXT(""), *Str(T, TEXT("title"))), Best.IsValidIndex(I) ? FString::Printf(TEXT("drill best %d%s"), int32(Best[I]->AsNumber()), BestEasy.IsValidIndex(I) && BestEasy[I]->AsBool() ? TEXT(" (Easy)") : TEXT("")) : FString(), Str(T, TEXT("blurb")), [this, I]
 		{
 			TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
 			Payload->SetNumberField(TEXT("focus"), I);
@@ -1354,6 +1359,9 @@ void AIceRunGameMode::BuildResult(FMenuPage& P)
 	P.Subtitle = Str(R, TEXT("detail"));
 	const FString Finale = Str(R, TEXT("finale"));
 	P.Story = Str(R, TEXT("story")) + (Finale.IsEmpty() ? FString() : TEXT("\n\n") + Finale);
+	// game/easy.ts: an Easy run counts the same, and says so (the owner, 2026-12-18).
+	bool bResultEasy = false;
+	if (R.IsValid() && R->TryGetBoolField(TEXT("easy"), bResultEasy) && bResultEasy) P.Notes.Add(TEXT("Skated on Easy mode"));
 	const TSharedPtr<FJsonObject> Protocol = Obj(R, TEXT("protocol"));
 	if (Protocol.IsValid())
 	{
