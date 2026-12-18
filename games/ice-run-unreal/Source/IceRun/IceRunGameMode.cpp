@@ -627,6 +627,9 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 			if (Time > 0.0 && (FloatingBest <= 0.0 || Time < FloatingBest))
 			{
 				FloatingBest = Time;
+				// game/easy.ts: the frame's easy is the switch this run was laid with.
+				bool bRunEasy = false;
+				bFloatingBestEasy = Latest.Raw->TryGetBoolField(TEXT("easy"), bRunEasy) && bRunEasy;
 				SavePreferences();
 			}
 		}
