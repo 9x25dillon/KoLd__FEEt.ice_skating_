@@ -56,7 +56,9 @@ export class FloatingCourse {
   angle = 0;
   /** The best time on this machine before this run, s; null before the first. */
   readonly best: number | null;
-  constructor(best: number | null = null) { this.best = best; }
+  /** That best was skated on Easy mode (game/easy.ts; the owner, 2026-12-18: Easy runs are tagged). */
+  readonly bestEasy: boolean;
+  constructor(best: number | null = null, bestEasy = false) { this.best = best; this.bestEasy = best !== null && bestEasy; }
 
   get done(): boolean { return this.index >= BEACONS.length; }
   get target(): { x: number; y: number } { return BEACONS[Math.min(this.index, BEACONS.length - 1)]; }
@@ -64,7 +66,7 @@ export class FloatingCourse {
     return this.done ? `The floating rink · ${this.elapsed.toFixed(1)} s${this.best !== null && this.elapsed <= this.best ? " · a best" : ""}` : `Beacon ${this.index + 1} of ${BEACONS.length}`;
   }
   get hint(): string {
-    if (this.done) return this.best !== null && this.elapsed > this.best ? `Best ${this.best.toFixed(1)} s. R to skate it again: the slope will be somewhere else.` : "R to skate it again: the slope will be somewhere else.";
+    if (this.done) return this.best !== null && this.elapsed > this.best ? `Best ${this.best.toFixed(1)} s${this.bestEasy ? " (Easy)" : ""}. R to skate it again: the slope will be somewhere else.` : "R to skate it again: the slope will be somewhere else.";
     return this.slope === "downhill" ? "Downhill to the beacon: let the ice carry you, and check your speed before you arrive."
       : this.slope === "uphill" ? "Uphill to the beacon: push early. The slope bleeds your speed the whole way."
       : "Across the slope: it is turning under you. Aim a little above the beacon.";

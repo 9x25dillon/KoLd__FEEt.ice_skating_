@@ -4,6 +4,7 @@
 
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 
 import { outing, addOuting, isOuting, remember, afterRun } from "../game/history.ts";
 import type { Outing } from "../game/history.ts";
@@ -94,4 +95,29 @@ test("an arcade climb with any round on Easy goes on the board tagged, and the b
   assert.equal("easy" in back.entries.find(e => e.name === "B")!, false);
   const bad = JSON.parse(board.serialize()); bad.entries[0].easy = 1;
   assert.equal(ArcadeBoard.restore(JSON.stringify(bad)).entries.length, 1, "a malformed tag drops its entry");
+});
+
+test("the floating hint says when the best it quotes was set on Easy", async () => {
+  const { FloatingCourse } = await import("../game/floating.ts");
+  const finished = (c: InstanceType<typeof FloatingCourse>) => { c.index = 99; c.elapsed = 50; return c; };
+  assert.match(finished(new FloatingCourse(40, true)).hint, /^Best 40\.0 s \(Easy\)\./);
+  assert.match(finished(new FloatingCourse(40)).hint, /^Best 40\.0 s\. /);
+  assert.equal(new FloatingCourse(null, true).bestEasy, false, "no best, no tag");
+});
+
+test("the browser game: an Easy toggle kept with the setup, laid last at start, and its tags", () => {
+  const main = readFileSync(new URL("../game/main.ts", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../game/index.html", import.meta.url), "utf8");
+  assert.match(html, /<input id="easy-toggle" type="checkbox">/);
+  assert.match(main, /tier: tierChoice, easy: easyMode \}/, "saved with the setup");
+  assert.match(main, /easyMode = saved\.easy === true;/);
+  assert.match(main, /runEasy = easyMode;\n  params = applyProfile\(setup \? setupParams\(setup, leanAssistance\(\)\)/, "latched before the params are built");
+  assert.match(main, /if \(runEasy\) params = easyParams\(params\);\n  \/\/ Only the floating rink tilts/, "after the tier and boards, before the tilt");
+  assert.match(main, /steadyChoice \?\? \(easyMode \? EASY_STEADY : null\) \?\? tierNow\(\)/, "the bridge's hand precedence");
+  assert.match(main, /career\.award\(c, runEasy\)/);
+  assert.match(main, /career\.recordDrill\(d\.focus, d\.score, runEasy\)/);
+  assert.match(main, /new FloatingCourse\(floatingBest\(\), floatingBestEasy\(\)\)/);
+  assert.match(main, /if \(record\) bestEasy = runEasy;/);
+  assert.match(main, /m\/s\$\{dig \? " · " \+ dig : ""\}\$\{runEasy \? " · EASY" : ""\}/);
+  assert.match(main, /playback = new ReplayPlayer\(clip\); replayJson = json;\n.*\n    runEasy = false;/, "a replay is never tagged");
 });

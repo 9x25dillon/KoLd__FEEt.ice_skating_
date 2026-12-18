@@ -87,6 +87,14 @@ test('an arcade climb with a round on Easy goes on the board tagged', () => {
   assert.equal(e.snapshot().board[a.place - 1].easy, true);
 });
 
+test("the floating best's Easy tag reaches the course, so its hint says so", () => {
+  const e = new IceEngine();
+  e.start({mode: 'floating', floatingBest: 40, floatingBestEasy: true});
+  assert.equal(e.floating.bestEasy, true);
+  e.start({mode: 'floating', floatingBest: 40});
+  assert.equal(e.floating.bestEasy, false);
+});
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const godot = process.env.GODOT_BIN || 'godot4';
 const needsGodot = spawnSync(godot, ['--version'], {encoding: 'utf8'}).status === 0 ? false : `no Godot (${godot})`;
