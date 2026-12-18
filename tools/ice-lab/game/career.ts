@@ -522,6 +522,10 @@ export class CareerState {
   dances: (string | null)[] = CAREER_EVENTS.map(() => null);
   /** Best segment score at each event, for the standings; null until skated. */
   best: (number | null)[] = CAREER_EVENTS.map(() => null);
+  /** Per event: the best above was set on Easy mode (game/easy.ts). The owner, 2026-12-18: Easy runs count, tagged. */
+  bestEasy: boolean[] = CAREER_EVENTS.map(() => false);
+  /** Per arm focus tier: the drill best was set on Easy mode. */
+  armBestEasy = [false, false, false];
   /** game/wear.ts: what falling has done to the body, 0 fresh upward, by region. */
   wear: Wear = noWear();
   /** game/styles.ts: the style skated (an index into STYLES, -1 none), and each style's drilled mastery, 0..1. */
@@ -593,7 +597,8 @@ export class CareerState {
   /** The lower of the two: a clean program does not skip the training it needs. */
   get unlocked(): number { return Math.min(this.medalCap, this.statCap); }
 
-  award(routine: Choreography): number {
+  /** `easy`: the run was skated on Easy mode; it counts the same and is tagged on the history and the best. */
+  award(routine: Choreography, easy = false): number {
     // By id: a planned program is its own event object, on the same rung.
     const i = CAREER_EVENTS.findIndex(e => e.id === routine.event.id);
     if (i < 0 || i > this.unlocked || !routine.done) return 0;
@@ -612,21 +617,22 @@ export class CareerState {
     if (stuck) this.weeks += PRACTICE_WEEKS;
     if (this.medals[i] === 0 && routine.medal > 0) this.seasonStep();
     // The story remembers every finished run, read off the scores already decided above.
-    this.history = addOuting(this.history, outing(this.history, i, { complete: routine.complete, score: routine.segmentScore, medal: routine.medal, falls: routine.falls }));
+    this.history = addOuting(this.history, outing(this.history, i, { complete: routine.complete, score: routine.segmentScore, medal: routine.medal, falls: routine.falls, easy }));
     // The first season's journal: every finished run, until the finale's medal forges the custom style.
     if (!this.customLeanings) {
       this.journal = addJournal(this.journal, routine.journal.finish());
       if (i === SEASON_ONE_FINALE && routine.medal > 0) this.customLeanings = leanings(this.journal);
     }
-    if (routine.complete) this.best[i] = Math.max(this.best[i] ?? -Infinity, routine.segmentScore);
+    if (routine.complete && routine.segmentScore > (this.best[i] ?? -Infinity)) { this.best[i] = routine.segmentScore; this.bestEasy[i] = easy; }
     this.medals[i] = Math.max(this.medals[i], routine.medal);
     this.profile = { ...this.profile, xp: this.profile.xp + earned };
     return earned;
   }
   /** Only an improved drill counts, the same anti-farming rule the medals follow. Returns the points gained. */
-  recordDrill(focus: number, score: number): number {
+  recordDrill(focus: number, score: number, easy = false): number {
     const gained = Math.max(0, score - this.armBest[focus]);
     this.armBest[focus] += gained;
+    if (gained > 0) this.armBestEasy[focus] = easy;
     return gained;
   }
   /** A lesson step passed: XP the first time only, so a lesson cannot be farmed. Returns the XP gained. */
@@ -720,7 +726,7 @@ export class CareerState {
     const plan = this.plans[i];
     return plan ? { ...CAREER_EVENTS[i], routine: plan } : CAREER_EVENTS[i];
   }
-  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats, armFocus: this.armFocus, armBest: this.armBest, lessons: this.lessons, weeks: this.weeks, rust: this.rust, drilled: this.drilled, plans: this.plans, timelines: this.timelines, dances: this.dances, best: this.best, wear: this.wear, injured: this.injured, style: this.style, styleMastery: this.styleMastery, journal: this.journal, customLeanings: this.customLeanings, customNudge: this.customNudge, skater: this.skater, history: this.history }); }
+  serialize() { return JSON.stringify({ version: 1, medals: this.medals, xp: this.profile.xp, stats: this.profile.stats, armFocus: this.armFocus, armBest: this.armBest, lessons: this.lessons, weeks: this.weeks, rust: this.rust, drilled: this.drilled, plans: this.plans, timelines: this.timelines, dances: this.dances, best: this.best, bestEasy: this.bestEasy, armBestEasy: this.armBestEasy, wear: this.wear, injured: this.injured, style: this.style, styleMastery: this.styleMastery, journal: this.journal, customLeanings: this.customLeanings, customNudge: this.customNudge, skater: this.skater, history: this.history }); }
   static restore(json: string | null): CareerState {
     const career = new CareerState();
     try {
@@ -766,6 +772,9 @@ export class CareerState {
       if (Array.isArray(saved.dances) && saved.dances.length === CAREER_EVENTS.length)
         career.dances = saved.dances.map((d: unknown) => typeof d === "string" && styleById(d) ? d : null);
       if (Array.isArray(saved.best) && saved.best.length === CAREER_EVENTS.length && saved.best.every((b: unknown) => b === null || Number.isFinite(b))) career.best = [...saved.best];
+      // Saves from before Easy mode's tags have none: every best was skated without it.
+      if (Array.isArray(saved.bestEasy) && saved.bestEasy.length === CAREER_EVENTS.length && saved.bestEasy.every((b: unknown) => typeof b === "boolean")) career.bestEasy = career.best.map((b, i) => b !== null && saved.bestEasy[i]);
+      if (Array.isArray(saved.armBestEasy) && saved.armBestEasy.length === 3 && saved.armBestEasy.every((b: unknown) => typeof b === "boolean")) career.armBestEasy = career.armBest.map((b, i) => b > 0 && saved.armBestEasy[i]);
       // Saves from before wear keep a fresh body. A bad field keeps the default.
       const regions = BODY_REGIONS.map(r => r.id);
       if (regions.every(r => Number.isFinite(saved.wear?.[r]) && saved.wear[r] >= 0)) career.wear = Object.fromEntries(regions.map(r => [r, saved.wear[r]])) as Wear;

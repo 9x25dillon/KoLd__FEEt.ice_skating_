@@ -116,7 +116,8 @@ export function rollOfHonour(eventId: string, history: readonly Outing[]): { whe
   // The best finish you have had there decides the winner of your season at it.
   const best = placed.reduce((a, b) => (b.place! < a.place! ? b : a));
   const name = best.place === 1 ? YOU : best.ahead[0];
-  return [...authored, { when: `Your season ${best.season}`, name, you: best.place === 1 }];
+  // game/easy.ts: a finish skated on Easy mode is on the roll, marked (the owner, 2026-12-18).
+  return [...authored, { when: `Your season ${best.season}`, name, you: best.place === 1, ...(best.easy ? { note: "on Easy" } : {}) }];
 }
 
 type Name = (typeof RIVALS)[number]["name"] | typeof COACH_STORY.name;

@@ -107,15 +107,18 @@ export class ArcadeRun {
   lives = ARCADE_LIVES;
   points = 0;
   log: { event: number; score: number; won: boolean }[] = [];
+  /** Any round of this climb skated on Easy mode (game/easy.ts): the whole climb is tagged on the board. */
+  easy = false;
   readonly character: string;
   constructor(character: string) { this.character = character; this.rounds = arcadeRounds(character); }
   get current(): ArcadeRound | undefined { return this.rounds[this.round]; }
   get over() { return this.lives <= 0 || this.round >= this.rounds.length; }
   get cleared() { return this.round >= this.rounds.length; }
   /** A finished program: `complete` when it ran its whole time. */
-  record(score: number, complete: boolean): RoundResult {
+  record(score: number, complete: boolean, easy = false): RoundResult {
     const r = this.current;
     if (!r || this.over) return { won: false, points: 0, lifeLost: false, over: true, cleared: this.cleared };
+    if (easy) this.easy = true;
     const won = complete && Number.isFinite(score) && score > r.target;
     let points = 0;
     if (won) {
@@ -128,7 +131,8 @@ export class ArcadeRun {
   }
 }
 
-export interface BoardEntry { name: string; character: string; points: number; rounds: number; cleared: boolean }
+/** `easy` when any round of the climb was skated on Easy mode; absent otherwise. */
+export interface BoardEntry { name: string; character: string; points: number; rounds: number; cleared: boolean; easy?: true }
 
 /** The arcade's high scores, best first. */
 export class ArcadeBoard {
@@ -143,7 +147,7 @@ export class ArcadeBoard {
     if (run.points <= 0) return 0;
     const place = this.placeOf(run.points);
     if (!place) return 0;
-    this.entries.splice(place - 1, 0, { name: name.trim().slice(0, 24) || "Skater", character: run.character, points: run.points, rounds: run.round, cleared: run.cleared });
+    this.entries.splice(place - 1, 0, { name: name.trim().slice(0, 24) || "Skater", character: run.character, points: run.points, rounds: run.round, cleared: run.cleared, ...(run.easy ? { easy: true as const } : {}) });
     this.entries = this.entries.slice(0, BOARD_SIZE);
     return place;
   }
@@ -154,7 +158,7 @@ export class ArcadeBoard {
       const saved = JSON.parse(json ?? "null");
       if (saved?.version === 1 && Array.isArray(saved.entries))
         b.entries = saved.entries.filter((e: BoardEntry) => e && typeof e.name === "string" && typeof e.character === "string" &&
-          Number.isSafeInteger(e.points) && e.points > 0 && Number.isInteger(e.rounds) && typeof e.cleared === "boolean")
+          Number.isSafeInteger(e.points) && e.points > 0 && Number.isInteger(e.rounds) && typeof e.cleared === "boolean" && (e.easy === undefined || e.easy === true))
           .sort((x: BoardEntry, y: BoardEntry) => y.points - x.points).slice(0, BOARD_SIZE);
     } catch { /* A missing board starts empty. */ }
     return b;

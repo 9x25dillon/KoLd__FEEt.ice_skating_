@@ -118,6 +118,9 @@ export class IceEngine {
   // game/steady.ts: null follows the setup's own default (the owner's pick); a level is the player's choice.
   // game/easy.ts: the player's Easy mode switch, off unless they turn it on.
   this.easy=false;
+  // The run in progress was laid with Easy on: the switch can change between runs, the run keeps what it started with.
+  // The owner, 2026-12-18: Easy runs count, tagged on the frame, the result and every record they set.
+  this.runEasy=false;
   this.steadyChoice=null; this.tier=null; this.hand=new SteadyHand(steadyStrength(this.steadyLevel()));
   // game/choreo.ts: the skater's style of movement, and the choreographer that dances it on the states.
   this.style='classical'; this.choreo=new Choreographer(this.style);
@@ -180,7 +183,8 @@ export class IceEngine {
   // A chosen tier may add the boards assist wherever its setup allows (game/tiers.ts); never for the computer's showcase.
   this.params.boardsAssistMode=(this.beginner&&mode!=='showcase')||mode==='lesson'||(mode!=='showcase'&&this.tierAssists()?.boardsAssist===1)?1:0;
   // game/easy.ts: Easy mode last, so nothing above takes its assists back (it sets the boards assist too). Never the computer's showcase.
-  if(this.easy&&mode!=='showcase')this.params=easyParams(this.params);
+  this.runEasy=this.easy&&mode!=='showcase';
+  if(this.runEasy)this.params=easyParams(this.params);
   // Only the floating rink tilts (game/floating.ts FLOATING_TILT); in Params, so its replay skates the same slope.
   if(mode==='floating')Object.assign(this.params,FLOATING_TILT);
   this.state=createState(this.params,4.5);
@@ -381,7 +385,7 @@ export class IceEngine {
  /** Starts a climb up the arcade ladder (game/modes.ts) as `character`, and its first round. */
  arcadeStart(character='career'){this.character(character);this.arcade=new ArcadeRun(character);return this.start({mode:'arcade'});}
  arcadeResult(r){
-  const run=this.arcade,round=run.current,target=round?.target??0,rec=run.record(r.segmentScore,r.complete);
+  const run=this.arcade,round=run.current,target=round?.target??0,rec=run.record(r.segmentScore,r.complete,this.runEasy);
   let place=0;if(rec.over)place=this.board.add(run,this.who?.name??'Skater');
   return {...rec,target,score:r.segmentScore,rival:round?.rival??'',lives:run.lives,total:run.points,round:run.round,rounds:run.rounds.length,place};
  }
@@ -588,7 +592,7 @@ export class IceEngine {
   this.wasSpinning=spinning;
   if(this.routine)this.routine.sample(this.state,this.low,SIM_DT,events);
   if(this.routine?.done) {
-   const r=this.routine,bestBefore=this.mode==='career'?this.career.best[this.event]??null:null,lastOuting=this.mode==='career'?this.career.history.at(-1):undefined,xp=this.mode==='career'?this.career.award(r):0;
+   const r=this.routine,bestBefore=this.mode==='career'?this.career.best[this.event]??null:null,lastOuting=this.mode==='career'?this.career.history.at(-1):undefined,xp=this.mode==='career'?this.career.award(r,this.runEasy):0;
    // Forward the existing sheet and totals; Godot formats them without parsing
    // prose or recalculating scores. Null PCS remains distinguishable from zero.
    const protocol=r.sheet?{lines:r.sheet.lines,tes:r.technicalScore,pcs:r.pcsScore?.total??null,deductions:r.deductions,total:r.segmentScore,
@@ -610,7 +614,7 @@ export class IceEngine {
     this.result.story=a.cleared?`The whole ladder, ${a.total} points.${a.place?` Number ${a.place} on the board.`:''}`:a.over?`Out of lives on round ${a.round+1}: ${a.total} points.${a.place?` Number ${a.place} on the board.`:''}`:a.won?`${a.score.toFixed(2)} against ${a.target.toFixed(2)}: +${a.points} points. Next: round ${a.round+1}.`:`${a.score.toFixed(2)} against ${a.target.toFixed(2)}${r.complete?'':', the program unfinished'}. ${a.lives} ${a.lives===1?'life':'lives'} left.`;}
    if(this.mode==='exhibition'){this.result.title=r.complete?'Skated for the crowd':'The music ran out first';this.result.story='Nobody judged it. The protocol below is what a panel would have seen.';}
    if(this.mode==='showcase'){this.result.title=`${this.showcase.name} skated it`;this.result.story=this.showcase.left.length?`Left out: ${this.showcase.left.map(id=>ELEMENTS[id].title).join(', ')}. The computer has no measured way to skate those yet.`:'Every element was the computer\'s, through the same pad and physics you skate with.';}
-  } else if(this.drill?.done&&!this.finished){const gained=this.career.recordDrill(this.drill.focus,this.drill.score);this.finished=true;this.result={title:`${ARM_FOCUS[this.drill.focus].title} drill: ${this.drill.score} / 100`,body:this.bodyNote(),detail:gained>0?`A new best, up ${gained}. Your arms give up less for ${ARM_FOCUS[this.drill.focus].title} now.`:`Your best stays ${this.career.armBest[this.drill.focus]}.`,complete:true};
+  } else if(this.drill?.done&&!this.finished){const gained=this.career.recordDrill(this.drill.focus,this.drill.score,this.runEasy);this.finished=true;this.result={title:`${ARM_FOCUS[this.drill.focus].title} drill: ${this.drill.score} / 100`,body:this.bodyNote(),detail:gained>0?`A new best, up ${gained}. Your arms give up less for ${ARM_FOCUS[this.drill.focus].title} now.`:`Your best stays ${this.career.armBest[this.drill.focus]}.`,complete:true};
   } else if(this.carve?.done&&!this.finished){this.finishCarve();
   } else if(this.mode==='timed'&&this.run.done){this.finished=true;this.result={title:'Your lines, recorded',detail:`${this.run.score} points · ${this.run.collected} lights · ${this.run.falls} falls`,complete:true};}
   // game/ghost.ts: tick strictly after player solver, recorder, ice, score and lesson updates.
@@ -726,6 +730,8 @@ export class IceEngine {
   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
   this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;
+  // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged (and sets no record).
+  this.runEasy=false;
   if(paired){this.mode='pairs';this.pairs=new PairsSession(this.state,this.params,root.challenge);this.pairPlayback=root.partners;}
   return this.snapshot();
  }
@@ -820,7 +826,7 @@ export class IceEngine {
   return {choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
    arcade:this.arcade?{character:this.arcade.character,round:this.arcade.round,rounds:this.arcade.rounds.map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title})),lives:this.arcade.lives,points:this.arcade.points,over:this.arcade.over,cleared:this.arcade.cleared}:null,board:this.board.entries,
    showcase:this.showcase,pilotPad:this.pilot?this.pilotShown:null,who:this.who?{id:this.who.id,name:this.who.name,costume:this.who.costume,model:this.who.model??null}:null,
-   motion:this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
+   motion:this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
    recover:recoverHow(words),
    practiceNote:this.practiceWatch&&!this.player?this.practiceWatch.note:null,
@@ -838,6 +844,8 @@ export class IceEngine {
    skates:lookOf(this.skates),draft:this.draftView(),wardrobe:{designs:this.wardrobe.designs,skins:this.wardrobe.skins()},
    lesson:{index:this.practice.next,title:LESSONS[this.practice.next]?.[0]??'Make it your own',hint:LESSONS[this.practice.next]?.[1]??'Link the moves into your own program.',done:this.practice.done},
    tier:this.tier,
+   // game/easy.ts: this run was laid with Easy on (the HUDs tag it); `easyOn` is the switch, for the menus.
+   easy:this.runEasy,easyOn:this.easy,
    carve:this.carve?this.carve.snapshot(this.state):null,
    steady:{level:this.steadyLevel(),choice:this.steadyChoice,name:steadyName(this.steadyLevel()),held:this.hand.held},
    // For a meter: the lean now, the lean this speed's edge can hold, the hand's limit when it is on, and where she falls.
@@ -849,6 +857,6 @@ export class IceEngine {
    aurora:this.auroraView(),
    floating:this.floating?{index:this.floating.index,total:FLOATING_BEACONS.length,done:this.floating.done,elapsed:this.floating.elapsed,splits:this.floating.splits,best:this.floating.best,slope:this.floating.slope,title:this.floating.title,hint:this.floating.hint,target:this.floating.target,downhill:this.floating.downhill,angle:this.floating.angle}:null,
    run:{seconds:this.run.seconds,score:this.run.score,collected:this.run.collected,target:this.run.target},
-   career:{recent:this.career.history.slice(-10),archive:archive(this.career.history).map(({outings,...season})=>({...season,outings:outings.length})),memories:CAREER_EVENTS.map((_,i)=>remember(this.career.history,i)),rivalries:RIVALS.filter(x=>x.season<=seasonOf(this.career.unlocked)).map(x=>{const l=ledger(this.career.history,x.name);return {...l,says:rivalSays(x.name,l)};}),lives:livesFor(seasonOf(this.career.unlocked)),rolls:Object.fromEntries(Object.keys(EVENT_PAST).map(id=>[id,rollOfHonour(id,this.career.history)])),skater:this.career.skater,style:this.career.style,styleMastery:this.career.styleMastery,advice:coachAdvice({xp:this.career.profile.xp,weeks:this.career.weeks,outOfWeeks:this.career.outOfWeeks,unlocked:this.career.unlocked,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)])),rust:this.career.rust,wear:this.career.wear,injured:this.career.injured}),wear:this.career.wear,injured:this.career.injured,weeks:this.career.weeks,rust:this.career.rust,plans:this.career.plans,timelines:this.career.timelines,dances:this.career.dances,eventTracks:this.eventTracks(),best:this.career.best,field:CAREER_EVENTS.map((_,i)=>standings(i,this.career.best[i])),season:seasonTable(this.career.best,seasonOf(this.career.unlocked)),seasonNumber:seasonOf(this.career.unlocked),overall:overall(this.career.profile),floors:EVENT_FLOORS,locks:CAREER_EVENTS.map((_,i)=>this.career.lockReason(i)),lessons:this.career.lessons,armFocus:this.career.armFocus,armBest:this.career.armBest,medals:this.career.medals,unlocked:this.career.unlocked,xp:this.career.profile.xp,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)]))}};
+   career:{recent:this.career.history.slice(-10),archive:archive(this.career.history).map(({outings,...season})=>({...season,outings:outings.length})),memories:CAREER_EVENTS.map((_,i)=>remember(this.career.history,i)),rivalries:RIVALS.filter(x=>x.season<=seasonOf(this.career.unlocked)).map(x=>{const l=ledger(this.career.history,x.name);return {...l,says:rivalSays(x.name,l)};}),lives:livesFor(seasonOf(this.career.unlocked)),rolls:Object.fromEntries(Object.keys(EVENT_PAST).map(id=>[id,rollOfHonour(id,this.career.history)])),skater:this.career.skater,style:this.career.style,styleMastery:this.career.styleMastery,advice:coachAdvice({xp:this.career.profile.xp,weeks:this.career.weeks,outOfWeeks:this.career.outOfWeeks,unlocked:this.career.unlocked,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)])),rust:this.career.rust,wear:this.career.wear,injured:this.career.injured}),wear:this.career.wear,injured:this.career.injured,weeks:this.career.weeks,rust:this.career.rust,plans:this.career.plans,timelines:this.career.timelines,dances:this.career.dances,eventTracks:this.eventTracks(),best:this.career.best,field:CAREER_EVENTS.map((_,i)=>standings(i,this.career.best[i])),season:seasonTable(this.career.best,seasonOf(this.career.unlocked)),seasonNumber:seasonOf(this.career.unlocked),overall:overall(this.career.profile),floors:EVENT_FLOORS,locks:CAREER_EVENTS.map((_,i)=>this.career.lockReason(i)),lessons:this.career.lessons,armFocus:this.career.armFocus,armBest:this.career.armBest,armBestEasy:this.career.armBestEasy,bestEasy:this.career.bestEasy,medals:this.career.medals,unlocked:this.career.unlocked,xp:this.career.profile.xp,stats:this.career.profile.stats,costs:Object.fromEntries(Object.entries(this.career.profile.stats).map(([k,v])=>[k,xpToRaise(v)]))}};
  }
 }
