@@ -50,6 +50,7 @@ import {RookieCourse,ROOKIE_GATES} from '../runtime/game/rookie.js';
 import {CircuitCourse,CIRCUIT_NODES} from '../runtime/game/circuit.js';
 import {AuroraCourse,AURORA_GATES,AURORA_REFERENCE_LIBRARY} from '../runtime/game/aurora.js';
 import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
+import {easyParams,EASY_STEADY,EASY_ASSISTANCE} from '../runtime/game/easy.js';
 import {parseRouter,loadHistory,pushHistory} from '../runtime/app/router.js';
 import {tierOffer,tierName,loadPlayed,savePlayed} from '../runtime/game/tieroffer.js';
 import {CarveFeelDrill,CARVE_DRILL_TITLE,carveDrillResult} from '../runtime/game/carvefeel-drill.js';
@@ -115,6 +116,8 @@ export class IceEngine {
   this.commentaryEnabled=true; this.commentary=null; this.lineRecorder=null; this.soundscape=null;
   this.auroraReference=-1; this.aurora=null; this.floating=null;
   // game/steady.ts: null follows the setup's own default (the owner's pick); a level is the player's choice.
+  // game/easy.ts: the player's Easy mode switch, off unless they turn it on.
+  this.easy=false;
   this.steadyChoice=null; this.tier=null; this.hand=new SteadyHand(steadyStrength(this.steadyLevel()));
   // game/choreo.ts: the skater's style of movement, and the choreographer that dances it on the states.
   this.style='classical'; this.choreo=new Choreographer(this.style);
@@ -158,7 +161,7 @@ export class IceEngine {
   // The venue's stones stand on the ice: game/rink.ts answers them with the boards.
   this.stones=venueById(this.venue)?.stones??[];
   // A showcase is the computer's run: the pilot skates Simulation (game/pilot.ts), whatever the player's setup.
-  const base=mode==='showcase'?setupParams('simulation'):this.setup?setupParams(this.setup,this.assistance):this.beginner?BEGINNER_PARAMS:GAME_PARAMS;
+  const base=mode==='showcase'?setupParams('simulation'):this.setup?setupParams(this.setup,this.leanAssistance()):this.beginner?BEGINNER_PARAMS:GAME_PARAMS;
   this.state=createState(this.params=who?characterParams(base,who):applyProfile(base,mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]),4.5);
   // game/styles.ts in the native career: the style skated, at its mastery. None chosen (every native save before 2026-11-11) changes nothing.
   if(mode==='career'&&this.career.activeStyle)this.params=styleParams(this.params,this.career.activeStyle,this.career.styleMastery[this.career.style]??0);
@@ -176,6 +179,8 @@ export class IceEngine {
   // 2026-11-27). In Params so the recorder carries it and playback answers the boards the same way.
   // A chosen tier may add the boards assist wherever its setup allows (game/tiers.ts); never for the computer's showcase.
   this.params.boardsAssistMode=(this.beginner&&mode!=='showcase')||mode==='lesson'||(mode!=='showcase'&&this.tierAssists()?.boardsAssist===1)?1:0;
+  // game/easy.ts: Easy mode last, so nothing above takes its assists back (it sets the boards assist too). Never the computer's showcase.
+  if(this.easy&&mode!=='showcase')this.params=easyParams(this.params);
   // Only the floating rink tilts (game/floating.ts FLOATING_TILT); in Params, so its replay skates the same slope.
   if(mode==='floating')Object.assign(this.params,FLOATING_TILT);
   this.state=createState(this.params,4.5);
@@ -429,6 +434,8 @@ export class IceEngine {
   if(o.assistance!==undefined&&(!Number.isFinite(o.assistance)||o.assistance<.5||o.assistance>1))throw Error('Assistance must be 0.5–1');
   if(o.steady!==undefined&&o.steady!==null&&!isSteadyLevel(o.steady))throw Error('Unknown steadying hand');
   if(o.tier!==undefined&&o.tier!==null&&!isRoutedTier(o.tier))throw Error('Unknown assist tier');
+  if(o.easy!==undefined&&typeof o.easy!=='boolean')throw Error('Invalid easy mode choice');
+  if(o.easy!==undefined)this.easy=o.easy;
   if(o.setup!==undefined){this.setup=o.setup;this.steering=newSchemeState();}
   if(o.assistance!==undefined)this.assistance=o.assistance;
   if(o.controllerProfile!==undefined) {this.controllerProfile=parseControllerProfile(o.controllerProfile);this.steering=newSchemeState();}
@@ -450,7 +457,9 @@ export class IceEngine {
   this.syncGhost(false);
  }
  /** The steadying hand in force: the player's choice, else the chosen tier's, else the setup's default. */
- steadyLevel(){return this.steadyChoice??this.tierAssists()?.steadyingHand??steadyDefault(this.setup);}
+ steadyLevel(){return this.steadyChoice??(this.easy?EASY_STEADY:null)??this.tierAssists()?.steadyingHand??steadyDefault(this.setup);}
+ /** Blade Explorer's balance and lean assistance: Easy mode's top value, else the player's (0.5–1). */
+ leanAssistance(){return this.easy?EASY_ASSISTANCE:this.assistance;}
  /** The figure eight's end: a clean figure joins the router's history, and the result carries its reading. */
  finishCarve(){
   const snap=this.carve.snapshot(),attempt=this.carve.attempt();
@@ -510,7 +519,7 @@ export class IceEngine {
     // The demonstration's controller: every button pressed in this batch stays lit (a 3-tick tap would fall between frames); sticks and triggers are the last tick's.
     if(pad){const h=pad.hardware,shown=this.pilotShown;this.pilotShown={axes:[...h.axes],buttons:h.buttons.map((b,j)=>Math.max(b,i>0&&shown?shown.buttons[j]??0:0)),doing:this.pilot.doing};}
     const mapped=pad?setupInput(pad,s,'simulation',this.steering,this.params,PILOT_PROFILE)
-      :this.setup?setupInput(live,s,this.setup,this.steering,this.params,this.controllerProfile,this.assistance)
+      :this.setup?setupInput(live,s,this.setup,this.steering,this.params,this.controllerProfile,this.leanAssistance())
       :gameInput(live,s,this.scheme,this.steering,low,this.params,this.controllerProfile);
     const coached=!pad&&this.beginner?this.coach.apply(mapped.input,s,this.params,this.scheme!==3&&i===0&&c.cycleJump,SIM_DT):mapped.input;
     // The steadying hand (game/steady.ts) on what the player asked; the recorder keeps what it handed on.

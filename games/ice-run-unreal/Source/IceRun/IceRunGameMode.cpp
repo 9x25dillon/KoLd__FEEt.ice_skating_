@@ -83,6 +83,7 @@ void AIceRunGameMode::StartPlay()
 	FParse::Value(Line, TEXT("IceCourse="), Course);
 	FParse::Value(Line, TEXT("IceVenue="), FreeVenue);
 	FParse::Value(Line, TEXT("IceSteady="), SteadyChoice);
+	if (FParse::Param(Line, TEXT("IceEasy"))) bEasy = true;
 	FParse::Value(Line, TEXT("IceDanceStyle="), DanceStyle);
 	FString Program;
 	if (FParse::Value(Line, TEXT("IceProgram="), Program, false))
@@ -317,6 +318,7 @@ void AIceRunGameMode::Configure()
 	}
 	if (TierChoice.IsEmpty()) Options->SetField(TEXT("tier"), MakeShared<FJsonValueNull>());
 	else Options->SetStringField(TEXT("tier"), TierChoice);
+	Options->SetBoolField(TEXT("easy"), bEasy);
 	if (DanceStyle.IsEmpty()) Options->SetField(TEXT("danceStyle"), MakeShared<FJsonValueNull>());
 	else Options->SetStringField(TEXT("danceStyle"), DanceStyle);
 	TSharedRef<FJsonObject> Payload = MakeShared<FJsonObject>();
@@ -462,6 +464,16 @@ void AIceRunGameMode::ChangeSetup(int32 By)
 	NoticeText = FString::Printf(TEXT("Setup: %s"), *SetupName(SetupId));
 	Configure();
 	StartRun();
+}
+
+void AIceRunGameMode::ToggleEasy()
+{
+	bEasy = !bEasy;
+	NoticeText = bEasy ? TEXT("Easy mode on") : TEXT("Easy mode off");
+	Configure();
+	// The params are laid at a run's start: a free skate restarts so it is felt at once; a career
+	// event, a lesson or a challenge is never cut short, and takes it from the next run.
+	if (RunMode == TEXT("free")) StartRun();
 }
 
 void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
