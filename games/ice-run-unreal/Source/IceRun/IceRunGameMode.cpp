@@ -1,5 +1,6 @@
 #include "IceRunGameMode.h"
 #include "IceRun.h"
+#include "IceSimSpace.h"
 #include "IceSkater.h"
 #include "IceRink.h"
 #include "IceShotCamera.h"
@@ -350,6 +351,12 @@ void AIceRunGameMode::StartRun()
 	{
 		Options->SetNumberField(TEXT("auroraReference"), AuroraRefIndex);
 	}
+	// engine.mjs: the floating rink's own best, so its splits read against it.
+	if (RunMode == TEXT("floating") && FloatingBest > 0.0)
+	{
+		Options->SetNumberField(TEXT("floatingBest"), FloatingBest);
+	}
+	bFloatingRecorded = false;
 	if (RunMode == TEXT("composer"))
 	{
 		TArray<TSharedPtr<FJsonValue>> Ids;
@@ -587,6 +594,29 @@ void AIceRunGameMode::Present(const FIceFrame& Frame, bool bSnap)
 		if (!bAuroraDone && !ArrowAim.IsSet() && (*Progress)->TryGetObjectField(TEXT("target"), ATarget) && ATarget->IsValid())
 		{
 			ArrowAim = FVector2D((*ATarget)->GetNumberField(TEXT("x")), (*ATarget)->GetNumberField(TEXT("y")));
+		}
+	}
+	else if (Latest.Mode == TEXT("floating") && Latest.Raw->TryGetObjectField(TEXT("floating"), Progress) && Progress->IsValid())
+	{
+		// game/floating.ts: the next beacon glows and bobs, reached ones go gold; the arrow points at it.
+		Rink->UpdateCourse(int32((*Progress)->GetNumberField(TEXT("index"))), Seconds);
+		bool bFloatingDone = false;
+		(*Progress)->TryGetBoolField(TEXT("done"), bFloatingDone);
+		const TSharedPtr<FJsonObject>* FTarget = nullptr;
+		if (!bFloatingDone && !ArrowAim.IsSet() && (*Progress)->TryGetObjectField(TEXT("target"), FTarget) && FTarget->IsValid())
+		{
+			ArrowAim = FVector2D((*FTarget)->GetNumberField(TEXT("x")), (*FTarget)->GetNumberField(TEXT("y")));
+		}
+		// main.gd: a finished round's time becomes the best when it beats it.
+		if (bFloatingDone && !bFloatingRecorded)
+		{
+			bFloatingRecorded = true;
+			const double Time = (*Progress)->GetNumberField(TEXT("elapsed"));
+			if (Time > 0.0 && (FloatingBest <= 0.0 || Time < FloatingBest))
+			{
+				FloatingBest = Time;
+				SavePreferences();
+			}
 		}
 	}
 	else if (Latest.Mode == TEXT("carvefeel") && Latest.Raw->TryGetObjectField(TEXT("carve"), Progress) && Progress->IsValid())
@@ -1887,4 +1917,25 @@ void AIceRunGameMode::PreviewMusic(int32 Track, double At)
 	Preview->Play(float(From));
 	PreviewLeft = 8.0;
 	UE_LOG(LogIceRun, Log, TEXT("Music: preview from %.1f s."), From);
+}
+
+bool AIceRunGameMode::FloatingTilt(FQuat& Tilt) const
+{
+	const TSharedPtr<FJsonObject>* F = nullptr;
+	if (!Latest.bValid || Latest.Mode != TEXT("floating") || !Latest.Raw.IsValid() || !Latest.Raw->TryGetObjectField(TEXT("floating"), F) || !F->IsValid())
+	{
+		return false;
+	}
+	const double Angle = (*F)->GetNumberField(TEXT("angle")), Downhill = (*F)->GetNumberField(TEXT("downhill"));
+	if (!(FMath::Abs(Angle) > 1e-6))
+	{
+		return false;
+	}
+	// About the level line across the slope, by the sheet's angle, the downhill side going down — built
+	// from what it does rather than a handedness: whichever sign of the turn lowers the downhill edge.
+	const FVector Down = IceSimSpace::Direction(FMath::Cos(Downhill), FMath::Sin(Downhill)).GetSafeNormal();
+	const FVector Axis = FVector::CrossProduct(FVector::UpVector, Down).GetSafeNormal();
+	Tilt = FQuat(Axis, Angle);
+	if (Tilt.RotateVector(Down).Z > 0.0) Tilt = FQuat(Axis, -Angle);
+	return true;
 }

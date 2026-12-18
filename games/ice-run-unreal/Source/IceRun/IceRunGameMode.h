@@ -118,6 +118,14 @@ public:
 	bool PhotoMode() const { return bPhotoMode; }
 	/** The photo camera's place and aim (cm), from the orbit about a point 1 m over the skater. */
 	bool PhotoShot(FVector& At, FVector& Look) const;
+	/**
+	 * game/floating.ts: the sheet's tilt as a rotation about the rink's centre, true while a floating-rink
+	 * run is tilted. main.gd tilts the deck under a level camera; here the camera takes the inverse instead
+	 * (IceShotCamera), so the skater, her feet and the ice stay as the sim placed them.
+	 */
+	bool FloatingTilt(FQuat& Tilt) const;
+	/** Best floating-rink time on this machine, s; 0 before the first. */
+	double FloatingBestTime() const { return FloatingBest; }
 	/** The photo toast's line, or empty: off while a save is being captured, so it stays out of the picture. */
 	FString PhotoToast() const { return bPhotoMode && PhotoToastTime > 0.0 && PhotoPending.IsEmpty() ? PhotoToastText : FString(); }
 	/** game/podium.ts: true, with the gold block's foot (cm), while a result's podium stands on the ice. */
@@ -526,6 +534,9 @@ private:
 	bool bPairsChallenge = false;
 	/** Selected Aurora reference pose pass (-1 = live constellation mirror, 0..N-1 = AURORA_REFERENCE_LIBRARY). */
 	int32 AuroraRefIndex = -1;
+	/** Best floating-rink time on this machine, s (0 before the first); kept in preferences (main.gd floating_best). */
+	double FloatingBest = 0.0;
+	bool bFloatingRecorded = false;
 	bool bGhostEnabled = false;
 	bool bCommentaryEnabled = true;
 	int32 CompanionKind = 0;
