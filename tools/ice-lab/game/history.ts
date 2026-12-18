@@ -40,10 +40,12 @@ export interface Outing {
   /** Rivals who finished ahead of you, and behind you, by name. Empty when nobody was placed. */
   ahead: string[];
   behind: string[];
+  /** Skated on Easy mode (game/easy.ts). Absent on every other run; the owner, 2026-12-18: Easy runs count, tagged. */
+  easy?: true;
 }
 
-/** What a run must tell the history: read off a scored Choreography. */
-export interface RunFacts { complete: boolean; score: number; medal: number; falls: number }
+/** What a run must tell the history: read off a scored Choreography. `easy` when Easy mode was on for it. */
+export interface RunFacts { complete: boolean; score: number; medal: number; falls: number; easy?: boolean }
 
 /** Kept per career; enough for many seasons of retries, never unbounded. */
 export const MAX_OUTINGS = 300;
@@ -70,6 +72,7 @@ export function outing(history: readonly Outing[], event: number, run: RunFacts)
     best: score !== null && earlier.every(s => score > s),
     ahead: mine ? table.filter(r => !r.you && r.place < mine.place).map(r => r.name) : [],
     behind: mine ? table.filter(r => !r.you && r.place > mine.place).map(r => r.name) : [],
+    ...(run.easy ? { easy: true as const } : {}),
   };
 }
 
@@ -89,7 +92,8 @@ export function isOuting(v: unknown): v is Outing {
     && (o.place === null || (Number.isInteger(o.place) && (o.place as number) >= 1 && (o.place as number) <= rivalNames().length + 1))
     && Number.isInteger(o.medal) && (o.medal as number) >= 0 && (o.medal as number) <= 3
     && Number.isInteger(o.falls) && (o.falls as number) >= 0
-    && typeof o.best === "boolean" && names(o.ahead) && names(o.behind);
+    && typeof o.best === "boolean" && names(o.ahead) && names(o.behind)
+    && (o.easy === undefined || o.easy === true);
 }
 
 // ── rivalries ────────────────────────────────────────────────────────────────
@@ -179,7 +183,7 @@ export function remember(history: readonly Outing[], event: number): string[] {
     if (here.score === null) lines.push("Last time here the music ran out before the program did. Mara: \"That was a rehearsal. This one counts.\"");
     else {
       const placed = here.place !== null ? `you finished ${ordinal(here.place)} with ${here.score.toFixed(2)}` : `you skated it for the crowd, ${here.score.toFixed(2)} on the panel's sheet`;
-      lines.push(`Last time here ${placed}.${here.falls ? ` You went down ${times(here.falls)} and finished anyway.` : " Not a fall in it."}`);
+      lines.push(`Last time here ${placed}${here.easy ? ", on Easy" : ""}.${here.falls ? ` You went down ${times(here.falls)} and finished anyway.` : " Not a fall in it."}`);
     }
   }
   if (CAREER_EVENTS[event]?.exhibition) return lines;
@@ -209,7 +213,7 @@ export function afterRun(history: readonly Outing[]): string[] {
   const before = history.slice(0, -1);
   const lines: string[] = [];
   const prev = [...before].reverse().find(p => p.event === o.event);
-  if (o.best && prev?.score != null) lines.push(`A personal best here: ${o.score!.toFixed(2)}, up from ${Math.max(...before.filter(p => p.event === o.event && p.score !== null).map(p => p.score as number)).toFixed(2)}.`);
+  if (o.best && prev?.score != null) lines.push(`A personal best here: ${o.score!.toFixed(2)}, up from ${Math.max(...before.filter(p => p.event === o.event && p.score !== null).map(p => p.score as number)).toFixed(2)}${o.easy ? ", on Easy" : ""}.`);
   if (prev && o.score !== null && o.falls === 0 && (prev.score === null || prev.falls > 0))
     lines.push("Clean this time, at the event that put you down before. Mara will bring it up for weeks.");
   for (const name of o.behind) {

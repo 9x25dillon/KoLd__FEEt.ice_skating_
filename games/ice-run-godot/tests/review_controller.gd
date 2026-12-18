@@ -3,7 +3,7 @@ const SimSpace = preload("res://scripts/sim_space.gd")
 # Independent integration review harness (qwen-code-baf9). Headless behavioral
 # checks against the real scripts/main.gd and scripts/engine_link.gd.
 # Run: godot4 --headless --path games/ice-run-godot --script res://tests/review_controller.gd
-# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, floating, tiers, probe.
+# Modes via REVIEW_MODE env: main (default), links, missing-tracks, smoke-isolation, story, floating, tiers, easy, probe.
 # Prints CHECK <name> PASS|FAIL <detail>, INFO lines, and SUMMARY; exit 1 if any FAIL.
 
 var failures := 0
@@ -695,6 +695,57 @@ func group_carvefeel() -> void:
 	check("carve_settings_follow", m.tier_choice == "senior" and absf(m.assistance - .5) < 1e-6, "%s %.2f" % [m.tier_choice, m.assistance])
 	m.link = null
 
+# Easy mode (game/easy.ts; the owner, 2026-12-17/18): one row on Home and Settings, saved in the preferences;
+# a paused free skate restarts with it on Continue; Easy runs are tagged on the board and the result.
+func group_easy() -> void:
+	var path := OS.get_environment("REVIEW_EASY")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check("easy_fixture_loaded", data is Dictionary and data.get("frame") is Dictionary and data.frame.get("board") is Array, path)
+	if not (data is Dictionary and data.get("frame") is Dictionary):
+		return
+	var m = make_main()
+	# Its own prefs file: other harness runs in parallel share TEMP_PREFS.
+	m.settings_path = "user://review-easy-prefs.json"
+	init_ui(m)
+	m.catalog = data.catalog
+	m.easy_mode = false
+	m.show_page("settings")
+	await process_frame
+	var b := menu_button(m, "Easy mode:")
+	check("easy_settings_button", b != null and str(b.text) == "Easy mode: Off", str(b.text) if b else "none")
+	if b == null:
+		return
+	b.pressed.emit()
+	await process_frame
+	var saved = JSON.parse_string(FileAccess.get_file_as_string(m.settings_path))
+	check("easy_toggles_and_saves", m.easy_mode and str(menu_button(m, "Easy mode:").text) == "Easy mode: On" and saved is Dictionary and saved.get("easy") == true, "%s / %s" % [m.easy_mode, str(saved.get("easy")) if saved is Dictionary else "no prefs"])
+	m.show_page("home")
+	await process_frame
+	check("easy_home_button", menu_button(m, "Easy mode: On") != null, "home")
+	# A free skate paused with Easy off: switching it on asks for a restart; switching back cancels it.
+	m.session_active = true
+	m.active_mode = "free"
+	m.frame = {"finished": false, "easy": false}
+	m.easy_mode = false
+	m.toggle_easy()
+	var asked: bool = m.easy_restart
+	m.toggle_easy()
+	check("easy_paused_free_restarts", asked and not m.easy_restart, "%s then %s" % [asked, m.easy_restart])
+	m.session_active = false
+	m.frame = data.frame
+	m.show_page("arcade")
+	await process_frame
+	var tagged := false
+	for child in m.menu.get_children():
+		if child is Label and str(child.text).ends_with("/   Easy"): tagged = true
+	check("easy_board_tag", tagged, "board rows")
+	m.show_page("result")
+	await process_frame
+	var said := false
+	for child in m.menu.get_children():
+		if child is Label and str(child.text) == "Skated on Easy mode": said = true
+	check("easy_result_tag", said, "result page")
+
 func group_floating_rink() -> void:
 	var path := OS.get_environment("REVIEW_FLOATING")
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -828,6 +879,8 @@ func _run() -> void:
 		await group_floating_rink()
 	elif mode == "tiers":
 		await group_tiers()
+	elif mode == "easy":
+		await group_easy()
 	elif mode == "carvefeel":
 		await group_carvefeel()
 	print("SUMMARY checks=%d failures=%d" % [checks, failures])

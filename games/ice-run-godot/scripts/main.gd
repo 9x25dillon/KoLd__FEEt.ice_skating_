@@ -28,6 +28,8 @@ var arena: Node3D
 var deck: Node3D
 # Best floating-rink time on this machine, s (0 before the first); kept in preferences.
 var floating_best := 0.0
+# The best above was skated on Easy mode (game/easy.ts; the owner, 2026-12-18: Easy runs count, tagged).
+var floating_best_easy := false
 var floating_recorded := false
 var skater: Node3D
 # scripts/podium.gd: the top three after a career result.
@@ -142,6 +144,10 @@ var assistance := 0.75
 var steady_choice := ""
 # game/tiers.ts: the assist tier the player chose (club / novice / senior), or "" for none (plays as Novice).
 var tier_choice := ""
+# game/easy.ts: the player's Easy mode switch (the bridge's options.easy), kept in preferences. A free skate paused
+# when it changes restarts with it on Continue; any other run takes it from the next.
+var easy_mode := false
+var easy_restart := false
 # game/motion/dance.ts: the style whose arms dress a run, "" for none (presentation only).
 var dance_style := ""
 var controller_profile: Dictionary = {}
@@ -687,6 +693,21 @@ func toggle_ghost(from_menu: bool = false) -> void:
 		if from_menu and overlay != null and overlay.visible and current_page in ["home", "settings"]:
 			show_page(current_page)
 
+## game/easy.ts EASY_DESCRIPTION: the one Easy mode row, on Home and Settings.
+func add_easy_line() -> void:
+	menu.add_child(keyed(button("Easy mode: " + ("On" if easy_mode else "Off"), toggle_easy), "easy-mode"))
+	menu.add_child(paragraph("Full balance and jump assist, the firm steadying hand, the boards ease you off, and the blades never skid out. Falls and landings are more forgiving. Scoring is unchanged; runs and bests skated on it are marked Easy. A paused free skate restarts with it; any other run takes it from the next.",12))
+
+func toggle_easy() -> void:
+	easy_mode = not easy_mode
+	save_preferences()
+	if link != null and link.operational:
+		link.send("configure",{"options":{"easy":easy_mode}})
+	# The params are laid at a run's start: a paused free skate restarts on Continue unless the switch is back where the run began.
+	easy_restart = can_resume() and active_mode == "free" and easy_mode != bool(frame.get("easy",false))
+	if overlay != null and overlay.visible and current_page in ["home","settings"]:
+		show_page(current_page)
+
 func clear_menu(title: String, subtitle: String, keep_scroll: bool = false) -> void:
 	preferred_focus = null
 	for child in menu.get_children():
@@ -845,6 +866,8 @@ func show_page(page: String) -> void:
 			var id := str(m.id)
 			var target := "career" if id == "career" else id
 			menu.add_child(button("%s   /   %s →" % [str(m.title),str(m.get("tagline",""))],func():show_page(target),id == "career" and not resumable))
+		# Easy mode just under the modes: the first focus stays Continue, or the career on a fresh launch (pad acceptance).
+		add_easy_line()
 		menu.add_child(button("Watch a demonstration   /   the computer skates, the controls on screen",func():start_game("showcase",0,false,{"character":"career","program":["glide","crossover","edge","jump","spin","pose"]})))
 		menu.add_child(button("Learn your controls   /   A course for each setup",func():show_page("learn")))
 		menu.add_child(button("The skaters   /   Where they come from",func():show_page("cast")))
@@ -907,7 +930,7 @@ func show_page(page: String) -> void:
 			for i in catalog.armFocus.size():
 				var tier: Dictionary = catalog.armFocus[i]
 				var chosen: bool = i == int(frame.career.armFocus)
-				menu.add_child(keyed(button("%s%s   /   drill best %d" % ["● " if chosen else "",tier.title,int(frame.career.armBest[i])],func():link.send("armFocus",{"focus":i}),chosen),"arm-%d" % i))
+				menu.add_child(keyed(button("%s%s   /   drill best %d%s" % ["● " if chosen else "",tier.title,int(frame.career.armBest[i])," (Easy)" if bool(frame.career.get("armBestEasy",[false,false,false])[i]) else ""],func():link.send("armFocus",{"focus":i}),chosen),"arm-%d" % i))
 				menu.add_child(paragraph(str(tier.blurb),12))
 			var drill_tier := str(catalog.armFocus[int(frame.career.armFocus)].title)
 			menu.add_child(button("Drill %s   /   45 seconds" % drill_tier,func():start_game("armdrill")))
@@ -1124,6 +1147,8 @@ func show_page(page: String) -> void:
 			menu.add_child(keyed(assist_slider,"settings-assist"))
 		if skating_setup.is_empty() or skating_setup == "repertoire":
 			menu.add_child(keyed(button("Landing coach: "+("On" if beginner else "Off"),func():beginner=not beginner;save_preferences();show_page("settings")),"settings-coach"))
+		# game/easy.ts: Easy mode first among the assists; it lays its own over the tier's.
+		add_easy_line()
 		# The router's tiers (game/tiers.ts, the owner 2026-12-16): one choice that sets the balance assist, the hand and the
 		# boards assist together, inside what the setup allows. Not chosen plays as Novice, today's game.
 		var tiers: Array = catalog.get("tiers",[])
@@ -1287,6 +1312,9 @@ func show_page(page: String) -> void:
 		menu.add_child(button("← Settings",leave_controller_page))
 	elif page == "result":
 		clear_menu(str(frame.result.title),str(frame.result.detail))
+		# game/easy.ts: an Easy run counts the same, and says so (the owner, 2026-12-18).
+		if bool(frame.result.get("easy",false)):
+			menu.add_child(keyed(label("Skated on Easy mode",15,Color("9fc7e8")),"result-easy"))
 		# game/kisscry.ts: the bench and the marks first, then (present_podium, when it has run) the podium.
 		if frame.result.get("kissAndCry") != null and not kiss_cry_done:
 			if not kiss_cry.running:
@@ -1869,7 +1897,7 @@ func show_mode_page(page: String) -> void:
 		if frame.board.is_empty(): menu.add_child(paragraph("Nobody yet.",13))
 		for i in frame.board.size():
 			var e: Dictionary = frame.board[i]
-			menu.add_child(paragraph("%d.   %s   /   %d points   /   %s" % [i+1,str(e.name),int(e.points),"the whole ladder" if bool(e.cleared) else "%d rounds" % int(e.rounds)],14))
+			menu.add_child(paragraph("%d.   %s   /   %d points   /   %s%s" % [i+1,str(e.name),int(e.points),"the whole ladder" if bool(e.cleared) else "%d rounds" % int(e.rounds),"   /   Easy" if bool(e.get("easy",false)) else ""],14))
 	elif page == "exhibition":
 		clear_menu("Exhibition & Free skate","A gala under the lights: no required elements, a crowd that stayed, a protocol nobody counts. Or quiet ice with nothing on it but you.")
 		menu.add_child(button("Free skate   /   Quiet ice",func():start_game("free"),true))
@@ -2102,6 +2130,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 		return
 	active_mode = mode
 	event_index = index
+	easy_restart = false
 	playing = false
 	instant_replay.clear()
 	result_reveal.clear()
@@ -2115,7 +2144,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	partner.visible = false
 	if ghost_skater: ghost_skater.visible = false
 	if ghost_label: ghost_label.visible = false
-	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled}})
+	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled}})
 	# A career program opens with its warm-up group (game/warmup.ts); the tests skate straight in.
 	var warm := mode == "career" and not boot_test and (not screenshot_test or "--capture-warmup" in OS.get_cmdline_user_args())
 	# The moment before the music (game/motion/intro.ts): she stands at her start spot. The tests skate straight in.
@@ -2146,7 +2175,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 			startup_controller_sync = true
 			link.send("controller",{"profile":saved_controller_profile})
 		if not boot_test and not screenshot_test:
-			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
 		skater.apply_frame(frame,true)
 		show_page(current_page)
 		if probe_on and probe_menu_ms < 0:
@@ -2582,7 +2611,12 @@ func resume_game() -> void:
 	elif current_page == "settings":
 		save_preferences()
 	if link != null and link.operational:
-		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+	# game/easy.ts: Easy changed while a free skate was paused; it restarts so the new params are felt at once.
+	if easy_restart:
+		easy_restart = false
+		start_game("free",event_index)
+		return
 	clear_pending_inputs()
 	paused_by_disconnect = false
 	overlay.hide()
@@ -2613,7 +2647,7 @@ func update_hud() -> void:
 		arena.set_lesson_targets(list,next)
 	else:
 		arena.set_lesson_targets([],-1)
-	hud_move.text = "%s   ·   %.1f m/s" % [str(frame.move),Vector2(s.vel.x,s.vel.y).length()]
+	hud_move.text = "%s   ·   %.1f m/s%s" % [str(frame.move),Vector2(s.vel.x,s.vel.y).length(),"   ·   EASY" if bool(frame.get("easy",false)) else ""]
 	# sim/moves.ts spinTick's foot change, never surfaced here before: a brief
 	# flash beside the move name, the same decaying-flash idiom game/main.ts's
 	# own #hint already uses for its equivalent toast.
@@ -2708,7 +2742,7 @@ func update_hud() -> void:
 		if fl is Dictionary:
 			coach_title.text = str(fl.get("title","The floating rink"))
 			coach_tip.text = str(fl.get("hint",""))
-			var best_text := ("   ·   best %.1f s" % floating_best) if floating_best > 0.0 else ""
+			var best_text := ("   ·   best %.1f s%s" % [floating_best," (Easy)" if floating_best_easy else ""]) if floating_best > 0.0 else ""
 			coach_progress.text = "Beacons %d / %d   ·   %s   ·   tilt %.1f°%s" % [mini(int(fl.get("index",0)),int(fl.get("total",8))),int(fl.get("total",8)),str(fl.get("slope","across")),rad_to_deg(float(fl.get("angle",0.0))),best_text]
 			hud_time.text = "%.1f s" % float(fl.get("elapsed",0.0))
 			if bool(fl.get("done",false)) and not floating_recorded:
@@ -2716,6 +2750,7 @@ func update_hud() -> void:
 				var t := float(fl.get("elapsed",0.0))
 				if t > 0.0 and (floating_best <= 0.0 or t < floating_best):
 					floating_best = t
+					floating_best_easy = bool(frame.get("easy",false))
 					save_preferences()
 	elif frame.mode == "timed":
 		coach_title.text = "Follow the lights"
@@ -3585,6 +3620,8 @@ func load_preferences() -> void:
 	flashes_enabled = bool(saved.get("flashes",true))
 	paddle_layout = clampi(int(saved.get("paddles",0)),0,PADDLE_LAYER)
 	floating_best = maxf(float(saved.get("floatingBest",0.0)),0.0)
+	floating_best_easy = floating_best > 0.0 and bool(saved.get("floatingBestEasy",false))
+	easy_mode = bool(saved.get("easy",false))
 	var ids = saved.get("sequence",[])
 	if ids is Array and ids.size()>0 and ids.size()<=16:
 		var valid := true
@@ -3634,6 +3671,6 @@ func save_preferences() -> void:
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"floatingBest":floating_best,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"easy":easy_mode,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
