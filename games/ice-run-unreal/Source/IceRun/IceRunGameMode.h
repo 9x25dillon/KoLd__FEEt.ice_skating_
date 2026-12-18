@@ -314,6 +314,10 @@ private:
 	/** The last run dressed the skater as someone else (WearWho); the next run puts your own model back. */
 	bool bWearingWho = false;
 	void ChangeSetup(int32 By);
+	/** game/easy.ts: turn Easy mode on or off; a free skate restarts with it, any other run takes it from the next. */
+	void ToggleEasy();
+	/** The Easy mode row, shared by Home and Settings. */
+	void AddEasyLine(FMenuPage& P);
 	bool RunLive() const { return Latest.bValid && !Latest.bFinished; }
 	FString SetupName(const FString& Id) const;
 	void SmokeStep(float Dt);
@@ -353,6 +357,8 @@ private:
 	FString SteadyChoice;
 	/** game/tiers.ts: the router's tier as the player's own assist choice (main.gd's "Assist tier"): empty, club, novice or senior. */
 	FString TierChoice;
+	/** game/easy.ts: the player's Easy mode switch (the bridge's options.easy), saved with the preferences; -IceEasy turns it on. */
+	bool bEasy = false;
 	/** game/motion/dance.ts: the style whose arms dress a run, empty for none (presentation only). */
 	FString DanceStyle;
 

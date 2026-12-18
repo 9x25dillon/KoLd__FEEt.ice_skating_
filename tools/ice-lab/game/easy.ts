@@ -1,0 +1,67 @@
+// game/easy.ts — Easy mode: one switch that turns up assists the game already has.
+//
+// The owner, 2026-12-17: "make an easy mode for the skating game" (it is very
+// hard on purpose; this is the way in for a player who wants to skate first).
+// Like game/tiers.ts it invents no new physics: every change below is a
+// setting some setup or preset already ships with, except the two AUTHORED
+// scales at the bottom, which are untuned and say so.
+//
+//   balance          PRESETS.assisted in full (sim/params.ts): the damping,
+//                    latency and recovery authority Full Repertoire skates
+//                    with, and fallAuthorityCredit 1 so using the arms and free
+//                    leg to recover is no longer itself scored as falling.
+//   jumps            PRESETS.assisted.jumpAssist (0.8), Repertoire's: the
+//                    whip and the air position are helped toward the rotation
+//                    the jump's geometry asks for.
+//   blade catches    slipMode 0 and torqueMode 0, as Repertoire and every
+//                    measurement before stages B/C: the blades follow their
+//                    arc and never skid out (the trunk model needs slip).
+//   steadying hand   Firm (game/steady.ts's strongest level).
+//   boards assist    on (game/rink.ts), as Beginner mode and the lessons.
+//   lean assist      Blade Explorer's assistance at its top, 1.
+//
+// It is the player's own choice, so like an explicit steadying-hand choice it
+// applies in any setup; a player who never turns it on sees no change. It
+// lives in Params, so the recorder carries it and a replay skates the same.
+// Never applied to the computer's showcase. Scoring and career rules are
+// untouched: easy mode changes how the skater moves, not how a run is judged.
+
+import { PRESETS } from "../sim/params.ts";
+import type { Params } from "../sim/params.ts";
+import type { SteadyLevel } from "./steady.ts";
+
+/** The steadying hand easy mode skates with when the player hasn't picked one. */
+export const EASY_STEADY: SteadyLevel = "firm";
+
+/** Blade Explorer's balance and lean assistance (game/setups.ts, 0.5–1) under easy mode. */
+export const EASY_ASSISTANCE = 1;
+
+/** Taken whole from PRESETS.assisted: the full assisted balance model and its jump assist. */
+export const EASY_FROM_ASSISTED = [
+  "balanceKd", "angulationLimit", "controlLatency", "internalRateGain", "internalWashout", "internalMax",
+  "fallAuthorityCredit", "copRateGain", "copCommandShare", "jumpAssist",
+] as const;
+
+/**
+ * AUTHORED, untuned (2026-12-17). A zero-quality landing kicks half the lean
+ * rate into the body, and an off-balance lean has twice as long to be
+ * recovered before it counts as a fall. Both scale the setup's own value.
+ */
+export const EASY_AUTHORED = { landingShockScale: 0.5, fallErrorTimeScale: 2 } as const;
+
+/** One-line description for menus. */
+export const EASY_DESCRIPTION =
+  "Full balance and jump assist, the firm steadying hand, the boards ease you off, and the blades never skid out. " +
+  "Falls and landings are more forgiving. Scoring is unchanged.";
+
+/** The params to skate with under easy mode: a copy, the input untouched. */
+export function easyParams(p: Params): Params {
+  const out: Params = { ...p };
+  for (const key of EASY_FROM_ASSISTED) out[key] = PRESETS.assisted[key];
+  out.slipMode = 0;
+  out.torqueMode = 0;
+  out.landingShock = p.landingShock * EASY_AUTHORED.landingShockScale;
+  out.fallErrorTime = p.fallErrorTime * EASY_AUTHORED.fallErrorTimeScale;
+  out.boardsAssistMode = 1;
+  return out;
+}

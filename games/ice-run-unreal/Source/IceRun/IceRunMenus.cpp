@@ -411,6 +411,8 @@ void AIceRunGameMode::LoadPreferences()
 	P->TryGetStringField(TEXT("steady"), SteadyChoice);
 	FString Tier;
 	if (P->TryGetStringField(TEXT("tier"), Tier) && (Tier.IsEmpty() || Tier == TEXT("club") || Tier == TEXT("novice") || Tier == TEXT("senior"))) TierChoice = Tier;
+	bool bSavedEasy = false;
+	if (P->TryGetBoolField(TEXT("easy"), bSavedEasy)) bEasy = bEasy || bSavedEasy;
 	P->TryGetStringField(TEXT("danceStyle"), DanceStyle);
 	double V = 0;
 	if (P->TryGetNumberField(TEXT("assistance"), V)) Assistance = FMath::Clamp(V, .5, 1.0);
@@ -455,6 +457,7 @@ void AIceRunGameMode::SavePreferences() const
 	P->SetStringField(TEXT("setup"), SetupId.IsEmpty() ? TEXT("none") : SetupId);
 	P->SetStringField(TEXT("steady"), SteadyChoice);
 	P->SetStringField(TEXT("tier"), TierChoice);
+	P->SetBoolField(TEXT("easy"), bEasy);
 	P->SetStringField(TEXT("danceStyle"), DanceStyle);
 	P->SetNumberField(TEXT("assistance"), Assistance);
 	P->SetNumberField(TEXT("floatingBest"), FloatingBest);
@@ -489,7 +492,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 {
 	P.Title = TEXT("EDGEWORK  ·  Ice Run");
 	const TSharedPtr<FJsonObject> Steady = Obj(Latest.Raw, TEXT("steady"));
-	P.Subtitle = FString::Printf(TEXT("%s   ·   steadying hand %s"), *SetupName(SetupId), *Str(Steady, TEXT("name")).ToLower());
+	P.Subtitle = FString::Printf(TEXT("%s   ·   steadying hand %s%s"), *SetupName(SetupId), *Str(Steady, TEXT("name")).ToLower(), bEasy ? TEXT("   ·   EASY") : TEXT(""));
 	P.Story = TEXT("Your time on the ice. One rink, every edge, and a season to make your own.");
 	if (RunLive() && Latest.Mode != TEXT("free"))
 	{
@@ -514,6 +517,8 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	const int32 Unlocked = int32(Num(Career, TEXT("unlocked")));
 	const TSharedPtr<FJsonObject> Next = At(CatalogList(TEXT("events")), Unlocked);
 	// game/modes.ts MODES: the career first, as the main game; each mode in its own colour.
+	// Easy mode just above it (after Continue, which a paused run's cursor must land on).
+	AddEasyLine(P);
 	P.Items.Add(Header(TEXT("Play")));
 	FMenuItem Season = Line(TEXT("The Season   ·   Career"), Str(Next, TEXT("title")), Num(Career, TEXT("seasonNumber")) >= 2 ? TEXT("The main game. The Nationals season: sectionals, two internationals, Nationals at the Coliseum and its gala.") : TEXT("The main game. Your first season: five events, a coach, and the skaters you'll be measured against. Train between them."), [this] { PushPage(TEXT("season")); });
 	Season.Chip = ModeAccent(TEXT("career"));
@@ -1141,10 +1146,19 @@ void AIceRunGameMode::BuildLessons(FMenuPage& P)
 	}
 }
 
+void AIceRunGameMode::AddEasyLine(FMenuPage& P)
+{
+	// game/easy.ts EASY_DESCRIPTION, plus when it takes effect.
+	P.Items.Add(Line(FString::Printf(TEXT("Easy mode   ◀  %s  ▶"), bEasy ? TEXT("On") : TEXT("Off")), bEasy ? TEXT("on") : TEXT(""),
+		TEXT("Full balance and jump assist, the firm steadying hand, the boards ease you off, and the blades never skid out. Falls and landings are more forgiving. Scoring is unchanged. A free skate restarts with it; any other run takes it from the next."),
+		[this] { ToggleEasy(); SavePreferences(); RebuildPage(); }, [this](int32) { ToggleEasy(); SavePreferences(); RebuildPage(); }));
+}
+
 void AIceRunGameMode::BuildSettings(FMenuPage& P)
 {
 	P.Title = TEXT("Settings");
 	P.Subtitle = TEXT("Changes apply as you make them; a new setup starts a new run.");
+	AddEasyLine(P);
 	FString SetupDetail = TEXT("The original schemes with the coach: Cruise pushes for you, and a landing assist checks your rotation.");
 	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("setups")))
 	{
