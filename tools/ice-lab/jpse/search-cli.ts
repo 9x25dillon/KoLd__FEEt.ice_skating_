@@ -1,4 +1,4 @@
-// node jpse/search-cli.ts [--grid first|power] [--style <id> [--mastery 0..1]] [--mirror] [--windows] [--out search.json]
+// node jpse/search-cli.ts [--grid first|power|twist-conserve] [--twist-conserve] [--style <id> [--mastery 0..1]] [--mirror] [--windows] [--out search.json]
 //
 // JPSE-007's measured grids. With --style the skater is that career style at
 // that mastery (default 1, fully drilled; 0 is the day it is chosen). With
@@ -8,22 +8,24 @@ import { writeFileSync } from "node:fs";
 import { SIM_DT } from "../sim/params.ts";
 import { STYLES, styleParams } from "../game/styles.ts";
 import { BASELINE_KNOBS, baselineParams } from "./baseline.ts";
-import { FIRST_GRID, POWER_GRID, checkWindows, revolutionsOf, runSearch } from "./search.ts";
+import { FIRST_GRID, POWER_GRID, TWIST_CONSERVE_GRID, checkWindows, revolutionsOf, runSearch } from "./search.ts";
 import type { SearchSpec } from "./search.ts";
 import { HOLD_SUPPRESS_GRID, HOLD_SUPPRESS_GRID_LONG, nearestToCanonical, runHoldSuppressSearch } from "./hold-suppress.ts";
 
 const arg = (name: string): string | undefined => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const mirror = process.argv.includes("--mirror");
 const gridName = arg("--grid") ?? "first";
-const grids: Record<string, SearchSpec> = { first: FIRST_GRID, power: POWER_GRID };
+const grids: Record<string, SearchSpec> = { first: FIRST_GRID, power: POWER_GRID, "twist-conserve": TWIST_CONSERVE_GRID };
 const grid = grids[gridName];
 if (!grid && gridName !== "hold-suppress" && gridName !== "hold-suppress-long") { console.error(`--grid: one of ${Object.keys(grids).join(", ")}, hold-suppress, hold-suppress-long`); process.exit(2); }
 const styleId = arg("--style");
 const styleIndex = styleId ? STYLES.findIndex((s) => s.id === styleId) : -1;
 if (styleId && styleIndex < 0) { console.error(`--style: one of ${STYLES.map((s) => s.id).join(", ")}`); process.exit(2); }
 const mastery = Number(arg("--mastery") ?? 1);
-const params = styleParams(baselineParams(), styleIndex, mastery);
-const who = styleId ? `${styleId} at mastery ${mastery}` : "the neutral skater";
+// --twist-conserve: the skater with sim/params.ts twistConserveMode 1 (2026-12-18, docs/jpse/twistconserve-search-2026-12-18.md).
+const twistConserve = process.argv.includes("--twist-conserve");
+const params = { ...styleParams(baselineParams(), styleIndex, mastery), ...(twistConserve ? { twistConserveMode: 1 } : {}) };
+const who = (styleId ? `${styleId} at mastery ${mastery}` : "the neutral skater") + (twistConserve ? ", twistConserveMode 1" : "");
 const transform = { mirror, reverse: false };
 
 // The hold-suppress entrance search (Brief 2): Experimental with the owner's
@@ -78,7 +80,7 @@ if (process.argv.includes("--windows")) {
   console.log("first failed gate:");
   for (const [k, n] of Object.entries(r.distribution)) console.log(`  ${k.padEnd(28)} ${n}`);
   const show = (i: number) => { const p = r.points[i]; const k = p.knobs;
-    return `#${i} speed ${k.speed} load ${k.load} check ${k.checkAt} depth ${k.depth}: ${revolutionsOf(p.turned)}${p.simCalls} ${p.turned.toFixed(3)} rev, takeoff q ${p.takeoffQuality.toFixed(3)}, landing q ${p.landingQuality.toFixed(3)}`; };
+    return `#${i} speed ${k.speed} load ${k.load}${grid.axes.swingAt ? ` swing ${k.swingAt}` : ""} check ${k.checkAt} depth ${k.depth}: ${revolutionsOf(p.turned)}${p.simCalls} ${p.turned.toFixed(3)} rev, takeoff q ${p.takeoffQuality.toFixed(3)}, landing q ${p.landingQuality.toFixed(3)}`; };
   console.log(`accepted (${r.accepted.length}):`); for (const i of r.accepted) console.log("  " + show(i));
   console.log(`pareto front: ${r.pareto.map((i) => "#" + i).join(" ") || "none"}`);
   const out = arg("--out");
