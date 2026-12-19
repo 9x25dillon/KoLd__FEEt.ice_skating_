@@ -199,7 +199,7 @@ export class IceEngine {
   // game/floating.ts: the beacon drill on a sheet that tilts and turns (sim rinkTilt). The client keeps the best time.
   // game/carvefeel.ts: the 30 s figure eight, whose clean tracings the router reads (app/router.ts).
   this.carve=mode==='carvefeel'?new CarveFeelDrill(this.state):null;savePlayed(this.routerStore,this.played);
-  this.floating=mode==='floating'?new FloatingCourse(Number.isFinite(options.floatingBest)&&options.floatingBest>0?options.floatingBest:null):null;this.playground=new Playground();
+  this.floating=mode==='floating'?new FloatingCourse(Number.isFinite(options.floatingBest)&&options.floatingBest>0?options.floatingBest:null,options.floatingBestEasy===true):null;this.playground=new Playground();
   this.rusty=mode==='career'?new RustGate(this.career.rust):null;
   this.routine=mode==='career'?new Choreography(this.career.planned(index),tables,spinThresholds,stepThresholds,segmentRules,this.ice,competitionFormats):mode==='composer'?new Choreography({id:'authored',title:'Your signature program',venue:'Composer rehearsal',seconds:180,routine:this.sequence,discipline:'women',segment:'free'},tables,spinThresholds,stepThresholds,segmentRules,this.ice):null;
   // game/modes.ts: an arcade round is its career event at full time, so its score compares with the rival's measured one.

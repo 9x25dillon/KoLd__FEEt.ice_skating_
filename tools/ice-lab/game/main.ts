@@ -35,6 +35,7 @@ import { parseRouter, loadHistory, pushHistory } from "../app/router.ts";
 import type { RouterConfig } from "../app/router.ts";
 import { parseTierAssists, assistsFor, isRoutedTier, decide, loadDecisions, pushDecision } from "./tiers.ts";
 import type { RoutedTier, TierAssists } from "./tiers.ts";
+import { easyParams, EASY_STEADY, EASY_ASSISTANCE, EASY_DESCRIPTION } from "./easy.ts";
 import { tierOffer, tierName, loadPlayed, savePlayed } from "./tieroffer.ts";
 import { sensoryFeedback } from "./carvefeel.ts";
 let carveMode = false, carveDrill: CarveFeelDrill | null = null;
@@ -71,6 +72,9 @@ let auroraMode = false, aurora: AuroraCourse | null = null, auroraRefIdx = -1;
 let circuitMode = false, circuit: CircuitCourse | null = null;
 let floatingMode = false, floating: FloatingCourse | null = null, floatingSaved = false;
 const floatingBest = (): number | null => { try { const v = Number(localStorage.getItem(FLOATING_BEST_KEY)); return v > 0 ? v : null; } catch { return null; } };
+/** game/easy.ts: the floating best above was skated on Easy mode (the owner, 2026-12-18: Easy runs are tagged). */
+const FLOATING_BEST_EASY_KEY = "edgework-floating-best-easy/1";
+const floatingBestEasy = (): boolean => { try { return localStorage.getItem(FLOATING_BEST_EASY_KEY) === "1"; } catch { return false; } };
 let lineRecorder = new LineRecorder();
 /** The Tutorial (game/tutorial.ts): balance, edges, travel, scrape & dig, air. */
 let rustGate = new RustGate({ toe: 0, edge: 0 });
@@ -177,6 +181,13 @@ let tierChoice: RoutedTier | null = null;
 let tierTable: Record<RoutedTier, TierAssists> | null = null, routerCfg: RouterConfig | null = null;
 /** The assists the chosen tier asks for, inside what the setup allows; null when none is chosen. */
 const tierNow = (): TierAssists | null => tierChoice && tierTable ? assistsFor(setup, tierTable[tierChoice]) : null;
+/** game/easy.ts: the player's Easy mode switch, kept with the setup. `runEasy` is the switch this run was laid
+ *  with: start() latches it, so a change mid-program takes effect from the next run, and it tags the records. */
+let easyMode = false, runEasy = false;
+/** Blade Explorer's balance and lean assistance: Easy mode's top value for this run, else the player's (0.5–1). */
+const leanAssistance = (): number => runEasy ? EASY_ASSISTANCE : assistance;
+/** The words a finished run's card adds when it was skated on Easy. */
+const easyNote = (): string => runEasy ? " Skated on Easy mode." : "";
 try {
   const saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? "null");
   if (saved && (isSetup(saved.setup) || saved.setup === null)) {
@@ -184,9 +195,11 @@ try {
     if (Number.isFinite(saved.assistance) && saved.assistance >= 0.5 && saved.assistance <= 1) assistance = saved.assistance;
     if (isSteadyLevel(saved.steady)) steadyChoice = saved.steady;
     if (isRoutedTier(saved.tier)) tierChoice = saved.tier;
+    easyMode = saved.easy === true;
   }
 } catch { /* Use the exploration starting point. */ }
-const steadyLevel = (): SteadyLevel => steadyChoice ?? tierNow()?.steadyingHand ?? steadyDefault(setup);
+// The hand's precedence, as the bridge's: the player's own pick, then Easy (firm), then the tier, then the setup.
+const steadyLevel = (): SteadyLevel => steadyChoice ?? (easyMode ? EASY_STEADY : null) ?? tierNow()?.steadyingHand ?? steadyDefault(setup);
 const hand = new SteadyHand(steadyStrength(steadyLevel()));
 if (setup) { scheme = FULL_SCHEME; beginner = setup === "repertoire"; cruise = false; }
 let freeSkate = true, cantilever = false, lowHeld = false;
@@ -224,12 +237,16 @@ function traceBlades() {
     if(trail[i].length > 3000) trail[i].shift();
   });
 }
-try { best = Math.max(0, Number(localStorage.getItem("edgework-ice-run-best")) || 0); } catch { /* Storage is optional. */ }
-el("record").textContent = `Personal best · ${best.toLocaleString()} pts`;
+// game/easy.ts: the Ice Run best was set on Easy mode (the owner, 2026-12-18: Easy runs are tagged).
+let bestEasy = false;
+try { best = Math.max(0, Number(localStorage.getItem("edgework-ice-run-best")) || 0); bestEasy = best > 0 && localStorage.getItem("edgework-ice-run-best-easy") === "1"; } catch { /* Storage is optional. */ }
+const recordText = (): string => `Personal best · ${best.toLocaleString()} pts${bestEasy ? " (Easy)" : ""}`;
+el("record").textContent = recordText();
 
 function start() {
   el("results").hidden = true;
-  params = applyProfile(setup ? setupParams(setup, assistance) : beginner ? BEGINNER_PARAMS : GAME_PARAMS, careerMode ? career.bodyProfile : SAMPLE_PROFILES[profileIndex]);
+  runEasy = easyMode;
+  params = applyProfile(setup ? setupParams(setup, leanAssistance()) : beginner ? BEGINNER_PARAMS : GAME_PARAMS, careerMode ? career.bodyProfile : SAMPLE_PROFILES[profileIndex]);
   // Only career trades balance for line; every other mode has both at once (game/armfocus.ts).
   armDrill = drillNext ? new ArmDrill(career.armFocus) : null; drillNext = false;
   if (careerMode || armDrill) params = armParams(params, career.armFocus, career.armBest[career.armFocus]);
@@ -238,6 +255,8 @@ function start() {
   // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial (the owner, 2026-11-27).
   // A chosen tier may add them anywhere its setup allows (game/tiers.ts assistsFor).
   params = { ...params, boardsAssistMode: beginner || tutorialMode || tierNow()?.boardsAssist === 1 ? 1 : 0 };
+  // game/easy.ts: Easy mode last, so nothing above takes its assists back (it sets the boards assist too).
+  if (runEasy) params = easyParams(params);
   // Only the floating rink tilts: a career run or the tutorial always skates a level sheet.
   if (careerMode || tutorialMode) floatingMode = false;
   if (floatingMode) params = floatingParams(params);
@@ -274,7 +293,7 @@ function start() {
   practice = new Practice(); scene.reset(skater);
   aurora = auroraMode ? new AuroraCourse(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null) : null;
   circuit = circuitMode ? new CircuitCourse() : null;
-  floating = floatingMode ? new FloatingCourse(floatingBest()) : null; floatingSaved = false;
+  floating = floatingMode ? new FloatingCourse(floatingBest(), floatingBestEasy()) : null; floatingSaved = false;
   lineRecorder = new LineRecorder();
   ghost = carveDrill ? null : tutorial ? tutorialGhost(tutorial.step, null, skater, ghostOn) : ghostOn ? new Ghost(skater) : null;
   el("overlay").hidden = true; el("pause").hidden = false;
@@ -304,11 +323,12 @@ function finish() {
   musicEl.pause();
   const record = run.score > best;
   best = Math.max(best, run.score);
-  try { localStorage.setItem("edgework-ice-run-best", String(best)); } catch { /* Play without persistence. */ }
+  if (record) bestEasy = runEasy;
+  try { localStorage.setItem("edgework-ice-run-best", String(best)); localStorage.setItem("edgework-ice-run-best-easy", bestEasy ? "1" : "0"); } catch { /* Play without persistence. */ }
   el("title").textContent = run.score >= 3000 ? "Golden edges." : run.score >= 1500 ? "Finding flow." : "Your first lines.";
-  el("description").textContent = `${run.score.toLocaleString()} points · ${run.collected} lights · ${run.falls} falls. ${record ? "A new personal best! " : ""}Next target: ${run.score < 1500 ? "1,500 points for silver" : run.score < 3000 ? "3,000 points for gold" : "beat your best"}.`;
+  el("description").textContent = `${run.score.toLocaleString()} points · ${run.collected} lights · ${run.falls} falls. ${record ? "A new personal best! " : ""}Next target: ${run.score < 1500 ? "1,500 points for silver" : run.score < 3000 ? "3,000 points for gold" : "beat your best"}.${easyNote()}`;
   el("help").hidden = true; el("start").textContent = "Skate again →";
-  el("record").textContent = `Personal best · ${best.toLocaleString()} pts`;
+  el("record").textContent = recordText();
   el("overlay").hidden = false; el("pause").hidden = true;
   el("start").focus();
 }
@@ -420,7 +440,7 @@ function renderFullBindings() {
 const setupSelect = el("setup-select") as HTMLSelectElement;
 (el("ghost-toggle") as HTMLInputElement).checked = ghostOn;
 el("ghost-toggle").addEventListener("change", e => setGhost((e.target as HTMLInputElement).checked));
-function saveSetup() { try { localStorage.setItem(SETUP_KEY, JSON.stringify({ setup, assistance, steady: steadyChoice, tier: tierChoice })); } catch { /* Session only. */ } }
+function saveSetup() { try { localStorage.setItem(SETUP_KEY, JSON.stringify({ setup, assistance, steady: steadyChoice, tier: tierChoice, easy: easyMode })); } catch { /* Session only. */ } }
 function renderSetup() {
   renderCourses();
   setupSelect.value = setup ?? "custom";
@@ -430,9 +450,11 @@ function renderSetup() {
   (el("assistance") as HTMLInputElement).disabled = setup !== "explorer";
   hand.strength = steadyStrength(steadyLevel());
   (el("steady-select") as HTMLSelectElement).value = steadyChoice ?? "";
-  (el("steady-select") as HTMLSelectElement).options[0].text = tierNow() ? `Tier default (${tierNow()!.steadyingHand})` : `Setup default (${steadyDefault(setup)})`;
+  (el("steady-select") as HTMLSelectElement).options[0].text = easyMode ? "Easy mode default (firm)" : tierNow() ? `Tier default (${tierNow()!.steadyingHand})` : `Setup default (${steadyDefault(setup)})`;
   (el("tier-select") as HTMLSelectElement).value = tierChoice ?? "";
   (el("tier-select") as HTMLSelectElement).disabled = tierTable === null;
+  (el("easy-toggle") as HTMLInputElement).checked = easyMode;
+  el("easy-description").textContent = `${EASY_DESCRIPTION} Runs and bests skated on it are marked Easy. A free skate restarts with it; any other run takes it from the next.`;
   el("assistance-value").textContent = `${Math.round(assistance * 100)}%`;
   (el("difficulty") as HTMLSelectElement).disabled = setup !== null && setup !== "repertoire";
   (el("difficulty") as HTMLSelectElement).value = beginner ? "beginner" : "simulation";
@@ -458,6 +480,12 @@ el("tier-select").addEventListener("change", e => {
   const value = (e.target as HTMLSelectElement).value;
   chooseTier(isRoutedTier(value) ? value : null); start(); pause();
 });
+el("easy-toggle").addEventListener("change", e => {
+  easyMode = (e.target as HTMLInputElement).checked; saveSetup(); renderSetup();
+  // The params are laid at a run's start: a free skate restarts so it is felt at once; a career program, a lesson,
+  // a drill or a course is never cut short, and takes it from the next run (the Easy decision, 2026-12-17).
+  if (freeSkate && !careerMode && !tutorialMode && !courseMode && !armDrill && !floatingMode && !carveMode && !playback) { start(); pause(); }
+});
 el("assistance").addEventListener("change", e => {
   assistance = Number((e.target as HTMLInputElement).value); saveSetup(); renderSetup(); start(); pause();
 });
@@ -477,6 +505,8 @@ el("save-replay").addEventListener("click", () => {
     if(file.size > MAX_REPLAY_BYTES) throw new Error("Replay exceeds the 64 MiB limit");
     const json = await file.text(), clip = parseReplay(json);
     carveMode = false; careerMode = false; courseMode = false; tutorialMode = false; start(); playback = new ReplayPlayer(clip); replayJson = json;
+    // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged.
+    runEasy = false;
     skater = playback.state; params = playback.params; freeSkate = true;
     scene.reset(skater); resumeAfterGuide = false; guide.close();
     replayNotice = `Playing ${file.name} · inputs locked`;
@@ -583,7 +613,7 @@ function draw(_now: number) {
     ? skater.fallReason === FALL.Collision ? "HIT THE BOARDS · tap Space / A to get up" : "FALL · tap Space / A to get up"
     : move;
   const dig = digStatus((steering as GameControlState).full);
-  el("stance").textContent = `${SETUPS.find(s => s.id === setup)?.name ?? CONTROL_NAMES[scheme]} · ${codeToString(skater.blade[0].code)} / ${codeToString(skater.blade[1].code)} · ${Math.hypot(skater.vel.x, skater.vel.y).toFixed(1)} m/s${dig ? " · " + dig : ""}`;
+  el("stance").textContent = `${SETUPS.find(s => s.id === setup)?.name ?? CONTROL_NAMES[scheme]} · ${codeToString(skater.blade[0].code)} / ${codeToString(skater.blade[1].code)} · ${Math.hypot(skater.vel.x, skater.vel.y).toFixed(1)} m/s${dig ? " · " + dig : ""}${runEasy ? " · EASY" : ""}`;
   el("landing").textContent = skater.landed.tick < 0 ? "" : `Last jump: ${JUMP_CODE[skater.landed.kind] ?? "hop"} · ${skater.landed.turned.toFixed(2)} rev · ${skater.landed.fall ? "fall" : skater.landed.stepOut ? "step-out" : "landed"}`;
   el("spin-level").textContent = lastSpinLabel;
   el("hint").textContent = skater.fallen ? "Down on the ice — tap Space / A to get up" : footChangeFlash > 0 ? "Foot change!" : comboFlash > 0 ? `Combination ${comboLabel}!` : rookie && rookie.toast>0 ? rookie.message : flash > 0 ? "Light caught. Keep the chain alive!" : freeSkate && playground.toast > 0 ? playground.message : freeSkate && beginner ? coach.message : freeSkate ? practice.toast > 0 ? `✓ ${practice.last} · +250 practice points` : "Hold Space / A to push · V changes the view" : "Follow the gold light · tap Space / A to keep your speed";
@@ -661,7 +691,7 @@ function frame(now: number) {
       const aim = scene.worldAim(controls.lx, controls.ly);
       const aimed = scheme === SCHEME.B ? { ...controls, lx: aim.x, ly: aim.y } : controls;
       const liveControls = { ...aimed, push: pendingPush || repeated, autoPush: repeated, toe: pendingToe };
-      const mapped = setup ? setupInput(liveControls, skater, setup, steering, params, controllerProfile, assistance)
+      const mapped = setup ? setupInput(liveControls, skater, setup, steering, params, controllerProfile, leanAssistance())
         : gameInput(liveControls, skater, scheme, steering, lowPose, params, controllerProfile);
       const coached = beginner ? coach.apply(mapped.input, skater, params, pendingTrick, SIM_DT) : mapped.input;
       // The steadying hand (game/steady.ts), as the native bridge applies it.
@@ -708,7 +738,7 @@ function frame(now: number) {
         if (floating.done && !floatingSaved) {
           floatingSaved = true;
           const best = floatingBest();
-          if (best === null || floating.elapsed < best) try { localStorage.setItem(FLOATING_BEST_KEY, floating.elapsed.toFixed(2)); } catch { /* Storage is optional. */ }
+          if (best === null || floating.elapsed < best) try { localStorage.setItem(FLOATING_BEST_KEY, floating.elapsed.toFixed(2)); localStorage.setItem(FLOATING_BEST_EASY_KEY, runEasy ? "1" : "0"); } catch { /* Storage is optional. */ }
         }
       }
       if (tutorial && !playback) {
@@ -876,7 +906,7 @@ function refreshCareer() {
   ARM_FOCUS.forEach((tier, i) => {
     const chosen = i === career.armFocus;
     const row = document.createElement("div"); row.className = "arm-tier";
-    const button = makeButton(`arm-${i}`, `${chosen ? "● " : ""}${tier.title} · drill best ${career.armBest[i]}`, () => { career.armFocus = i; saveCareer(); refreshCareer(); });
+    const button = makeButton(`arm-${i}`, `${chosen ? "● " : ""}${tier.title} · drill best ${career.armBest[i]}${career.armBestEasy[i] ? " (Easy)" : ""}`, () => { career.armFocus = i; saveCareer(); refreshCareer(); });
     button.setAttribute("aria-pressed", String(chosen));
     row.append(button, makeText("p", tier.blurb));
     arms.append(row);
@@ -1008,10 +1038,10 @@ function drawDrill() {
 }
 function finishDrill() {
   if (!armDrill) return;
-  const d = armDrill, tier = ARM_FOCUS[d.focus], gained = career.recordDrill(d.focus, d.score); saveCareer();
+  const d = armDrill, tier = ARM_FOCUS[d.focus], gained = career.recordDrill(d.focus, d.score, runEasy); saveCareer();
   mode = "done"; musicEl.pause(); armDrill = null;
   el("title").textContent = `${tier.title} drill: ${d.score} / 100.`;
-  el("description").textContent = `${gained > 0 ? `A new best, up ${gained}. Your arms give up less for ${tier.title} now.` : `Your best stays ${career.armBest[d.focus]}.`}${bodyNote()} ${saveNotice}`;
+  el("description").textContent = `${gained > 0 ? `A new best, up ${gained}. Your arms give up less for ${tier.title} now.` : `Your best stays ${career.armBest[d.focus]}.`}${easyNote()}${bodyNote()} ${saveNotice}`;
   el("help").hidden = true; el("start").textContent = "Free skate →";
   el("overlay").hidden = false; el("pause").hidden = true; el("start").focus();
 }
@@ -1024,7 +1054,7 @@ function skateEvent(i: number) {
 function renderResults(c: Choreography, xp: number, newBest: boolean) {
   const nextIndex = careerEvent + 1, last = nextIndex >= CAREER_EVENTS.length;
   const card = resultsCard(c, xp, career.best[careerEvent], newBest, !last && career.unlocked >= nextIndex ? CAREER_EVENTS[nextIndex] : null, last);
-  el("results-eyebrow").textContent = card.eyebrow;
+  el("results-eyebrow").textContent = card.eyebrow + (runEasy ? " · EASY MODE" : "");
   el("results-title").textContent = card.title;
   el("results-score").textContent = card.score;
   el("results-medal").textContent = card.medal;
@@ -1080,13 +1110,13 @@ function finishCareer() {
   if (!choreography) return;
   mode = "done"; musicEl.pause();
   const previousBest = career.best[careerEvent];
-  const c = choreography, lastOuting = career.history.at(-1), xp = career.award(c); saveCareer();
+  const c = choreography, lastOuting = career.history.at(-1), xp = career.award(c, runEasy); saveCareer();
   // A new personal best only when award() actually recorded one.
   renderResults(c, xp, career.best[careerEvent] !== previousBest);
   el("title").textContent = c.complete ? `${MEDALS[c.medal]} on ice.` : "One more rehearsal.";
   const next = seasonEnds(careerEvent) && careerEvent < CAREER_EVENTS.length - 1 ? `Season ${seasonOf(careerEvent)} complete! Season ${seasonOf(careerEvent + 1)} opens with ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.`
     : careerEvent < CAREER_EVENTS.length - 1 ? `Next event: ${CAREER_EVENTS[careerEvent + 1].title}. Open Career to continue.` : "Season complete! Replay events to improve your medals.";
-  el("description").textContent = `${c.index}/${c.event.routine.length} elements · ${c.falls} falls · +${xp} XP. ${c.complete ? next : `Time ran out at ${ELEMENTS[c.current].title}. Follow the moves in order and try again.`}${bodyNote()} ${saveNotice}`;
+  el("description").textContent = `${c.index}/${c.event.routine.length} elements · ${c.falls} falls · +${xp} XP. ${c.complete ? next : `Time ran out at ${ELEMENTS[c.current].title}. Follow the moves in order and try again.`}${easyNote()}${bodyNote()} ${saveNotice}`;
   // The chapter's ending, then what the history makes of this run (a best, a comeback, a first time ahead).
   const told = resultStory(career, careerEvent, c.medal, c.complete, career.history.at(-1) !== lastOuting);
   el("result-story").hidden = told.length === 0;

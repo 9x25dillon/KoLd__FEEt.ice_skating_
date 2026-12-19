@@ -2153,6 +2153,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	options.merge(extra,true)
 	if mode == "floating" and floating_best > 0.0:
 		options["floatingBest"] = floating_best
+		options["floatingBestEasy"] = floating_best_easy
 	floating_recorded = false
 	if mode == "arcade" and extra.has("character"):
 		link.send("arcade",{"character":extra.character})
