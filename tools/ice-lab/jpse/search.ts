@@ -162,6 +162,33 @@ export const POWER_GRID: SearchSpec = {
   repeat: 10,
 };
 
+/**
+ * The twistConserveMode re-search (2026-12-18, docs/jpse/twistconserve-search-2026-12-18.md).
+ * With sim/params.ts twistConserveMode 1 the canonical entrance never leaves the ice: as X swings
+ * the arms open the upper body keeps its angular momentum, the trunk's reaction outgrows the
+ * blade's grip (49 vs 49 N m at 1.717 s), the feet pivot and the pivot runs away. Off, the same
+ * tick holds by 60 vs 61. This grid adds the swing's timing to the first grid's knobs and moves
+ * the speeds down: MEASURED, the double's window with the mode on is 6.4 to 6.6 m/s.
+ */
+export const TWIST_CONSERVE_GRID: SearchSpec = {
+  schema: "jpse-search/1",
+  axes: {
+    speed: [-6.25, -6.5, -6.75, -7],
+    load: [0.375, 0.4, 0.425, 0.45, 0.475, 0.5],
+    swingAt: [0.075, 0.1, 0.125],
+    checkAt: [0.4, 0.425, 0.45, 0.475, 0.5, 0.525, 0.55],
+  },
+  repeat: 10,
+};
+
+/**
+ * MEASURED 2026-12-18: the clean double loop with twistConserveMode 1, the first found by the broad
+ * grid (4320 candidates, 2 doubles) and inside the 27-double window of TWIST_CONSERVE_GRID.
+ * 2.025 rev, takeoff L 25.28 (the canonical with the mode off: 1.982, 24.18). Not adopted: the
+ * mode stays 0 until the owner turns it on.
+ */
+export const TWIST_CONSERVE_KNOBS: EntranceKnobs = { ...BASELINE_KNOBS, speed: -6.5, load: 0.45, swingAt: 0.1, checkAt: 0.45 };
+
 /** Revolutions a landing is counted as: the nearest whole turn. The gates accept a single loop as a loop. */
 export const revolutionsOf = (turned: number): number => Math.round(turned);
 
