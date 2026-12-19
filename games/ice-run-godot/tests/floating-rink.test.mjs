@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {IceEngine,emptyControls} from '../bridge/engine.mjs';
 import {verifyReplay,parseReplay} from '../runtime/sim/replay.js';
-import {FLOATING_TILT,BEACONS} from '../runtime/game/floating.js';
+import {FLOATING_TILT,BEACONS,FLOATING_UPHILL_STALL} from '../runtime/game/floating.js';
 
 // The floating rink natively (game/floating.ts, sim rinkTilt): the bridge skates the drill,
 // and the Godot client draws its beacons and tilts the sheet it is told about.
@@ -89,4 +89,21 @@ test('headless Godot tilts the deck the sim\'s way, reads the drill and lights t
     assert.ok(m, `${name} ran\n${out.slice(-3000)}`);
     assert.equal(m[1], 'PASS', `${name}: ${m[2]}`);
   }
+});
+
+// The owner, 2026-12-18: visible, but never so steep that skating uphill is impossible. Measured through the
+// bridge in Simulation (the weakest pusher of the setups a tapped A drives), from 0.5 m/s, A every other 0.1 s,
+// on a held slope (no precession, no nod) with +x uphill: the drill's peak is climbable, the recorded stall is not.
+function simulationClimb(angle) {
+  const pad = on => { const b = Array(16).fill(0); if (on) b[0] = 1; return {connected: true, axes: [0, 0, 0, 0], buttons: b, keys: []}; };
+  const e = new IceEngine(); e.configure({setup: 'simulation', cruise: false}); e.start({mode: 'floating'});
+  e.params = {...e.params, rinkTilt: -angle, rinkTiltPeriod: 1e9, rinkTiltNod: 0}; e.state.vel = {x: 0.5, y: 0};
+  for (let i = 0; i < 400; i++) { e.advance({hardware: pad(i % 2 === 0)}, 12); if (e.state.pos.x >= 20) return (i + 1) / 10; }
+  return null;
+}
+test('measured: Simulation still climbs the drill\'s steepest moment, and stalls at the recorded limit', () => {
+  const peak = FLOATING_TILT.rinkTilt * (1 + FLOATING_TILT.rinkTiltNod);
+  const t = simulationClimb(peak);
+  assert.ok(t !== null && t < 20, `20 m up ${(peak * 180 / Math.PI).toFixed(2)}° took ${t}`);
+  assert.equal(simulationClimb(FLOATING_UPHILL_STALL), null, 'FLOATING_UPHILL_STALL is where uphill stops');
 });

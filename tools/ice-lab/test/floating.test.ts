@@ -98,3 +98,11 @@ test("the browser game offers it as its own drill and never tilts free skate, a 
   const free = main.slice(main.indexOf('el("free").addEventListener'), main.indexOf("\n", main.indexOf('el("free").addEventListener')));
   assert.ok(free.includes("floatingMode = false"), "free skate stays level");
 });
+
+test("visible but always skateable uphill (the owner, 2026-12-18): the peak stays well under the measured stall", async () => {
+  const { FLOATING_UPHILL_STALL } = await import("../game/floating.ts");
+  const peak = FLOATING_TILT.rinkTilt * (1 + FLOATING_TILT.rinkTiltNod);
+  assert.ok(FLOATING_TILT.rinkTilt >= 3 * Math.PI / 180, "steeper than the 1.5° that was hard to see");
+  assert.ok(peak < FLOATING_UPHILL_STALL * 2 / 3, `peak ${(peak * 180 / Math.PI).toFixed(2)}° must stay under two thirds of the ${(FLOATING_UPHILL_STALL * 180 / Math.PI).toFixed(1)}° stall`);
+  assert.deepEqual(validate(floatingParams(DEFAULT_PARAMS)), []);
+});
