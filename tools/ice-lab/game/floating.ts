@@ -3,7 +3,7 @@
 // The owner, 2026-12-16: "a floating ice rink that slowly shifts and sways
 // beneath the skater like a spinning top kind of so the player can learn rink
 // navigation". The sway is physics, not a camera trick: sim/params.ts
-// `rinkTilt` tips the whole sheet a degree and a half, its low side goes
+// `rinkTilt` tips the whole sheet three and a half degrees, its low side goes
 // round the compass like a top's precession, and the angle swells and eases
 // like its nutation. Downhill the ice carries you, uphill it bleeds your
 // speed (sim/blade.ts rinkTiltAccel, along the travel, as the rink's relief).
@@ -20,9 +20,22 @@ import type { Params } from "../sim/params.ts";
 import type { SkaterState } from "../sim/types.ts";
 import { rinkTiltAt } from "../sim/blade.ts";
 
-/** The tilt the drill skates on. AUTHORED: 1.5° is a felt pull (g sin 1.5° ≈ 0.26 m/s²) a push can beat. */
+/**
+ * MEASURED 2026-12-18: the steepest held slope a skater can still push up. A scripted pusher (A tapped every
+ * other 0.1 s) starting at 0.5 m/s climbs 20 m in Simulation up to 7° (33.7 s) and stalls at 7.5°; Explorer,
+ * Repertoire and the default scheme climb far steeper. Simulation is the binding setup. (Experimental and Dig
+ * Gate push with the legs, which that pusher cannot do: not measured.)
+ */
+export const FLOATING_UPHILL_STALL = 7.5 * Math.PI / 180;
+
+/**
+ * The tilt the drill skates on. The owner, 2026-12-18: "let it be visible but don't exceed an angle so steep
+ * skating uphill is impossible." AUTHORED 3.5°, nodding to a 4.7° peak: at that peak, held, Simulation's
+ * pusher still climbs 20 m in about 13 s, so uphill is work, never a wall (tests pin both). Was 1.5°, which
+ * the clients' honest tilt made hard to see. g sin 3.5° ≈ 0.60 m/s².
+ */
 export const FLOATING_TILT = {
-  rinkTilt: 1.5 * Math.PI / 180,
+  rinkTilt: 3.5 * Math.PI / 180,
   rinkTiltPeriod: 48,      // s: the low side goes round once
   rinkTiltNod: 0.35,       // the angle swells and eases by a third of itself
   rinkTiltNodPeriod: 13,   // s
