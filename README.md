@@ -167,7 +167,7 @@ them at a fixed commit, with the command for each, see
 | Check | Command | Result |
 | --- | --- | --- |
 | Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1455 tests: 1454 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 175 tests: 154 pass, 0 fail, 21 skipped |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 176 tests: 155 pass, 0 fail, 21 skipped |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 41 tests: 39 pass, 0 fail, 2 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 44 cases: 17 pass, 0 fail, 25 unsourced, 2 unmodelled |
