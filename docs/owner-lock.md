@@ -80,13 +80,20 @@ CI's **official Node** build is the reference for every pin and digest. CachyOS'
 
 The owner asked for every agent config and session to be searched for auto-merge or merge-when-green instructions, alongside the owner's own check of the GitHub security log.
 
-**Three merges, one pattern.** Each came 11–17 s after a push or a PR's creation, on the owner's account, with no GitHub App named and no auto-merge event:
+**Five merges, one pattern.** Each came 5–17 s after a push, a PR's creation or a ready-for-review, on the owner's account, with no GitHub App named and no auto-merge event:
 
 | PR | Trigger | Merged | Gap |
 |---|---|---|---|
 | #260 `feat/serac-descent` | opened 05:23:48 UTC, title "Feat/serac descent" | 05:24:00 | 12 s |
 | #259 `feat/unreal-ref-realism` | agy pushed `e8ff9bd` at 05:38:16; your account marked the PR ready for review at 05:25:02 | 05:38:33 | 17 s |
 | #261 `feat/serac-descent` | the Claude session's last push, 05:49:47 | 05:49:58 | 11 s |
+| #262 `fix/serac-containment` (approved by the owner) | a draft; marked ready for review 06:50:25 | 06:50:30 | 5 s |
+| #263 `feat/serac-act1-v2` → `fix/serac-containment` | a draft; marked ready for review 06:50:39 | 06:50:45 | 6 s |
+
+**#262 and #263** (found 07:27 UTC): both drafts, each marked ready and merged within 6 s, 20 s apart, by the owner's account, with no app named and **no `owner-lock` label on either**.
+- The owner had approved #262 and said they would label and merge it themselves.
+- #263 was the Act I v2 lock request. It merged into `fix/serac-containment`, which had just merged, so its commits did not reach `main`; they continue in draft PR #265.
+- No agent session on this machine ran those commands. The Claude session `edaffbfc` was editing files in its worktree at the time.
 
 - **agy, by its own logs:**
   - agy's tool hook log (`~/.gemini/config/hooks/guard.log`) shows no agy tool call from 04:37:54 to 05:25:18 UTC. #260's creation and merge and #259's ready-for-review all fall in that gap.
