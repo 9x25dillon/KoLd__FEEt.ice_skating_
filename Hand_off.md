@@ -99,7 +99,7 @@ Older rows: `docs/handoff-before-twist-conserve-2026-12-18.md` (the 17 Dec hand-
    - bump the replay contract only if `LATE_PARAMS` needs it (`sim/replay.ts` ~313);
    - re-stamp the README.
 3. ~~Measure the uphill limit for Experimental/Dig Gate with a leg-push pilot.~~ Done 21 Dec: stall at 17°, pinned in `games/ice-run-godot/tests/floating-rink.test.mjs` (`legPumpClimb`); numbers in `game/floating.ts`.
-4. Offer a docs-only PR for Codex's `retune-2026-12-17.md`.
+4. ~~Offer a docs-only PR for Codex's `retune-2026-12-17.md`.~~ Done 21 Dec: landed with a re-check on main `40295dc` (numbers reproduce). Its uncommitted carving-drill restyle (`index.html`, `main.ts`, `scene.ts` in `~/Work(EdgeWork)/ew-carvefeel-drill`) is still there, not landed: presentation, the owner's call.
 5. Record a floating-rink best live, and see Unreal's result-page tier offer live (still a gap).
 
 ## One-shot check
