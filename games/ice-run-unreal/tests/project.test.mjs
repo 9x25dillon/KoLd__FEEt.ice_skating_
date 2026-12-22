@@ -633,7 +633,8 @@ test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, cr
   assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${bootScale}f : ${dyedScale}f)`), 'native and dyed boot grain in ApplySkates');
   assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${heelScale}f : 0.f)`), 'native heel laminations, a dyed heel flat');
   assert.ok(skaterCpp.includes('TEXT("Banded"), bNative ? 1.f : 0.f'), 'native heel banded colour, dyed heel undarkened');
-  assert.ok(skaterCpp.includes('GeneratedMaterial(TEXT("M_Heel"))'), 'M_Heel wired and allowlisted in IceSkater.cpp');
+  assert.ok(skaterCpp.includes('(Worn == GeneratedMaterial(TEXT("M_Heel")) && bHeelSlot)'), 'M_Heel allowlisted only on heel slots (F4)');
+  assert.match(skaterCpp, /const bool bHeelSlot = SlotName == TEXT\("stacked leather heel"\)/, 'bHeelSlot checks heel slot name');
   assert.match(contentPy, /def heel_material\(\):/, 'M_Heel generated');
   assert.match(contentPy, /new_material\("M_Heel"\)/, 'M_Heel asset name');
   const heelFn = contentPy.slice(contentPy.indexOf('def heel_material'), contentPy.indexOf('def hidden_cover_material'));
@@ -643,6 +644,36 @@ test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, cr
   assert.match(contentPy, /\n    heel_material\(\)\n/, 'main() builds M_Heel');
   for (const token of ['374761393', '668265263', '1274126177', '1.15', '.82 + .26 * layer', '112., 81., 59.', 'slope * 48. / 127.5', '246. / 127.5 - 1.']) {
     assert.ok(contentPy.includes(token), `HEEL_SURFACE matches skater.gd token ${token}`);
+  }
+  // F3 numeric parity: confirm 64-bit signed (GDScript) == 32-bit uint (HLSL HEEL_SURFACE) across all
+  // 64x64 boot grain and 16x64 heel texels, and that no heel RGB or normal byte hits 0 or 255.
+  const gdHash = (x, y) => {
+    let n = BigInt.asIntN(64, BigInt(x) * 374761393n + BigInt(y) * 668265263n) & 0x7fffffffn;
+    n = BigInt.asIntN(64, (n ^ (n >> 13n)) * 1274126177n);
+    n = BigInt.asIntN(64, n ^ (n >> 16n));
+    return Number(n & 0xffffn) / 65535.0;
+  };
+  const hlslHash = (x, y) => {
+    let n = ((Math.imul(x, 374761393) + Math.imul(y, 668265263)) & 0x7fffffff) >>> 0;
+    n = Math.imul((n ^ (n >>> 13)) >>> 0, 1274126177) >>> 0;
+    n = (n ^ (n >>> 16)) >>> 0;
+    return (n & 0xffff) / 65535.0;
+  };
+  for (let y = 0; y < 64; y++) {
+    const layer = 0.5 + 0.5 * Math.sin(y * 1.15);
+    const dark = 0.82 + 0.26 * layer;
+    const nyByte = Math.round(128 - Math.cos(y * 1.15) * 48);
+    assert.ok(nyByte > 0 && nyByte < 255, `heel normal byte in bounds at y=${y}: ${nyByte}`);
+    for (let x = 0; x < 64; x++) {
+      assert.equal(hlslHash(x, y), gdHash(x, y), `hash mismatch at (${x},${y})`);
+      if (x < 16) {
+        const jitter = (gdHash(x, y) - 0.5) * 0.06;
+        for (const base of [112, 81, 59]) {
+          const v = base * (dark + jitter);
+          assert.ok(v > 0 && v < 255, `heel rgb in bounds at (${x},${y}): ${v}`);
+        }
+      }
+    }
   }
   assert.match(leatherPy, /"bHasNormalTexture", True/, 'the glTF normal switch on');
   assert.match(leatherPy, /"flip_green_channel", True/, "Godot's green-up normals flipped for Unreal");

@@ -80,7 +80,7 @@ export class SkateScene {
     } else if (isTarn) {
       ice.addColorStop(0, "#1c3152"); ice.addColorStop(0.55, "#c58d60"); ice.addColorStop(1, "#2a3b4c");
     } else {
-      ice.addColorStop(0, "#536c99"); ice.addColorStop(0.6, "#bedfee"); ice.addColorStop(1, "#7cbacc");
+      ice.addColorStop(0, "#122038"); ice.addColorStop(0.52, "#1c3252"); ice.addColorStop(1, "#0d1b30");
     }
     ctx.fillStyle = ice; ctx.fillRect(0, 0, w, h);
     if (isAurora) {
@@ -115,8 +115,8 @@ export class SkateScene {
     }
     // A dark apron (or snowbank on the alpine tarn) frames the sheet; all surface details stay in world space.
     ctx.beginPath(); ctx.roundRect(-32, -14, 64, 64, 12);
-    ctx.fillStyle = isCircuit ? "#0b221a" : isAurora ? "#101b32" : isTarn ? "#d8d3cc" : "#45566f"; ctx.fill();
-    ctx.strokeStyle = isCircuit ? "#e6b84c" : isAurora ? "#68f2d888" : isTarn ? "#e7c59d" : "#72869f"; ctx.lineWidth = .22; ctx.stroke();
+    ctx.fillStyle = isCircuit ? "#0b221a" : isAurora ? "#101b32" : isTarn ? "#d8d3cc" : "#16243a"; ctx.fill();
+    ctx.strokeStyle = isCircuit ? "#e6b84c" : isAurora ? "#68f2d888" : isTarn ? "#e7c59d" : "#2f649c"; ctx.lineWidth = .24; ctx.stroke();
     ctx.save();
     ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.clip();
     const surface = ctx.createLinearGradient(-28, -10, 28, 46);
@@ -127,11 +127,12 @@ export class SkateScene {
       surface.addColorStop(0, "#0d2238"); surface.addColorStop(.5, "#15364f");
       surface.addColorStop(1, "#11243f");
     } else if (isTarn) {
-      surface.addColorStop(0, "#0b1d2e"); surface.addColorStop(.5, "#112c3e");
-      surface.addColorStop(.82, "#193647"); surface.addColorStop(1, "#0d2233");
+      surface.addColorStop(0, "#081726"); surface.addColorStop(.48, "#0e283c");
+      surface.addColorStop(.82, "#163547"); surface.addColorStop(1, "#0a1c2d");
     } else {
-      surface.addColorStop(0, "#d5f5ff"); surface.addColorStop(.45, "#a8d5ef");
-      surface.addColorStop(.72, "#e6ddff"); surface.addColorStop(1, "#91cadc");
+      // Reference-grounded pale translucent slab: cool neutral ice blue-white (less lilac wash).
+      surface.addColorStop(0, "#dce8f2"); surface.addColorStop(.45, "#c5d9ea");
+      surface.addColorStop(.78, "#d2e2ef"); surface.addColorStop(1, "#b4cde1");
     }
     ctx.fillStyle = surface; ctx.fillRect(-28, -10, 56, 56);
     if (isCircuit) {
@@ -146,27 +147,49 @@ export class SkateScene {
       auraGlow.addColorStop(0, "#4affc82a"); auraGlow.addColorStop(.6, "#9c88ff1e"); auraGlow.addColorStop(1, "#0d223800");
       ctx.fillStyle = auraGlow; ctx.fillRect(-28, -10, 56, 56);
     } else if (isTarn) {
-      // Golden-hour horizon sheen and trapped methane bubbles scattered beneath the black glass.
+      // Golden-hour horizon sheen, deep crystalline pressure cracks, and trapped methane bubbles.
       const sheen = ctx.createRadialGradient(-8, 30, 2, -4, 24, 38);
-      sheen.addColorStop(0, "#f2c18a28"); sheen.addColorStop(1, "#0a1c2a00");
+      sheen.addColorStop(0, "#f2c18a2b"); sheen.addColorStop(1, "#0a1c2a00");
       ctx.fillStyle = sheen; ctx.fillRect(-28, -10, 56, 56);
+      ctx.strokeStyle = "#8bc2e028"; ctx.lineWidth = .06;
+      for (let i = 0; i < 6; i++) {
+        const y0 = -6 + i * 9.5;
+        ctx.beginPath(); ctx.moveTo(-28, y0);
+        ctx.lineTo(-10 + (i % 3) * 6, y0 + (i % 2 === 0 ? 3.5 : -2.8));
+        ctx.lineTo(12 - (i % 2) * 5, y0 + (i % 3 === 0 ? -4.2 : 3.1));
+        ctx.lineTo(28, y0 + (i % 2 === 0 ? -1.5 : 2.4));
+        ctx.stroke();
+      }
       ctx.fillStyle = "#cfe7f338";
       for (let i = 0; i < 48; i++) {
         const bx = ((i * 19.37) % 52) - 26, by = ((i * 13.71) % 52) - 8;
         ctx.beginPath(); ctx.arc(bx, by, .12 + (i % 4) * .06, 0, Math.PI * 2); ctx.fill();
       }
     } else {
+      // Subtle rinkside LED perimeter bounce reflecting onto the pale translucent slab.
+      if (!floating) {
+        ctx.strokeStyle = "#2278d82a"; ctx.lineWidth = 5.5;
+        ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.stroke();
+        ctx.strokeStyle = "#3aa6ff22"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.stroke();
+      }
       for (const x of [-19, 0, 19]) {
-        const glow = ctx.createRadialGradient(x, 18, 0, x, 18, 20);
-        glow.addColorStop(0, "#ffffff70"); glow.addColorStop(1, "#ffffff00");
-        ctx.fillStyle = glow; ctx.fillRect(x - 20, -2, 40, 40);
+        const glow = ctx.createRadialGradient(x, 18, 0, x, 18, 22);
+        glow.addColorStop(0, "#ffffff62"); glow.addColorStop(1, "#ffffff00");
+        ctx.fillStyle = glow; ctx.fillRect(x - 22, -4, 44, 44);
         ctx.save(); ctx.translate(x, 18); ctx.rotate(-.22);
-        ctx.fillStyle = "#ffffff28"; ctx.fillRect(-.3, -26, .6, 52);
-        ctx.fillStyle = "#ffffff14"; ctx.fillRect(-1.2, -26, 2.4, 52); ctx.restore();
+        ctx.fillStyle = "#ffffff20"; ctx.fillRect(-.3, -26, .6, 52);
+        ctx.fillStyle = "#ffffff0e"; ctx.fillRect(-1.2, -26, 2.4, 52); ctx.restore();
+      }
+      // Subtle overhead follow-spot pool tracking the skater on the indoor sheet.
+      if (!floating) {
+        const spot = ctx.createRadialGradient(s.pos.x, s.pos.y, .4, s.pos.x, s.pos.y, 11.5);
+        spot.addColorStop(0, "#ffffff2e"); spot.addColorStop(.55, "#e6f4ff12"); spot.addColorStop(1, "#b8dcff00");
+        ctx.fillStyle = spot; ctx.fillRect(s.pos.x - 12, s.pos.y - 12, 24, 24);
       }
       // Fixed resurfacing arcs avoid random shimmer as the camera moves.
-      ctx.lineWidth = .018; ctx.strokeStyle = "#527f9720";
-      for (let i = 0; i < 64; i++) {
+      ctx.lineWidth = .018; ctx.strokeStyle = "#527f9722";
+      for (let i = 0; i < 84; i++) {
         const x = ((i * 17.31) % 56) - 28, y = ((i * 11.73) % 56) - 10;
         ctx.beginPath(); ctx.ellipse(x, y, 2 + i % 5, .5 + i % 3, i * .7, .2, 2.5); ctx.stroke();
       }
@@ -190,9 +213,9 @@ export class SkateScene {
       ctx.restore();
     }
     ctx.restore(); // Ice clipping; objects and blade trails keep their own bounds.
-    ctx.strokeStyle = isTarn ? "#e7c59d77" : "#526c8866"; ctx.lineWidth = 0.45;
+    ctx.strokeStyle = isTarn ? "#e7c59d77" : isCircuit ? "#e6b84c88" : isAurora ? "#68f2d866" : "#1d5fa888"; ctx.lineWidth = 0.52;
     ctx.beginPath(); ctx.roundRect(-28, -10, 56, 56, 9); ctx.stroke();
-    ctx.strokeStyle = isTarn ? "#f3ebe2" : "#f9ffff"; ctx.lineWidth = 0.15; ctx.stroke();
+    ctx.strokeStyle = isTarn ? "#f3ebe2" : "#e8f4ff"; ctx.lineWidth = 0.16; ctx.stroke();
     if (floating) {
       // Downhill darkens the sheet, more as the tilt swells (sim/blade.ts rinkTiltAt).
       const dx = Math.cos(floating.downhill), dy = Math.sin(floating.downhill);
@@ -235,20 +258,27 @@ export class SkateScene {
         if (v.contact && touching) ctx.lineTo(v.x,v.y); else ctx.moveTo(v.x,v.y);
         touching = v.contact;
       }
-      ctx.strokeStyle = isTarn ? "#d8eef7b0" : "#458baf65"; ctx.lineWidth = isTarn ? 0.05 : 0.035; ctx.stroke();
-      ctx.strokeStyle = isTarn ? "#ffffffd8" : "#ffffff99"; ctx.lineWidth = isTarn ? 0.02 : 0.012; ctx.stroke();
+      // Crisp incised groove hollow flanked by bright crystalline frost edges (matching trace.gdshader).
+      ctx.strokeStyle = isTarn ? "#c8e6f688" : "#224a725c"; ctx.lineWidth = isTarn ? 0.068 : 0.048; ctx.stroke();
+      ctx.strokeStyle = isTarn ? "#f2fbffe6" : "#ffffffc4"; ctx.lineWidth = isTarn ? 0.022 : 0.015; ctx.stroke();
     }
-    // Natural-ice granite erratics (Venue.stones): frosted ice halo, granite body, and windward snow cap.
+    // Natural-ice granite erratics (Venue.stones): radial rime halo, wet dark rim, shaded granite body, and snow cap.
     if (venue?.stones?.length) {
       for (const st of venue.stones) {
-        ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 1.28, 0, Math.PI * 2);
-        ctx.fillStyle = "#dceaf222"; ctx.fill();
-        ctx.strokeStyle = "#d4e6f245"; ctx.lineWidth = 0.05; ctx.setLineDash([0.2, 0.35]); ctx.stroke(); ctx.setLineDash([]);
+        const halo = ctx.createRadialGradient(st.x, st.y, st.r * .9, st.x, st.y, st.r * 1.48);
+        halo.addColorStop(0, "#d9ebf540"); halo.addColorStop(1, "#d9ebf500");
+        ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 1.48, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 1.24, 0, Math.PI * 2);
+        ctx.strokeStyle = "#d4e6f248"; ctx.lineWidth = 0.045; ctx.setLineDash([0.18, 0.32]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(st.x + st.r * .08, st.y - st.r * .08, st.r * 1.03, 0, Math.PI * 2);
+        ctx.fillStyle = "#08131d55"; ctx.fill();
+        const rockGrad = ctx.createRadialGradient(st.x - st.r * .28, st.y + st.r * .26, st.r * .1, st.x, st.y, st.r);
+        rockGrad.addColorStop(0, "#6d747c"); rockGrad.addColorStop(.72, "#3f464e"); rockGrad.addColorStop(1, "#232a33");
         ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-        ctx.fillStyle = "#48515c"; ctx.fill();
-        ctx.strokeStyle = "#c9d4deaa"; ctx.lineWidth = 0.1; ctx.stroke();
-        ctx.beginPath(); ctx.arc(st.x - st.r * 0.18, st.y + st.r * 0.18, st.r * 0.52, 0, Math.PI * 2);
-        ctx.fillStyle = "#e6dfd488"; ctx.fill();
+        ctx.fillStyle = rockGrad; ctx.fill();
+        ctx.strokeStyle = "#d8e5eeaa"; ctx.lineWidth = 0.09; ctx.stroke();
+        ctx.beginPath(); ctx.arc(st.x - st.r * 0.18, st.y + st.r * 0.18, st.r * 0.50, 0, Math.PI * 2);
+        ctx.fillStyle = "#eef2f6a6"; ctx.fill();
       }
     }
     // Figure-eight guide: luminous ice paths, edge-direction arrows, and a

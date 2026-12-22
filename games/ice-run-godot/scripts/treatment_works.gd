@@ -21,8 +21,10 @@ const ARC_STEPS := 8
 var a   # the arena (untyped: its helpers are called by name)
 var root: Node3D
 
-var concrete: StandardMaterial3D
-var dark_concrete: StandardMaterial3D
+var concrete: ShaderMaterial
+var dark_concrete: ShaderMaterial
+var tarmac_mat: ShaderMaterial
+var open_water_mat: ShaderMaterial
 var yellow: StandardMaterial3D
 var steel: StandardMaterial3D
 var galvanised: StandardMaterial3D
@@ -30,15 +32,28 @@ var frost: StandardMaterial3D
 var lamp: StandardMaterial3D
 var window_glow: StandardMaterial3D
 
+func _concrete_mat(tint: Color, rough: float, formwork_on: float, damp_on: float, grain: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/works_concrete.gdshader")
+	m.set_shader_parameter("base_tint", tint)
+	m.set_shader_parameter("base_roughness", rough)
+	m.set_shader_parameter("formwork", formwork_on)
+	m.set_shader_parameter("damp_band", damp_on)
+	m.set_shader_parameter("grain_scale", grain)
+	return m
+
 func _init(arena, parent: Node3D) -> void:
 	a = arena
 	root = parent
-	concrete = a.mat(Color("7d8785"),0.0,.92)
-	dark_concrete = a.mat(Color("566061"),0.0,.95)
+	concrete = _concrete_mat(Color("7d8785"), .92, 1.0, 1.0, 1.0)
+	dark_concrete = _concrete_mat(Color("566061"), .95, .75, .8, 1.15)
+	tarmac_mat = _concrete_mat(Color("525a5b"), .96, 0.0, 0.0, 1.85)
+	open_water_mat = ShaderMaterial.new()
+	open_water_mat.shader = load("res://shaders/works_water.gdshader")
 	yellow = a.mat(Color("e0b32a"),.25,.55)
 	steel = a.mat(Color("56707f"),.6,.45)
 	galvanised = a.mat(Color("a9b4b8"),.7,.4)
-	frost = a.mat(Color(.78,.9,.96,.84),0.0,.08)
+	frost = a.mat(Color(.82,.92,.97,.86),0.0,.16,.04)
 	frost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	lamp = a.mat(Color("ffbd6a"),0.0,.4,3.2)
 	window_glow = a.mat(Color("ffd58a"),0.0,.5,1.6)
@@ -100,24 +115,21 @@ func build(stones: Array) -> void:
 
 # The ground at wall-top height, with holes for the basin and its two neighbours, and a floor in each hole.
 func ground() -> void:
-	var tarmac: StandardMaterial3D = a.mat(Color("5f6869"),0.0,.96)
-	tarmac.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var h := WALL_OUTER
 	var lo := MIN_Y-h
 	var hi := MAX_Y+h
-	slab(-320,320,hi,300,WALL_TOP,3.0,tarmac)
-	slab(-320,320,-260,lo,WALL_TOP,3.0,tarmac)
-	slab(-320,-110,lo,hi,WALL_TOP,3.0,tarmac)
-	slab(-54,MIN_X-h,lo,hi,WALL_TOP,3.0,tarmac)
-	slab(MAX_X+h,54,lo,hi,WALL_TOP,3.0,tarmac)
-	slab(110,320,lo,hi,WALL_TOP,3.0,tarmac)
+	slab(-320,320,hi,300,WALL_TOP,3.0,tarmac_mat)
+	slab(-320,320,-260,lo,WALL_TOP,3.0,tarmac_mat)
+	slab(-320,-110,lo,hi,WALL_TOP,3.0,tarmac_mat)
+	slab(-54,MIN_X-h,lo,hi,WALL_TOP,3.0,tarmac_mat)
+	slab(MAX_X+h,54,lo,hi,WALL_TOP,3.0,tarmac_mat)
+	slab(110,320,lo,hi,WALL_TOP,3.0,tarmac_mat)
 	# The neighbouring basins: one frozen paler, one still open water, so the plant reads as running.
 	var pale: StandardMaterial3D = a.mat(Color("8fb3bd"),0.0,.14)
 	slab(-110,-54,lo,hi,.0,.3,pale)
-	var open_water: StandardMaterial3D = a.mat(Color("17303a"),.1,.03)
-	slab(54,110,lo,hi,.0,.3,open_water)
+	slab(54,110,lo,hi,.0,.3,open_water_mat)
 	# The rounded corners: the ground's rectangular hole is square, the wall is not.
-	var fill := tarmac
+	var fill := tarmac_mat
 	var centres := [Vector2(MAX_X-CORNER,MAX_Y-CORNER),Vector2(MIN_X+CORNER,MAX_Y-CORNER),Vector2(MIN_X+CORNER,MIN_Y+CORNER),Vector2(MAX_X-CORNER,MIN_Y+CORNER)]
 	var signs := [Vector2(1,1),Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1)]
 	var r := CORNER+WALL_OUTER
