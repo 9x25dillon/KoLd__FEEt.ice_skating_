@@ -211,7 +211,9 @@ void AIceRunGameMode::StartPlay()
 	FString Node = FPlatformMisc::GetEnvironmentVariable(TEXT("ICE_RUN_NODE"));
 	if (Node.IsEmpty())
 	{
-		Node = TEXT("node");
+		// A packaged build carries its own Node (tools/package.mjs), so a player needs nothing installed.
+		const FString Bundled = FPaths::Combine(Project, TEXT("node/bin/node"));
+		Node = FPaths::FileExists(Bundled) ? Bundled : TEXT("node");
 	}
 	FString SaveDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("IceRun")));
 	if (bSmoke || bMenuTest || ShotTimes.Num() > 0)
