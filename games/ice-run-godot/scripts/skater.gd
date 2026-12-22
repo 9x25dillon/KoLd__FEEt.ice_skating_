@@ -361,54 +361,54 @@ func _ready() -> void:
 	add_child(contact_shadow)
 	for i in 2:
 		var spray := CPUParticles3D.new()
-		# Powder, not chips: many small soft grains that thin out as they fly.
-		spray.amount = 110
-		spray.lifetime = .48
+		# Fine dense crystalline powder mist hugging low behind the blade edge (never large bokeh dots).
+		spray.amount = 340
+		spray.lifetime = .44
 		spray.emitting = false
 		spray.local_coords = false
-		spray.direction = Vector3(0,.4,1)
+		spray.direction = Vector3(0,.28,1)
 		spray.spread = 30
-		spray.gravity = Vector3(0,-4,0)
-		spray.initial_velocity_min = .5
-		spray.initial_velocity_max = 1.8
-		spray.scale_amount_min = .009
-		spray.scale_amount_max = .022
+		spray.gravity = Vector3(0,-3.8,0)
+		spray.initial_velocity_min = .60
+		spray.initial_velocity_max = 2.15
+		spray.scale_amount_min = .006
+		spray.scale_amount_max = .016
 		spray.color_ramp = fade_out()
-		spray.mesh = soft_grain(Color(.88,.93,.95,.85),.25)
+		spray.mesh = soft_grain(Color(.94,.97,1.0,.72),.12)
 		add_child(spray)
 		sprays.append(spray)
 	landing_burst = CPUParticles3D.new()
 	landing_burst.amount = LANDING_BURST_AMOUNT
-	landing_burst.lifetime = .55
+	landing_burst.lifetime = .52
 	landing_burst.one_shot = true
 	landing_burst.explosiveness = .92
 	landing_burst.emitting = false
 	landing_burst.local_coords = false
-	landing_burst.direction = Vector3(0,.45,0)
+	landing_burst.direction = Vector3(0,.42,0)
 	landing_burst.spread = 82.0
 	landing_burst.gravity = Vector3(0,-5.5,0)
 	landing_burst.initial_velocity_min = .65
-	landing_burst.initial_velocity_max = 2.4
-	landing_burst.scale_amount_min = .010
-	landing_burst.scale_amount_max = .024
+	landing_burst.initial_velocity_max = 2.40
+	landing_burst.scale_amount_min = .008
+	landing_burst.scale_amount_max = .020
 	landing_burst.color_ramp = fade_out()
-	landing_burst.mesh = soft_grain(Color(.91,.95,.97,.9),.25)
+	landing_burst.mesh = soft_grain(Color(.94,.97,1.0,.82),.14)
 	add_child(landing_burst)
 	sparkle_spray = CPUParticles3D.new()
-	sparkle_spray.amount = 48
-	sparkle_spray.lifetime = .44
+	sparkle_spray.amount = 140
+	sparkle_spray.lifetime = .40
 	sparkle_spray.emitting = false
 	sparkle_spray.local_coords = false
-	sparkle_spray.direction = Vector3(0,.38,1)
+	sparkle_spray.direction = Vector3(0,.30,1)
 	sparkle_spray.spread = 22.0
 	sparkle_spray.gravity = Vector3(0,-4.4,0)
-	sparkle_spray.initial_velocity_min = 1.2
-	sparkle_spray.initial_velocity_max = 3.4
-	sparkle_spray.scale_amount_min = .005
-	sparkle_spray.scale_amount_max = .016
-	# Glints: a bright pin-point with a soft halo, not a lit white cube.
+	sparkle_spray.initial_velocity_min = 1.25
+	sparkle_spray.initial_velocity_max = 3.45
+	sparkle_spray.scale_amount_min = .0035
+	sparkle_spray.scale_amount_max = .0095
+	# Fine crisp blue-white crystalline chips catching the arena lights behind the blade.
 	sparkle_spray.color_ramp = fade_out()
-	sparkle_spray.mesh = soft_grain(Color(.85,.94,1.0,1.0),.08,1.45)
+	sparkle_spray.mesh = soft_grain(Color(.90,.96,1.0,1.0),.10,1.25)
 	add_child(sparkle_spray)
 	# Cold-air breath mist drifting gently from the skater's face when exerted in the chilled arena.
 	breath_vapor = CPUParticles3D.new()
@@ -461,14 +461,15 @@ func _ready() -> void:
 	mist_mesh.material = mist_mat
 	breath_vapor.mesh = mist_mesh
 	add_child(breath_vapor)
-	# Soft warm-champagne hero rim/kick light separating hair, shoulders & pleats from dark stands.
+	# Soft warm-champagne hero rim/kick light separating hair, shoulders & pleats from dark stands
+	# without blowing out the crown or creating plastic arm highlights.
 	hero_rim = OmniLight3D.new()
-	hero_rim.position = Vector3(0,2.05,1.15)
-	hero_rim.omni_range = 4.4
+	hero_rim.position = Vector3(.35,2.35,1.95)
+	hero_rim.omni_range = 4.8
 	hero_rim.omni_attenuation = 1.6
-	hero_rim.light_color = Color("fff0da")
-	hero_rim.light_energy = 1.35
-	hero_rim.light_specular = 1.3
+	hero_rim.light_color = Color("fff0dc")
+	hero_rim.light_energy = .55
+	hero_rim.light_specular = .42
 	hero_rim.shadow_enabled = false
 	add_child(hero_rim)
 
@@ -752,13 +753,113 @@ func _hidden_cover() -> StandardMaterial3D:
 		_hidden_cover_material.albedo_color = Color(1,1,1,0)
 	return _hidden_cover_material
 
+static var _boot_grain_normal: ImageTexture
+static var _heel_grain_normal: ImageTexture
+static var _heel_stack_albedo: ImageTexture
+
+static func _hash2i(x: int, y: int) -> float:
+	var n := (x * 374761393 + y * 668265263) & 0x7fffffff
+	n = (n ^ (n >> 13)) * 1274126177
+	n = n ^ (n >> 16)
+	return float(n & 0xffff) / 65535.0
+
+static func _get_boot_grain_normal() -> ImageTexture:
+	if _boot_grain_normal != null:
+		return _boot_grain_normal
+	var size := 64
+	var heights := PackedFloat32Array()
+	heights.resize(size * size)
+	for y in size:
+		for x in size:
+			# Fine pebbled figure-skate leather texture, deterministic and seamlessly tiling.
+			var fine := _hash2i(x, y) * .60 + _hash2i((x + 1) % size, y) * .20 + _hash2i(x, (y + 1) % size) * .20
+			var grain := _hash2i(x >> 1, y >> 1) * .35 + fine * .65
+			heights[y * size + x] = grain
+	var bytes := PackedByteArray()
+	bytes.resize(size * size * 3)
+	for y in size:
+		for x in size:
+			var dx := heights[y * size + ((x + 1) % size)] - heights[y * size + ((x + size - 1) % size)]
+			var dy := heights[((y + 1) % size) * size + x] - heights[((y + size - 1) % size) * size + x]
+			var idx := (y * size + x) * 3
+			bytes[idx] = clampi(int(round(128.0 - dx * 52.0)), 0, 255)
+			bytes[idx + 1] = clampi(int(round(128.0 - dy * 52.0)), 0, 255)
+			bytes[idx + 2] = 248
+	var img := Image.create_from_data(size, size, false, Image.FORMAT_RGB8, bytes)
+	_boot_grain_normal = ImageTexture.create_from_image(img)
+	return _boot_grain_normal
+
+static func _get_heel_textures() -> Array:
+	if _heel_grain_normal != null and _heel_stack_albedo != null:
+		return [_heel_stack_albedo, _heel_grain_normal]
+	var w := 16
+	var h := 64
+	var a_bytes := PackedByteArray()
+	var n_bytes := PackedByteArray()
+	a_bytes.resize(w * h * 3)
+	n_bytes.resize(w * h * 3)
+	for y in h:
+		# Distinct stacked leather sole/heel laminations visible in close-up skate photos.
+		var layer := .5 + .5 * sin(float(y) * 1.15)
+		var dark := .82 + .26 * layer
+		var slope := cos(float(y) * 1.15)
+		for x in w:
+			var jitter := (_hash2i(x, y) - .5) * .06
+			var idx := (y * w + x) * 3
+			a_bytes[idx] = clampi(int(round(112.0 * (dark + jitter))), 0, 255)
+			a_bytes[idx + 1] = clampi(int(round(81.0 * (dark + jitter))), 0, 255)
+			a_bytes[idx + 2] = clampi(int(round(59.0 * (dark + jitter))), 0, 255)
+			n_bytes[idx] = 128
+			n_bytes[idx + 1] = clampi(int(round(128.0 - slope * 48.0)), 0, 255)
+			n_bytes[idx + 2] = 246
+	_heel_stack_albedo = ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGB8, a_bytes))
+	_heel_grain_normal = ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RGB8, n_bytes))
+	return [_heel_stack_albedo, _heel_grain_normal]
+
+func _apply_boot_leather(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
+	var boot := base.duplicate() as BaseMaterial3D
+	boot.albedo_color = Color("ede8df")
+	boot.roughness = .48
+	boot.metallic = 0.0
+	boot.metallic_specular = .32
+	boot.clearcoat_enabled = true
+	boot.clearcoat = .14
+	boot.clearcoat_roughness = .40
+	boot.normal_enabled = true
+	boot.normal_texture = _get_boot_grain_normal()
+	boot.normal_scale = .42
+	boot.uv1_scale = Vector3(6.0, 6.0, 6.0)
+	node.set_surface_override_material(surface, boot)
+
+func _apply_boot_heel(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
+	var heel_tex := _get_heel_textures()
+	var heel := base.duplicate() as BaseMaterial3D
+	heel.albedo_color = Color.WHITE
+	heel.albedo_texture = heel_tex[0]
+	heel.roughness = .58
+	heel.metallic = 0.0
+	heel.metallic_specular = .24
+	heel.normal_enabled = true
+	heel.normal_texture = heel_tex[1]
+	heel.normal_scale = .55
+	node.set_surface_override_material(surface, heel)
+
+func _apply_boot_laces(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
+	var laces := base.duplicate() as BaseMaterial3D
+	laces.albedo_color = Color("f2efe9")
+	laces.roughness = .88
+	laces.metallic = 0.0
+	laces.metallic_specular = .12
+	node.set_surface_override_material(surface, laces)
+
 func _apply_blade_steel(node: MeshInstance3D, surface: int, base: BaseMaterial3D) -> void:
 	var steel := base.duplicate() as BaseMaterial3D
-	steel.metallic = .94
-	steel.roughness = .11
+	steel.albedo_color = Color("cfd6de")
+	steel.metallic = .96
+	steel.roughness = .08
 	steel.clearcoat_enabled = true
-	steel.clearcoat = .9
-	steel.clearcoat_roughness = .04
+	steel.clearcoat = .95
+	steel.clearcoat_roughness = .03
 	node.set_surface_override_material(surface, steel)
 
 # Returns how many surfaces now wear the costume, for the smoke test.
@@ -782,6 +883,12 @@ func recolour(node: Node) -> int:
 				if bool(want.native):
 					if part == "blade" and base:
 						_apply_blade_steel(node, i, base)
+					elif part == "boot" and base:
+						_apply_boot_leather(node, i, base)
+					elif part == "heel" and base:
+						_apply_boot_heel(node, i, base)
+					elif part == "laces" and base:
+						_apply_boot_laces(node, i, base)
 					else:
 						node.set_surface_override_material(i, null)
 				else:
@@ -789,6 +896,11 @@ func recolour(node: Node) -> int:
 					shod.albedo_color = Color.html(str(want.hex))
 					shod.roughness = float(want.roughness)
 					shod.metallic = float(want.metallic)
+					if part == "boot":
+						shod.normal_enabled = true
+						shod.normal_texture = _get_boot_grain_normal()
+						shod.normal_scale = .36
+						shod.uv1_scale = Vector3(6.0, 6.0, 6.0)
 					if float(want.clearcoat) > 0.0:
 						shod.clearcoat_enabled = true
 						shod.clearcoat = float(want.clearcoat)
@@ -797,6 +909,15 @@ func recolour(node: Node) -> int:
 				continue
 			if part == "blade" and base:
 				_apply_blade_steel(node, i, base)
+				continue
+			if part == "boot" and base:
+				_apply_boot_leather(node, i, base)
+				continue
+			if part == "heel" and base:
+				_apply_boot_heel(node, i, base)
+				continue
+			if part == "laces" and base:
+				_apply_boot_laces(node, i, base)
 				continue
 			# Tights over the boot (build_athlete.py), worn on the model's own white boot. A boot
 			# colour from the skates menu takes them off so the colour shows; an atelier design
@@ -848,9 +969,9 @@ func recolour(node: Node) -> int:
 					var is_skin := base.resource_name == "Warm porcelain"
 					painted.subsurf_scatter_enabled = is_skin
 					painted.subsurf_scatter_skin_mode = is_skin
-					painted.subsurf_scatter_strength = .16 if is_skin else 0.0
-					painted.roughness = .46 if is_skin else .64
-					painted.metallic_specular = .4 if is_skin else .28
+					painted.subsurf_scatter_strength = .24 if is_skin else 0.0
+					painted.roughness = .54 if is_skin else .72
+					painted.metallic_specular = .28 if is_skin else .18
 				node.set_surface_override_material(i,painted)
 				if slot != "": count += 1
 				continue
@@ -1635,16 +1756,16 @@ func _process(dt: float) -> void:
 			loose_up = Vector3.UP
 		aim_foot("Foot"+suffix,ankle,loose_toe,loose_up)
 		sprays[i].position = ankle-Vector3(0,.08,0)
-		var slip_spray := float(blade.latSlipAccel)>.3 and absf(float(blade.longSpeed))>1.0
-		var carve_spray := not bool(state.fallen) and absf(float(state.get("lean",0.0)))>.42 and absf(float(blade.longSpeed))>3.2 and float(blade.normalLoad)>BODY_WEIGHT*.45
+		var slip_spray := float(blade.latSlipAccel)>.24 and absf(float(blade.longSpeed))>.9
+		var carve_spray := not bool(state.fallen) and absf(float(state.get("lean",0.0)))>.26 and absf(float(blade.longSpeed))>2.4 and float(blade.normalLoad)>BODY_WEIGHT*.35
 		sprays[i].emitting = effects_active and on_ice and (slip_spray or carve_spray)
-		# Harder the blade is loaded, harder it throws the snow; deep clean carves shave a tighter mist.
+		# Harder the blade is loaded, harder it throws the frost plume; deep carves shave a crisp low fan.
 		if slip_spray:
-			sprays[i].spread = 32.0
-			sprays[i].initial_velocity_max = 1.0+1.6*clampf(float(blade.normalLoad)/BODY_WEIGHT,0,1.5)
+			sprays[i].spread = 34.0
+			sprays[i].initial_velocity_max = 1.25+1.85*clampf(float(blade.normalLoad)/BODY_WEIGHT,0,1.5)
 		elif carve_spray:
-			sprays[i].spread = 18.0
-			sprays[i].initial_velocity_max = .75+.7*clampf(absf(float(blade.longSpeed))/8.0,0,1.2)
+			sprays[i].spread = 20.0
+			sprays[i].initial_velocity_max = .9+.9*clampf(absf(float(blade.longSpeed))/8.0,0,1.2)
 		var shoulder := neck+shoulder_tilt*Vector3(side*shoulder_rest.x,-shoulder_rest.y,0).rotated(Vector3.UP,upper_turn)
 		var spread := .45 if not air else clampf(float(state.jump.inertia)/6,.12,.45)
 		if spinning:
