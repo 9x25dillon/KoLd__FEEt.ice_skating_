@@ -54,6 +54,12 @@ jobs:
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/ice-lab.tap"
           test/*.test.ts
+      # No test outcome may depend on the platform's libm (owner rule, 2026-12-22):
+      # the suite again with every libm result shifted one ulp, up then down,
+      # against the recorded debt in test/libm-debt.json. Once, on Node 26.
+      - name: libm guard
+        if: matrix.node == 26
+        run: node libm-guard.mjs
       - run: node app/build.mjs
       - run: node replay/verify.ts test/fixtures/replay-v1.json
       - name: Verify the Godot engine bridge
