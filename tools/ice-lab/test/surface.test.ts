@@ -152,9 +152,9 @@ test("a balanced carve on a banked turn matches the curved-bank analytic conditi
   }
 });
 
-test("replays from before surface gravity (/39) and before curved ice (/40) are refused by name", () => {
-  assert.equal(REPLAY_SOLVER, "ice-lab-f64/41");
-  for (const solver of ["ice-lab-f64/39", "ice-lab-f64/40"]) {
+test("replays from before surface gravity (/39), curved ice (/40) and the contact-loss fix (/41) are refused by name", () => {
+  assert.equal(REPLAY_SOLVER, "ice-lab-f64/42");
+  for (const solver of ["ice-lab-f64/39", "ice-lab-f64/40", "ice-lab-f64/41"]) {
     const old = JSON.parse(FIXTURE); old.solver = solver;
     assert.throws(() => parseReplay(JSON.stringify(old)), /solver version does not match/, solver);
     const ghost = JSON.parse(JSON.stringify(makeRaceGhost(parseReplay(FIXTURE), "act1-test", false)));

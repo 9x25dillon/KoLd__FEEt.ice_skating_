@@ -329,10 +329,15 @@ export const REPLAY_SCHEMA = "edgework-replay/1";
 //       SkaterState optional bodyCarveNeed, present only over a surface. No
 //       surface (every figure mode, the fixture): arithmetic unchanged,
 //       fixture rebased, every digest unchanged; /39 and /40 clips refused.
-//       Amended before merge (owner review closure C2, no clip recorded at
-//       /41 over a surface yet): the tick contact is lost carries no load, so
-//       no blade bites, holds or scrubs on it.
-export const REPLAY_SOLVER = "ice-lab-f64/41";
+//   /42 2026-12-21: owner review closure C2: the tick contact is lost over
+//       curved ice carries no load, so no blade bites, holds or scrubs on
+//       it; gravity's in-plane pull alone moves the body. (First made as an
+//       amendment inside /41; the owner ruled two behaviours under one tag
+//       unacceptable, so it is its own tag.) Closure C3 (one let-go radius
+//       function) changed no bit. No surface, or no contact loss: arithmetic
+//       unchanged, fixture rebased, every digest unchanged; /39, /40 and /41
+//       clips refused.
+export const REPLAY_SOLVER = "ice-lab-f64/42";
 export const MAX_REPLAY_TICKS = SIM_HZ * 300;
 export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
 
