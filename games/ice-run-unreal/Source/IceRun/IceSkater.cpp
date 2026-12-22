@@ -2237,10 +2237,14 @@ int32 AIceSkater::ForeignMaterials() const
 		}
 		// These generated presentation materials intentionally do not inherit the imported glTF
 		// instance, but they are still the model's own costume surfaces, not a leaked prior model.
+		const FString SlotName = Own[I].MaterialSlotName.ToString().Replace(TEXT("_"), TEXT(" ")).ToLower();
+		const bool bHeelSlot = SlotName == TEXT("stacked leather heel")
+			|| SlotName == TEXT("stacked leather heel l")
+			|| SlotName == TEXT("stacked leather heel r");
 		if (Worn == GeneratedMaterial(TEXT("M_Chiffon"))
 			|| Worn == GeneratedMaterial(TEXT("M_Fabric"))
 			|| Worn == GeneratedMaterial(TEXT("M_Sheer"))
-			|| Worn == GeneratedMaterial(TEXT("M_Heel"))
+			|| (Worn == GeneratedMaterial(TEXT("M_Heel")) && bHeelSlot)
 			|| Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
 		{
 			continue;
