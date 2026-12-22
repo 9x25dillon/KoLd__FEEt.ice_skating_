@@ -84,6 +84,21 @@ body[data-tutorial=true] #lesson-progress{font-size:11px;letter-spacing:1px}
 body.hud-hidden header,body.hud-hidden .stats,body.hud-hidden .actions,body.hud-hidden #movement,body.hud-hidden #coach,body.hud-hidden footer,body.hud-hidden #knee,body.hud-hidden #hint{display:none}
 .controller-dock{display:none}.using-controller .keyboard-dock{display:none}.using-controller .controller-dock{display:flex}.using-controller .keyboard-subkeys{display:none}
 #controller-status{font-size:12px;line-height:1.6;color:#b7eadb;margin:16px 0}.pad-menu-hint{color:#c8b5ec;font-size:11px}.using-controller button:focus,.using-controller a:focus,.using-controller select:focus,.using-controller input:focus{outline:3px solid #ffd686;outline-offset:4px}
+/* Figure-eight drill: a cool, luminous coaching layer inspired by blade marks on ice. */
+body[data-carve=true] .stats{border-top-color:#8fe7ff;background:linear-gradient(135deg,#132e49f5,#241c48f3);box-shadow:0 14px 34px #101c3b45,inset 0 1px #ffffff22}
+body[data-carve=true] .stats .hot{color:#bff4ff}
+body[data-carve=true] #coach{border-top-color:#8fe7ff;background:linear-gradient(145deg,#f7fdffff,#e6e9f8f2);box-shadow:0 16px 42px #253a6138}
+body[data-carve=true] #coach .eyebrow{color:#487ba1}
+body[data-carve=true] #coach h2{color:#202a49;letter-spacing:-.045em}
+body[data-carve=true] #lesson-progress{color:#6b5bb0;font-weight:800;letter-spacing:.08em}
+body[data-carve=true] #movement{border-left-color:#8fe7ff;background:linear-gradient(135deg,#142d47f2,#221d48ed)}
+body[data-carve=true] #move{color:#c9f5ff}
+body[data-carve=true] #edge-label{color:#d7caff;font-weight:700}
+body[data-carve=true] #edge-fill{background:linear-gradient(90deg,#6bd6ff,#c8b2ff);box-shadow:0 0 10px #8fe7ff99}
+body[data-carve=true] #hint{color:#d8e8ff;text-shadow:0 2px 10px #10213f}
+body[data-carve=true] #overlay .card:before{content:"CARVING FEEL";color:#d7f7ff;border-left-color:#8fe7ff}
+body[data-carve=true] #overlay .card #start{background:linear-gradient(115deg,#d8f7ff,#d8caff);color:#172443}
+body[data-carve=true] .dock{background:linear-gradient(135deg,#173451f2,#251e49ed)}
 /* Career results card (PR #174): the official result after a career program. */
 #results[hidden]{display:none}#results{margin:22px 0 8px;padding:18px 0 0;border-top:1px solid #d8caff55}.results-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.results-heading .eyebrow{color:#d9b7ff}.results-medal{padding:5px 9px;border:1px solid #e6cfff66;border-radius:999px;color:#f4dcff;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.results-title{margin:9px 0 2px;font-size:22px;font-style:italic}.results-score{display:flex;align-items:baseline;gap:8px;margin:3px 0 4px}.results-score strong{font-size:42px;line-height:1;font-variant-numeric:tabular-nums;color:#f0ddff}.results-score span{font-size:10px;color:#b8c8dc;letter-spacing:.13em;text-transform:uppercase}.results-best{margin:0 0 12px;color:#e9ccff;font-size:10px;font-weight:800;letter-spacing:.14em}.results-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;margin:0;padding:0;list-style:none;color:#d5deed;font-size:11px}.results-breakdown li{padding:6px 0;border-bottom:1px solid #ffffff16;font-variant-numeric:tabular-nums}.results-judges{margin:14px 0 0;padding-top:12px;border-top:1px solid #ffffff16}.results-judges h3{margin:0 0 5px;color:#d9c8f4;font-size:10px;letter-spacing:.14em;text-transform:uppercase}.results-judges-list{display:grid;gap:4px;margin:0;padding:0;list-style:none;color:#bdcadd;font-size:10px;line-height:1.45}.results-judges-list li{font-variant-numeric:tabular-nums}.results-next{margin:12px 0;color:#bfcede;font-size:12px;line-height:1.45}.results-actions{display:flex;flex-wrap:wrap;gap:8px}.results-next-action{background:linear-gradient(115deg,#e1ccff,#c8d8ff);color:#24203a;padding:10px 14px;font-size:11px}.results-career{padding:9px 14px;font-size:11px!important}
 </style>
