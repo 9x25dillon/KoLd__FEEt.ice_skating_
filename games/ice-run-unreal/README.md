@@ -133,7 +133,7 @@ the ice. A plain glide or the Explorer brake hardly slips, so it throws little.
 The career saves to `games/ice-run-unreal/Saved/IceRun/career-v1.json`, apart from the Godot
 game's save: the two builds do not share a career yet.
 
-## Package (Linux)
+## Package (Linux, and Windows on a Windows machine)
 
 A package a player unzips and plays, with nothing installed:
 
@@ -153,6 +153,20 @@ the staged engine exactly as the game does and skates two ticks, and writes `REA
 `package-manifest.json` (hashes of the Node, the bridge and the solver).
 
 `--engine-only=<dir>` does only the engine part, into `<dir>/IceRun`, without Unreal (the tests use it).
+
+On Windows the same command packages Win64 (`RunUAT.bat`, `-platform=Win64`; set `UE_ROOT` if the engine
+is not in `C:/Program Files/Epic Games/UE_5.8`) and carries nodejs.org's `node-v26.15.0-win-x64.zip`'s
+`node.exe` (also pinned) as `IceRun/node/node.exe`. The game starts it through
+`Source/IceRun/IceProcessWin.cpp`: `CreateProcessW` with the engine's stdin, stdout and stderr on pipes,
+only those three handles inherited, no console window, reads that peek first, a 1 MiB stdin pipe, and quit,
+wait, terminate on the way out, as `posix_spawn` and `waitpid` do on Linux.
+
+That Windows code is checked from Linux: `node games/ice-run-unreal/tools/win-bridge-check/run.mjs` builds
+`check.cpp` with the game's own `IceProcessWin.cpp` into a Windows program (`winegcc`), fetches the pinned
+`node.exe`, and runs it under Wine against the real bridge: argument quoting against `CommandLineToArgvW`,
+start, `hello`, a free skate, two ticks, a quit that exits and closes the pipe, stderr kept apart, a stuck
+engine stopped, a missing Node reported. Once it has run (it sets up `Intermediate/WinePrefix`),
+`tests/windows-bridge.test.mjs` runs it too.
 The game reads `Content/Generated/{skaters,crowd,music}.json` as files, so `DefaultGame.ini` stages
 `Generated` in the pak.
 
@@ -216,5 +230,5 @@ Godot's body frame so it reads against `skater.gd`; the one conversion to Unreal
 frame is `IceSimSpace::FromBody`. A turn about an axis changes sense across that conversion,
 which is why the spine and head twists are negated there.
 
-Not yet here: a Windows package (the bridge is started with `posix_spawn`, Linux only). The venue is
-plain next to the Godot Northlight arena.
+Not yet here: a Windows package built and played on Windows (the bridge runs there, checked under
+Wine; Unreal builds Win64 only on Windows). The venue is plain next to the Godot Northlight arena.

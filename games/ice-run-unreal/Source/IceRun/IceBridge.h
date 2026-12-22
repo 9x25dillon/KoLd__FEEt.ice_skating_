@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "IceProcessWin.h"
 
 /**
  * The Ice Lab engine, out of process: games/ice-run-godot/bridge/host.mjs,
@@ -12,6 +13,9 @@
  * Never blocks the game thread: requests queue and flush as the pipe takes
  * them, and Poll() drains whatever replies have arrived. The engine's stderr
  * is kept apart from its replies, for failure messages.
+ *
+ * Linux: posix_spawn and non-blocking pipes. Windows: IceProcessWin (CreateProcessW,
+ * peeked pipes), checked against the official node.exe by tools/win-bridge-check.
  */
 class FIceBridge
 {
@@ -56,9 +60,13 @@ private:
 	void CloseAll();
 
 	int32 Pid = -1;
+#if PLATFORM_WINDOWS
+	FIceWinProcess Win;
+#else
 	int InFd = -1;
 	int OutFd = -1;
 	int ErrFd = -1;
+#endif
 	TArray<uint8> Outgoing;
 	TArray<uint8> Incoming;
 	TArray<uint8> Errors;

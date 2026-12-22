@@ -212,7 +212,11 @@ void AIceRunGameMode::StartPlay()
 	if (Node.IsEmpty())
 	{
 		// A packaged build carries its own Node (tools/package.mjs), so a player needs nothing installed.
+#if PLATFORM_WINDOWS
+		const FString Bundled = FPaths::Combine(Project, TEXT("node/node.exe"));
+#else
 		const FString Bundled = FPaths::Combine(Project, TEXT("node/bin/node"));
+#endif
 		Node = FPaths::FileExists(Bundled) ? Bundled : TEXT("node");
 	}
 	FString SaveDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("IceRun")));
