@@ -258,33 +258,43 @@ export class SkateScene {
       CARVE_CENTRES.forEach((c, i) => {
         const active = !carve.done && i === carve.lobe;
         const dir = i === 0 ? 1 : -1;
-        const accent = i === 0 ? "#77d9ff" : "#c6a6ff";
+        const accent = i === 0 ? "#4fd0ff" : "#b38cff";
         const glow = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, CARVE_RADIUS * 1.35);
         glow.addColorStop(0, active ? "#77d9ff22" : "#77d9ff0d");
         glow.addColorStop(1, "#77d9ff00");
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS * 1.35, 0, Math.PI * 2); ctx.fill();
 
+        // Every mark draws twice, a navy under-stroke then its colour, so it reads on the pale ice (owner, 2026-12-21).
+        const halo = active ? "#0b1f36cc" : "#0b1f3666";
+        const twice = (width: number, colour: string) => {
+          ctx.strokeStyle = halo; ctx.lineWidth = width * 2.1; ctx.stroke();
+          ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke();
+        };
         ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS, 0, Math.PI * 2);
-        ctx.strokeStyle = active ? accent : (i === 0 ? "#77d9ff88" : "#c6a6ff88"); ctx.lineWidth = active ? .16 : .08;
-        ctx.setLineDash(active ? [] : [.24, .22]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.setLineDash(active ? [] : [.24, .22]);
+        twice(active ? .17 : .09, active ? accent : (i === 0 ? "#2a86b8dd" : "#7d5cc7dd")); ctx.setLineDash([]);
 
         const arcStart = dir > 0 ? -.9 : Math.PI + .9;
         const arcEnd = arcStart + dir * 1.35;
-        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS + .38, arcStart, arcEnd, dir < 0);
-        ctx.strokeStyle = active ? (i === 0 ? "#bdf2ff" : "#eadbff") : (i === 0 ? "#77d9ff99" : "#c6a6ff99"); ctx.lineWidth = .11; ctx.stroke();
         const tx = c.x + Math.cos(arcEnd) * (CARVE_RADIUS + .38);
         const ty = c.y + Math.sin(arcEnd) * (CARVE_RADIUS + .38);
         const tangent = arcEnd + (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-        ctx.beginPath(); ctx.moveTo(tx, ty);
+        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS + .38, arcStart, arcEnd, dir < 0);
+        ctx.moveTo(tx, ty);
         ctx.lineTo(tx - Math.cos(tangent - .55) * .42, ty - Math.sin(tangent - .55) * .42);
         ctx.moveTo(tx, ty);
         ctx.lineTo(tx - Math.cos(tangent + .55) * .42, ty - Math.sin(tangent + .55) * .42);
-        ctx.stroke();
+        twice(.11, active ? (i === 0 ? "#bdf2ff" : "#eadbff") : (i === 0 ? "#2a86b8dd" : "#7d5cc7dd"));
 
-        ctx.save(); ctx.translate(c.x, c.y - CARVE_RADIUS - .72); ctx.scale(1, -1);
-        ctx.font = "700 .72px system-ui"; ctx.textAlign = "center";
-        ctx.fillStyle = active ? "#f5fbff" : (i === 0 ? "#77d9ffcc" : "#c6a6ffcc");
-        ctx.fillText(i === 0 ? "LFO  ·  left outside" : "RFO  ·  right outside", 0, 0);
+        // The label sits beside its lobe, 2.5 m toward the crossing: outside the arrows, and clear of the key dock
+        // and the hint line below the rink in rink view.
+        ctx.save(); ctx.translate(c.x - CARVE_RADIUS - 1.1, c.y + (i === 0 ? 2.5 : -2.5)); ctx.scale(1, -1);
+        ctx.font = "700 .72px system-ui"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+        ctx.strokeStyle = halo; ctx.lineWidth = .2;
+        const label = i === 0 ? "LFO  ·  left outside" : "RFO  ·  right outside";
+        ctx.strokeText(label, 0, 0);
+        ctx.fillStyle = active ? "#f5fbff" : (i === 0 ? "#d9f4ff" : "#ece2ff");
+        ctx.fillText(label, 0, 0);
         ctx.restore();
       });
       if (!carve.done) {
