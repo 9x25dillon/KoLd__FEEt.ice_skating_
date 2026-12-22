@@ -365,7 +365,20 @@ stateDiagram-v2
 - **Rest on a slope** (owner condition on D2b approximation 3): from exact rest on the `5°` and `7°` fall line with no input the skater never moves (`0.00 m/s` at `3 s`). One explicit push launches her: `1.53` / `3.03 m/s` at `1` / `3 s` on `5°`, and `1.85` / `3.99` on `7°` (`0.75` and `1.07 m/s²` from `1–3 s`, against `g sin θ` of `0.855` and `1.195` before friction and drag). The start does not rely on passive slide, provided it begins with a push. Across a `7.4°` bank, one push moves `1.87 m` and slows to `0.50 m/s` by `3 s`.
 - **Consequence for D1 (owner's call):** Act I starts from rest, and the racer has no steering until about `4 m/s`, which is about `3 s` and `5–7 m` after a push on Act I's `5–7°`. Turns drawn before that point have no measured way to be skated.
 
-### 6.10 · D1 Act I v1, Generated (2026-12-21; awaiting the owner's lock)
+### 6.10 · D1 Act I v1, Generated (2026-12-21) — NOT LOCKED, QUARANTINED (2026-12-22)
+> **Quarantined.** The owner did not lock v1 (owner response, 2026-12-22). PR #261 merged it to `main` unlocked; it stays there byte for byte as evidence. `tools/ice-lab/game/serac-tracks.ts` lists it as `locked: false`, `status: "quarantined"`, and race mode (`raceTrack()`) refuses it. **Why it wasn't locked:**
+> - turn 0 sits on the boundary (`17.0 m`, `5.03 m/s` against the `5 m/s` floor);
+> - the entry speeds are straight-line upper bounds;
+> - gate (d)'s `24.33 m` carve limit has no provenance (the validated `48°` limit is about `29.6 m`);
+> - turn 0 at `30.00 m` has no geometry margin;
+> - gate (b) was checked at the cap only.
+>
+> **Hash correction:** the sha256 below (`b7c8f9d3…`) was printed before the `tilt` → `lean` rename. The committed JSON (without its trailing newline) hashes to `ed6450b48fe6e8ce…`, and the file's bytes to `1b62aa81c8ce6ccd…`.
+>
+> **Platform:** those bytes came from CachyOS's Node, whose `Math` rounds differently from the official build. Official Node 26.15.0 generates `8359a435f521dff5…` from the same seed. v1 does not regenerate on the reference platform; Act I v2 uses the sim's own math (`sim/math.ts`).
+>
+> Superseded by Act I v2 (§6.11, when it exists).
+
 - **Generator** (`tools/ice-lab/game/serac-act1.ts`, CLI `bench/serac-act1.ts`, output `game/tracks/serac-act1-v1.json`, schema `serac-track/1`, generator `serac-act1-gen/1`, **seed `1`**, sha256 `b7c8f9d3d3497761…`): deterministic (mulberry32 from the recorded seed; the speed profiles are the deterministic sim). It works inside the locked envelope only: horizontal radii `30–43 m`, banks `0–10°`, a straight launch, feasibility at the local speed, the D2b implicit bank, and in-plane curvature `κ cos β` in the LUT.
 - **Speed profile, measured** (straight, Act I's `5° → 7°` fall line, race params, from rest with one push; Simulation and Explorer agree to `0.01 m/s`): gliding `5.0 m/s` at `17 m`, `10.2` at `100 m`, `13.0` at `250 m`; pumping (a push every `0.6 s` under the cap) `16.3 m/s` at `250 m`. These are straight-line runs, so a turning run is slower. The launch point is the later of `10 m` and the slowest glide's `5 m/s`: **`17 m`**.
 - **Spline, measured per the owner's rule:** Catmull-Rom through control points every `3 m` misses the `0.5%` radius rule badly (worst: line-and-arc turns `39,728%`, clothoid turns `21.7%`). It is only C1, so its curvature jumps at every knot; the sawtooth is `±30–40%` wherever the curvature changes. **So the centreline is the clothoid blend** (straight, spiral in, arc, spiral out; spirals `min(8 m, half the turn)`), given exactly, and the LUT is sampled from it with exact curvature, never re-splined. The LUT format is unchanged.

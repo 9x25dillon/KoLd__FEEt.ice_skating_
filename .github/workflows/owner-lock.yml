@@ -1,0 +1,49 @@
+name: Owner lock
+
+# The owner's merge gate for shared contracts (containment, 2026-12-22; see
+# docs/owner-lock.md). A pull request to main that touches the solver
+# contract, the replay fixtures, the race-track registry or any race track
+# fails this check until it carries the `owner-lock` label, and the owner
+# alone applies that label. Agents never do: every agent on this machine acts
+# through the owner's GitHub account, so the label is a record of the owner's
+# decision, not a permission GitHub can tell apart.
+#
+# This job reads only git metadata and the PR's labels; it runs no code from
+# the pull request.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  owner-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Protected paths need the owner-lock label
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -eu
+          changed=$(git diff --name-only "$BASE" "$HEAD")
+          protected=$(printf '%s\n' "$changed" | grep -E '^tools/ice-lab/(sim/|game/tracks/|game/serac-tracks\.ts$|test/fixtures/)' || true)
+          if [ -z "$protected" ]; then
+            echo "No protected path changed."
+            exit 0
+          fi
+          echo "Protected paths changed:"
+          printf '  %s\n' $protected
+          if printf '%s' "$LABELS" | grep -q '"owner-lock"'; then
+            echo "owner-lock label present: the owner approved this change."
+            exit 0
+          fi
+          echo "::error::This PR changes the solver contract, replay fixtures or race tracks. It needs the owner's 'owner-lock' label (docs/owner-lock.md)."
+          exit 1

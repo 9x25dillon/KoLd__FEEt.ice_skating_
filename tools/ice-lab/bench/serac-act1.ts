@@ -1,7 +1,10 @@
 // tools/ice-lab/bench/serac-act1.ts — generate Act I v1 and audit it (D1).
 //
 //   node bench/serac-act1.ts            print the turn list and the audits
-//   node bench/serac-act1.ts --write    also write game/tracks/serac-act1-v1.json
+//
+// --write is withdrawn (containment, 2026-12-22): game/tracks/serac-act1-v1.json
+// is quarantined evidence, listed with its hash in game/serac-tracks.ts, and
+// nothing rewrites it.
 //
 // The seed is recorded in the output and below; the same seed gives the same
 // bytes (the speed profile is the deterministic sim). The audits:
@@ -15,7 +18,6 @@
 //             the bank built.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACT1, generateAct1 } from "../game/serac-act1.ts";
@@ -49,7 +51,7 @@ export function act1Audit() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { gen, track, json, digest, problems, gateD } = act1Audit();
+  const { gen, track, digest, problems, gateD } = act1Audit();
   const f = (x: number, d = 1) => x.toFixed(d);
   console.log(`Act I ${track.version}: seed ${track.seed}, ${track.generator}, sha256 ${digest.slice(0, 16)}…, ${track.lut.length} LUT samples`);
   console.log(`launch point ${track.launchAt} m (≥ 10 m and the slowest glide ≥ 5 m/s); ${track.turns.length} turns; spirals ≤ ${track.params.spiral} m`);
@@ -63,9 +65,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const last = track.lut[track.lut.length - 1];
   console.log(`end: s ${f(last.s, 2)} m, drop ${f(-last.z, 2)} m, lateral ${f(last.y, 2)} m, heading ${f(Math.atan2(last.hy, last.hx) * 180 / Math.PI, 2)}°`);
   if (process.argv.includes("--write")) {
-    mkdirSync(dirname(ACT1_FILE), { recursive: true });
-    writeFileSync(ACT1_FILE, json + "\n");
-    console.log(`wrote ${ACT1_FILE}`);
+    console.error(`refused: ${ACT1_FILE} is quarantined evidence (game/serac-tracks.ts); v1 is never rewritten`);
+    process.exitCode = 2;
   }
   void gen;
 }
