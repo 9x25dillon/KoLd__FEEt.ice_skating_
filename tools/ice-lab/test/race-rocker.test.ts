@@ -31,10 +31,11 @@ import { NEUTRAL_INPUT, FALL, REGIME } from "../sim/types.ts";
 import type { SkatingInput } from "../sim/types.ts";
 import { effectiveRocker, skidOnsetSpeed } from "../sim/blade.ts";
 import type { Vec2 } from "../sim/math.ts";
+import { RACE_ROCKER } from "../game/serac.ts";
 
 const DEG = Math.PI / 180;
-/** The race rocker D0 fixed: 22 m, the D1 anchor (48 deg balances near 18 m/s). */
-const RACE_RHO = 22;
+/** The race rocker D0 fixed, as game/serac.ts ships it: 22 m, the D1 anchor (48 deg balances near 18 m/s). */
+const RACE_RHO = RACE_ROCKER;
 
 /** Strip every dissipative term so the edge can be examined alone. */
 function frictionless(over: Partial<Params> = {}): Params {
