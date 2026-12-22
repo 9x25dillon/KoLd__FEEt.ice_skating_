@@ -13,9 +13,10 @@
 //           skidOnsetSpeed, sqrt(g rho (c0 + c1 sin t) / sin t), within 5%
 //           at 30-48 deg.
 //
-// Onset is checked at 30-48 deg ONLY. Below 30 deg the rig saw no skid up to
-// 80 m/s where the formula predicts 27-29 m/s; that divergence is logged in
-// docs/serac-descent-design.md §13 and nothing may be extrapolated from it.
+// Onset is checked against the formula at 30-48 deg ONLY. Below 30 deg the sim
+// is not compared with the formula: the held-lean probe's blade goes flat
+// there (docs/serac-descent-design.md §13), and the test below locks that
+// observed behaviour instead.
 //
 // Every case is deterministic: fixed inputs, no randomness, and the first
 // case is run twice and must repeat to the bit.
@@ -126,6 +127,42 @@ test("the race rocker lets go at sqrt(g rho (c0 + c1 sin t) / sin t) within 5%, 
   const vBal = Math.sqrt(p.gravity * (RACE_RHO / Math.sin(t)) * Math.tan(t));
   assert.ok(vBal > 17.5 && vBal < 18.5, `48 deg on rho 22 balances at ${vBal.toFixed(2)} m/s`);
   assert.ok(measuredOnset(RACE_RHO, 48) > 1.5 * 18, "the 48 deg edge must hold to 1.5x the 18 m/s cap");
+});
+
+test("below 30 deg the sim's observed behaviour is locked: the held-lean blade goes flat, not skidding", () => {
+  // Observed 2026-12-21 on a 1 m/s grid, 6 ticks per start (design doc §13).
+  // The probe holds body LEAN; off balance the blade's own TILT is far smaller
+  // and falls with speed until it is under flatThreshold, where the blade is
+  // flat (Glide) and carries no lateral demand at all. That, not grip, is why
+  // shallow leans "never skid" at speed: the formula assumes the blade holds
+  // its tilt, and here it does not. Locked as observed, with the ratios'
+  // observed extremes (first skid 1.09-1.12x, last 1.27-1.29x the formula's
+  // onset) rounded out to 1.15 and 1.35.
+  for (const rho of [20, RACE_RHO, 25]) {
+    const p = frictionless({ rocker: rho });
+    for (const deg of [10, 15, 20]) {
+      const t = deg * DEG, cmd = t / p.maxLean, pred = skidOnsetSpeed(t, rho, p);
+      const skidAt: number[] = [];
+      for (let v = 1; v <= 80; v++) {
+        const s = createState(p, v, t);
+        run(s, holding(cmd), p, 6);
+        const b = s.blade[1];
+        if (b.regime === REGIME.Skid) { skidAt.push(v); continue; }
+        if (v >= 1.4 * pred) {
+          assert.ok(b.regime === REGIME.Glide && Math.abs(b.tilt) < p.flatThreshold,
+            `rho ${rho}, ${deg} deg, ${v} m/s: blade should be flat, tilt ${(b.tilt / DEG).toFixed(2)} deg regime ${b.regime}`);
+        }
+      }
+      if (deg < 20) {
+        assert.deepEqual(skidAt, [], `rho ${rho}, ${deg} deg: skids at ${skidAt.join(",")} m/s`);
+      } else {
+        assert.ok(skidAt.length > 0, `rho ${rho}, 20 deg: the skid band near onset has gone`);
+        const first = skidAt[0] / pred, last = skidAt[skidAt.length - 1] / pred;
+        assert.ok(first >= 1.0 && first <= 1.15, `rho ${rho}, 20 deg: first skid at ${first.toFixed(3)}x onset`);
+        assert.ok(last <= 1.35, `rho ${rho}, 20 deg: last skid at ${last.toFixed(3)}x onset`);
+      }
+    }
+  }
 });
 
 test("the figure blade is untouched: DEFAULT_PARAMS keeps its 2.05 m rocker and biteC1 3.5", () => {
