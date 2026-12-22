@@ -1,7 +1,7 @@
 shader_type spatial;
 // The Serac Descent — Phase 0 look-dev shader (docs/serac-descent-design.md §7.3).
 // Telegraphed Act V calving avalanche veil driven by progress (0 hidden -> 1 settled).
-// ALPHA strictly <= 0.72. Static ALU budget: <= 60 ops.
+// Trig-free hash (0 sin()). ALPHA strictly <= 0.72.
 render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform vec3 plume_color : source_color = vec3(.84, .93, .98);
@@ -18,7 +18,9 @@ void vertex() {
 }
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -32,11 +34,9 @@ void fragment() {
 	float p = clamp(progress, 0.0, 1.0);
 	float env = smoothstep(0.0, 0.16, p) * (1.0 - smoothstep(0.72, 1.0, p));
 
-	// Descending wispy powder streaks shifted deterministically by lane_seed.
 	vec2 flow = vec2(UV.x * 5.0 + lane_seed * 1.73, UV.y * 2.4 - p * 3.8);
 	float wisp = noise(flow) * 0.65 + noise(flow * 2.3 + 4.2) * 0.35;
 
-	// Curtain front descends from top (UV.y = 0) toward ground (UV.y = 1) as progress grows.
 	float head = p * 1.45;
 	float front = 1.0 - smoothstep(head - 0.18, head + 0.08, UV.y);
 	float side = 1.0 - smoothstep(0.32, 0.50, abs(UV.x - 0.5));
