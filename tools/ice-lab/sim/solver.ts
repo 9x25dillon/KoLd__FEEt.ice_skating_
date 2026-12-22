@@ -299,6 +299,16 @@ function stanceAlong(s: SkaterState, p: Params, i: number): number {
  * through the centre of mass, so its push loads the blade without tipping
  * the body. Where g is the only vertical acceleration the two are the same.
  */
+/**
+ * The body-level carve check's demand, N (section 4): the whole mass turned at
+ * steer x speed, less what gravity's across-travel pull gLat (m/s², left
+ * positive) supplies on a slope (sim/surface.ts). With no pull it is the
+ * original expression, operation for operation.
+ */
+export function bodyCarveDemand(mass: number, steer: number, speed: number, gLat: number): number {
+  return gLat === 0 ? mass * Math.abs(steer) * speed : mass * Math.abs(steer * speed - gLat);
+}
+
 const bladeMass = (b: SkaterState["blade"][number], p: Params): number =>
   p.normalLoadMode === 1 ? b.weight * p.mass : b.normalLoad / p.gravity;
 
@@ -835,30 +845,60 @@ export function step(
   surface?: Surface,
 ): void {
   const eventsAtStart = events.length;
-  // SURFACE FRAME (sim/surface.ts; owner decision D2, 2026-12-21). With no
-  // surface, or a level patch of one, nothing below changes by a bit. On a
-  // slope, everything normal to the ice reads gravity's normal part g/N: the
-  // params are rebound once, here, so every p.gravity below (load, blade mass,
-  // the balance controller, the lean's pendulum, the slip solve, the air) is
-  // already in the surface frame. Gravity's in-plane part, aSurf, is added
-  // where the ice carries it: along the travel and across it.
+  // SURFACE FRAME (sim/surface.ts; owner decisions D2 and D2b, 2026-12-21).
+  // With no surface, or a level, flat patch of one, nothing below changes by a
+  // bit. Otherwise everything normal to the ice reads one number in place of g:
+  // gravity's normal part g/N, plus, while a blade is on the ice, the ice's own
+  // curvature along the travel, v² κn. The params are rebound once, here, so
+  // every p.gravity below (load, blade mass, the balance controller, the lean's
+  // pendulum, the slip solve) already reads it; the air (section 0b) reads g/N
+  // alone, the curvature being a contact force. Gravity's in-plane part, aSurf,
+  // is added where it acts: along the travel and across it, and in the air.
+  if (surface && typeof surface.normalCurvature !== "function")
+    throw new TypeError("step(): a Surface must state its normalCurvature (sim/surface.ts); there is no default");
   const grad = surface ? surface.gradient(s.pos) : undefined;
   const surfOn = !!grad && (grad.x !== 0 || grad.y !== 0);
+  const sp0 = surface ? len(s.vel) : 0;
+  const dTravel = sp0 > 1e-6 ? mul(s.vel, 1 / sp0) : s.heading;
+  // Asked wherever a blade is on the ice, slope or none: a crest's top is level and curved.
+  const kn = surface && s.jump.phase !== JUMP_PHASE.Air ? surface.normalCurvature(s.pos, dTravel) : 0;
+  const curvOn = kn !== 0 && sp0 > 0;
   // aSurf is all of the in-plane pull; gPerp is its part across the travel.
   // The speed update (section 5) takes the part along the travel, so the two
   // never count the same pull twice, even when the body slides sideways.
-  let aSurf: Vec2 = v2(0, 0), gPerp: Vec2 = v2(0, 0);
-  if (surfOn) {
-    const nrm = Math.sqrt(1 + grad!.x * grad!.x + grad!.y * grad!.y);
-    aSurf = v2(-p.gravity * grad!.x / nrm, -p.gravity * grad!.y / nrm);
-    const sp = len(s.vel), d = sp > 1e-6 ? mul(s.vel, 1 / sp) : s.heading;
-    gPerp = sub(aSurf, mul(d, dot(aSurf, d)));
-    p = { ...p, gravity: p.gravity / nrm };
+  let aSurf: Vec2 = v2(0, 0), gPerp: Vec2 = v2(0, 0), contactLost = false;
+  if (surfOn || curvOn) {
+    let gNormal = p.gravity;
+    if (surfOn) {
+      const nrm = Math.sqrt(1 + grad!.x * grad!.x + grad!.y * grad!.y);
+      aSurf = v2(-p.gravity * grad!.x / nrm, -p.gravity * grad!.y / nrm);
+      gPerp = sub(aSurf, mul(dTravel, dot(aSurf, dTravel)));
+      gNormal = p.gravity / nrm;
+    }
+    if (curvOn) {
+      // The ice pushes the body round its own curve (N/m = g cos β + v² κ sin β
+      // on a banked turn). At or past zero it falls away faster than gravity
+      // follows: contact is lost below, and this tick runs on gravity alone.
+      const gC = gNormal + sp0 * sp0 * kn;
+      if (gC > 0) gNormal = gC; else contactLost = true;
+    }
+    p = { ...p, gravity: gNormal };
   }
   // Flat blades' share of the body, kg, for the slip solve's in-plane pull below.
   let flatMassSlip = 0;
   const g = p.gravity;
   s.tick++;
+  if (s.bodyCarveNeed !== undefined) s.bodyCarveNeed = undefined;
+  if (contactLost && !s.fallen) {
+    s.fallReason = FALL.ContactLost;
+    s.fallen = true;
+    s.strokeTime = 0;
+    events.push({
+      tick: s.tick, type: EVENT.Fall, foot: s.supportFoot,
+      prevCode: s.blade[s.supportFoot].code, newCode: FALL.ContactLost,
+      prevDwell: s.balanceErrorTime, value: s.lean,
+    });
+  }
   if (s.digL !== undefined) s.digL = 0;   // pitchMode 1 observability: this tick's winding from the blades
   // Explicit resource, not a hidden global (sim/ice.ts): with no grid passed,
   // or `iceGridMode` 0, `condAt` is 0 everywhere and every call site below
@@ -955,6 +995,8 @@ export function step(
     if (p.comSwayMode === 1 && s.swayVel !== undefined) { s.vel = add(s.vel, s.swayVel); s.swayVel = v2(0, 0); }
     if (p.crossPlaceMode === 1) s.crossed = false;
     jumpAir(s, legInput(input), pFatigue, dt, events);
+    // Over a slope the flight feels the rest of world g: its in-plane part.
+    if (surfOn) s.vel = add(s.vel, mul(aSurf, dt));
     // A landing resolves INSIDE jumpAir, on this early-return path — the only
     // one there is, every landing goes through it — so this is the one place
     // music credit and hype can ever see EVENT.Landing.
@@ -1521,8 +1563,8 @@ export function step(
         const b = s.blade[i];
         if (b.inContact && !(stroking && i === s.strokeFoot)) grip += b.biteCapacity;
       }
-      const need = surfOn ? p.mass * Math.abs(steer * len(s.vel) - dot(gPerp, perpLeft(s.heading)))
-        : p.mass * Math.abs(steer) * len(s.vel);
+      const need = bodyCarveDemand(p.mass, steer, len(s.vel), surfOn ? dot(gPerp, perpLeft(s.heading)) : 0);
+      if (surfOn || curvOn) s.bodyCarveNeed = need;
       if (need > grip) carveLost = true;
     }
     const yawRate = torqueOn ? trunkTorque(s, p, dt, steer, input) : steer;
@@ -1651,6 +1693,12 @@ export function step(
     // with slipMode 1 the slip solve has already put the scrape there.
     if (pitchOn) comDv = mul(dir, speed - speed0 + glideDv);
     s.vel = mul(dir, speed);
+  } else if (turning && surfOn && speed > 1e-6) {
+    // A pivot (a turn's cusp, a twizzle, a spin) skips the block above, but the
+    // slope still pulls along the travel. Across it the pivoting blade is taken
+    // to hold (an approximation, sim/surface.ts): pivots are brief.
+    const dir = mul(s.vel, 1 / speed);
+    s.vel = add(s.vel, mul(dir, dot(aSurf, dir) * dt));
   }
 
   if (pitchOn) velBlades = v2(s.vel.x - comDv.x - carveDv.x, s.vel.y - comDv.y - carveDv.y);

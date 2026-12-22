@@ -37,10 +37,12 @@ export const FALL = {
   Collision: 5,
   /** pitchMode 1: the body pitched past what the blade could catch, toward toe or heel. */
   Pitched: 6,
+  /** sim/surface.ts: curved ice fell away faster than gravity followed (g/N + v² κn ≤ 0). Only over a surface. */
+  ContactLost: 7,
 } as const;
-export type Fall = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type Fall = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export const FALL_NAME = ["", "LEAN EXCEEDED", "BALANCE LOST", "TOE PICK", "LANDING", "BOARDS", "PITCHED"] as const;
+export const FALL_NAME = ["", "LEAN EXCEEDED", "BALANCE LOST", "TOE PICK", "LANDING", "BOARDS", "PITCHED", "CONTACT LOST"] as const;
 
 // ── the edge code ───────────────────────────────────────────────────────────
 
@@ -723,6 +725,13 @@ export interface SkaterState {
    * was last integrated at, so an arm change rescales it. Absent at 0.
    */
   twistIu?: number;
+  /**
+   * Over a surface only (sim/surface.ts), slip on: N, the whole body's
+   * sideways demand of the carve this tick, net of what gravity's
+   * across-travel pull supplies, as the body-level carve check weighed it
+   * against the blades' grip. Absent with no surface.
+   */
+  bodyCarveNeed?: number;
   /**
    * Accumulated musical credit (sim/music.ts): a turn's cusp or a jump's
    * landing that landed within `musicAccentWindow` of an accent, phrase-weighted.

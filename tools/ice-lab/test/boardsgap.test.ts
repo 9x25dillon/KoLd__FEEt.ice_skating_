@@ -16,8 +16,8 @@ function outside(vx = 0, vy = -2) {
 
 test("boards flag defaults off without changing the strict parameter keys", () => {
   assert.equal(Object.hasOwn(DEFAULT_PARAMS, "boardsSnapInbound"), false);
-  // /40 (surface-frame gravity, 2026-12-21) added no parameter keys either.
-  assert.equal(REPLAY_SOLVER, "ice-lab-f64/40");
+  // /40 and /41 (surface-frame gravity, curved ice, 2026-12-21) added no parameter keys either.
+  assert.equal(REPLAY_SOLVER, "ice-lab-f64/41");
   for (const boardsSnapInbound of [undefined, 0, 1])
     assert.ok(!validate({ ...DEFAULT_PARAMS, boardsSnapInbound }).some(e => e.includes("boardsSnapInbound")));
   for (const boardsSnapInbound of [-1, 0.5, 2, NaN, Infinity])

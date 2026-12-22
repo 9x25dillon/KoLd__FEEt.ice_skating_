@@ -321,7 +321,15 @@ export const REPLAY_SCHEMA = "edgework-replay/1";
 //       fixture rebased, every digest unchanged. Bumped anyway, by the
 //       owner's word, so a clip from before the change is refused by name and
 //       never replayed over a surface it was not recorded on.
-export const REPLAY_SOLVER = "ice-lab-f64/40";
+//   /41 2026-12-21: curved ice (owner decision D2b, sim/surface.ts): a Surface
+//       must state its normal curvature; while a blade is on the ice the
+//       curvature along the travel adds v² κn to the normal load, and where
+//       the load would reach zero contact is lost (FALL.ContactLost, new).
+//       The air feels gravity's in-plane part; a pivot its along-travel part.
+//       SkaterState optional bodyCarveNeed, present only over a surface. No
+//       surface (every figure mode, the fixture): arithmetic unchanged,
+//       fixture rebased, every digest unchanged; /39 and /40 clips refused.
+export const REPLAY_SOLVER = "ice-lab-f64/41";
 export const MAX_REPLAY_TICKS = SIM_HZ * 300;
 export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
 
