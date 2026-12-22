@@ -69,6 +69,9 @@ export function planeSurface(gx: number, gy: number): Surface {
   return { gradient: () => ({ x: gx, y: gy }), normalCurvature: () => 0 };
 }
 
+/** The closest a banked turn may be read to its centre, m: no race turn comes within metres of it. */
+export const CONE_MIN_RADIUS = 1e-3;
+
 /**
  * A banked turn of constant bank `bank` (rad, positive = the high side
  * outward, leaning into the turn; negative = off-camber) round `center`:
@@ -80,13 +83,19 @@ export function planeSurface(gx: number, gy: number): Surface {
  */
 export function bankedTurnSurface(center: Vec2, bank: number): Surface {
   const tb = tan(bank);
+  // The cone's apex has no direction to slope in: refuse it rather than divide by zero.
+  const radius = (q: Vec2): number => {
+    const r = norm(q.x - center.x, q.y - center.y);
+    if (!(r >= CONE_MIN_RADIUS)) throw new SurfaceRejected(`a banked turn read ${r} m from its centre (under ${CONE_MIN_RADIUS} m)`);
+    return r;
+  };
   return {
     gradient: q => {
-      const dx = q.x - center.x, dy = q.y - center.y, r = norm(dx, dy);
+      const dx = q.x - center.x, dy = q.y - center.y, r = radius(q);
       return { x: tb * dx / r, y: tb * dy / r };
     },
     normalCurvature: (q, d) => {
-      const dx = q.x - center.x, dy = q.y - center.y, r = norm(dx, dy);
+      const dx = q.x - center.x, dy = q.y - center.y, r = radius(q);
       const along = (-dy * d.x + dx * d.y) / r;   // d · (the contour's direction)
       return tb / r * along * along;
     },
