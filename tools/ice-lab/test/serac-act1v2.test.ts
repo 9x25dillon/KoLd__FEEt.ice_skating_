@@ -10,8 +10,9 @@ import { ACT1V2, act1Surface, balancedBank, centreline, constraintHash, design, 
 import { validateSurface } from "../sim/surface.ts";
 import { asin, atan2, cos, sin, tan } from "../sim/math.ts";
 import { raceTrack, TRACKS } from "../game/serac-tracks.ts";
+import { createHash } from "node:crypto";
 import { act1v2Audit, ACT1V2_FILE, ACT1V2_SEED, entryProblem, pilotLine } from "../bench/serac-act1v2.ts";
-import { pilotRun } from "../game/serac-pilot.ts";
+import { PILOT, pilotRun, REFERENCE_BOT } from "../game/serac-pilot.ts";
 
 const DEG = Math.PI / 180;
 const audit = act1v2Audit(ACT1V2_SEED, [1, 2, 3, 4, 5]);
@@ -142,6 +143,17 @@ test("the audit can see a skid and a fall: stroking through the turns (the diagn
   const runs = [1, 2, 3].map((ps) => pilotRun(line, act1Surface(), "simulation", "pump-through", ps));
   assert.ok(runs.some((r) => r.turns.some((t) => t.skidTicks > 0)), "no turn skid seen");
   assert.ok(runs.some((r) => !r.finished && r.why.startsWith("fall")), "no fall seen");
+});
+
+test("reference bot v1 is frozen (owner ruling 4, 2026-12-22): its source is the locked instrument", () => {
+  const src = readFileSync(new URL("../game/serac-pilot.ts", import.meta.url));
+  assert.equal(createHash("sha256").update(src).digest("hex"), "aa37de49430ee0db2c7809b79a328120d0f4cfc51305041600d2e670b128656c",
+    "game/serac-pilot.ts changed: reference bot v1 is frozen; a change is serac-reference-bot/2 and needs the owner's word");
+  assert.equal(REFERENCE_BOT.id, "serac-reference-bot/1");
+  assert.deepEqual({ ...PILOT }, { quietBefore: 3, lookahead: 0.4 });
+  assert.equal(REFERENCE_BOT.quietBefore, 3);
+  assert.equal(REFERENCE_BOT.lookahead, 0.4);
+  assert.ok(Object.isFrozen(REFERENCE_BOT) && Object.isFrozen(PILOT));
 });
 
 test("a different seed is a different line: the seed is the whole of the randomness", () => {

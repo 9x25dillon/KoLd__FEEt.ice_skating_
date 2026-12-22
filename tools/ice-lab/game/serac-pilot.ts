@@ -89,8 +89,34 @@ export interface PilotRun {
  */
 export const PILOT = Object.freeze({ quietBefore: 3, lookahead: 0.4 });
 
-/** The rig-validated ceiling of blade tilt, degrees (D3: onset validated over 30–48°). */
+/**
+ * The threshold the turning audit reports blade tilt against, degrees: 48°, the
+ * carve-validated tilt the v2 lock was audited on (D3). Since 2026-12-22 the rig
+ * covers carve and onset to 55° of BLADE tilt (test/race-rocker.test.ts); the
+ * pilot's 48–54° excursions are logged as an observed operational region, not a
+ * validated capability (owner ruling 2). Kept at 48 so v1's numbers stand.
+ */
 export const VALIDATED_TILT = 48;
+
+/**
+ * Reference bot v1, LOCKED by the owner (2026-12-22, ruling 4) and frozen before
+ * T5: a measurement instrument, not the game's AI. Every number below is the
+ * code's own; test/serac-act1v2.test.ts pins this file's sha256, so any edit is
+ * serac-reference-bot/2 and needs the owner's word.
+ */
+export const REFERENCE_BOT = Object.freeze({
+  id: "serac-reference-bot/1",
+  steering: "edge only: lean = feed-forward + feedback + noise; no toeOut (foot turning skids in Simulation: logged capability gap)",
+  quietBefore: PILOT.quietBefore,                  // s: no stroke within this many seconds of the next turn
+  lookahead: PILOT.lookahead,                      // s of curvature preview
+  feedback: Object.freeze({ lateralPerM: 0.5 / 30, heading: 0.4, clamp: 0.15 }),
+  leanLimit: 0.98,                                 // × maxLean
+  posture: Object.freeze({ knee: 0.6, weight: 0.5 }),
+  pushStartTicks: 12,
+  strokeEveryTicks: 72, strokeTicks: 6,            // 0.6 s cycle, 0.05 s push, under the cap
+  seedPerturbation: Object.freeze({ lateralM: 0.5, headingDeg: 2, leanNoiseRad: 0.02, noiseHoldTicks: 12, rng: "rng(0x5e7ac + seed * 7919)" }),
+  sweeps: "quiet window 0-4 s and lookahead 0.2-0.8 s: docs/serac-descent-design.md §6.11, bench/serac-act1v2.ts --diagnostics",
+});
 
 const wrap = (a: number) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
