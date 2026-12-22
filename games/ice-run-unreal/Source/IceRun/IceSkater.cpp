@@ -494,15 +494,32 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		(*Want)->TryGetStringField(TEXT("hex"), Hex);
 		(*Want)->TryGetNumberField(TEXT("roughness"), Roughness);
 		(*Want)->TryGetNumberField(TEXT("metallic"), Metallic);
+		// Use M_Heel on heel slots so native walnut heels get skater.gd's banded colour texture and
+		// lamination normal at runtime while dyed heels stay clean and undarkened (Banded = 0).
+		if (*Part == TEXT("heel"))
+		{
+			if (UMaterialInterface* HeelBase = GeneratedMaterial(TEXT("M_Heel")))
+			{
+				UMaterialInstanceDynamic* Existing = Cast<UMaterialInstanceDynamic>(Body->GetMaterial(I));
+				if (Existing && Existing->Parent == HeelBase)
+				{
+					M = Existing;
+				}
+				else
+				{
+					M = UMaterialInstanceDynamic::Create(HeelBase, this);
+					Body->SetMaterial(I, M);
+				}
+			}
+		}
 		const TTuple<FLinearColor, float, float>& Own = NativeSkates[I];
 		// The clearcoat of a patent finish has no parameter on the glTF material: it shows as the low roughness alone.
 		M->SetVectorParameterValue(TEXT("BaseColorFactor"), bNative || Hex.IsEmpty() ? Own.Get<0>() : FLinearColor::FromSRGBColor(FColor::FromHex(Hex)));
 		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNative ? Own.Get<1>() : float(Roughness));
 		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNative ? Own.Get<2>() : float(Metallic));
 		// skater.gd's native finishes (the reference realism pass): polished steel (cfd6de, .96 metal,
-		// .08 rough), pebbled white leather (ede8df, .48), the stacked walnut heel (its laminations'
-		// mean tone, .58) and matte cotton laces (f2efe9, .88). The heel's banded colour texture is
-		// Godot-only; here its mean tone stands in.
+		// .08 rough), pebbled white leather (ede8df, .48), the stacked walnut heel (M_Heel's banded
+		// laminations, with its mean tone #6a4d38 as fallback, .58) and matte cotton laces (f2efe9, .88).
 		if (bNative)
 		{
 			const TCHAR* NativeHex = nullptr;
@@ -518,9 +535,8 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 				M->SetScalarParameterValue(TEXT("MetallicFactor"), NativeMetal);
 			}
 		}
-		// The pebbled leather grain and the heel's laminations, the normal maps tools/skate_leather.py
-		// sets on every boot and heel: as skater.gd's skates loop, .42 on the native boot and .36 on a
-		// dyed one, .55 on the native heel and flat on a dyed heel (Godot gives that one no normal).
+		// The pebbled leather grain and the heel's laminations: .42 on the native boot and .36 on a
+		// dyed one, .55 and banded colour on the native heel, flat and undarkened on a dyed heel.
 		if (*Part == TEXT("boot"))
 		{
 			M->SetScalarParameterValue(TEXT("NormalScale"), bNative ? .42f : .36f);
@@ -528,6 +544,8 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		else if (*Part == TEXT("heel"))
 		{
 			M->SetScalarParameterValue(TEXT("NormalScale"), bNative ? .55f : 0.f);
+			M->SetScalarParameterValue(TEXT("Banded"), bNative ? 1.f : 0.f);
+			M->SetScalarParameterValue(TEXT("SpecularFactor"), bNative ? .24f : .5f);
 		}
 		++Worn;
 	}
@@ -2222,6 +2240,7 @@ int32 AIceSkater::ForeignMaterials() const
 		if (Worn == GeneratedMaterial(TEXT("M_Chiffon"))
 			|| Worn == GeneratedMaterial(TEXT("M_Fabric"))
 			|| Worn == GeneratedMaterial(TEXT("M_Sheer"))
+			|| Worn == GeneratedMaterial(TEXT("M_Heel"))
 			|| Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
 		{
 			continue;

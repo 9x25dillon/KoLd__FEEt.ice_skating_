@@ -481,6 +481,18 @@ test('Unreal matches Godot whiter ice, warm-up tracings, glancing surround refle
   // The reference realism slab: sheet_tint over (.72, .79, .86), the clean albedo capped at .96 and
   // scaled .92, three-scale hairline scratches (7 m cells, 2.1-8 m arcs; 3.1 m wisps), roughness +.30.
   const squash = s => s.replace(/\s/g, '');
+  // The scratch normal: ice.gdshader NORMAL_MAP and NORMAL_MAP_DEPTH, term for term, from the arcs'
+  // analytic side (traced_grad) and wisps (mid_arcs) the tracing node also outputs; no wear map in Unreal.
+  const nm = iceShader.match(/NORMAL_MAP=vec3\(\.5\+\(noise\(p\*24\.0\)-\.5\)\*\(([\d.]+)\+skate_wear\*[\d.]+\)\+clamp\(traced_grad,-1\.0,1\.0\)\*([\d.]+)\*tracing_strength,\.5\+\(grain-\.5\)\*\(([\d.]+)\+skate_wear\*[\d.]+\)\+mid_arcs\*([\d.]+)\*tracing_strength,1\.0\);\s*NORMAL_MAP_DEPTH=([\d.]+)\+skate_wear\*[\d.]+\+fine_scratches\*([\d.]+);/);
+  assert.ok(nm, 'ice.gdshader scratch NORMAL_MAP found');
+  assert.match(iceShader, /traced_grad\+=\(d_len-r_arc<0\.0\?-1\.0:1\.0\)\*stroke;/);
+  assert.ok(contentPy.includes('traced_grad += (step(r_arc, d_len) * 2. - 1.) * stroke;'), 'M_Ice arc side as traced_grad');
+  assert.ok(contentPy.includes(`(s.noise(p * 24.) - .5) * ${nm[1]} + clamp(Grad, -1., 1.) * ${nm[2]} * TracingStrength`), 'M_Ice normal x');
+  assert.ok(contentPy.includes(`(grain - .5) * ${nm[3]} + MidArcs * ${nm[4]} * TracingStrength`), 'M_Ice normal y');
+  assert.ok(contentPy.includes(`float depth = ${nm[5]} + Traced * ${nm[6]};`), 'M_Ice normal depth');
+  assert.match(iceShader, /float grain=hash\(floor\(p\*270\.0\)\);/);
+  assert.ok(contentPy.includes('float grain = s.hash(floor(p * 270.));'), 'M_Ice frost grain');
+  assert.ok(contentPy.includes('("Grad", traced, "Grad"), ("MidArcs", traced, "MidArcs")'), 'tracing outputs wired to the normal');
   assert.match(iceShader, /uniform vec3 sheet_tint : source_color = vec3\(\.72,\.79,\.86\);/);
   assert.match(iceShader, /\*sheet_tint\/vec3\(\.72,\.79,\.86\)/);
   assert.match(contentPy, /"SheetTint", unreal\.LinearColor\(\.72, \.79, \.86, 1\.0\)/, 'M_Ice SheetTint default');
@@ -620,6 +632,18 @@ test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, cr
   assert.ok(leatherPy.includes(`("stacked_leather_heel", "T_HeelStack_N", ${heelScale}, 1.0)`), 'heel lamination scale');
   assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${bootScale}f : ${dyedScale}f)`), 'native and dyed boot grain in ApplySkates');
   assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${heelScale}f : 0.f)`), 'native heel laminations, a dyed heel flat');
+  assert.ok(skaterCpp.includes('TEXT("Banded"), bNative ? 1.f : 0.f'), 'native heel banded colour, dyed heel undarkened');
+  assert.ok(skaterCpp.includes('GeneratedMaterial(TEXT("M_Heel"))'), 'M_Heel wired and allowlisted in IceSkater.cpp');
+  assert.match(contentPy, /def heel_material\(\):/, 'M_Heel generated');
+  assert.match(contentPy, /new_material\("M_Heel"\)/, 'M_Heel asset name');
+  const heelFn = contentPy.slice(contentPy.indexOf('def heel_material'), contentPy.indexOf('def hidden_cover_material'));
+  for (const flag of ['used_with_skeletal_mesh', 'used_with_morph_targets', 'two_sided']) {
+    assert.ok(heelFn.includes(`m.set_editor_property("${flag}", True)`), `M_Heel ${flag}: worn on the morphing body in place of a double-sided glTF instance`);
+  }
+  assert.match(contentPy, /\n    heel_material\(\)\n/, 'main() builds M_Heel');
+  for (const token of ['374761393', '668265263', '1274126177', '1.15', '.82 + .26 * layer', '112., 81., 59.', 'slope * 48. / 127.5', '246. / 127.5 - 1.']) {
+    assert.ok(contentPy.includes(token), `HEEL_SURFACE matches skater.gd token ${token}`);
+  }
   assert.match(leatherPy, /"bHasNormalTexture", True/, 'the glTF normal switch on');
   assert.match(leatherPy, /"flip_green_channel", True/, "Godot's green-up normals flipped for Unreal");
   assert.match(read('tools/prepare.mjs'), /tools\/skate_leather\.py/, 'prepare.mjs runs skate_leather.py');

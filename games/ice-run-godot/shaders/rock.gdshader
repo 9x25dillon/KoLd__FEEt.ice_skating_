@@ -14,22 +14,51 @@ float noise(vec2 p) {
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
 }
 float tri(vec3 p, vec3 w) { return noise(p.yz)*w.x+noise(p.xz)*w.y+noise(p.xy)*w.z; }
+float rock_h(vec3 p, vec3 w) {
+ float macro=tri(p*2.6,w)*.55+tri(p*8.8,w)*.30+tri(p*26.0,w)*.15;
+ float seam=abs(tri(p*1.9+4.7,w)-.5)*2.0;
+ float crack=1.0-smoothstep(.02,.16,seam);
+ return macro-crack*.32;
+}
 void fragment() {
  vec3 w=pow(abs(wnorm),vec3(4.0)); w/=w.x+w.y+w.z;
  float g=tri(wpos*2.6,w)*.5+tri(wpos*9.0,w)*.3+tri(wpos*31.0,w)*.2;
- vec3 col=mix(vec3(.25,.245,.24),vec3(.47,.455,.43),g);
- // Granite's grains: dark mica and pale feldspar, a few millimetres each.
- col=mix(col,vec3(.08,.08,.09),step(.8,tri(wpos*70.0,w))*.55);
- col=mix(col,vec3(.70,.67,.62),step(.86,tri(wpos*55.0+3.0,w))*.45);
- // Lichen, crusted in patches: grey-green and a little rust.
- float lichen=smoothstep(.58,.68,tri(wpos*1.1+7.0,w))*smoothstep(.15,.5,wpos.y);
- col=mix(col,mix(vec3(.42,.44,.33),vec3(.50,.36,.20),step(.6,tri(wpos*4.0,w))),lichen*.6);
- // Snow where the top is flat enough to hold it, thinning toward the edges.
- float snow=smoothstep(.5,.78,wnorm.y+(tri(wpos*3.5,w)-.5)*.35)*smoothstep(.1,.4,wpos.y);
- // Rime: the frost the river breathes onto the rock just above the ice.
- float rime=(1.0-smoothstep(.0,.22,wpos.y+(tri(wpos*6.0,w)-.5)*.12))*.75;
- col=mix(col,vec3(.86,.89,.93),max(snow,rime));
+ // Fractures & crevice AO: darker iron-stained seams along weathered granite planes.
+ float seam=abs(tri(wpos*1.9+4.7,w)-.5)*2.0;
+ float crevice=1.0-smoothstep(.02,.18,seam);
+ vec3 col=mix(vec3(.24,.235,.23),vec3(.48,.46,.43),g);
+ col*=1.0-crevice*.34;
+ // Granite mineral grains: feathered dark biotite mica (glossy flecks) and pale feldspar/quartz.
+ float mica=smoothstep(.74,.86,tri(wpos*72.0,w));
+ float feldspar=smoothstep(.80,.92,tri(wpos*54.0+3.0,w));
+ col=mix(col,vec3(.07,.075,.085),mica*.62);
+ col=mix(col,vec3(.72,.69,.64),feldspar*.48);
+ // Lichen crusted in feathered organic colonies: grey-green sage and weathered rust.
+ float lichen=smoothstep(.55,.70,tri(wpos*1.15+7.0,w))*smoothstep(.15,.48,wpos.y);
+ float rust_mix=smoothstep(.48,.68,tri(wpos*4.2+2.3,w));
+ col=mix(col,mix(vec3(.40,.43,.32),vec3(.52,.37,.22),rust_mix),lichen*.62);
+ // Wet splash darkening where boulders meet the frozen river/tarn ice just beneath the rime.
+ float wet=1.0-smoothstep(.0,.28,wpos.y+(tri(wpos*5.0,w)-.5)*.08);
+ col*=1.0-wet*.34;
+ // Snow cap where the top holds it, with a faint cool subsurface edge shadow into bare rock.
+ float snow_raw=wnorm.y+(tri(wpos*3.5,w)-.5)*.35;
+ float snow=smoothstep(.48,.76,snow_raw)*smoothstep(.1,.4,wpos.y);
+ float snow_lip=smoothstep(.36,.50,snow_raw)*(1.0-snow)*smoothstep(.1,.4,wpos.y);
+ col=mix(col,col*vec3(.78,.84,.94),snow_lip*.35);
+ // Rime: white frost the river breathes onto the rock right above the ice line.
+ float rime=(1.0-smoothstep(.0,.20,wpos.y+(tri(wpos*6.0,w)-.5)*.11))*.78;
+ float frost_mask=max(snow,rime);
+ col=mix(col,mix(vec3(.82,.87,.94),vec3(.90,.92,.95),frost_mask),frost_mask);
+ // Procedural granite bump normal from triplanar height field (attenuated under snow cap).
+ float e=.035;
+ float h0=rock_h(wpos,w);
+ vec3 grad=vec3(rock_h(wpos+vec3(e,0,0),w)-h0,rock_h(wpos+vec3(0,e,0),w)-h0,rock_h(wpos+vec3(0,0,e),w)-h0);
+ float bump_scale=mix(.65,.18,snow);
+ vec3 grad_view=mat3(VIEW_MATRIX)*grad;
+ NORMAL=normalize(NORMAL-grad_view*bump_scale/e*.025);
  ALBEDO=col;
- ROUGHNESS=mix(.84,.9,snow);
- SPECULAR=.35;
+ float rock_rough=clamp(.85-mica*.34-crevice*.06+lichen*.08,.36,.96);
+ rock_rough=mix(rock_rough,.28,wet*(1.0-rime*.7));
+ ROUGHNESS=mix(rock_rough,.86,snow);
+ SPECULAR=mix(mix(.36,.58,mica),mix(.52,.32,snow),max(snow,wet*.65));
 }
