@@ -93,7 +93,7 @@ The owner asked for every agent config and session to be searched for auto-merge
 **#262 and #263** (found 07:27 UTC): both drafts, each marked ready and merged within 6 s, 20 s apart, by the owner's account, with no app named and **no `owner-lock` label on either**.
 - The owner had approved #262 and said they would label and merge it themselves.
 - #263 was the Act I v2 lock request. It merged into `fix/serac-containment`, which had just merged, so its commits did not reach `main`; they continue in draft PR #265.
-- No agent session on this machine ran those commands. The Claude session `edaffbfc` was editing files in its worktree at the time.
+- The Claude session `edaffbfc` was idle between turns: its previous turn ended about 06:36, and the owner's "#262 approved; I will add owner-lock and merge personally" message reached it at 06:54:22 UTC, four minutes after both merges. Its transcript has no command in 06:37–06:54.
 
 - **agy, by its own logs:**
   - agy's tool hook log (`~/.gemini/config/hooks/guard.log`) shows no agy tool call from 04:37:54 to 05:25:18 UTC. #260's creation and merge and #259's ready-for-review all fall in that gap.
