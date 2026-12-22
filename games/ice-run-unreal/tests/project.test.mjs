@@ -596,6 +596,33 @@ test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, cr
     const rough = body.match(/\.roughness = ([\d.]+)/)[1];
     assert.ok(skaterCpp.includes(`*Part == TEXT("${part}")) { NativeHex = TEXT("${hex}"); NativeRough = ${rough}f; }`), `native ${part} finish`);
   }
+  // The boot's pebbled grain and the heel's laminations: tools/skate_leather.py makes skater.gd's
+  // procedural normals from the same hash and formulas, and sets the same scales and tiling.
+  const leatherPy = read('tools/skate_leather.py');
+  const hashBody = gd.slice(gd.indexOf('static func _hash2i'), gd.indexOf('static func _get_boot_grain_normal'));
+  for (const constant of hashBody.match(/\d{6,}/g)) assert.ok(leatherPy.includes(constant), `leather hash constant ${constant}`);
+  const grainBody = gd.slice(gd.indexOf('static func _get_boot_grain_normal'), gd.indexOf('static func _get_heel_textures'));
+  const heelBody = gd.slice(gd.indexOf('static func _get_heel_textures'), gd.indexOf('func _apply_boot_leather'));
+  const asPy = expr => expr.trim().replaceAll('_hash2i', 'hash2i').replace(/^cos\(/, 'math.cos(');
+  for (const expr of [grainBody.match(/var fine := (.+)/)[1], grainBody.match(/var grain := (.+)/)[1], heelBody.match(/var slope := (.+)/)[1]]) {
+    assert.ok(leatherPy.includes(asPy(expr)), `skate_leather.py computes ${asPy(expr)}`);
+  }
+  const grainBytes = grainBody.match(/round\((128\.0 - dx \* [\d.]+)\).*\n.*round\((128\.0 - dy \* [\d.]+)\).*\n.*= (\d+)/);
+  assert.ok(leatherPy.includes(`byte(${grainBytes[1]}), byte(${grainBytes[2]}), ${grainBytes[3]}`), 'boot grain bytes');
+  const heelBytes = heelBody.match(/n_bytes\[idx\] = (\d+)\n.*round\((128\.0 - slope \* [\d.]+)\).*\n.*= (\d+)/);
+  assert.ok(leatherPy.includes(`(${heelBytes[1]}, byte(${heelBytes[2]}), ${heelBytes[3]})`), 'heel lamination bytes');
+  const leather = gd.slice(gd.indexOf('func _apply_boot_leather'), gd.indexOf('func _apply_boot_heel'));
+  const heel = gd.slice(gd.indexOf('func _apply_boot_heel'), gd.indexOf('func _apply_boot_laces'));
+  const bootScale = leather.match(/normal_scale = ([\d.]+)/)[1], bootTiles = leather.match(/uv1_scale = Vector3\(([\d.]+),/)[1];
+  const heelScale = heel.match(/normal_scale = ([\d.]+)/)[1];
+  const dyedScale = gd.match(/shod\.normal_scale = ([\d.]+)/)[1];
+  assert.ok(leatherPy.includes(`("ivory_leather_boots", "T_BootGrain_N", ${bootScale}, ${bootTiles})`), 'boot grain scale and tiling');
+  assert.ok(leatherPy.includes(`("stacked_leather_heel", "T_HeelStack_N", ${heelScale}, 1.0)`), 'heel lamination scale');
+  assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${bootScale}f : ${dyedScale}f)`), 'native and dyed boot grain in ApplySkates');
+  assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${heelScale}f : 0.f)`), 'native heel laminations, a dyed heel flat');
+  assert.match(leatherPy, /"bHasNormalTexture", True/, 'the glTF normal switch on');
+  assert.match(leatherPy, /"flip_green_channel", True/, "Godot's green-up normals flipped for Unreal");
+  assert.match(read('tools/prepare.mjs'), /tools\/skate_leather\.py/, 'prepare.mjs runs skate_leather.py');
   assert.match(skaterCpp, /MetallicFactor"\), \.55f\)/, 'crystal trim metallic');
   assert.match(skaterCpp, /RoughnessFactor"\), \.22f\)/, 'crystal trim roughness');
   assert.match(skaterCpp, /MaterialName == TEXT\("boot laces"\) && bHasTightsCover && !bBootColoured && !bLacesColoured/, 'native laces hidden under tights over boot');

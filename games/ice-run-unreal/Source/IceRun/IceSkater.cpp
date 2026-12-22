@@ -501,8 +501,8 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNative ? Own.Get<2>() : float(Metallic));
 		// skater.gd's native finishes (the reference realism pass): polished steel (cfd6de, .96 metal,
 		// .08 rough), pebbled white leather (ede8df, .48), the stacked walnut heel (its laminations'
-		// mean tone, .58) and matte cotton laces (f2efe9, .88). The leather grain and the heel's
-		// laminated normals are Godot-only textures; here the tone and the finish stand in.
+		// mean tone, .58) and matte cotton laces (f2efe9, .88). The heel's banded colour texture is
+		// Godot-only; here its mean tone stands in.
 		if (bNative)
 		{
 			const TCHAR* NativeHex = nullptr;
@@ -517,6 +517,17 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 				M->SetScalarParameterValue(TEXT("RoughnessFactor"), NativeRough);
 				M->SetScalarParameterValue(TEXT("MetallicFactor"), NativeMetal);
 			}
+		}
+		// The pebbled leather grain and the heel's laminations, the normal maps tools/skate_leather.py
+		// sets on every boot and heel: as skater.gd's skates loop, .42 on the native boot and .36 on a
+		// dyed one, .55 on the native heel and flat on a dyed heel (Godot gives that one no normal).
+		if (*Part == TEXT("boot"))
+		{
+			M->SetScalarParameterValue(TEXT("NormalScale"), bNative ? .42f : .36f);
+		}
+		else if (*Part == TEXT("heel"))
+		{
+			M->SetScalarParameterValue(TEXT("NormalScale"), bNative ? .55f : 0.f);
 		}
 		++Worn;
 	}
