@@ -50,6 +50,22 @@ namespace
 			return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
 		}
 	}
+#elif PLATFORM_WINDOWS
+	/** Reads everything available without waiting. False once the other end has closed. */
+	bool ReadAvailable(void* Pipe, TArray<uint8>& Into)
+	{
+		uint8 Chunk[65536];
+		for (;;)
+		{
+			const int Got = IceWinRead(Pipe, Chunk, int(sizeof(Chunk)));
+			if (Got > 0)
+			{
+				Into.Append(Chunk, Got);
+				continue;
+			}
+			return Got == 0;
+		}
+	}
 #endif
 }
 
@@ -122,8 +138,36 @@ bool FIceBridge::Start(const FString& Node, const FString& HostScript, const FSt
 	Pending.Reset();
 	UE_LOG(LogIceRun, Log, TEXT("Ice Lab engine started: pid %d, %s %s %s"), Pid, *Node, *HostScript, *SaveDir);
 	return true;
+#elif PLATFORM_WINDOWS
+	if (Pid > 0)
+	{
+		OutError = TEXT("The skating engine is already running.");
+		return false;
+	}
+	// Windows paths for the command line; a bare "node" is left for Windows to find on PATH.
+	FString NodeArg = Node, HostArg = HostScript, SaveArg = SaveDir;
+	if (NodeArg.Contains(TEXT("/")) || NodeArg.Contains(TEXT("\\")))
+	{
+		FPaths::MakePlatformFilename(NodeArg);
+	}
+	FPaths::MakePlatformFilename(HostArg);
+	FPaths::MakePlatformFilename(SaveArg);
+	const TCHAR* Argv[] = {*NodeArg, TEXT("--no-warnings"), *HostArg, *SaveArg};
+	const unsigned long Code = IceWinStart(Argv, 4, Win);
+	if (Code != 0)
+	{
+		OutError = FString::Printf(TEXT("Ice Lab could not start (%s: Windows error %lu). Install Node 24 or newer, or set ICE_RUN_NODE to its executable."), *NodeArg, Code);
+		return false;
+	}
+	Pid = int32(Win.Pid);
+	Outgoing.Reset();
+	Incoming.Reset();
+	Errors.Reset();
+	Pending.Reset();
+	UE_LOG(LogIceRun, Log, TEXT("Ice Lab engine started: pid %d, %s %s %s"), Pid, *NodeArg, *HostArg, *SaveArg);
+	return true;
 #else
-	OutError = TEXT("This build starts the Ice Lab engine on Linux only.");
+	OutError = TEXT("This build starts the Ice Lab engine on Linux and Windows only.");
 	return false;
 #endif
 }
@@ -178,6 +222,20 @@ void FIceBridge::Flush()
 		Outgoing.Reset();
 		return;
 	}
+#elif PLATFORM_WINDOWS
+	// The engine's stdin pipe is 1 MiB deep (IceProcessWin), so this write does not wait on a busy engine.
+	while (Win.In != nullptr && Outgoing.Num() > 0)
+	{
+		const int Wrote = IceWinWrite(Win.In, Outgoing.GetData(), Outgoing.Num());
+		if (Wrote > 0)
+		{
+			Outgoing.RemoveAt(0, Wrote, EAllowShrinking::No);
+			continue;
+		}
+		// The engine has stopped reading: Poll() reports it.
+		Outgoing.Reset();
+		return;
+	}
 #endif
 }
 
@@ -187,24 +245,33 @@ void FIceBridge::DrainErrors()
 	if (ErrFd >= 0)
 	{
 		ReadAvailable(ErrFd, Errors);
-		if (Errors.Num() > MaxErrorText)
-		{
-			Errors.RemoveAt(0, Errors.Num() - MaxErrorText, EAllowShrinking::No);
-		}
+	}
+#elif PLATFORM_WINDOWS
+	if (Win.Err != nullptr)
+	{
+		ReadAvailable(Win.Err, Errors);
 	}
 #endif
+	if (Errors.Num() > MaxErrorText)
+	{
+		Errors.RemoveAt(0, Errors.Num() - MaxErrorText, EAllowShrinking::No);
+	}
 }
 
 bool FIceBridge::Poll(TArray<FReply>& OutReplies, FString& OutError)
 {
-#if PLATFORM_LINUX
+#if PLATFORM_LINUX || PLATFORM_WINDOWS
 	if (Pid <= 0)
 	{
 		return true;
 	}
 	Flush();
 	DrainErrors();
+#if PLATFORM_WINDOWS
+	const bool bOpen = ReadAvailable(Win.Out, Incoming);
+#else
 	const bool bOpen = ReadAvailable(OutFd, Incoming);
+#endif
 	for (;;)
 	{
 		const int32 End = Incoming.Find(uint8('\n'));
@@ -281,7 +348,11 @@ FString FIceBridge::PendingOps() const
 bool FIceBridge::IsRunning() const
 {
 	// Poll() reports a stopped engine when its stdout closes; this only says whether one was started.
+#if PLATFORM_WINDOWS
+	return Pid > 0 && Win.Out != nullptr;
+#else
 	return Pid > 0 && OutFd >= 0;
+#endif
 }
 
 FString FIceBridge::ErrorText()
@@ -301,6 +372,8 @@ void FIceBridge::CloseAll()
 			*Fd = -1;
 		}
 	}
+#elif PLATFORM_WINDOWS
+	IceWinClose(Win);
 #endif
 }
 
@@ -342,8 +415,23 @@ void FIceBridge::Stop()
 		}
 		Pid = -1;
 	}
+#elif PLATFORM_WINDOWS
+	if (Pid > 0)
+	{
+		// host.mjs saves the career and exits on quit; give it a moment, then make sure.
+		Send(TEXT("quit"));
+		Flush();
+		if (!IceWinExited(Win, 2000))
+		{
+			// Only ever this game's own child, by its process handle.
+			UE_LOG(LogIceRun, Warning, TEXT("Ice Lab engine %d did not quit; stopping it."), Pid);
+			IceWinTerminate(Win);
+			IceWinExited(Win, 1000);
+		}
+		Pid = -1;
+	}
+#endif
 	CloseAll();
 	Pending.Reset();
 	Outgoing.Reset();
-#endif
 }
