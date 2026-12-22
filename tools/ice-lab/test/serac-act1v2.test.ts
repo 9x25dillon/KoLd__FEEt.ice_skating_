@@ -65,7 +65,12 @@ test("the locked envelope holds on the ice and in plan: radii 30–43 m, banks 0
 test("gate (d) uses the validated carve limit ρ / sin 48° = 29.6 m, not the 24.3 m of maxTilt", () => {
   assert.ok(Math.abs(audit.gateD.limit - 22 / Math.sin(48 * DEG)) < 1e-12);
   assert.ok(audit.gateD.limit > 29.5 && audit.gateD.limit < 29.7);
-  for (const r of audit.gateD.rows) assert.ok(r.margin > 0, `turn ${r.index}`);
+  for (const r of audit.gateD.rows) {
+    assert.ok(r.margin > 0, `turn ${r.index}`);
+    // The owner's conservative convention: the gate reads the smaller of the plan (horizontal) and surface radii.
+    assert.equal(r.margin, Math.min(r.radius, r.radiusH) - audit.gateD.limit);
+    assert.ok(r.radiusH < r.radius, `turn ${r.index}: on a slope the plan radius is the smaller`);
+  }
 });
 
 test("gate (a): every turn keeps grip margin (the sim's demand ratio under 1 in every run)", () => {
