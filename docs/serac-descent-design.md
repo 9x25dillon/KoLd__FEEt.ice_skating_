@@ -295,6 +295,33 @@ stateDiagram-v2
 - **Regression:** `tools/ice-lab/test/race-rocker.test.ts` asserts carve `≤ 1%` (`10–48°`), onset `≤ 5%` (`30–48°`), the observed shallow-lean behaviour (`10–20°`), the `48°` anchor and bit-exact repeat runs.
 - **Pinning (Phase 1):** `rocker` is a `Params` field and replays already embed the full params by value (`initial.params`). Phase 1 adds `simVersion + paramsHash` (overlay included) `+ trackVersion` to the replay header. Acceptance is a test in which a replay with mismatched params or track is refused.
 
+### 6.7 · Phase 1 Act I: Corridor and Turn Physics, Measured (T3/T4, 2026-12-21)
+- **Machinery** (`tools/ice-lab/game/serac-corridor.ts`, `test/serac-corridor.test.ts`): uniform Catmull-Rom per §6.1. Arc length uses 8-point Gauss-Legendre bisected to `1e-9 m`. The LUT is placed at exact `0.5 m` steps by Newton iteration. A per-act radius audit implements gate (d). Bank and grip functions cover gates (a) and (b).
+- **LUT error baseline** (synthetic tracks: straight `6°`, arcs `r 25/30/60` at `12 m` control spacing, sine S):
+  - placement against an independent dense chord sum: `≤ 5.5e-8 m` (the reference's own resolution);
+  - chord deficit `≤ 3.2e-5 m`, `0.91–0.95×` the geometric floor `spacing³ / (24 r²)`.
+- **Locked tolerances, with the reason:** placement `≤ 1e-6 m`; chord deficit `≤ 1.25×` the floor. **Timing must read the LUT's `s`, never polyline distance.** A polyline walk loses `spacing² / (24 r²)` per metre, up to `~23 mm` over `1,400 m` of `25 m` turns, which is more than the photo finish's `±0.001 s` (`18 mm` at `18 m/s`).
+- **Spline finding (owner's call):** uniform Catmull-Rom is only C1, so curvature jumps at every knot. A `60 m` circle drawn at the doc's `12 m` chicane density reads `58.3–60.9 m`, and the reflected end tangents spike (a `25 m` arc read `14.4 m` near its start). Gate (d) and the bank recompute read curvature directly. Options: a C2 interpolating spline, or control points every `2–4 m` wherever curvature matters (measured `≤ 0.1%` ripple at `2 m`).
+- **Turn physics at the cap (T4, gate (b))**, with `ρ = 22 m`: a balanced carve leans `φ`, `tan φ = v² / (g r)`. The blade's tilt against the ice is `φ − β` on a bank `β`, so the bank that makes the blade's own arc the turn is `β = φ − asin(ρ / r)`.
+
+| Radius | Lean at `18 m/s` | Bank needed at `18` | Bank needed at `15` (fallback) |
+| ---: | ---: | ---: | ---: |
+| `25 m` | `52.9°` | `−8.8°` (off-camber) | `−19.1°` |
+| `29.5 m` | `48.2°` | `0°` (the flat anchor) | `−10.4°` |
+| `40 m` | `39.5°` | `+6.2°` | `−3.5°` |
+| `60 m` | `28.8°` | `+7.3°` | `−0.6°` |
+| `100 m` | `18.3°` | `+5.6°` | `+0.2°` |
+| `200 m` | `9.4°` | `+3.1°` | `+0.2°` |
+
+  - **The `~50°` STOP line is nowhere near:** the largest bank at `18 m/s` is `+7.4°`. §6.1's per-act bank table (`±12–24°`, `v_ref = 11 m/s`) predates the race blade and does not apply.
+  - **Turns tighter than `29.5 m` at `18 m/s` need off-camber**, which a berm cannot give. They must be entered slower or tagged as skid features under gate (d). Below `ρ / sin(maxLean) = 24.3 m` the blade cannot carve at all.
+- **Grip margin (gate (a)):** where the blade's tilt against the ice is `≥ 30°`, the validated formula gives onset `~28 m/s`, `1.55×` the cap. For turns wider than `~45 m` that tilt is under `30°`, where the formula is **not validated** (§13). Those turns' margin must come from the sim.
+- **Blockers. Phase 1 stops here for the owner:**
+  1. **No Act I planform exists.** §3 gives length, grade, width and drop, and no turns. Gates (a), (c) and (d) need the owner's control points; authoring them would invent the geometry the gates judge.
+  2. **The sim cannot bank.** Tilt and slope pull are applied along the travel only (`solver.ts` ~1594), and a cross-slope changes neither lateral balance nor the blade's tilt against the ice. A T5 bot run would ride flat ice, where only one radius balances per speed. Banking needs a solver extension, which is a shared contract.
+  3. **No balanced carve below `√(gρ) = 14.7 m/s`** on the race blade (observed: a held `16°` lean at `12 m/s` falls). Act I starts from rest, so how a racer steers there (skid, two-foot, weight split) has to be measured before Act I's turns are drawn.
+- **Gate status:** (a) partial, validated only for tilt `≥ 30°`; (b) computed at `18` and `15 m/s`; (c) **not run**, blocked on 1 and 2; (d) machinery tested, no planform to audit.
+
 ---
 
 ## 7 · Shaders & VFX Spec
