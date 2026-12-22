@@ -69,7 +69,7 @@ Older rows: `docs/handoff-before-twist-conserve-2026-12-18.md` (the 17 Dec hand-
 ## Open questions (owner's calls)
 1. **Turn `twistConserveMode` on?** It now has a landing entrance, but the window is 0.2 m/s wide in speed. Settle it with a pad-feel playtest at 6.5 m/s in Experimental, then the owner's yes. Not searched: the mirrored (clockwise) entrance and other jumps.
 2. **Fidelity evidence:** the owner's clips are still needed for O6/O1.
-3. **Floating rink in Experimental/Dig Gate:** does 4.7° feel fair with leg pushes? A hand play settles it.
+3. **Floating rink in Experimental/Dig Gate:** does 4.7° feel fair with leg pushes? Measured 21 Dec: a leg-pump pilot climbs the 4.7° peak in 7.7 s (Simulation's A-tap: 13.6 s) and stalls only at 17°, so Simulation's 7.5° still binds. Pumping faster than 0.3 s apart topples her on slopes from ~6° (physics, left as found). Only a hand play can say how it feels.
 
 ## State (verified 20:05–20:15 PST, 18 Dec)
 - `origin/main` `f80658d` (#250). #251 is open, MERGEABLE, with CI 6/6 green (Node 24/26, clang++/g++ foundation).
@@ -98,7 +98,7 @@ Older rows: `docs/handoff-before-twist-conserve-2026-12-18.md` (the 17 Dec hand-
    - run `node --test test/*.test.ts`, then re-pin each test that measures the 7 m/s double to `TWIST_CONSERVE_KNOBS`, or re-measure it;
    - bump the replay contract only if `LATE_PARAMS` needs it (`sim/replay.ts` ~313);
    - re-stamp the README.
-3. Measure the uphill limit for Experimental/Dig Gate with a leg-push pilot (closed-loop, `tools/rival_baseline.mjs` pattern).
+3. ~~Measure the uphill limit for Experimental/Dig Gate with a leg-push pilot.~~ Done 21 Dec: stall at 17°, pinned in `games/ice-run-godot/tests/floating-rink.test.mjs` (`legPumpClimb`); numbers in `game/floating.ts`.
 4. Offer a docs-only PR for Codex's `retune-2026-12-17.md`.
 5. Record a floating-rink best live, and see Unreal's result-page tier offer live (still a gap).
 

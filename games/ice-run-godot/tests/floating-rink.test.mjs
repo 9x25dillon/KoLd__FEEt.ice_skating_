@@ -107,3 +107,31 @@ test('measured: Simulation still climbs the drill\'s steepest moment, and stalls
   assert.ok(t !== null && t < 20, `20 m up ${(peak * 180 / Math.PI).toFixed(2)}° took ${t}`);
   assert.equal(simulationClimb(FLOATING_UPHILL_STALL), null, 'FLOATING_UPHILL_STALL is where uphill stops');
 });
+
+// Experimental and Dig Gate push with the legs (2026-12-21): the same held slope, from 0.5 m/s, a closed-loop
+// pilot pumping LT then RT full for 8 ticks, 0.3 s apart, both sticks holding the uphill line (heading error
+// and drift off it). Measured: the drill's peak in 7.7 s, Simulation's stall in 9.3 s, 14° in 19.7 s; 17° stalls.
+function legPumpClimb(setup, angle) {
+  const e = new IceEngine(); e.configure({setup, cruise: false}); e.start({mode: 'floating'});
+  e.params = {...e.params, rinkTilt: -angle, rinkTiltPeriod: 1e9, rinkTiltNod: 0}; e.state.vel = {x: 0.5, y: 0};
+  for (let k = 0; k < 40 * 120; k++) {
+    const s = e.state, b = Array(16).fill(0), j = k % 72;
+    if (j < 8) b[6] = 1; else if (j >= 36 && j < 44) b[7] = 1;
+    const v = Math.hypot(s.vel.x, s.vel.y), forward = s.vel.x * s.heading.x + s.vel.y * s.heading.y >= 0;
+    const line = v > 0.4 && forward ? Math.atan2(s.vel.y, s.vel.x) : Math.atan2(s.heading.y, s.heading.x);
+    const stick = Math.max(-0.6, Math.min(0.6, -line - 0.05 * s.pos.y));
+    e.advance({hardware: {connected: true, axes: [stick, 0, stick, 0], buttons: b, keys: []}}, 1);
+    if (e.state.fallen) return 'fell';
+    if (e.state.pos.x >= 20) return (k + 1) / 120;
+  }
+  return null;
+}
+test('measured: Experimental and Dig Gate pump up the drill\'s peak and past Simulation\'s stall, and stop by 17°', () => {
+  const peak = FLOATING_TILT.rinkTilt * (1 + FLOATING_TILT.rinkTiltNod);
+  for (const setup of ['experimental', 'diggate']) {
+    const t = legPumpClimb(setup, peak), past = legPumpClimb(setup, FLOATING_UPHILL_STALL);
+    assert.ok(typeof t === 'number' && t < 12, `${setup}: 20 m up ${(peak * 180 / Math.PI).toFixed(2)}° took ${t}`);
+    assert.ok(typeof past === 'number', `${setup}: legs climb Simulation's ${(FLOATING_UPHILL_STALL * 180 / Math.PI).toFixed(1)}° stall (${past}), so Simulation binds`);
+    assert.equal(legPumpClimb(setup, 17 * Math.PI / 180), null, `${setup}: 17° is where pumping uphill stops`);
+  }
+});

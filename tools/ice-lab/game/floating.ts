@@ -23,8 +23,12 @@ import { rinkTiltAt } from "../sim/blade.ts";
 /**
  * MEASURED 2026-12-18: the steepest held slope a skater can still push up. A scripted pusher (A tapped every
  * other 0.1 s) starting at 0.5 m/s climbs 20 m in Simulation up to 7° (33.7 s) and stalls at 7.5°; Explorer,
- * Repertoire and the default scheme climb far steeper. Simulation is the binding setup. (Experimental and Dig
- * Gate push with the legs, which that pusher cannot do: not measured.)
+ * Repertoire and the default scheme climb far steeper. Simulation is the binding setup.
+ * MEASURED 2026-12-21, Experimental and Dig Gate (identical at every angle): a closed-loop leg pilot (LT, RT
+ * pumped full for 8-12 ticks in turn, sticks holding the uphill line) climbs the drill's 4.7° peak clean in
+ * 7.7-10.7 s; pumping 0.3 s apart it climbs to 14-16° and stalls at 17° (stands at ~9.5 m, no fall). Pumping
+ * 0.2-0.25 s apart topples her on slopes from about 6° (physics, left as found). So legs climb far steeper than
+ * Simulation's tapped A: the stall below still binds.
  */
 export const FLOATING_UPHILL_STALL = 7.5 * Math.PI / 180;
 
