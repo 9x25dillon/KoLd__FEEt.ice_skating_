@@ -17,15 +17,15 @@ const ACTS := [
 		"sky_horizon": Color("8ab8de"), "sky_zenith": Color("0d2342"),
 		"key_col": Color("fff4e2"), "key_energy": 2.2, "key_rot": Vector3(-18.0, -68.0, 0.0),
 		"shallow": Color("5ae4ff"), "deep": Color("0e3e72"), "sss": 1.25,
-		"ice_tint": Color("b8d7f0"), "fog_col": Color("6898be"), "fog_dens": 0.012,
+		"ice_tint": Color("b8d7f0"), "fog_col": Color("6898be"), "fog_dens": 0.011,
 		"mist_on": false, "plume_progress": 0.0, "beam_on": false, "beam_col": Color("8adfff"),
 	},
 	{
 		"name": "Act III - Crevasse Cathedrals",
 		"sky_horizon": Color("4672a0"), "sky_zenith": Color("071326"),
 		"key_col": Color("d8eeff"), "key_energy": 1.8, "key_rot": Vector3(-32.0, -45.0, 0.0),
-		"shallow": Color("38c4ff"), "deep": Color("041432"), "sss": 1.1,
-		"ice_tint": Color("92c0e6"), "fog_col": Color("0b2144"), "fog_dens": 0.016,
+		"shallow": Color("38c4ff"), "deep": Color("041432"), "sss": 1.15,
+		"ice_tint": Color("92c0e6"), "fog_col": Color("0b2144"), "fog_dens": 0.015,
 		"mist_on": true, "plume_progress": 0.0, "beam_on": true, "beam_col": Color("b6e4ff"),
 	},
 	{
@@ -40,12 +40,13 @@ const ACTS := [
 		"name": "Act V - Calving Gate & Fjord Basin",
 		"sky_horizon": Color("2c4e74"), "sky_zenith": Color("060d1c"),
 		"key_col": Color("9fd8ff"), "key_energy": 1.4, "key_rot": Vector3(-16.0, -120.0, 0.0),
-		"shallow": Color("52d8ff"), "deep": Color("0c283e"), "sss": 0.9,
+		"shallow": Color("52d8ff"), "deep": Color("0c283e"), "sss": 1.0,
 		"ice_tint": Color("244a64"), "fog_col": Color("284966"), "fog_dens": 0.011,
 		"mist_on": true, "plume_progress": 0.48, "beam_on": true, "beam_col": Color("6ef0d2"),
 	},
 ]
 
+var initial_act := 1
 var serac_mat: ShaderMaterial
 var mist_mat: ShaderMaterial
 var plume_mat: ShaderMaterial
@@ -63,7 +64,7 @@ func _ready() -> void:
 	_build_environment()
 	_build_materials()
 	_build_stage()
-	apply_act(1)
+	apply_act(initial_act)
 
 func _build_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
@@ -83,9 +84,9 @@ func _build_environment() -> void:
 	add_child(key_light)
 
 	cam = Camera3D.new()
-	cam.fov = 52.0
-	cam.position = Vector3(0.0, 3.6, 18.0)
-	cam.look_at_from_position(cam.position, Vector3(0.0, 4.5, -18.0))
+	cam.fov = 54.0
+	cam.position = Vector3(0.0, 2.8, 15.0)
+	cam.look_at_from_position(cam.position, Vector3(0.0, 5.2, -22.0))
 	add_child(cam)
 
 func _build_materials() -> void:
@@ -100,54 +101,77 @@ func _build_materials() -> void:
 	beam_mat = ShaderMaterial.new()
 	beam_mat.shader = load("res://shaders/volumetric_beam.gdshader")
 
+func _build_spire(pos: Vector3, bottom_r: float, top_r: float, height: float, sides: int, rot: Vector3) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.bottom_radius = bottom_r
+	cyl.top_radius = top_r
+	cyl.height = height
+	cyl.radial_segments = sides
+	cyl.rings = 2
+	n.mesh = cyl
+	n.material_override = serac_mat
+	n.position = pos
+	n.rotation = rot
+	add_child(n)
+	return n
+
 func _build_stage() -> void:
-	# Running bridge / glacier ice floor strip (flat showcase surface).
+	# Deep abyssal floor so crevasse mist glows over a real indigo void instead of bare sky.
+	var abyss := MeshInstance3D.new()
+	var abyss_mesh := PlaneMesh.new()
+	abyss_mesh.size = Vector2(220.0, 260.0)
+	abyss.mesh = abyss_mesh
+	var abyss_mat := StandardMaterial3D.new()
+	abyss_mat.albedo_color = Color("040e1f")
+	abyss_mat.roughness = 0.95
+	abyss.material_override = abyss_mat
+	abyss.position = Vector3(0.0, -20.0, -30.0)
+	add_child(abyss)
+
+	# Glacier ice deck (river_mode=1 suppresses indoor rink diamond/circle markings cleanly).
 	var deck := MeshInstance3D.new()
 	var deck_mesh := PlaneMesh.new()
-	deck_mesh.size = Vector2(12.0, 90.0)
+	deck_mesh.size = Vector2(12.0, 96.0)
 	deck.mesh = deck_mesh
 	deck.material_override = ice_mat
-	deck.position = Vector3(0.0, 0.0, -20.0)
+	deck.position = Vector3(0.0, 0.0, -22.0)
 	add_child(deck)
 
-	# Snow-lip shoulders along both sides of the bridge/corridor.
+	# Crisp wind-packed snow-lip shoulders along both edges of the bridge/corridor.
 	var snow_mat := ShaderMaterial.new()
 	snow_mat.shader = load("res://shaders/snow.gdshader")
 	snow_mat.set_shader_parameter("earth_shows", 0.0)
 	for side in [-1.0, 1.0]:
 		var lip := MeshInstance3D.new()
 		var lip_box := BoxMesh.new()
-		lip_box.size = Vector3(1.8, 0.35, 90.0)
+		lip_box.size = Vector3(1.6, 0.36, 96.0)
 		lip.mesh = lip_box
 		lip.material_override = snow_mat
-		lip.position = Vector3(side * 6.4, 0.08, -20.0)
+		lip.position = Vector3(side * 6.5, 0.08, -22.0)
 		add_child(lip)
 
-	# Towering leaning serac spires framing the canyon.
+	# Grounded tapered jagged glacier serac spires & canyon walls (rooted deep to y=-24 m).
 	var spires := [
-		[Vector3(-11.0, 12.0, -10.0), Vector3(6.0, 26.0, 8.0), Vector3(0.0, 0.3, -0.14)],
-		[Vector3(11.5, 14.0, -16.0), Vector3(7.0, 30.0, 9.0), Vector3(0.0, -0.25, 0.16)],
-		[Vector3(-13.0, 18.0, -34.0), Vector3(9.0, 38.0, 11.0), Vector3(0.05, 0.2, -0.12)],
-		[Vector3(13.5, 16.0, -38.0), Vector3(8.5, 34.0, 10.0), Vector3(-0.04, -0.4, 0.14)],
+		[Vector3(-12.5, 4.0, -6.0), 7.5, 2.2, 56.0, 7, Vector3(0.04, 0.4, -0.14)],
+		[Vector3(12.8, 5.0, -10.0), 8.2, 2.8, 58.0, 6, Vector3(-0.03, -0.2, 0.16)],
+		[Vector3(-15.5, 8.0, -24.0), 10.5, 3.4, 66.0, 8, Vector3(0.06, 0.9, -0.11)],
+		[Vector3(15.2, 7.5, -28.0), 9.8, 3.0, 64.0, 7, Vector3(-0.05, -0.7, 0.13)],
+		[Vector3(-19.0, 11.0, -48.0), 13.0, 4.2, 72.0, 7, Vector3(0.02, 0.5, -0.09)],
+		[Vector3(19.5, 10.5, -52.0), 13.5, 4.6, 70.0, 8, Vector3(-0.03, -0.4, 0.08)],
+		[Vector3(0.0, 12.0, -76.0), 26.0, 12.0, 64.0, 9, Vector3(0.04, 0.3, 0.02)],
 	]
 	for s in spires:
-		var node := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = s[1]
-		node.mesh = box
-		node.material_override = serac_mat
-		node.position = s[0]
-		node.rotation = s[2]
-		add_child(node)
+		_build_spire(s[0], float(s[1]), float(s[2]), float(s[3]), int(s[4]), s[5])
 
-	# Granite erratics grounded along the edges.
+	# Granite erratics grounded cleanly along outer shoulders (clear of snow lips).
 	var rock_mat := ShaderMaterial.new()
 	rock_mat.shader = load("res://shaders/rock.gdshader")
-	for p in [Vector3(-4.2, 0.4, -4.0), Vector3(4.5, 0.5, -18.0)]:
+	for p in [Vector3(-4.6, 0.35, -3.0), Vector3(4.9, 0.42, -19.0)]:
 		var r := MeshInstance3D.new()
 		var sph := SphereMesh.new()
-		sph.radius = 1.1
-		sph.height = 1.8
+		sph.radius = 0.95
+		sph.height = 1.5
 		r.mesh = sph
 		r.material_override = rock_mat
 		r.position = p
@@ -155,37 +179,37 @@ func _build_stage() -> void:
 
 	# Layered abyssal mist cards beneath bridge deck (max 3 layers per §7.2).
 	mist_group = Node3D.new()
-	for h in [-3.0, -8.0, -15.0]:
+	for h in [-2.8, -7.8, -14.0]:
 		var card := MeshInstance3D.new()
 		var quad := PlaneMesh.new()
-		quad.size = Vector2(56.0, 90.0)
+		quad.size = Vector2(72.0, 110.0)
 		card.mesh = quad
 		card.material_override = mist_mat
-		card.position = Vector3(0.0, h, -20.0)
+		card.position = Vector3(0.0, h, -26.0)
 		mist_group.add_child(card)
 	add_child(mist_group)
 
-	# Calving avalanche veil on the right cliff lane.
+	# Calving avalanche veil descending across the right canyon wall.
 	plume_mesh = MeshInstance3D.new()
 	var pq := QuadMesh.new()
-	pq.size = Vector2(12.0, 26.0)
+	pq.size = Vector2(14.0, 32.0)
 	plume_mesh.mesh = pq
 	plume_mesh.material_override = plume_mat
-	plume_mesh.position = Vector3(5.2, 12.0, -24.0)
+	plume_mesh.position = Vector3(5.6, 15.0, -24.0)
 	plume_mesh.rotation.y = -0.35
 	add_child(plume_mesh)
 
 	# Diagonal sun shafts (max 2 overlapping per §7.4).
 	beam_group = Node3D.new()
-	for x in [-3.0, 2.5]:
+	for x in [-3.2, 2.8]:
 		var b := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 1.6
-		cyl.bottom_radius = 4.2
-		cyl.height = 38.0
+		cyl.bottom_radius = 4.6
+		cyl.height = 44.0
 		b.mesh = cyl
 		b.material_override = beam_mat
-		b.position = Vector3(x, 12.0, -18.0)
+		b.position = Vector3(x, 14.0, -22.0)
 		b.rotation = Vector3(0.0, 0.0, -0.45)
 		beam_group.add_child(b)
 	add_child(beam_group)
@@ -209,6 +233,7 @@ func apply_act(idx: int) -> void:
 
 	ice_mat.set_shader_parameter("sheet_tint", a["ice_tint"])
 	ice_mat.set_shader_parameter("outdoor_mode", 1.0)
+	ice_mat.set_shader_parameter("tracing_strength", 0.0)
 
 	mist_group.visible = bool(a["mist_on"])
 	mist_mat.set_shader_parameter("mist_lit", a["shallow"])

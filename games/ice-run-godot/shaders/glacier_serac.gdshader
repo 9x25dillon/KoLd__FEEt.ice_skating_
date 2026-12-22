@@ -1,8 +1,7 @@
 shader_type spatial;
 // The Serac Descent — Phase 0 look-dev shader (docs/serac-descent-design.md §7.1).
 // Compressed glacial blue-ice seracs, bridges, and calving walls.
-// Pure procedural triplanar (0 texture lookups, single opaque pass, distance LOD at 90 m).
-// Static ALU budget: <= 110 ops.
+// Trig-free hash + rotated dominant-axis planar noise (0 textures, 0 sin(), single opaque pass, LOD at 90 m).
 uniform vec3 shallow_ice : source_color = vec3(.35, .89, 1.0);
 uniform vec3 deep_ice : source_color = vec3(.055, .24, .45);
 uniform vec3 frost_tint : source_color = vec3(.88, .94, .98);
@@ -19,8 +18,11 @@ void vertex() {
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
+// Fast trig-free 2D hash (Dave Hoskins): zero sin(), avoids GPU SFU bottleneck.
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -30,37 +32,39 @@ float noise(vec2 p) {
 		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-float tri(vec3 p, vec3 w) {
-	return noise(p.yz) * w.x + noise(p.xz) * w.y + noise(p.xy) * w.z;
-}
-
 void fragment() {
-	vec3 w = abs(wnorm);
-	w /= w.x + w.y + w.z + 1e-4;
-
 	vec3 cam_vec = CAMERA_POSITION_WORLD - wpos;
 	float dist = length(cam_vec);
 	vec3 to_eye = cam_vec / max(dist, 1e-4);
 
-	// Annual compression strata bands along world Y with organic warp.
-	float n_macro = tri(wpos * 0.28, w);
-	float strata = 0.5 + 0.5 * sin(wpos.y * strata_scale * 6.283 + n_macro * 3.8);
+	// Dominant-axis planar coords, rotated to break any axis-aligned lattice artifacts.
+	vec3 an = abs(wnorm);
+	vec2 uv = an.x > an.z ? wpos.zy : (an.y > an.z ? wpos.xz : wpos.xy);
+	vec2 ruv = vec2(uv.x * 0.82 - uv.y * 0.57, uv.x * 0.57 + uv.y * 0.82);
 
-	// Refracted internal fracture parallax (2nd layer culled past 90 m LOD).
-	vec3 refr = refract(-to_eye, wnorm, 0.763) * parallax_depth;
-	float fractures = 1.0 - smoothstep(0.02, 0.14, abs(tri((wpos + refr) * 0.65, w) - 0.5));
+	// Broad organic glacial depth gradient + subtle irregular compression waves (controlled by strata_scale).
+	float macro = noise(ruv * 0.16);
+	float depth_grad = smoothstep(-10.0, 26.0, wpos.y + macro * 6.0);
+	float strata = 0.85 + 0.15 * sin(wpos.y * strata_scale * 0.65 + macro * 3.2);
+
+	// Soft frosted internal glacial fracture planes (2nd layer culled past 90 m LOD).
+	vec2 shear = ruv * 0.38 + refract(-to_eye, wnorm, 0.763).xy * parallax_depth;
+	float veins = smoothstep(0.38, 0.50, 0.5 - abs(noise(shear) - 0.5));
 	if (dist < 90.0) {
-		fractures = min(1.0, fractures + (1.0 - smoothstep(0.015, 0.12, abs(tri((wpos + refr * 2.1) * 1.45 + 3.1, w) - 0.5))) * 0.55);
+		veins = max(veins, smoothstep(0.42, 0.50, 0.5 - abs(noise(shear * 2.1 + 4.3) - 0.5)) * 0.34);
 	}
 
-	// Wrapped view-dependent backlit subsurface scattering (back^2 ≈ pow 2.5).
-	float back = max(dot(-to_eye, normalize(sun_dir)) * 0.6 + 0.4, 0.0);
+	// Pelagic navy-sapphire base rising to luminous cyan ice, softly veined with internal frost.
+	vec3 ice_col = mix(mix(deep_ice * 0.80, shallow_ice * 0.90, depth_grad * 0.68 + macro * 0.25) * strata, frost_tint, veins * 0.34);
+
+	// Wrapped backlit subsurface scattering + cool Fresnel rim + crisp top snow-rime dusting.
+	float back = max(dot(-to_eye, normalize(sun_dir)) * 0.55 + 0.45, 0.0);
 	float ndv = 1.0 - max(dot(wnorm, to_eye), 0.0);
-	float rime = smoothstep(0.54, 0.78, wnorm.y + n_macro * 0.22 - 0.11);
+	float rime = smoothstep(0.48, 0.76, wnorm.y + macro * 0.26 - 0.13);
 	float open_ice = 1.0 - rime;
 
-	ALBEDO = mix(mix(deep_ice, shallow_ice, strata * 0.42 + fractures * 0.36), frost_tint, rime);
-	EMISSION = (shallow_ice * (back * back * sss_strength * (0.45 + 0.55 * strata) * 0.65 + ndv * ndv * 0.20) + frost_tint * fractures * 0.08) * open_ice;
-	ROUGHNESS = 0.14 + fractures * 0.18 + 0.66 * rime;
-	SPECULAR = 0.62 - 0.32 * rime;
+	ALBEDO = mix(ice_col, frost_tint, rime);
+	EMISSION = (shallow_ice * (back * back * sss_strength * (0.35 + 0.65 * depth_grad) * 0.72 + ndv * ndv * 0.24) + frost_tint * veins * 0.07) * open_ice;
+	ROUGHNESS = 0.12 + veins * 0.22 + 0.66 * rime;
+	SPECULAR = 0.65 - 0.34 * rime;
 }
