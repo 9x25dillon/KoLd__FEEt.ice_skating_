@@ -11,14 +11,15 @@ import type { EdgeEvent, SkaterState } from "../sim/types.ts";
 import { ReplayRecorder, ReplayPlayer, parseReplay, verifyReplay, replayDigest,
   MAX_REPLAY_TICKS } from "../sim/replay.ts";
 import { IceGrid } from "../sim/ice.ts";
+import { sin } from "../sim/math.ts";
 
 function record(ticks = 1200): { json: string; state: SkaterState } {
   const p = { ...PRESETS.responsive }, state = createState(p, 4);
   const recorder = new ReplayRecorder(p, 4), events: EdgeEvent[] = [];
   for (let i = 0; i < ticks; i++) {
-    const input = { ...NEUTRAL_INPUT, lean: 0.3 * Math.sin(i * 0.017),
-      knee: 0.45 + 0.25 * Math.sin(i * 0.004), weight: 0.5 + 0.45 * Math.sin(i * 0.011),
-      pitch: 0.4 * Math.sin(i * 0.009), push: i % 90 === 0 };
+    const input = { ...NEUTRAL_INPUT, lean: 0.3 * sin(i * 0.017),
+      knee: 0.45 + 0.25 * sin(i * 0.004), weight: 0.5 + 0.45 * sin(i * 0.011),
+      pitch: 0.4 * sin(i * 0.009), push: i % 90 === 0 };
     if (i === 400) p.sharpness = 0.9;
     events.length = 0;
     step(state, input, p, SIM_DT, events);
@@ -111,7 +112,7 @@ test("iceGridMode's own sheet replays deterministically, from nothing but the re
   const grid = new IceGrid(p.rinkHalfLength, p.rinkHalfWidth);
   const s = createState(p, 5), r = new ReplayRecorder(p, 5);
   for (let i = 0; i < 600; i++) {
-    const input = { ...NEUTRAL_INPUT, lean: 0.3 * Math.sin(i * 0.02), weight: 0.5, push: i % 90 === 0 };
+    const input = { ...NEUTRAL_INPUT, lean: 0.3 * sin(i * 0.02), weight: 0.5, push: i % 90 === 0 };
     const events: EdgeEvent[] = [];
     step(s, input, p, SIM_DT, events, grid);
     r.capture(input, p, s, events);

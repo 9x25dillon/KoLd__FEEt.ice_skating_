@@ -8,12 +8,30 @@
 //
 //   carve   the radius fitted to INTEGRATED positions (three points on the
 //           path, as test/carve.test.ts does) is rho / sin(tilt) within 1%,
-//           at the tilt the blade actually holds, for tilts 10-48 deg;
+//           at the tilt the blade actually holds, for tilts 10-55 deg;
 //   onset   the lowest speed at which the support blade is in Skid matches
-//           skidOnsetSpeed, sqrt(g rho (c0 + c1 sin t) / sin t), within 5%
-//           at 30-48 deg.
+//           skidOnsetSpeed, sqrt(g rho (c0 + c1 sin t) / sin t), within 5%,
+//           holding body LEAN 30-55 deg.
 //
-// Onset is checked against the formula at 30-48 deg ONLY. Below 30 deg the sim
+// LEAN IS NOT BLADE TILT in the onset probe (found 2026-12-22): at the ~28
+// m/s onset speed the blade sits about 20 deg under the held lean, so leans
+// of 30-55 deg put the blade at 10-35 deg. The onset case was labelled by
+// lean until then; it validated the grip law at blade tilts of 10-28 deg, not
+// "30-48 deg". The formula still matched because at c1 3.5 the onset speed
+// barely moves with tilt. The carve probe is balanced, and there the blade
+// holds the commanded tilt (asserted below).
+//
+// 48-55 deg BLADE tilt (owner ruling on the Act I v2 lock, 2026-12-22: the
+// turning pilot's blade reached 54 deg in ramp transients) is covered by a
+// probe that PLACES the blade at the tilt (searching the lean) before asking
+// whether it skids:
+//   - on the race bite (c1 3.5) the blade cannot be at 48-55 deg above about
+//     24 m/s (the lean saturates at maxLean), and below that it holds: no
+//     onset at race speeds, up to 1.5x the 18 m/s cap;
+//   - with the bite lowered (c1 0.6-1.5, a law check only) the onset comes
+//     into reach and lands on the formula at the blade's true tilt.
+//
+// Onset is checked against the formula at 30-55 deg ONLY. Below 30 deg the sim
 // is not compared with the formula: the held-lean probe's blade goes flat
 // there (docs/serac-descent-design.md §13), and the test below locks that
 // observed behaviour instead.
@@ -67,7 +85,7 @@ function carve(rho: number, deg: number) {
   for (let i = 0; i < 3; i++) { run(s, holding(cmd), p, 30); pts.push({ ...s.pos }); }
   const b = s.blade[1];
   return {
-    vBal, fall: s.fallReason, regime: b.regime, pts,
+    vBal, fall: s.fallReason, regime: b.regime, pts, tilt: Math.abs(b.tilt),
     measured: circumradius(pts[0], pts[1], pts[2]),
     expected: effectiveRocker(b.contactS, p) / Math.abs(Math.sin(b.tilt)),
     rhoEff: effectiveRocker(b.contactS, p),
@@ -89,11 +107,13 @@ function measuredOnset(rho: number, deg: number): number {
   return hi;
 }
 
-test("the race rocker traces rho / sin(tilt) within 1% from 10 to 48 deg", () => {
+test("the race rocker traces rho / sin(tilt) within 1% from 10 to 55 deg", () => {
   for (const rho of [20, RACE_RHO, 25]) {
-    for (const deg of [10, 20, 30, 40, 48]) {
+    for (const deg of [10, 20, 30, 40, 48, 50, 52, 54, 55]) {
       const c = carve(rho, deg);
       assert.equal(c.fall, FALL.None, `fell holding ${deg} deg at ${c.vBal.toFixed(2)} m/s, rho ${rho}`);
+      // Balanced, the blade is where the label says (observed within 0.6 deg).
+      assert.ok(Math.abs(c.tilt - deg * DEG) < 1 * DEG, `rho ${rho}, ${deg} deg: blade at ${(c.tilt / DEG).toFixed(2)} deg`);
       assert.ok(c.regime === REGIME.Edge || c.regime === REGIME.Carve,
         `rho ${rho}, ${deg} deg: support blade in regime ${c.regime}, not on an edge`);
       // The contact stays off the toe, so the radius in play is the race rocker itself.
@@ -110,10 +130,10 @@ test("the race rocker carve is deterministic to the bit", () => {
   assert.deepEqual(b.pts, a.pts);
 });
 
-test("the race rocker lets go at sqrt(g rho (c0 + c1 sin t) / sin t) within 5%, 30-48 deg only", () => {
+test("holding LEAN 30-55 deg (blade 10-35 deg), the race rocker lets go at sqrt(g rho (c0 + c1 sin t) / sin t) within 5%", () => {
   const p = frictionless({ rocker: RACE_RHO });
   for (const rho of [20, RACE_RHO, 25]) {
-    for (const deg of [30, 40, 48]) {
+    for (const deg of [30, 40, 48, 50, 52, 54, 55]) {
       const q = frictionless({ rocker: rho });
       const pred = skidOnsetSpeed(deg * DEG, rho, q);
       const meas = measuredOnset(rho, deg);
@@ -128,6 +148,63 @@ test("the race rocker lets go at sqrt(g rho (c0 + c1 sin t) / sin t) within 5%, 
   const vBal = Math.sqrt(p.gravity * (RACE_RHO / Math.sin(t)) * Math.tan(t));
   assert.ok(vBal > 17.5 && vBal < 18.5, `48 deg on rho 22 balances at ${vBal.toFixed(2)} m/s`);
   assert.ok(measuredOnset(RACE_RHO, 48) > 1.5 * 18, "the 48 deg edge must hold to 1.5x the 18 m/s cap");
+});
+
+/** The support blade one tick after a start at `v` holding `lean`. */
+function bladeAfterTick(p: Params, v: number, lean: number) {
+  const s = createState(p, v, lean);
+  run(s, holding(lean / p.maxLean), p, 1);
+  return s.blade[1];
+}
+
+/** The lean that puts the blade at tilt `t` one tick in at `v`, or null when even maxLean leaves it short. */
+function placeBlade(p: Params, v: number, t: number): number | null {
+  let lo = 0, hi = p.maxLean;
+  if (Math.abs(bladeAfterTick(p, v, hi).tilt) < t) return null;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (Math.abs(bladeAfterTick(p, v, m).tilt) < t) lo = m; else hi = m; }
+  return hi;
+}
+
+/** With the blade placed at `t`: whether it skids at `v` (null: the blade cannot be at `t` at that speed). */
+function skidsAtTilt(p: Params, v: number, t: number): boolean | null {
+  const lean = placeBlade(p, v, t);
+  if (lean === null) return null;
+  const b = bladeAfterTick(p, v, lean);
+  assert.ok(Math.abs(Math.abs(b.tilt) - t) < 0.01 * DEG, `placed blade at ${(b.tilt / DEG).toFixed(3)} deg, not ${(t / DEG).toFixed(3)}`);
+  return b.regime === REGIME.Skid;
+}
+
+test("48-55 deg BLADE tilt on the race bite: no onset at race speeds (the owner's stop condition)", () => {
+  // Every whole degree, every quarter m/s up to 1.5x the 18 m/s cap: the blade
+  // is either unreachable at that tilt (lean saturated) or holding.
+  const p = frictionless({ rocker: RACE_RHO });
+  for (let deg = 48; deg <= 55; deg++) {
+    let reachedTo = 0;
+    for (let v = 2; v <= 1.5 * 18; v += 0.25) {
+      const r = skidsAtTilt(p, v, deg * DEG);
+      if (r === null) continue;
+      assert.equal(r, false, `rho 22, blade ${deg} deg: skids at ${v} m/s`);
+      reachedTo = v;
+    }
+    // Observed 2026-12-22: reachable to 23.65-24.85 m/s; the formula's onset is 27.86-27.90.
+    assert.ok(reachedTo >= 20 && reachedTo < skidOnsetSpeed(deg * DEG, RACE_RHO, p),
+      `rho 22, blade ${deg} deg: reachable to ${reachedTo} m/s`);
+  }
+});
+
+test("48-55 deg BLADE tilt, bite lowered as a law check: onset lands on the formula at the blade's true tilt", () => {
+  for (const c1 of [0.6, 1.0, 1.5]) {
+    const q = frictionless({ rocker: RACE_RHO, biteC1: c1 });
+    for (const deg of [48, 50, 52, 55]) {
+      const t = deg * DEG, pred = skidOnsetSpeed(t, RACE_RHO, q);
+      assert.equal(skidsAtTilt(q, 0.9 * pred, t), false, `c1 ${c1}, ${deg} deg: skids at 0.9x the formula`);
+      assert.equal(skidsAtTilt(q, 1.1 * pred, t), true, `c1 ${c1}, ${deg} deg: holds at 1.1x the formula`);
+      let lo = 0.9 * pred, hi = 1.1 * pred;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (skidsAtTilt(q, m, t)) hi = m; else lo = m; }
+      const err = Math.abs(hi - pred) / pred;
+      assert.ok(err < 0.01, `c1 ${c1}, blade ${deg} deg: onset ${hi.toFixed(3)} m/s vs formula ${pred.toFixed(3)} (${(err * 100).toFixed(2)}%)`);
+    }
+  }
 });
 
 test("below 30 deg the sim's observed behaviour is locked: the held-lean blade goes flat, not skidding", () => {

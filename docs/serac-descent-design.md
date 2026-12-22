@@ -2,7 +2,7 @@
 
 > **Status:** Build-ready engineering design specification (**proposal only — no `sim/`, `game/`, or `shaders/` files modified in this pass**).
 > **Target clients:** `games/ice-run-godot` (Godot 4.7.2, primary look-dev), `games/ice-run-unreal` (UE5 parity), `tools/ice-lab` (fixed-step sim & browser).
-> **Approved sections preserved verbatim:** Five Acts (§3), Mermaid elevation/pacing chart (§3), Color Script (§4), Vocabulary (§14).
+> **Approved sections preserved verbatim:** Five Acts (§3), Mermaid elevation/pacing chart (§3), Color Script (§4), Vocabulary (§14). **One owner amendment:** Act I's drop is computed from its length, grade and centreline, `24.54 m` (owner ruling 1, 2026-12-22; §6.11).
 
 ---
 
@@ -92,7 +92,7 @@ There are no arcade boost pads and no fake drift buttons. **Your blade edges are
 
 ## 3 · The Five Acts (Pacing & Elevation Script — APPROVED)
 
-Total length: **1,400 m** · Total drop: **210 m** · Target winning run: **75–95 s** *(see §11 Decision #1 on speed-cap math)*.
+Total length: **1,400 m** · Total drop: **210 m** *(sum of straight-fall-line estimates; Act I is now computed at `24.54 m`, so the sum stands at `208.54 m` until each act's centreline computes its own)* · Target winning run: **75–95 s** *(see §11 Decision #1 on speed-cap math)*.
 
 ```mermaid
 flowchart LR
@@ -102,7 +102,7 @@ flowchart LR
     D --> E["Act V: Calving Gate & Basin<br/>1200–1400 m | 12° → 0°<br/>Avalanche plume + twilight sea"]
 ```
 
-### Act I — The Alpenglow Cornice (`0–250 m`, Grade `5°–7°`, Width `22–28 m`, Drop `26 m`)
+### Act I — The Alpenglow Cornice (`0–250 m`, Grade `5°–7°`, Width `22–28 m`, Drop `24.54 m` — computed from length, grade and the locked v2 centreline; was the `26 m` straight-fall-line estimate)
 - **Look:** Crisp sunrise hitting wind-carved sastrugi crests (`snow.gdshader`). Sky glows rose-amber (`#e8a882`) at the horizon fading upward into arctic cobalt (`#1b355c`). Long peach sun-rays spill horizontally across untouched powder berms.
 - **Play:** Forgiving, sweeping wide opening chute. Racers drop low into pumping strokes immediately, battling for the clean inside lane before the corridor narrows.
 - **Signature moment:** Passing beneath a natural curved snow archway as breath vapor lights up gold against the shadow below.
@@ -291,8 +291,16 @@ stateDiagram-v2
 | `22` | `48°` | `17.96` | `29.72` | `29.60` | `28.26 / 27.90` |
 | `25` | `48°` | `19.14` | `33.77` | `33.64` | `30.12 / 29.75` |
 
-- **Result:** the fitted radius matches `ρ / sin(tilt)` within `1%` at every tilt from `10°` to `48°` for `ρ = 2.05, 20, 22, 25 m`. Onset matches `√(g·ρ·(c0 + c1·sin t) / sin t)` within `1.3–4.6%` at `30–48°` only. Below `30°` the held-lean blade goes flat instead (see §13). At the cap, the `48°` edge on `ρ = 22 m` holds to `~28 m/s`: about `1.55×` the cap in speed, `2.4×` in lateral force.
-- **Regression:** `tools/ice-lab/test/race-rocker.test.ts` asserts carve `≤ 1%` (`10–48°`), onset `≤ 5%` (`30–48°`), the observed shallow-lean behaviour (`10–20°`), the `48°` anchor and bit-exact repeat runs.
+- **Result:** the fitted radius matches `ρ / sin(tilt)` within `1%` at every tilt from `10°` to `48°` for `ρ = 2.05, 20, 22, 25 m`. Onset matches `√(g·ρ·(c0 + c1·sin t) / sin t)` within `1.3–4.6%` at `30–48°` only. **Correction (2026-12-22):** the onset probe holds body *lean*, and at the `~28 m/s` onset speed the blade sits `~20°` under it, so this row validated the grip law at blade tilts of `10–28°`. The table's onset column is labelled by lean. See the 55° extension below. Below `30°` the held-lean blade goes flat instead (see §13). At the cap, the `48°` edge on `ρ = 22 m` holds to `~28 m/s`: about `1.55×` the cap in speed, `2.4×` in lateral force.
+- **Regression:** `tools/ice-lab/test/race-rocker.test.ts` asserts carve `≤ 1%` (`10–55°`), onset `≤ 5%` (held lean `30–55°`, blade `10–35°`), the observed shallow-lean behaviour (`10–20°`), the `48°` anchor and bit-exact repeat runs.
+- **Extension to `55°` blade tilt** (owner ruling 2 on the Act I v2 lock, 2026-12-22; required before T5):
+  - **Carve:** `ρ 20/22/25 m`, `48–55°`: within `0.30–0.63%` of `ρ / sin(tilt)`, the balanced blade within `0.6°` of the label (now asserted).
+  - **Onset at the blade's true tilt:** a probe places the blade at the tilt (searching the lean) before asking whether it skids.
+    - *Race bite (`c1 3.5`):* a blade at `48–55°` cannot be held above `23.65–24.85 m/s` (the lean saturates at `maxLean`), and below that it holds. The formula's onset there is `27.86–27.90 m/s`. **No onset in the band at race speeds, up to `1.5×` the cap: the owner's stop condition is not met.**
+    - *Bite lowered as a law check (`c1 0.6 / 1.0 / 1.5`):* the onset comes into reach and lands on the formula at the blade's true `48–55°` within `1%` (observed `≤ 0.4%`).
+  - **Balanced carve, grip margin at true tilt:** demand ratio `0.41` at `46°` to `0.48` at `53.7°`.
+  - **Above `55°`:** the held-lean balanced carve stops holding (commanded `58°` → blade `48.9°`, `60°` → `11.9°`, `64°` → flat). This is a balance limit, not a grip onset; recorded, not validated.
+  - **Mutants:** `6/6` (grip loss above `49/50/53°`, capacity frozen at `48°`, carve `3%` wide above `50/53°`). The first three survived the lean-labelled probes.
 - **Pinning (Phase 1):** `rocker` is a `Params` field and replays already embed the full params by value (`initial.params`). Phase 1 adds `simVersion + paramsHash` (overlay included) `+ trackVersion` to the replay header. Acceptance is a test in which a replay with mismatched params or track is refused.
 
 ### 6.7 · Phase 1 Act I: Corridor and Turn Physics, Measured (T3/T4, 2026-12-21)
@@ -348,7 +356,7 @@ stateDiagram-v2
 
 ### 6.9 · D3 Steering Envelope, Measured (2026-12-21; partly locked by the owner)
 - **LOCKED (owner, 2026-12-21), the D1-usable envelope only:** for `r ∈ [30, 43] m`, edge steering is available from **`v ≥ 5 m/s`**, in both setups, on flat ice, a plane bank and a banked turn. In that band the tilt is `30.3–46.2°`, inside the validated `30–48°`, and `r ≥ ρ = 22 m`, so the carve model applies. Nothing else in the table below is locked.
-- **Not locked, follow-up tasks (not D1 blockers):** (1) the `18–21 m` cells have `r < ρ`, geometrically impossible on the nominal rocker: measure the contact point's migration and the local effective `ρ`, then extend the rig there or restrict the envelope; (2) tilts up to `63°` exceed the validated `48°` onset ceiling: extend the rig's onset validation before locking any tight-turn capability; (3) `1 m/s` holds `43 m` while `2–3 m/s` hold nothing (non-monotonic): a finer grid and the mechanism before locking those cells.
+- **Not locked, follow-up tasks (not D1 blockers):** (1) the `18–21 m` cells have `r < ρ`, geometrically impossible on the nominal rocker: measure the contact point's migration and the local effective `ρ`, then extend the rig there or restrict the envelope; (2) tilts up to `63°` exceed the validated `48°` onset ceiling: extend the rig's onset validation before locking any tight-turn capability *(2026-12-22: carve and onset now cover blade tilt to `55°`; past `55°` the held-lean balanced carve does not hold: `58°` leaves the blade at `48.9°`, `60°` washes out; see §6.9)*; (3) `1 m/s` holds `43 m` while `2–3 m/s` hold nothing (non-monotonic): a finer grid and the mechanism before locking those cells.
 - **The yaw column's definition:** for the tightest passing circle, `45°` divided by the time the skater took to turn `45°`. The turn counted is the smaller of the body's heading change and the travel's (velocity smoothed over `~0.17 s`). It is **not** `v / R_min`: the speed falls through the arc (drag), the path may sit up to `10%` (mean) off the target radius, and the first ticks are spent settling into the turn.
 - **Low-speed decision (owner, 2026-12-21):** Act I's launch stretch stays **straight**: no steering-required turn until the local speed is `≥ 5 m/s` **and** the racer is `≥ 10 m` from the start. A push-based start; rest-on-slope with no passive slide is accepted. Foot turning without the body following is logged as a capability gap (§13), for a separate owner-approved solver task after Act I.
 - **Probe** (`tools/ice-lab/bench/serac-steer.ts`, deterministic, `7,129` runs): a closed-loop pilot writes `SkatingInput` every tick, with no held lean. Lean comes from the local surface's demand, with feedback bounded to `±0.15 rad` and capped at what the turn actually being made balances. A speed hold taps push (strides, and crossovers once leaning). Strategies: `carve` (no pushes), `lean` (carve with crossovers), `step` and `step2` (feet turned toward the turn in the hips, inside foot or two-footed). A case passes when the skater turns `45°` (the smaller of the body's heading change and the smoothed travel's) without a fall, staying on the target circle (mean `≤ 10%`, worst `≤ 25%`). Surfaces: flat, a `7.4°` plane on-camber and off-camber, and a `7.4°` cone (curved bank, on-camber). Race params `downhillParams(setup)`; radius grid `1.5–75 m`, so `R_min` is grid-limited (`… 15, 18, 21, 24, 27 …`).
@@ -395,6 +403,81 @@ stateDiagram-v2
 - **Audits:** envelope pass (every radius in `[30, 43]`, no curvature before `17 m`, every turn entered at `≥ 5 m/s` gliding, no radius under `30 m` anywhere, banks in `[0°, 10°]`). Gate (d): tightest `30.00 m` against the carve limit `ρ / sin(tilt_max) = 24.33 m`, `0` violations. **Gate (b):** at the cap the balanced banks are `+0.6°` to `+7.0°`, sane and under `10°`. At Act I's measured entry speeds they are negative (off-camber), so **every Act I turn is built flat (`0°`)**. Gate (a) waits for the lock, per the sequence.
 - **Ends:** `250.00 m` of track, drop `26.13 m`, `70.5 m` right of the start line, heading `24°` right of the start (the generator holds the line within `30°` of it). Width `28 → 22 m`.
 - **For the owner:** turn 0 starts exactly at the launch point, at `5.03 m/s` gliding, with no margin over the locked `5 m/s`. The generator's free choices (heading change `15–35°` a turn, straights `12–30 m`, spirals `≤ 8 m`, the `30°` heading limit) are its own, not approved numbers.
+
+### 6.11 · Act I v2, Generated and Audited (2026-12-22) — LOCKED (owner, 2026-12-22), with conditions
+> **Owner lock:** "ACT I v2: LOCKED. Turn list, seed 1, serac-act1-gen/2, file hash 187ecf4f…, constraint hash 48d44212… approved as reported: turn 0 at 31.73 m / 6.49 m/s, all margins met, gate (d) on the validated 29.60 m limit, 32 runs no fall/no skid, grip margin 33–73%, both Node builds + CI green."
+>
+> - **Where the lock lives:** `game/serac-tracks.ts` records it (`locked: true`, `status: "locked"`, the message quoted in `ownerLock`). The track file stays byte-identical: its `"locked": false` is what the generator wrote, inside the locked hash.
+> - **Radius convention** (owner: keep the conservative one): each turn has two radii.
+>   - The **surface radius** is the radius in the ice's own plane, the one the sim skates and the generator picks on its `0.5 m` grid (the `32.0`, `43.0`, … below).
+>   - The **plan radius** is the horizontal projection, `1 / κ_H` (in brackets below). On a slope the plan radius is the smaller.
+>   - Gate (d) and the `[30, 43] m` band read **the smaller of the two**, which is the plan radius on every turn here (`test/serac-act1v2.test.ts` asserts it).
+> - **Owner rulings:**
+>   1. **Drop** `24.54 m` approved as a derived-value correction. The Five Acts table now marks Act I's drop as computed; `250 m` and `5–7°` are unchanged. Not lengthened or steepened to recover `26 m`. Less drop pushes toward the upper time bound; T5's both-bound margin absorbs it.
+>   2. **Tilt excursion to `54°`:** the geometry's steady-state tilt is `31–43°`, inside validation; the excursion is a bot ramp transient, clean across 32 runs. The geometry lock stands.
+>      - The rig is now extended to `55°` blade tilt (§6.9), with no onset at race speeds.
+>      - The `48–54°` excursion is logged as an **observed operational region, not a validated capability**.
+>   3. **Post-stroke flat skid at `≥ 7 m/s`:** accepted for now as a measured technique mechanic, with no change to the production stroke/glide solver in this slice.
+>      - The **`3 s` stroke-free window before each turn** is how the reference bot skates it.
+>      - Classification (intended transition vs defect) is issue #264.
+>      - T5 reports gliding-only and pumping distributions **separately**.
+>   4. **Reference bot v1 LOCKED and frozen:** `serac-reference-bot/1` in `game/serac-pilot.ts` (`REFERENCE_BOT`): edge only, `3 s` window, `0.4 s` lookahead, gains and seed perturbation recorded, sweeps below. The test pins the file's sha256 (`aa37de49…`), so any edit is `/2` and the owner's. It is a measurement instrument, not the game's AI.
+>      - Foot turning (skids in Simulation) stays a logged capability gap.
+> - **T5 prerequisites:**
+>   - owner: #262 merged; README restamped or the exception documented; branch protection enabled;
+>   - done (this branch): rig `48 → 55°` green; drop table updated; bot policy frozen.
+
+- **Owner-approved provisional constraints** (owner response, 2026-12-22): heading change `15–35°` a turn, straights `12–30 m`, spirals `≤ 8 m`, the line within `30°` of the fall line, launch straight up to `40 m`. **Owner v2 requirements:**
+  - turn 0 at radius `32–35 m`, entered at `≥ 6 m/s` in a measured turning run;
+  - every other turn entered at `≥ 5.5 m/s`;
+  - no untagged skid or fall;
+  - gate (d) at the validated carve limit;
+  - gate (b) at the local speed on the built bank;
+  - gate (a) grip margin.
+- **Generator** `serac-act1-gen/2` (`tools/ice-lab/game/serac-act1v2.ts`), **seed `1`**, schema `serac-track/2`.
+  - **Output:** `tools/ice-lab/game/tracks/serac-act1-v2.json`, file sha256 `187ecf4f197bc6546f061151afc6bc9573e70864ecefbd2e13952e504bf4be1b`.
+  - **Constraint hash:** `48d44212672a7ae20f5ab3bdf156735d551b6fcd4749d4935c3afe9a23fe85eb` (sha256 of the constraint set: approved, owner-provisional, owner-v2 and generator numbers, each labelled).
+  - **Registry:** `locked: false`, `status: "experimental"`; race mode refuses it.
+  - **Determinism:** byte-identical from CachyOS Node and official Node `26.15.0`. Only `sim/math.ts` trigonometry is used.
+  - **Command:** `node bench/serac-act1v2.ts` (`--diagnostics` adds the policy sweeps).
+- **Changes from v1:**
+  - The planform lives in the ice's own plane: the sim's intrinsic coordinates on Act I's `5° → 7°` fall line, which is the surface the speeds were measured on. Track `s` is the arc length the sim skates. Each turn's horizontal radius is reported beside its ice radius, and both are held in `[30, 43] m`.
+  - v1 took the grade from track `s` and treated the path as pointing down the fall line, even `30°` off it.
+  - Turn 0 starts where the straight glide reaches `6.5 m/s`. That threshold is my choice, so the turning audit can still read `≥ 6`; it puts turn 0 at **`30.5 m`**. The launch point stays `17 m`.
+- **Pre-lock turning audit** (`tools/ice-lab/game/serac-pilot.ts`):
+  - **What runs:** a closed-loop bot skates the line in the sim from exact rest with the push start. That is 32 runs: Simulation and Explorer (race params) × glide and pump × pilot seeds `1–8`. The seeds perturb the start (lateral `±0.5 m`, heading `±2°`) and add held lean noise of `±0.02 rad`.
+  - **How it steers:** by the edge alone, which is what the D3 lock covers.
+  - **Pumping policy:** a stroke every `0.6 s` under the cap, on straights only, with none in the `3 s` before a turn.
+  - **Result:** all 32 runs finish; no fall; zero skid ticks in any turn.
+
+| # | Side | Radius ice (horiz.) | Heading change | From → to (length) | Entry, slowest / median | Min speed | Line error max | Bank built |
+| ---: | --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| 0 | right | `32.0 m` (`31.73`) | `26°` | `30.50 → 52.28 m` (`21.78`) | `6.49 / 6.99 m/s` | `6.49` | `1.69 m` | `0°` |
+| 1 | left | `43.0` (`42.60`) | `20°` | `82.28 → 104.80` (`22.51`) | `9.24 / 9.46` | `9.24` | `1.47` | `0°` |
+| 2 | right | `39.5` (`39.08`) | `23°` | `127.80 → 151.58` (`23.78`) | `10.72 / 10.82` | `10.72` | `1.59` | `0°` |
+| 3 | left | `36.0` (`35.57`) | `25°` | `181.58 → 205.14` (`23.56`) | `11.54 / 11.60` | `11.54` | `1.58` | `0°` |
+| 4 | right | `35.0` (`34.54`) | `20°` | `219.14 → 237.47` (`18.33`) | `12.20 / 12.23` | `12.20` | `0.92` | `0°` |
+
+  The minimum speed equals the entry speed in every turn: on this grade a gliding skater still gains speed through the turns. Turn 0's line error is mostly drift from the push start, carried into the turn.
+- **Gate (d):** limit `ρ / sin 48° = 29.60 m`.
+  - **Provenance:** `ρ = 22 m` is the race rocker (D0); `48°` is the rig-validated tilt ceiling (D3, §6.9). Every bank is `0°`, so nothing is unrolled.
+  - **Margins:** turn 0 `2.13 m` (on its horizontal radius `31.73`); the others `4.93–12.99 m`. The v1 figure `24.33 m` came from `maxTilt 1.13 rad` and is withdrawn.
+- **Gate (b):** every turn is built flat, because the D2b balanced bank at the slowest measured entry is off-camber (`−29.2°` at turn 0 down to `−14.1°` at turn 4).
+  - **On the flat ice at the local speed:** body lean `φ = 7.6° / 11.4° / 16.5° / 20.7° / 23.4°`; flat carve tilt `τ = asin(ρ / r) = 43.4° / 30.8° / 33.8° / 37.7° / 38.9°`.
+  - **Measured blade tilt, max over runs:** `51.9° / 39.7° / 45.3° / 50.0° / 54.2°`. **It passes the validated `48°` for up to `33%` of turn 0, `5%` of turn 3 and `23%` of turn 4** (worst run in each).
+- **Gate (a):** grip margin = `1 −` the sim's worst `demandRatio` (needed over capacity) in every run.
+  - **Margins:** `50% / 48% / 35% / 73% / 33%`.
+  - **Cross-check:** the analytic onset at the cap on flat ice, `r 30–44 m`, is `27.9–28.1 m/s` (`1.55×`, §6.8).
+- **Tests:** `test/serac-act1v2.test.ts`, 14 tests; mutants 13/13 on official Node, each caught by a direct test. Full suite: `1524 tests, 1523 pass, 0 fail, 1 todo`, the same on both Node builds.
+- **For the owner (measured; ruled 2026-12-22, see the lock block above):**
+  1. **Tilt past `48°`.** No pilot setting tried keeps the peak under `48°`: the best is `52.5°`, at a `3.5 m` line error. The excess comes from the balance loop when curvature ramps in at speed, not from the radius (`τ ≤ 43.4°` everywhere). The rig follow-up (onset validation above `48°`) is what would cover it.
+  2. **Drop.** The drop is `24.54 m`, not the approved `26 m`. A 250 m track that turns covers `236.8 m` of fall line, ends at grade `6.89°`, and drops less. `26 m` holds only for a line straight down the fall line.
+  3. **Pumping at speed.** A stroke at `≥ 7 m/s` leaves the gliding blade in a flat Skid that `slipMode`'s scrape rule holds. Measured:
+     - **On straights:** 4,402 skid ticks across the 16 pumping runs; none gliding.
+     - **Stroking up to the turn:** runs fall. A stroke-free window of 0, 1 and 2 s finishes `0/10`, `1/10` and `2/10` runs; 3 and 4 s finish `10/10`.
+     - **Stroking through the turns:** `4/10` finish.
+     - This bears on T5's bot and on the cap.
+  4. **The pilot's free numbers are mine:** `3 s` stroke-free window, `0.4 s` lookahead, gains from D3's pilot.
 
 ---
 
@@ -611,7 +694,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | **Speed-cap vs. `75–95 s` duration target** | Medium — clean runs could finish fast or slow | `V_TERM_CAP = 18.0 m/s` soft drag wall (Decision #1); measure clean vs. skid runs in Phase 1 and tighten drag wall if under `75 s` rather than shortening `1.4 km` |
 | **Figure rocker (`2.05 m`) skids at `8.4 m/s`** (`blade.ts:92`) | High — entire race would auto-skid on the figure blade | **Resolved by D0:** `downhillParams` swaps in the long-track rocker (`22 m`, §6.6); deep-edge onset rises to `~28 m/s` with `biteC1` unchanged. The overlay must not leak into figure modes (Phase 1 test) |
-| **Onset fit valid at `30–48°` only** | Medium — shallow-edge grip is not checked against the formula | The rig matched `skidOnsetSpeed` within `1.3–4.6%` at `30–48°`. Below `30°` the earlier note ("no skid up to `80 m/s`") was **wrong at `20°`**: a 1 m/s grid shows a skid band from `1.09–1.12×` to `≤ 1.29×` the formula's onset (ρ `22`: `31–36 m/s`). At `10–15°` there is no skid from `1` to `80 m/s`. **Explained, not a grip divergence:** the probe holds body lean, and off balance the blade's own tilt falls with speed until it is under `flatThreshold` (`4°`). The blade is then flat (Glide) and carries no lateral demand. The formula assumes the blade keeps its tilt. `race-rocker.test.ts` locks this observed behaviour. **Do not extrapolate the formula below `30°`**; check shallow sweepers in the sim |
+| **Onset fit valid at `30–48°` only** *(2026-12-22: held lean `30–55°`, which is blade `10–35°`; true blade tilt `48–55°` by the placed-blade probe, §6.9)* | Medium — shallow-edge grip is not checked against the formula | The rig matched `skidOnsetSpeed` within `1.3–4.6%` at `30–48°` of held lean. Below `30°` the earlier note ("no skid up to `80 m/s`") was **wrong at `20°`**: a 1 m/s grid shows a skid band from `1.09–1.12×` to `≤ 1.29×` the formula's onset (ρ `22`: `31–36 m/s`). At `10–15°` there is no skid from `1` to `80 m/s`. **Explained, not a grip divergence:** the probe holds body lean, and off balance the blade's own tilt falls with speed until it is under `flatThreshold` (`4°`). The blade is then flat (Glide) and carries no lateral demand. The formula assumes the blade keeps its tilt. `race-rocker.test.ts` locks this observed behaviour. **Do not extrapolate the formula below `30°`**; check shallow sweepers in the sim |
 | **Glide friction does not depend on rocker** (simplification) | Low–Medium — biases finish times, direction known, size not | `muLong(tilt, skidding, p, ice)` (`blade.ts`) never reads `rocker`. **(i) Calibration:** `muGlide = 0.006` is a project lever (`params.ts` header: "every value here is a lever, not a measurement"), checked against Federolf 2008, a hockey-blade sled (rocker `3.35 m`, `1.8 m/s`, measured `μ = 0.0071`), which it passes within tolerance (`data/validation/cases/glide-hockey-sled-federolf2008.json`). It has never been scored against a long-track blade: `glide-straight-speedskate-dekoning1992` is still a stub. **(ii) Sign:** adding rocker dependence at `22 m` would **lower** glide friction. The TU Delft short-track study (Thialf, upright sled, `~1.5 m/s`) found friction rises as rocker shortens, and de Koning 1992 measured `0.0046 ± 0.0004` on long-track straights at `8 m/s` (`docs/ice-literature.md`), below `0.006`. Its `1.868×` is the `10 m`-vs-`21 m` factor only, **not** a race-mode magnitude. **(iii) Bound:** lower friction makes runs **faster**, pushing toward the **75 s** (fast) bound. Unmeasured estimate: at `18 m/s` glide friction (`μ m g ≈ 3.2 N`) is about `3%` of air drag (`≈ 103 N`), so the shift should be small. T5 measures it with a `muGlide = 0.0046` sensitivity run. This is why gate (c) needs margin on **both** bounds |
 | **Figure blade drawn under race physics** | Medium — the look would lie about the physics | Race presentation needs a long-blade variant in all three clients before the race is playable; a figure blade with a toe pick is not acceptable in race mode |
 | **Legacy surface debt** (floating rink `rinkTilt`, lab `rinkRelief`) | Low — figure-side slopes still read the pre-D2 along-travel pull (no cross-slope balance) | Pinned bit-identical to `8ae029c` (`test/surface-legacy.test.ts`); migration only as a separate owner-approved figure-side change, never a Serac side effect (§6.8) |

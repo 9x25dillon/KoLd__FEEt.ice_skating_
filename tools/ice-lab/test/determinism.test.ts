@@ -12,7 +12,7 @@ import { PRESETS, SIM_DT } from "../sim/params.ts";
 import { createState, step, checksum } from "../sim/solver.ts";
 import { NEUTRAL_INPUT } from "../sim/types.ts";
 import type { SkatingInput, EdgeEvent } from "../sim/types.ts";
-import { rng } from "../sim/math.ts";
+import { rng, sin } from "../sim/math.ts";
 
 /**
  * A scripted input sequence: edge changes, weight transfers, rocker movement.
@@ -30,10 +30,10 @@ import { rng } from "../sim/math.ts";
 function scripted(i: number): SkatingInput {
   return {
     ...NEUTRAL_INPUT,
-    lean: 0.30 * Math.sin(i * 0.017),
-    knee: 0.45 + 0.25 * Math.sin(i * 0.004),
-    weight: 0.5 + 0.45 * Math.sin(i * 0.011),
-    pitch: 0.4 * Math.sin(i * 0.009),
+    lean: 0.30 * sin(i * 0.017),
+    knee: 0.45 + 0.25 * sin(i * 0.004),
+    weight: 0.5 + 0.45 * sin(i * 0.011),
+    pitch: 0.4 * sin(i * 0.009),
     push: i % 90 === 0,           // stroke, or the skater coasts to a fall
     brake: false,
   };

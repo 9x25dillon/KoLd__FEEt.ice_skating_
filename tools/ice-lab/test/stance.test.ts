@@ -17,6 +17,7 @@ import { PRESETS, DEFAULT_PARAMS, SIM_DT, validate } from "../sim/params.ts";
 import type { Params } from "../sim/params.ts";
 import { createState, step } from "../sim/solver.ts";
 import { NEUTRAL_INPUT } from "../sim/types.ts";
+import { sin } from "../sim/math.ts";
 
 const deg = (r: number): number => r * 180 / Math.PI;
 
@@ -110,7 +111,7 @@ test("standing still is exactly what it was, and one foot is untouched", () => {
   // No stance term on one foot, so nothing about it can have moved.
   const one1 = createState(packageStance, 5), one2 = createState(fixed, 5);
   for (let i = 0; i < 720; i++) {
-    const input = { ...NEUTRAL_INPUT, lean: 0.3 * Math.sin(i * 0.02), knee: 0.45, weight: 1 };
+    const input = { ...NEUTRAL_INPUT, lean: 0.3 * sin(i * 0.02), knee: 0.45, weight: 1 };
     step(one1, input, packageStance, SIM_DT, []);
     step(one2, input, fixed, SIM_DT, []);
   }

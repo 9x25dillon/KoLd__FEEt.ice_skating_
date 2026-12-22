@@ -1,0 +1,147 @@
+{
+  "about": "Tests whose outcome moves when the platform's libm rounds one ulp differently (node libm-guard.mjs, 2026-12-22). Recorded so a NEW dependence fails CI; each source below is the place to fix it. Never add a test here to make the guard pass without the owner's word.",
+  "sources": {
+    "math-reference": {
+      "where": "test/math.test.ts",
+      "why": "Compares sim/math.ts with the platform's own libm on purpose: it moves with libm by design."
+    },
+    "pad-mapping": {
+      "where": "app/pad.ts, app/schemes.ts",
+      "why": "Production pad → SkatingInput mapping uses Math.atan2/hypot; the recorded fixtures (test/fixtures/setup-mapping-v1.json, jpse-loop-v1.json) pin its output. Fixing it re-pins owner-lock fixtures: the owner's call."
+    },
+    "boards": {
+      "where": "game/rink.ts and the boards code",
+      "why": "Board contact geometry outside sim/ uses libm (hypot); gameplay physics, so a change is the owner's call."
+    },
+    "figures": {
+      "where": "app/figure8.ts, game/figures.ts",
+      "why": "Figure-8 geometry and scoring use libm."
+    },
+    "presentation": {
+      "where": "app/camera.ts, game motion clips",
+      "why": "Camera aim and motion-clip sampling use libm; presentation only."
+    }
+  },
+  "tests": [
+    {
+      "name": "C · L3 held lends the right stick to the arms, and the right blade keeps its last command",
+      "file": "test/schemes.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "FigureTracker rewards accurate alternating-edge figure-8 tracing and completes at high score",
+      "file": "test/figures.test.ts",
+      "source": "figures"
+    },
+    {
+      "name": "along the boards at speed she slides: the speed along them is kept, no push-off",
+      "file": "test/boardsassist.test.ts",
+      "source": "boards"
+    },
+    {
+      "name": "camera follows inertia through body rotation and backward skating",
+      "file": "test/game-camera.test.ts",
+      "source": "presentation"
+    },
+    {
+      "name": "diggate: the pad script maps to the recorded inputs, tick for tick",
+      "file": "test/setup-mapping.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "every candidate's replay verifies, and the report is the fixture byte for byte",
+      "file": "test/jpse.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "every clip is well-formed: keys in time, inside its length, every direction a real direction",
+      "file": "test/motion.test.ts",
+      "source": "presentation"
+    },
+    {
+      "name": "experimental: the pad script maps to the recorded inputs, tick for tick",
+      "file": "test/setup-mapping.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "explorer: the pad script maps to the recorded inputs, tick for tick",
+      "file": "test/setup-mapping.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "inbound snap changes only position, without changing velocity or events",
+      "file": "test/boardsgap.test.ts",
+      "source": "boards"
+    },
+    {
+      "name": "nothing goes through the ice: no clip, sampled through its length on two body sizes, sinks more than a few centimetres",
+      "file": "test/motion.test.ts",
+      "source": "presentation"
+    },
+    {
+      "name": "on, offset 0: the beat-robust entrance stands a clean 2Lo, digest pinned",
+      "file": "test/beatcross.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "on, offset 0: the §1-nearest entrance stands a clean 2Lo, digest pinned",
+      "file": "test/beatcross.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "outside meter counts contiguous intervals, directions, fallen ticks and roundoff separately",
+      "file": "test/boardsgap.test.ts",
+      "source": "boards"
+    },
+    {
+      "name": "overview aiming stays world aligned",
+      "file": "test/game-camera.test.ts",
+      "source": "presentation"
+    },
+    {
+      "name": "past a flat side, the normal is axis-aligned and penetration is exact",
+      "file": "test/rink.test.ts",
+      "source": "boards"
+    },
+    {
+      "name": "repertoire: the pad script maps to the recorded inputs, tick for tick",
+      "file": "test/setup-mapping.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "simulation independently controls blades and reaches arms without disturbing the held blade",
+      "file": "test/setups.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "simulation: the pad script maps to the recorded inputs, tick for tick",
+      "file": "test/setup-mapping.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "the conformance files regenerate exactly",
+      "file": "test/jpse-contract.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "the crossing is on both circles, and the skater starts there",
+      "file": "test/figure8.test.ts",
+      "source": "figures"
+    },
+    {
+      "name": "the deadzone is radial, so a corner does not out-reach a cardinal",
+      "file": "test/pad.test.ts",
+      "source": "pad-mapping"
+    },
+    {
+      "name": "the special cases are IEEE's, signed zeros included",
+      "file": "test/math.test.ts",
+      "source": "math-reference"
+    },
+    {
+      "name": "within an ulp of the platform over the solver's range, tan within two",
+      "file": "test/math.test.ts",
+      "source": "math-reference"
+    }
+  ]
+}

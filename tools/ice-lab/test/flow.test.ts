@@ -13,7 +13,7 @@ import type { Params } from "../sim/params.ts";
 import { createState, step, run } from "../sim/solver.ts";
 import { NEUTRAL_INPUT, REGIME } from "../sim/types.ts";
 import { IceGrid } from "../sim/ice.ts";
-import { v2 } from "../sim/math.ts";
+import { v2, sin } from "../sim/math.ts";
 
 const glide = { ...NEUTRAL_INPUT, lean: 0, weight: 0.5 };
 const deg = (d: number): number => (d * Math.PI) / 180;
@@ -193,7 +193,7 @@ test("a direct reversal, with no gap ever registering, still alternates against 
 test("flow replays tick for tick", () => {
   const p = { ...mk(), staminaMode: 1 };
   const a = createState(p, 5), b = createState(p, 5);
-  const input = (i: number) => ({ ...NEUTRAL_INPUT, lean: 0.3 * Math.sin(i * 0.03), weight: 1, push: i % 90 === 0 });
+  const input = (i: number) => ({ ...NEUTRAL_INPUT, lean: 0.3 * sin(i * 0.03), weight: 1, push: i % 90 === 0 });
   for (let i = 0; i < 400; i++) { step(a, input(i), p, SIM_DT, []); step(b, input(i), p, SIM_DT, []); }
   assert.deepEqual(a, b);
 });

@@ -47,13 +47,16 @@ import { createState, step } from "../sim/solver.ts";
 import { EVENT, NEUTRAL_INPUT } from "../sim/types.ts";
 import type { BalanceBudget, EdgeEvent, JumpResult, SkaterState, SkatingInput, TorqueBudget } from "../sim/types.ts";
 import { bodyRate, JUMP_PHASE, upperInertia } from "../sim/jump.ts";
-import { dot, perpLeft } from "../sim/math.ts";
+import { dot, perpLeft, atan2, cos, sin } from "../sim/math.ts";
 import { setupParams, setupInput } from "../game/setups.ts";
 import { defaultControllerProfile } from "../game/full-controls.ts";
 import type { GameControlState } from "../game/full-controls.ts";
 import { newSchemeState } from "../app/schemes.ts";
 import { overridden } from "./loop-comparison.ts";
 import type { Controls, ControllerHardware } from "../app/pad.ts";
+
+/** Euclidean length from exact IEEE operations (Math.hypot is platform-approximated). */
+const hyp = (...v: number[]): number => Math.sqrt(v.reduce((acc, x) => acc + x * x, 0));
 
 export type Attempt = "pad" | "direct" | "held";
 
@@ -204,8 +207,8 @@ export function swingProgress(phase: number, sw: SwingPhase): number {
   if (phase >= sw.end) return 1;
   const x = (phase - sw.start) / (sw.end - sw.start), xp = (sw.peak - sw.start) / (sw.end - sw.start);
   const done = x <= xp
-    ? xp * (1 - Math.cos(Math.PI * x / (2 * xp)))
-    : xp + (1 - xp) * Math.sin(Math.PI * (x - xp) / (2 * (1 - xp)));
+    ? xp * (1 - cos(Math.PI * x / (2 * xp)))
+    : xp + (1 - xp) * sin(Math.PI * (x - xp) / (2 * (1 - xp)));
   return done;
 }
 const HOOK_S = 0.15;
@@ -266,7 +269,7 @@ export function attempt(kind: Attempt, p: Params, check = Infinity, v: Variation
     const carriage = input.carriage ?? 0;
     frames.push({
       tick: s.tick, t, phase: s.jump.phase, budget, balance,
-      comAcross: s.legLength * Math.sin(s.lean), comAlong: s.pitchContact ?? 0,
+      comAcross: s.legLength * sin(s.lean), comAlong: s.pitchContact ?? 0,
       freeSwing: s.freeSwing ?? 0, freeSwingRate: s.freeSwingRate ?? 0, twistRate: s.twistRate ?? 0,
       load: b.normalLoad, latForce: b.latForce, bite: b.biteCapacity, tilt: b.tilt, regime: b.regime,
       contactS: b.contactS, demand: b.demandRatio,
@@ -278,10 +281,10 @@ export function attempt(kind: Attempt, p: Params, check = Infinity, v: Variation
       omega: inAir ? s.jump.angMomentum / s.jump.inertia : bodyRate(s, p, carriage),
       inertia: inAir ? s.jump.inertia : p.inertiaOpen, carriage,
       seg: inAir ? null : segments(s, p, carriage), pushing: s.jump.pushFrom !== undefined,
-      heading: Math.atan2(s.heading.y, s.heading.x),
-      bladeHeading: Math.atan2(b.tangent.y, b.tangent.x), shoulderHeading: Math.atan2(s.heading.y, s.heading.x) + (s.twist ?? 0),
-      travel: Math.atan2(s.vel.y, s.vel.x), radius: b.turnRadius, kappaAsked: balance?.kappa ?? 0,
-      kappaActual: Math.hypot(s.vel.x, s.vel.y) > 0.1 ? s.yawRate / Math.hypot(s.vel.x, s.vel.y) : 0, speed: Math.hypot(s.vel.x, s.vel.y),
+      heading: atan2(s.heading.y, s.heading.x),
+      bladeHeading: atan2(b.tangent.y, b.tangent.x), shoulderHeading: atan2(s.heading.y, s.heading.x) + (s.twist ?? 0),
+      travel: atan2(s.vel.y, s.vel.x), radius: b.turnRadius, kappaAsked: balance?.kappa ?? 0,
+      kappaActual: hyp(s.vel.x, s.vel.y) > 0.1 ? s.yawRate / hyp(s.vel.x, s.vel.y) : 0, speed: hyp(s.vel.x, s.vel.y),
     });
   }
   return {
@@ -387,7 +390,7 @@ export function hookRow(base: Params, hook: number, kind: Attempt = "held") {
   const start = LOAD_AT + LOAD_S - HOOK_S;
   const inHook = ice.filter(f => f.t >= start);
   const entering = ice.filter(f => f.t < start).at(-1), leaving = ice.at(-1);
-  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const wrap = (a: number) => atan2(sin(a), cos(a));
   return {
     hook, Lin: entering?.L ?? 0, Lout: leaving?.L ?? 0,
     heading: entering && leaving ? wrap(leaving.heading - entering.heading) : 0,
@@ -431,7 +434,7 @@ function printTakeoff(kind: Attempt, base: Params, v: Variation): void {
   const r = attempt(kind, base, Infinity, v);
   const ice = r.frames.filter(f => f.phase === JUMP_PHASE.Load && f.seg);
   if (!ice.length) { console.log("no load"); return; }
-  const h0 = ice[0].heading, deg = (a: number) => fx(Math.atan2(Math.sin(a - h0), Math.cos(a - h0)) * 180 / Math.PI, 1);
+  const h0 = ice[0].heading, deg = (a: number) => fx(atan2(sin(a - h0), cos(a - h0)) * 180 / Math.PI, 1);
   console.log("t | push | body° | blade° | shoulder° | travel° | tilt | radius m | κ asked | κ actual | yaw rate | speed | contact | load N | yaw slip | freeLeg L | L");
   for (const f of ice) console.log([fx(f.t, 3), f.pushing ? "P" : "", deg(f.heading), deg(f.bladeHeading), deg(f.shoulderHeading), deg(f.travel), fx(f.tilt),
     fx(Math.min(f.radius, 99), 2), fx(f.kappaAsked, 3), fx(f.kappaActual, 3), fx(f.yawRate), fx(f.speed), fx(f.contactS), fx(f.load, 0), fx(f.yawSlip), fx(f.seg!.freeLeg, 1), fx(f.L, 1)].join(" | "));
