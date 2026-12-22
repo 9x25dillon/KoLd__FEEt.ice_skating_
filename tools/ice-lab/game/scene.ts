@@ -251,23 +251,55 @@ export class SkateScene {
         ctx.fillStyle = "#e6dfd488"; ctx.fill();
       }
     }
-    // A lesson's travel targets (game/tutorial.ts): each ring is the reach its step measures; a cone to go round;
-    // bubble targets render as frozen methane bubble clusters beneath the glass ice.
+    // Figure-eight guide: luminous ice paths, edge-direction arrows, and a
+    // single pulsing target keep the two-foot pattern legible at a glance.
     if (carve) {
       ctx.save();
       CARVE_CENTRES.forEach((c, i) => {
         const active = !carve.done && i === carve.lobe;
-        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS, 0, Math.PI * 2);
-        ctx.strokeStyle = active ? "#a36518" : "#4c7899"; ctx.lineWidth = active ? .14 : .08;
-        ctx.setLineDash(active ? [] : [.25, .2]); ctx.stroke(); ctx.setLineDash([]);
-        // Arrowheads show CCW on the lower LFO lobe, CW on the upper RFO lobe.
         const dir = i === 0 ? 1 : -1;
-        ctx.beginPath(); ctx.moveTo(c.x + CARVE_RADIUS - .3, c.y - dir * .45);
-        ctx.lineTo(c.x + CARVE_RADIUS, c.y); ctx.lineTo(c.x + CARVE_RADIUS + .3, c.y - dir * .45); ctx.stroke();
+        const accent = i === 0 ? "#77d9ff" : "#c6a6ff";
+        const glow = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, CARVE_RADIUS * 1.35);
+        glow.addColorStop(0, active ? "#77d9ff22" : "#77d9ff0d");
+        glow.addColorStop(1, "#77d9ff00");
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS * 1.35, 0, Math.PI * 2); ctx.fill();
+
+        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS, 0, Math.PI * 2);
+        ctx.strokeStyle = active ? accent : (i === 0 ? "#77d9ff88" : "#c6a6ff88"); ctx.lineWidth = active ? .16 : .08;
+        ctx.setLineDash(active ? [] : [.24, .22]); ctx.stroke(); ctx.setLineDash([]);
+
+        const arcStart = dir > 0 ? -.9 : Math.PI + .9;
+        const arcEnd = arcStart + dir * 1.35;
+        ctx.beginPath(); ctx.arc(c.x, c.y, CARVE_RADIUS + .38, arcStart, arcEnd, dir < 0);
+        ctx.strokeStyle = active ? (i === 0 ? "#bdf2ff" : "#eadbff") : (i === 0 ? "#77d9ff99" : "#c6a6ff99"); ctx.lineWidth = .11; ctx.stroke();
+        const tx = c.x + Math.cos(arcEnd) * (CARVE_RADIUS + .38);
+        const ty = c.y + Math.sin(arcEnd) * (CARVE_RADIUS + .38);
+        const tangent = arcEnd + (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        ctx.beginPath(); ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - Math.cos(tangent - .55) * .42, ty - Math.sin(tangent - .55) * .42);
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - Math.cos(tangent + .55) * .42, ty - Math.sin(tangent + .55) * .42);
+        ctx.stroke();
+
+        ctx.save(); ctx.translate(c.x, c.y - CARVE_RADIUS - .72); ctx.scale(1, -1);
+        ctx.font = "700 .72px system-ui"; ctx.textAlign = "center";
+        ctx.fillStyle = active ? "#f5fbff" : (i === 0 ? "#77d9ffcc" : "#c6a6ffcc");
+        ctx.fillText(i === 0 ? "LFO  ·  left outside" : "RFO  ·  right outside", 0, 0);
+        ctx.restore();
       });
       if (!carve.done) {
-        ctx.beginPath(); ctx.arc(carve.guide.x, carve.guide.y, .25, 0, Math.PI * 2);
-        ctx.fillStyle = "#a36518"; ctx.fill();
+        const calm = this.effects.reducedMotion, pulse = calm ? .285 : .25 + (Math.sin(s.tick * .16) + 1) * .035;
+        ctx.beginPath(); ctx.arc(carve.guide.x, carve.guide.y, .48, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff28"; ctx.fill();
+        ctx.beginPath(); ctx.arc(carve.guide.x, carve.guide.y, pulse, 0, Math.PI * 2);
+        ctx.fillStyle = carve.lobe === 0 ? "#8ce6ff" : "#d1b6ff"; ctx.fill();
+        ctx.beginPath(); ctx.arc(carve.guide.x, carve.guide.y, pulse + .23, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = .045; ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(carve.guide.x, carve.guide.y);
+        const sweep = calm ? Math.PI / 2 : s.tick * .03;
+        ctx.lineTo(carve.guide.x - Math.cos(sweep) * .75, carve.guide.y - Math.sin(sweep) * .75);
+        ctx.strokeStyle = "#ffffff88"; ctx.lineWidth = .06; ctx.stroke();
       }
       ctx.restore();
     }
