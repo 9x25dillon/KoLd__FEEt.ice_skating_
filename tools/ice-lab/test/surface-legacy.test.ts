@@ -9,9 +9,11 @@
 // The digests below were produced by running test/surface-scenarios.ts against
 // git-archived trees (2026-12-21):
 //   LEGACY  on 8ae029c, the parent of D2 (dcc37e5): before any surface code.
-//           The same digests also came out of dcc37e5 itself.
+//           Uses sim/math.ts sin() in input() because raw Math.sin() diverged
+//           between local CachyOS and ubuntu-latest CI (PR #260 main failure).
 //   PARITY  on dcc37e5 (D2, solver /40), the observability field
-//           bodyCarveNeed left out (it is not physics).
+//           bodyCarveNeed left out (it is not physics); uses sim/math.ts sin()
+//           in input() like LEGACY.
 // To re-derive one: git archive <rev> tools/ice-lab | tar -x -C <dir>, then
 // call the scenario with that tree's modules.
 
@@ -21,17 +23,18 @@ import { createState, step } from "../sim/solver.ts";
 import { replayDigest } from "../sim/replay.ts";
 import { NEUTRAL_INPUT } from "../sim/types.ts";
 import { PRESETS, RINKS } from "../sim/params.ts";
+import { sin } from "../sim/math.ts";
 import { setupParams } from "../game/setups.ts";
 import { floatingParams } from "../game/floating.ts";
 import { floatingRink, labRelief, d2Parity, crossLetGo, type Mods } from "./surface-scenarios.ts";
 
-const M: Mods = { createState, step, replayDigest, NEUTRAL_INPUT, setupParams, floatingParams, PRESETS, RINKS };
+const M: Mods = { createState, step, replayDigest, NEUTRAL_INPUT, setupParams, floatingParams, PRESETS, RINKS, sin };
 
 const LEGACY = {
-  floatingRink: { simulation: 4207968372, explorer: 922860356 },
-  labRelief: { public: 4083209444, barn: 1639173032 },
+  floatingRink: { simulation: 3810240044, explorer: 3955597047 },
+  labRelief: { public: 229348992, barn: 1589968702 },
 };
-const PARITY = { planeBank: 2430736482, coneFromRest: 3085577489 };
+const PARITY = { planeBank: 3780874695, coneFromRest: 3085577489 };
 // On a103369 (D2b, solver /41), before closure C3 made the let-go radius one function.
 const LET_GO = { bank: 858623557 };
 

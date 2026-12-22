@@ -21,13 +21,14 @@ export interface Mods {
   floatingParams: (p: Params) => Params;
   PRESETS: Readonly<Record<string, Params>>;
   RINKS: Readonly<Record<string, number>>;
+  sin: (x: number) => number;
 }
 
 const DT = 1 / 120;
 /** A busy pad: strokes on alternate feet, a slow lean wave, a breathing knee. */
 function input(m: Mods, k: number) {
   return {
-    ...m.NEUTRAL_INPUT, lean: 0.3 * Math.sin(k / 90), knee: 0.3 + 0.15 * Math.sin(k / 50),
+    ...m.NEUTRAL_INPUT, lean: 0.3 * m.sin(k / 90), knee: 0.3 + 0.15 * m.sin(k / 50),
     weight: k % 360 < 180 ? 1 : 0, push: k % 180 === 90, pushFoot: k % 360 < 180 ? 1 : 0,
   };
 }
