@@ -51,7 +51,7 @@ export function act1Audit() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { gen, track, json, digest, problems, gateD } = act1Audit();
+  const { gen, track, digest, problems, gateD } = act1Audit();
   const f = (x: number, d = 1) => x.toFixed(d);
   console.log(`Act I ${track.version}: seed ${track.seed}, ${track.generator}, sha256 ${digest.slice(0, 16)}…, ${track.lut.length} LUT samples`);
   console.log(`launch point ${track.launchAt} m (≥ 10 m and the slowest glide ≥ 5 m/s); ${track.turns.length} turns; spirals ≤ ${track.params.spiral} m`);
