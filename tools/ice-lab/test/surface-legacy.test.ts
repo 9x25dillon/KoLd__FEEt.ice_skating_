@@ -23,7 +23,7 @@ import { NEUTRAL_INPUT } from "../sim/types.ts";
 import { PRESETS, RINKS } from "../sim/params.ts";
 import { setupParams } from "../game/setups.ts";
 import { floatingParams } from "../game/floating.ts";
-import { floatingRink, labRelief, d2Parity, type Mods } from "./surface-scenarios.ts";
+import { floatingRink, labRelief, d2Parity, crossLetGo, type Mods } from "./surface-scenarios.ts";
 
 const M: Mods = { createState, step, replayDigest, NEUTRAL_INPUT, setupParams, floatingParams, PRESETS, RINKS };
 
@@ -32,6 +32,8 @@ const LEGACY = {
   labRelief: { public: 4083209444, barn: 1639173032 },
 };
 const PARITY = { planeBank: 2430736482, coneFromRest: 3085577489 };
+// On a103369 (D2b, solver /41), before closure C3 made the let-go radius one function.
+const LET_GO = { bank: 858623557 };
 
 test("the floating rink's tilt, over one whole precession, skates as it did before any surface code", () => {
   assert.deepEqual(floatingRink(M), LEGACY.floatingRink);
@@ -43,4 +45,8 @@ test("the lab's crown and bowl relief skate as they did before any surface code"
 
 test("curved-ice D2b reads as D2 where the ice does not curve (a plane bank) or nothing moves (from rest)", () => {
   assert.deepEqual(d2Parity(M), PARITY);
+});
+
+test("a crossover letting go on a bank, the push and the slope both helping, opens as it did before closure C3", () => {
+  assert.deepEqual(crossLetGo(M), LET_GO);
 });

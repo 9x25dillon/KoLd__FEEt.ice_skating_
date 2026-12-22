@@ -78,3 +78,22 @@ export function d2Parity(m: Mods): Record<string, number> {
     coneFromRest: go(m, sim, 1, undefined, 0, cone),
   };
 }
+
+/**
+ * A crossover letting go on a 6.8° plane bank (closure C3): Responsive, moves
+ * on, a soft edge (biteC1 1.5), 4 m/s, leaning in two-footed for 2 s and then
+ * holding the push for 6 s. 197 of its ticks take the crossover let-go branch
+ * with the push helping (helped > 0) and the slope pulling (gH ≠ 0), measured
+ * by an instrumented copy. Recorded on a103369, before the let-go radius was
+ * made one function: the closure changed no bit.
+ */
+export function crossLetGo(m: Mods): Record<string, number> {
+  const p = { ...m.PRESETS.responsive, movesMode: 1, biteC1: 1.5 };
+  const plane = { gradient: () => ({ x: 0, y: 0.12 }), normalCurvature: () => 0 };
+  const s = m.createState(p, 4), ev: unknown[] = [];
+  for (let k = 0; k < 960 && !s.fallen; k++) {
+    m.step(s, { ...m.NEUTRAL_INPUT, lean: 0.35, knee: 0.9, weight: 0.5, push: k >= 240 }, p, DT, ev, undefined, plane);
+  }
+  delete s.bodyCarveNeed;
+  return { bank: m.replayDigest(s, ev) };
+}

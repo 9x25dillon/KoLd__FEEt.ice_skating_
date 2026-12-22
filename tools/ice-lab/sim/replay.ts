@@ -329,6 +329,9 @@ export const REPLAY_SCHEMA = "edgework-replay/1";
 //       SkaterState optional bodyCarveNeed, present only over a surface. No
 //       surface (every figure mode, the fixture): arithmetic unchanged,
 //       fixture rebased, every digest unchanged; /39 and /40 clips refused.
+//       Amended before merge (owner review closure C2, no clip recorded at
+//       /41 over a surface yet): the tick contact is lost carries no load, so
+//       no blade bites, holds or scrubs on it.
 export const REPLAY_SOLVER = "ice-lab-f64/41";
 export const MAX_REPLAY_TICKS = SIM_HZ * 300;
 export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;

@@ -309,6 +309,20 @@ export function bodyCarveDemand(mass: number, steer: number, speed: number, gLat
   return gLat === 0 ? mass * Math.abs(steer) * speed : mass * Math.abs(steer * speed - gLat);
 }
 
+/**
+ * Where an edge that lets go opens out to (section 3): the radius the inward
+ * force can still hold, mass v² / held. Held is what helps the arc — a
+ * crossover's push (`helped`, 0 outside one) and, on a slope, gravity's pull
+ * toward the centre (`gH`, sim/surface.ts) — plus the bite, toward the centre
+ * while the arc needs more than those give (fArc - gH >= helped), outward when
+ * they push in harder than the arc needs. One rule for both branches; with
+ * gH = 0 it is each branch's original expression to the bit.
+ */
+export function edgeLetGoRadius(mass: number, vLong: number, fArc: number, fBite: number, helped: number, gH: number): number {
+  const held = helped + gH + (fArc - gH >= helped ? fBite : -fBite);
+  return held > 1e-6 ? mass * vLong * vLong / held : 1e6;
+}
+
 const bladeMass = (b: SkaterState["blade"][number], p: Params): number =>
   p.normalLoadMode === 1 ? b.weight * p.mass : b.normalLoad / p.gravity;
 
@@ -1113,7 +1127,9 @@ export function step(
   }
 
   // A jump's push-off (pushOffMode): the takeoff's upward speed goes through the blade.
-  const nTotal = Math.max(0, p.mass * (g + legAccel)) + (s.jump.pushLoad ?? 0);
+  // Contact lost over curved ice (sim/surface.ts): no load at all, so every blade
+  // is Unloaded this tick — no bite, no hold, no friction, no sideways force.
+  const nTotal = contactLost ? 0 : Math.max(0, p.mass * (g + legAccel)) + (s.jump.pushLoad ?? 0);
   // A move is made on one foot: the pivot or spinning foot, and after a mohawk's cusp the other.
   const loadFoot = !turning ? -1 : s.move === MOVE.Spin ? s.spin.foot : turnLoadFoot(s);
   // An Ina Bauer is on both feet, whatever the weight input says.
@@ -1482,15 +1498,13 @@ export function step(
     } else if (inCross) {
       // Letting go mid-crossover: the arc opens to what the push and the bite
       // hold between them.
-      const held = helped + gH + (fArc - gH >= helped ? fBite : -fBite);
-      radius = held > 1e-6 ? arcMass * vLong * vLong / held : 1e6;
+      radius = edgeLetGoRadius(arcMass, vLong, fArc, fBite, helped, gH);
       excess = (fNeed - fBite) / Math.max(arcMass, 1e-6);
       fLat = fBite;
     } else {
       // The edge lets go: the arc opens out to whatever the bite can hold and
       // the difference is scrubbed off as speed.
-      const inward = surfOn ? gH + (fArc >= gH ? fBite : -fBite) : fBite;
-      radius = inward > 1e-6 ? massShare * vLong * vLong / inward : 1e6;
+      radius = edgeLetGoRadius(massShare, vLong, fArc, fBite, 0, gH);
       excess = (fNeed - fBite) / Math.max(massShare, 1e-6);
       fLat = fBite;
     }

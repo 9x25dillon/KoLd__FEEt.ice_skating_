@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DEFAULT_PARAMS } from "../sim/params.ts";
 import type { Params } from "../sim/params.ts";
-import { createState, step, bodyCarveDemand } from "../sim/solver.ts";
+import { createState, step, bodyCarveDemand, edgeLetGoRadius } from "../sim/solver.ts";
 import { JUMP_PHASE } from "../sim/jump.ts";
 import { NEUTRAL_INPUT, FALL, REGIME, EVENT, MOVE } from "../sim/types.ts";
 import type { EdgeEvent, SkatingInput } from "../sim/types.ts";
@@ -270,6 +270,33 @@ test("over a crest, contact is lost where v²/r reaches g: at the level top, on 
   }
 });
 
+test("the tick contact is lost carries no contact force: no load, no bite, no hold, gravity alone moves the body (C2)", () => {
+  // Off the crest's top (x = 2 m, where it slopes), carving or not: the only
+  // change to the velocity is gravity's in-plane pull, aSurf dt.
+  const rc = 20, x = 2, gx = -x / rc, nrm = Math.sqrt(1 + gx * gx);
+  for (const [name, p0] of [["default", DEFAULT_PARAMS], ["simulation", setupParams("simulation")]] as const) {
+    for (const lean of [0, 0.3]) {
+      const p = lossless(p0), s = createState(p, 1.05 * Math.sqrt(p.gravity * rc), lean * 0.3), ev: EdgeEvent[] = [];
+      s.pos = { x, y: 0 };
+      const v0 = { ...s.vel };
+      step(s, { ...NEUTRAL_INPUT, lean, weight: 0.5 }, p, DT, ev, undefined, crest(rc));
+      const at = `${name} lean ${lean}`;
+      assert.equal(s.fallReason, FALL.ContactLost, at);
+      assert.equal(s.supportMode, 0, `${at}: a blade still supports`);
+      for (const b of s.blade) {
+        assert.equal(b.inContact, false, `${at}: in contact`);
+        assert.equal(b.normalLoad, 0, `${at}: normal load`);
+        assert.equal(b.biteCapacity, 0, `${at}: bite`);
+        assert.equal(b.latForce, 0, `${at}: sideways force`);
+        assert.equal(b.latSlipAccel, 0, `${at}: scrub`);
+        assert.equal(b.regime, REGIME.Unloaded, `${at}: regime`);
+      }
+      assert.ok(Math.abs(s.vel.x - v0.x - (-p.gravity * gx / nrm) * DT) < 1e-12, `${at}: dv.x ${s.vel.x - v0.x}`);
+      assert.ok(Math.abs(s.vel.y - v0.y) < 1e-12, `${at}: dv.y ${s.vel.y - v0.y}`);
+    }
+  }
+});
+
 test("curvature is stated, never defaulted: step refuses a surface without it; validation catches a zeroed or flipped one", () => {
   const p = DEFAULT_PARAMS, s = createState(p, 10, 0);
   const bare = { gradient: () => ({ x: 0, y: 0.1 }) } as unknown as Surface;
@@ -331,4 +358,22 @@ test("a pivot (a three-turn's cusp) still feels the slope along its travel: g si
     assert.ok(Math.abs((after(-1) - flat) / want - 1) < 0.02, `${setup}: downhill gain vs g sin θ dt`);
     assert.ok(Math.abs((flat - after(1)) / want - 1) < 0.02, `${setup}: uphill loss vs g sin θ dt`);
   }
+});
+
+test("an edge letting go opens to one rule, crossover or not: mass v² over what still holds it (C3)", () => {
+  const m = 30, v = 6, fBite = 40;
+  // Off a slope, out of a crossover: the original mass v² / bite, to the bit.
+  assert.equal(edgeLetGoRadius(m, v, 90, fBite, 0, 0), m * v * v / fBite);
+  // On a slope, out of a crossover: gravity's pull toward the centre adds to the bite, against it subtracts.
+  assert.equal(edgeLetGoRadius(m, v, 90, fBite, 0, 12), m * v * v / (12 + fBite));
+  assert.equal(edgeLetGoRadius(m, v, 90, fBite, 0, -12), m * v * v / (-12 + fBite));
+  // ...and where the slope alone pulls in harder than the arc needs, the bite holds outward.
+  assert.equal(edgeLetGoRadius(m, v, 10, fBite, 0, 60), m * v * v / (60 - fBite));
+  // In a crossover the push helps as well, with the slope, and the bite holds inward while the arc needs more...
+  assert.equal(edgeLetGoRadius(m, v, 90, fBite, 25, 12), m * v * v / (25 + 12 + fBite));
+  assert.equal(edgeLetGoRadius(m, v, 90, fBite, 25, -12), m * v * v / (25 - 12 + fBite));
+  // ...and outward once push and slope press in harder than the arc needs (fArc - gH < helped).
+  assert.equal(edgeLetGoRadius(m, v, 30, fBite, 25, 12), 1e6);           // held = 25 + 12 - 40 < 0: wide open
+  assert.equal(edgeLetGoRadius(m, v, 30, 5, 25, 12), m * v * v / (25 + 12 - 5));
+  // The branch is taken in the sim: test/surface-legacy.test.ts pins a crossover on a 6.8° bank.
 });
