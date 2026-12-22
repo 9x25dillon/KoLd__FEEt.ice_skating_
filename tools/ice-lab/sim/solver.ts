@@ -58,6 +58,7 @@ import type { Params } from "./params.ts";
 import { SIM_DT } from "./params.ts";
 import { effectiveRocker, carveRadius, biteCapacity, muLong, equilibriumLean, rinkSlopeAccel, rinkTiltAccel } from "./blade.ts";
 import type { IceGrid } from "./ice.ts";
+import type { Surface } from "./surface.ts";
 import type { Vec2 } from "./math.ts";
 import { onBeat, accentCredit } from "./music.ts";
 import { classifyCode, classifyDepth } from "./classify.ts";
@@ -831,8 +832,31 @@ export function createState(p: Params, speed = 0, lean = 0): SkaterState {
 export function step(
   s: SkaterState, input: SkatingInput, p: Params, dt: number, events: EdgeEvent[],
   ice?: IceGrid,
+  surface?: Surface,
 ): void {
   const eventsAtStart = events.length;
+  // SURFACE FRAME (sim/surface.ts; owner decision D2, 2026-12-21). With no
+  // surface, or a level patch of one, nothing below changes by a bit. On a
+  // slope, everything normal to the ice reads gravity's normal part g/N: the
+  // params are rebound once, here, so every p.gravity below (load, blade mass,
+  // the balance controller, the lean's pendulum, the slip solve, the air) is
+  // already in the surface frame. Gravity's in-plane part, aSurf, is added
+  // where the ice carries it: along the travel and across it.
+  const grad = surface ? surface.gradient(s.pos) : undefined;
+  const surfOn = !!grad && (grad.x !== 0 || grad.y !== 0);
+  // aSurf is all of the in-plane pull; gPerp is its part across the travel.
+  // The speed update (section 5) takes the part along the travel, so the two
+  // never count the same pull twice, even when the body slides sideways.
+  let aSurf: Vec2 = v2(0, 0), gPerp: Vec2 = v2(0, 0);
+  if (surfOn) {
+    const nrm = Math.sqrt(1 + grad!.x * grad!.x + grad!.y * grad!.y);
+    aSurf = v2(-p.gravity * grad!.x / nrm, -p.gravity * grad!.y / nrm);
+    const sp = len(s.vel), d = sp > 1e-6 ? mul(s.vel, 1 / sp) : s.heading;
+    gPerp = sub(aSurf, mul(d, dot(aSurf, d)));
+    p = { ...p, gravity: p.gravity / nrm };
+  }
+  // Flat blades' share of the body, kg, for the slip solve's in-plane pull below.
+  let flatMassSlip = 0;
   const g = p.gravity;
   s.tick++;
   if (s.digL !== undefined) s.digL = 0;   // pitchMode 1 observability: this tick's winding from the blades
@@ -1206,7 +1230,7 @@ export function step(
             + p.balanceKd * s.leanRate
             + noise;
     const kappaMax = sin(pFatigue.maxTilt) / rhoSupport;
-    const kappa = clamp(aCmd / v2sq, -kappaMax, kappaMax);
+    const kappa = clamp((surfOn ? aCmd + dot(gPerp, perpLeft(s.heading)) : aCmd) / v2sq, -kappaMax, kappaMax);
     let tiltTarget = asinClamped(kappa * rhoSupport);
     const fromKappa = tiltTarget;
     // SCRAPING, the edge sets the scrape, not a curve: the skater digs in on
@@ -1355,12 +1379,24 @@ export function step(
       // Straight stroking then crabs sideways: measured at just under a metre
       // of drift over fourteen metres of travel before this was added.
       const nFlat = perpLeft(b.tangent);
-      const vLatFlat = dot(s.vel, nFlat);
+      // On a slope this tick's across-blade pull adds to the sideways speed it must kill.
+      const gFlat = surfOn ? dot(gPerp, nFlat) * dt : 0;
+      const vLatFlat = surfOn ? dot(s.vel, nFlat) + gFlat : dot(s.vel, nFlat);
       const capFlat = biteCapacity(b.normalLoad, b.tilt, p, condAt(b.contact));
       const wanted = Math.abs(vLatFlat) * bladeMass(b, p);
       const allowed = Math.min(wanted, capFlat * dt);
       // With slip on, the body-level slip solve in section 4 does this.
       if (!slipOn) flatImpulse = add(flatImpulse, mul(nFlat, -sign(vLatFlat) * allowed));
+      if (surfOn) {
+        // The pull itself acts on this blade's share of the body. The share of
+        // the hold that answers it (the held fraction of this tick's sideways
+        // demand) is a sideways force the lean answers to, like an edge's; it
+        // goes to nothing with the slope, so a level patch reads as before.
+        if (!slipOn) {
+          flatImpulse = add(flatImpulse, mul(gPerp, dt * bladeMass(b, p)));
+          if (wanted > 0) latForceTotal += dot(nFlat, perpLeft(s.heading)) * (-gFlat * bladeMass(b, p) / dt) * (allowed / wanted);
+        } else flatMassSlip += bladeMass(b, p);
+      }
 
       b.turnRadius = Infinity; b.latForce = -sign(vLatFlat) * allowed / dt;
       b.latSlipAccel = 0;
@@ -1387,7 +1423,10 @@ export function step(
     crossUsed += helped;
     const arcMass = inCross ? massShare + share * pushMass : massShare;
     const fArc = arcMass * vLong * vLong / rGeo;
-    const fNeed = inCross ? Math.abs(fArc - helped) : fArc;
+    // On a slope, gravity's pull toward the arc's centre does part of the
+    // turning (negative: it works against it); the blade answers the rest.
+    const gH = surfOn ? arcMass * dot(gPerp, perpLeft(t)) * sign(b.tilt) : 0;
+    const fNeed = inCross ? Math.abs(fArc - helped - gH) : surfOn ? Math.abs(fArc - gH) : fArc;
     const fBite = biteCapacity(b.normalLoad, b.tilt, p, condAt(b.contact));
 
     // `excess` is an ACCELERATION (m/s^2): the part of the demand the edge
@@ -1401,14 +1440,15 @@ export function step(
     } else if (inCross) {
       // Letting go mid-crossover: the arc opens to what the push and the bite
       // hold between them.
-      const held = helped + (fArc >= helped ? fBite : -fBite);
+      const held = helped + gH + (fArc - gH >= helped ? fBite : -fBite);
       radius = held > 1e-6 ? arcMass * vLong * vLong / held : 1e6;
       excess = (fNeed - fBite) / Math.max(arcMass, 1e-6);
       fLat = fBite;
     } else {
       // The edge lets go: the arc opens out to whatever the bite can hold and
       // the difference is scrubbed off as speed.
-      radius = fBite > 1e-6 ? massShare * vLong * vLong / fBite : 1e6;
+      const inward = surfOn ? gH + (fArc >= gH ? fBite : -fBite) : fBite;
+      radius = inward > 1e-6 ? massShare * vLong * vLong / inward : 1e6;
       excess = (fNeed - fBite) / Math.max(massShare, 1e-6);
       fLat = fBite;
     }
@@ -1419,7 +1459,7 @@ export function step(
     b.latSlipAccel = excess;
     // Toward the arc's centre — unless a crossover is pushing in harder than
     // the arc needs, when the edge holds the body out instead.
-    b.latForce = fLat * sign(b.tilt) * (fArc >= helped ? 1 : -1);
+    b.latForce = fLat * sign(b.tilt) * (fArc - gH >= helped ? 1 : -1);
 
     // A PUSHING blade is not carrying the skater — it is the push. Its lateral
     // force is applied explicitly in 5b, so counting the carve force here as
@@ -1481,7 +1521,9 @@ export function step(
         const b = s.blade[i];
         if (b.inContact && !(stroking && i === s.strokeFoot)) grip += b.biteCapacity;
       }
-      if (p.mass * Math.abs(steer) * len(s.vel) > grip) carveLost = true;
+      const need = surfOn ? p.mass * Math.abs(steer * len(s.vel) - dot(gPerp, perpLeft(s.heading)))
+        : p.mass * Math.abs(steer) * len(s.vel);
+      if (need > grip) carveLost = true;
     }
     const yawRate = torqueOn ? trunkTorque(s, p, dt, steer, input) : steer;
     s.yawRate = yawRate;
@@ -1534,6 +1576,10 @@ export function step(
       s.vel = sub(s.vel, push);
       swayLat = -dot(push, perpLeft(s.heading));
       swayDone = true;
+    }
+    if (slipOn && surfOn) {
+      const share = carveLost ? 1 : flatMassSlip / p.mass;
+      if (share > 0) s.vel = add(s.vel, mul(gPerp, dt * share));
     }
     if (slipOn) {
       const slip = footOn ? slipSolveFeet(s, p, dt, stroking, wasSkidAll!, events, torqueOn, axis(input.carriage, 0))
@@ -1592,9 +1638,10 @@ export function step(
     // static friction far above any slope a rink has. Not applied in the air
     // or through a turn's pivot, which leave this block before it runs.
     // A floating rink's tilt (rinkTilt) pulls the same way, along the travel only, timed by the tick.
-    if (p.rinkRelief !== 0 || p.rinkTilt !== 0) {
+    if (p.rinkRelief !== 0 || p.rinkTilt !== 0 || surfOn) {
       let pull = p.rinkRelief !== 0 ? dot(rinkSlopeAccel(s.pos, p), dir) : 0;
       if (p.rinkTilt !== 0) pull += dot(rinkTiltAccel(s.tick * dt, p), dir);
+      if (surfOn) pull += dot(aSurf, dir);
       speed = Math.max(0, speed - dv + pull * dt);
     }
     else speed = Math.max(0, speed - dv);
@@ -2022,9 +2069,9 @@ function landingAndTurnCredit(
 /** Run n ticks at the fixed rate. Convenience for tests and the replay path. */
 export function run(
   s: SkaterState, input: SkatingInput, p: Params, ticks: number, events: EdgeEvent[] = [],
-  ice?: IceGrid,
+  ice?: IceGrid, surface?: Surface,
 ): SkaterState {
-  for (let i = 0; i < ticks; i++) step(s, input, p, SIM_DT, events, ice);
+  for (let i = 0; i < ticks; i++) step(s, input, p, SIM_DT, events, ice, surface);
   return s;
 }
 
