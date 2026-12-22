@@ -156,7 +156,7 @@ flowchart LR
 | Glide friction | `muGlide` | `0.006` | — | `0.004` | `0.015` | Repo: `tools/ice-lab/sim/params.ts:1146` |
 | Baseline skid friction | `muSkid` | `0.35` | — | `0.20` | `0.55` | Repo: `tools/ice-lab/sim/params.ts:1148` |
 | Air drag area (tuck / upright) | `cdA` | `0.42` / `0.495` | m² | `0.36` | `0.60` | Upright from `params.ts:1150`; tuck new — rationale: low stance buys speed |
-| Race edge-bite slope | `biteC1_race` | `10.5` | — | `3.5` | `14.0` | New — rationale: baseline `3.5` skids at `8.4 m/s` (`blade.ts:92`); `10.5` holds up to `~14.5 m/s` unbanked, `>18 m/s` banked |
+| Race blade rocker | `rocker_race` | `22.0` | m | `21.0` | `25.0` | **Owner D0 (2026-12-21), equipment-grounded** — long-track rocker (see §6.6). Edge-bite slope stays at the baseline `biteC1 = 3.5`: no race grip constant. Rig-verified by `tools/ice-lab/test/race-rocker.test.ts` |
 | Terminal speed cap (soft drag wall) | `V_TERM_CAP` | `18.0` | m/s | `14.0` | `20.0` | New — rationale: see Decision #1 (`1400 m` in `75–95 s` requires `14.7–18.7 m/s` average) |
 | Terminal drag ramp start | `V_DRAG_RAMP` | `14.0` | m/s | `11.0` | `16.0` | New — rationale: quadratic drag multiplier ramps smoothly above `14 m/s` to avoid hard clamp pop |
 | Clean-carve min edge angle | `CARVE_MIN_TILT` | `0.26` (`15°`) | rad | `0.17` | `0.44` | New — rationale: separates intentional carve from straight-line micro-wobble |
@@ -273,6 +273,79 @@ stateDiagram-v2
 - **Input log format:** Extend `REPLAY_SCHEMA = "edgework-replay/1"` (`tools/ice-lab/sim/replay.ts:10`) with optional `trackId: "serac-descent"` and `raceSeed: number` header fields; per-tick input frame identical to `ReplayRecorder` (`MAX_REPLAY_TICKS = SIM_HZ * 300 = 36,000` ticks = `300 s`, more than 3× race duration; `MAX_REPLAY_BYTES = 64 MB`).
 - **Verification:** `verifyReplay` + `replayDigest` (`sim/replay.ts:344,540`) must report `divergence: null` across replays.
 
+### 6.6 · Race Blade (Owner D0, 2026-12-21)
+- **What changes:** only the blade. `downhillParams` sets `rocker = 22.0 m` (the figure blade is `2.05 m`, `params.ts`); `biteC0 = 0.08` and `biteC1 = 3.5` stay at baseline. No grip constant is invented.
+- **Provenance of `ρ = 22 m` (equipment-grounded):**
+  - Bont's long-track blade rockering service grinds `22 m` (templates `22 / 23 m`): <https://canada.bont.com/products/long-track-blade-rockering>
+  - Wikipedia "Ice skate" (citing VH Speed Skating): racing skates run from `8 m` (short track) to `22 m` (long track): <https://en.wikipedia.org/wiki/Ice_skate>
+  - The long-track band is `21–25 m`, with `22–23 m` standard (retailer guidance and the Viking / Cádomotus Gijsen rocker-gauge article, Dec 2021).
+  - The exact value is fixed by the D1 anchor (`48°` balances near `18 m/s`) and is rig-verified. It is no longer provisional.
+- **Rig measurement (2026-12-21, frictionless edge, path fitted from integrated positions):**
+
+| ρ (m) | Tilt | Balance speed (m/s) | Fitted radius (m) | ρ / sin(tilt) (m) | Skid onset measured / predicted (m/s) |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| `2.05` | `48°` | `5.48` | `2.77` | `2.76` | `8.71 / 8.52` |
+| `20` | `48°` | `17.12` | `27.02` | `26.91` | `26.95 / 26.60` |
+| `22` | `30°` | `15.79` | `43.68` | `44.00` | `29.36 / 28.11` |
+| `22` | `40°` | `16.78` | `34.10` | `34.23` | `28.51 / 27.97` |
+| `22` | `48°` | `17.96` | `29.72` | `29.60` | `28.26 / 27.90` |
+| `25` | `48°` | `19.14` | `33.77` | `33.64` | `30.12 / 29.75` |
+
+- **Result:** the fitted radius matches `ρ / sin(tilt)` within `1%` at every tilt from `10°` to `48°` for `ρ = 2.05, 20, 22, 25 m`. Onset matches `√(g·ρ·(c0 + c1·sin t) / sin t)` within `1.3–4.6%` at `30–48°` only. Below `30°` the held-lean blade goes flat instead (see §13). At the cap, the `48°` edge on `ρ = 22 m` holds to `~28 m/s`: about `1.55×` the cap in speed, `2.4×` in lateral force.
+- **Regression:** `tools/ice-lab/test/race-rocker.test.ts` asserts carve `≤ 1%` (`10–48°`), onset `≤ 5%` (`30–48°`), the observed shallow-lean behaviour (`10–20°`), the `48°` anchor and bit-exact repeat runs.
+- **Pinning (Phase 1):** `rocker` is a `Params` field and replays already embed the full params by value (`initial.params`). Phase 1 adds `simVersion + paramsHash` (overlay included) `+ trackVersion` to the replay header. Acceptance is a test in which a replay with mismatched params or track is refused.
+
+### 6.7 · Phase 1 Act I: Corridor and Turn Physics, Measured (T3/T4, 2026-12-21)
+- **Machinery** (`tools/ice-lab/game/serac-corridor.ts`, `test/serac-corridor.test.ts`): uniform Catmull-Rom per §6.1. Arc length uses 8-point Gauss-Legendre bisected to `1e-9 m`. The LUT is placed at exact `0.5 m` steps by Newton iteration. A per-act radius audit implements gate (d). Bank and grip functions cover gates (a) and (b).
+- **LUT error baseline** (synthetic tracks: straight `6°`, arcs `r 25/30/60` at `12 m` control spacing, sine S):
+  - placement against an independent dense chord sum: `≤ 5.5e-8 m` (the reference's own resolution);
+  - chord deficit `≤ 3.2e-5 m`, `0.91–0.95×` the geometric floor `spacing³ / (24 r²)`.
+- **Locked tolerances, with the reason:** placement `≤ 1e-6 m`; chord deficit `≤ 1.25×` the floor. **Timing must read the LUT's `s`, never polyline distance.** A polyline walk loses `spacing² / (24 r²)` per metre, up to `~23 mm` over `1,400 m` of `25 m` turns, which is more than the photo finish's `±0.001 s` (`18 mm` at `18 m/s`).
+- **Spline finding (owner's call):** uniform Catmull-Rom is only C1, so curvature jumps at every knot. A `60 m` circle drawn at the doc's `12 m` chicane density reads `58.3–60.9 m`, and the reflected end tangents spike (a `25 m` arc read `14.4 m` near its start). Gate (d) and the bank recompute read curvature directly. Options: a C2 interpolating spline, or control points every `2–4 m` wherever curvature matters (measured `≤ 0.1%` ripple at `2 m`).
+- **Turn physics at the cap (T4, gate (b))**, with `ρ = 22 m`: a balanced carve leans `φ`, `tan φ = v² / (g r)`. The blade's tilt against the ice is `φ − β` on a bank `β`, so the bank that makes the blade's own arc the turn is `β = φ − asin(ρ / r)`.
+  - **INVALID until recomputed with D2b (owner, 2026-12-21). Do not use this table for the D1 lock.** Under curved-ice physics (§6.8) the blade's arc in the ice's plane is `r / cos β`, so the balanced bank solves `β = φ − asin(ρ cos β / r)`; the values below differ by about `0.5°` at `7.4°` and are kept only as the T4 record.
+
+| Radius | Lean at `18 m/s` | Bank needed at `18` | Bank needed at `15` (fallback) |
+| ---: | ---: | ---: | ---: |
+| `25 m` | `52.9°` | `−8.8°` (off-camber) | `−19.1°` |
+| `29.5 m` | `48.2°` | `0°` (the flat anchor) | `−10.4°` |
+| `40 m` | `39.5°` | `+6.2°` | `−3.5°` |
+| `60 m` | `28.8°` | `+7.3°` | `−0.6°` |
+| `100 m` | `18.3°` | `+5.6°` | `+0.2°` |
+| `200 m` | `9.4°` | `+3.1°` | `+0.2°` |
+
+  - **The `~50°` STOP line is nowhere near:** the largest bank at `18 m/s` is `+7.4°`. §6.1's per-act bank table (`±12–24°`, `v_ref = 11 m/s`) predates the race blade and does not apply.
+  - **Turns tighter than `29.5 m` at `18 m/s` need off-camber**, which a berm cannot give. They must be entered slower or tagged as skid features under gate (d). Below `ρ / sin(maxLean) = 24.3 m` the blade cannot carve at all.
+- **Grip margin (gate (a)):** where the blade's tilt against the ice is `≥ 30°`, the validated formula gives onset `~28 m/s`, `1.55×` the cap. For turns wider than `~45 m` that tilt is under `30°`, where the formula is **not validated** (§13). Those turns' margin must come from the sim.
+- **Blockers. Phase 1 stops here for the owner:**
+  1. **No Act I planform exists.** §3 gives length, grade, width and drop, and no turns. Gates (a), (c) and (d) need the owner's control points; authoring them would invent the geometry the gates judge.
+  2. **The sim cannot bank.** *(Resolved by D2 and D2b, §6.8.)* Tilt and slope pull are applied along the travel only (`solver.ts` ~1594), and a cross-slope changes neither lateral balance nor the blade's tilt against the ice. A T5 bot run would ride flat ice, where only one radius balances per speed. Banking needs a solver extension, which is a shared contract.
+  3. **No balanced carve below `√(gρ) = 14.7 m/s`** on the race blade (observed: a held `16°` lean at `12 m/s` falls). Act I starts from rest, so how a racer steers there (skid, two-foot, weight split) has to be measured before Act I's turns are drawn.
+- **Gate status:** (a) partial, validated only for tilt `≥ 30°`; (b) computed at `18` and `15 m/s`; (c) **not run**, blocked on 1 and 2; (d) machinery tested, no planform to audit.
+
+### 6.8 · Solver Banking: Surface Gravity and Curved Ice (D2, D2b, 2026-12-21)
+- **D2 (`dcc37e5`, solver `ice-lab-f64/40`):** `sim/surface.ts`; `step()` takes an optional `Surface`. Gravity's normal part `g cos θ` stands in for `g` for everything normal to the ice; its in-plane part `g sin θ` splits once per tick into the along-travel part (speed) and the across-travel part (flat hold, edge force balance, slip path, controller, body-level carve check).
+- **D2b (solver `ice-lab-f64/41`):** a `Surface` must state `normalCurvature(pos, dir)`; there is no default. While a blade is on the ice the curvature along the travel adds `v² κn` to the normal load. On a banked turn `κn = κ sin β`, so `N/m = g cos β + v² κ sin β` and the blade's share is `F/m = v² κ cos β − g sin β`. At `g/N + v² κn ≤ 0` contact is lost (`FALL.ContactLost`). In the air the whole of world `g` acts: `g cos θ` on the flight's height above the ice and `g sin θ` in the plane, with no curvature term. A pivot gets the along-travel pull.
+- **Coordinates:** the sim's plane is the ice unrolled; a banked turn of horizontal radius `r` is drawn at in-plane radius `r / cos β`. The race corridor must be built that way, and `validateSurface()` must accept it, before T5.
+- **Measured** (`test/surface.test.ts`): the owner's turn (`18 m/s`, `r 30 m`, `7.4°`) reads `N/m 11.114` (analytic `11.119`) and lateral `9.442` (`9.447`) with slip off, both within `0.6%` with slip on. Off-camber `−7.4°` reads `8.348` / `11.990` (`8.337` / `11.974`). Where `v² κ = g tan β` the blade carries `≤ 0.002 m/s²` sideways.
+- **Gate (a) after D2b**, over the approved band at `18 m/s` (analytic onset; the sim's grip/demand matches the analytic ratio to `±0.01` in all nine cells, with no skid):
+
+| `r` | flat | `+7.4°` | `+10°` |
+| ---: | ---: | ---: | ---: |
+| `30 m` | `27.9 m/s` (`1.55×`) | `35.1` (`1.95×`) | `38.9` (`2.16×`) |
+| `37 m` | `28.0` (`1.56×`) | `33.8` (`1.88×`) | `36.6` (`2.03×`) |
+| `44 m` | `28.1` (`1.56×`) | `33.1` (`1.84×`) | `35.4` (`1.97×`) |
+
+  At `r 44 m` on a bank the blade's tilt is `29.5–29.7°`, just under the validated `30°`. Per-act tightest turns wait on the Act I turn list (D1).
+- **Band adjustment (owner line review, 2026-12-21):** the provisional Act I validated radius band shrinks from `[30, 44]` to **`[30, 43] m`** until a shallow-tilt probe validates `29–30°`. Banking stays `≤ 10°`; tighter turns stay tagged skid features with entry-speed limits.
+- **D1 geometry rules (owner line review):** the corridor radius is unrolled (horizontal `r` drawn at `r / cos β`, in the generator and the LUT); banks come from the D2b implicit balance `β = φ − asin(ρ cos β / r)`, solved numerically, never the T4 explicit form; turn feasibility is checked at the local speed, not the cap; Catmull-Rom at `3 m` is measured first against the provisional `≤ 0.5%` radius-deviation target, clothoid-blend turns otherwise.
+- **Review closures (owner line review, before D3):**
+  - **C1, determinism:** the new solver code's `Math.sqrt` stays. ECMA-262 21.3.2.33 ends `Math.sqrt` with "Return 𝔽(the square root of ℝ(n))", and sqrt is not among the functions the 21.3.2 note leaves approximate; `sim/math.ts` builds its trig on it, and the pre-Serac solver already used it (5 calls at `8ae029c`). Made explicit, not by omission: `test/boundary.test.ts` now holds every `Math` member in `sim/` to a named exact list (sqrt, abs, min, max, floor, ceil, round, trunc, sign, imul, fround and the constants); `Math.random` or any transcendental fails it (mutation-checked).
+  - **C2, contact loss:** the tick contact is lost now carries **no load**: every blade is out of contact, with no bite, hold, scrub or sideways force, and the velocity changes by gravity's in-plane pull alone (tested off the crest's top, carving and not, Default and Simulation, to `1e-12`). Before the closure the blades kept their load on that tick, and with lean held they turned the body by up to `0.031 m/s` sideways. A behaviour fix on that one tick; no number measured above involves it. `/41` was amended before merge rather than bumped (no clip recorded at `/41` over a surface).
+  - **C3, let-go radius:** the crossover and plain let-go branches now share one function, `edgeLetGoRadius()`. The difference was only apparent: outside a crossover `helped = 0`, and the two conditions are then the same expression. Bit-identical (fixture, legacy, parity, and a new crossover-on-a-bank pin recorded on `a103369`, whose `197` let-go ticks have the push and the slope both helping); a direct test covers the outward-bite case.
+- **Fixture provenance:** both rebases (`/39 → /40 → /41`) ran `replay/rebase-fixture.ts` and reported `digestsUnchanged: true`. The 240 inputs, schemes and digests are identical; only the solver tag moved (and, at `/40`, the late-param default fills). The `setup-mapping` golden differs only in its tag. `/39` and `/40` clips are refused by name (tested).
+- **Legacy surface debt, pinned not migrated:** the floating rink's precessing tilt and the lab's crown/bowl relief keep their pre-D2 along-travel pull. Digests over a whole precession, and for both reliefs, are pinned to `8ae029c` (`test/surface-legacy.test.ts`). Moving them onto `Surface` is a separate, owner-approved figure-side change.
+
 ---
 
 ## 7 · Shaders & VFX Spec
@@ -295,7 +368,7 @@ stateDiagram-v2
   - Two-layer parallax internal fractures offset along refracted view vector (`refract(-to_eye, wnorm, 1.0/1.31)`).
   - Wrapped view-dependent SSS: `pow(clamp(dot(-to_eye, normalize(sun_dir)) * 0.6 + 0.4, 0.0, 1.0), 2.5) * sss_strength`.
   - Top snow-rime blend when `wnorm.y > 0.58`; view-space-corrected bump normal via `mat3(VIEW_MATRIX)`.
-- **Performance target:** `≤ 110` ALU instructions, `0` texture lookups (pure procedural), **single opaque pass** (zero overdraw!). Low-end LOD: disable second fracture parallax layer past `90 m`.
+- **Performance target (re-baselined regression ceiling):** `≤ 220` trig-free SPIR-V math ops (`0 Ext:Sin`; static regex guard `≤ 110`), `0` texture lookups (pure procedural), **single opaque pass** (zero overdraw!). Low-end LOD: disable second flute octave past `90 m`.
 
 ### 7.2 · `crevasse_mist.gdshader` *(New — Godot + UE HLSL `M_CrevasseMist`)*
 - **Acts:** III (abyssal fissures beneath bridges), V (fjord horizon haze).
@@ -309,7 +382,7 @@ stateDiagram-v2
   | `cam_fade_m` | `float` | `1..12` | `4.5` | Soft fade near camera to prevent clipping |
 - **Vertex:** Horizontal layered cards placed at `h = -3, -8, -15 m` below bridge deck.
 - **Fragment:** Dual-octave scrolling fBM alpha, depth-softened near solid edges (`DEPTH_TEXTURE` soft fade where available, fallback linear edge UV fade), strictly clamped `ALPHA <= 0.65`.
-- **Performance target:** `≤ 45` ALU, max `3` overlapping layers per bridge (**overdraw ceiling `3×`**). Low-end fallback: `1` single opaque-fog plane at `h = -10 m`.
+- **Performance target (re-baselined regression ceiling):** `≤ 130` trig-free SPIR-V math ops (`0 Ext:Sin`; static regex guard `≤ 45`), max `3` overlapping layers per bridge (**overdraw ceiling `3×`**). Low-end fallback: `1` single opaque-fog plane at `h = -10 m`.
 
 ### 7.3 · `calving_plume.gdshader` *(New — Godot + UE HLSL `M_CalvingPlume`)*
 - **Acts:** V (telegraphed calving cliff drops).
@@ -322,7 +395,7 @@ stateDiagram-v2
   | `lane_seed` | `float` | `0..100` | `1.0` | Deterministic noise offset |
 - **Vertex:** Curtain sheet + expanding ground billow mesh scaled by `progress`.
 - **Fragment:** Vertically scrolling wispy avalanche streaks descending with `progress`, Fresnel edge brightening, smooth alpha fade-in/out (`ALPHA <= 0.72`).
-- **Performance target:** `≤ 60` ALU, max `2` active plumes simultaneously (`≤ 4` draw calls). Low-end fallback: simple translucent quad curtain with single noise octave.
+- **Performance target (re-baselined regression ceiling):** `≤ 145` trig-free SPIR-V math ops (`0 Ext:Sin`; static regex guard `≤ 60`), max `2` active plumes simultaneously (`≤ 4` draw calls). Low-end fallback: simple translucent quad curtain with single noise octave.
 
 ### 7.4 · Per-Act Shader Matrix & Overdraw Budget
 
@@ -350,6 +423,40 @@ stateDiagram-v2
 | Calving warning crack | Dust trickles from cliff lip | `2.0 s` pre-drop | `CalvingScheduler` gate crossed |
 | Calving slab impact | `calving_plume.gdshader` + ice chunk burst + camera tremor | `3.5 s` | `t_drop` reached |
 | Finish crossing | Gold/cyan flare bursts (non-strobing) | `4.0 s` | First racer crosses `s = 1400.0 m` |
+
+### 7.6 · Phase 0 Instruction-Count & GPU Frame-Time Gate (**Re-baselined · Gate closed on owner approval**)
+
+| Shader | Original Guessed Cap | Static Regex Guard (proxy) | Measured `glslc -O` SPIR-V Math Ops (`Ext:Sin`) | Re-baselined SPIR-V Regression Ceiling | Ratio vs. Original Cap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `glacier_serac.gdshader` *(v3)* | `≤ 110` | `97` vs. `≤ 110` (`+13`) | **`201`** (`0` Sin) | **`≤ 220`** (`+19`) | `1.8×` |
+| `crevasse_mist.gdshader` | `≤ 45` | `41` vs. `≤ 45` (`+4`) | **`115`** (`0` Sin) | **`≤ 130`** (`+15`) | `2.6×` |
+| `calving_plume.gdshader` | `≤ 60` | `58` vs. `≤ 60` (`+2`) | **`129`** (`0` Sin) | **`≤ 145`** (`+16`) | `2.2×` |
+
+**Measured hardware & resolution scope:** NVIDIA GeForce **RTX 2080 SUPER**, **`1920×1080`**, Godot `4.7.2.stable` **Vulkan Forward+**, **30 steady-state frames**, commit `d2eeae7`.
+
+| Act (Render Script) | Output SHA-256 (prefix) | `gpu_avg` / `gpu_max` | §9.1 GPU Budget | Headroom | `cpu_avg` / `cpu_max` | Draw Calls (§9.1 Cap) | Prims |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Act II (`act=1`)** | `130b335b` (`serac-act-1.png`) | **`2.582`** / `2.760 ms` | `≤ 11.5 ms` | **`+8.92 ms` (`4.5×`)** | `0.171` / `0.238 ms` | `270` (`≤ 360`) | `67,700` |
+| **Act III (`act=2`)** | `5d6dd992` (`serac-act-2.png`) | **`2.458`** / `2.777 ms` | `≤ 13.0 ms` | **`+10.54 ms` (`5.3×`)** | `0.192` / `0.537 ms` | `265` (`≤ 380`) | `62,324` |
+| **Act V (`act=4`)** | `f72261ca` (`serac-act-4.png`) | **`2.762`** / `3.166 ms` | `≤ 13.2 ms` | **`+10.44 ms` (`4.8×`)** | `0.175` / `0.199 ms` | `247` (`≤ 390`) | `55,524` |
+
+> **Visual review (3/3 v3 stills inspected):** Act II shows clear river ice over pebbles with warm sky reflection, pillowy snowbanks, and vertical fluted aqua curtains; Act III shows diagonal sun-shafts cutting through deep indigo canyon shadows with dark granite peeking behind glowing cyan icicles; Act V shows glassy fjord sea-ice, diamond-dust snow glints, and a backlit calving plume. Zero rink markings on any act.
+>
+> **Re-baseline status (owner approved 2026-12-21):** **Re-baselined to measured + ~10% headroom; not passed against the original guessed caps.** `220 / 130 / 145` is a **regression ceiling, not a target**. `games/ice-run-godot/tests/serac-shaders.test.mjs` keeps the static regex proxy guard (`110 / 45 / 60`) in a separate test and asserts the real `glslc -O` SPIR-V math-op ceilings (`220 / 130 / 145`, `0 Ext:Sin`) directly when `glslc` + `spirv-dis` are installed (zero cross-metric comparison).
+>
+> **Look-dev vs. in-race caveat:** The measurement is the look-dev still scene (single frame, staged shaders), not an in-race capture. It is a conservative lower bound for shader cost, but race load includes geometry streaming and particle counts the still doesn't. Gate closes on this re-baseline; **Phase 1 exit includes a per-act perf check under race load.**
+>
+> **Reproducible 30-frame benchmark command (fish, sequential — one GPU job at a time):**
+> ```fish
+> set P /home/kill/KoLd__FEEt.ice_skating_/.claude/worktrees/serac-descent/games/ice-run-godot
+> set S /home/kill/.gemini/antigravity-cli/brain/f4c2e7b1-997d-4fa6-bdb4-5e181692d8aa/scratch/render_serac_act.gd
+> godot4 --path $P --rendering-driver vulkan --resolution 1280x720 --script $S -- 2 /tmp/serac-act-2.png
+> godot4 --path $P --rendering-driver vulkan --resolution 1280x720 --script $S -- 1 /tmp/serac-act-1.png
+> godot4 --path $P --rendering-driver vulkan --resolution 1280x720 --script $S -- 4 /tmp/serac-act-4.png
+> ```
+> *(Note: `project.godot`'s viewport settings produced `1920×1080` PNGs despite `--resolution 1280x720`. Check `render_serac_act.gd` logs for exact output dimensions.)*
+>
+> **Deferred polish (after gate close):** taper hanging icicle `r_bot` `0.25 → 0.02` and pull dark rock cliffs slightly inward (`±14–16 m`) for stronger charcoal-vs-aqua framing; promote `render_serac_act.gd` into the repo if CI runs headless Vulkan renders.
 
 ---
 
@@ -431,7 +538,7 @@ stateDiagram-v2
 
 | # | Question | Status | Decision & Rationale | Downstream Constants Locked |
 | --- | --- | --- | --- | --- |
-| **1** | Terminal speed cap | **DECIDED (owner)** | **`18.0 m/s` soft cap (drag wall, never hard clamp); track stays `1.4 km`.** If measured clean-carve runs finish under `75 s`, tighten the drag wall rather than shortening the track. | `V_TERM_CAP = 18.0 m/s`, `V_DRAG_RAMP = 14.0 m/s`, `biteC1_race = 10.5` |
+| **1** | Terminal speed cap | **PROVISIONAL (owner D1) — locks only on the owner's signature** | **`18.0 m/s` soft cap (drag wall, never hard clamp); track stays `1.4 km`.** Gates before the lock: (a) grip margin measured at each act's tightest turn; (b) banking recomputed at the cap and sane for the berm geometry (anchor: `ρ = 22 m` balances `48°` at `17.96 m/s`, `r ≈ 29.7 m`); (c) deterministic bot run, `N ≥ 20` recorded seeds, full distribution reported (median, p10, p95): median mid-window with margin on **both** bounds (proposed reading: p10 `≥ 75 s` and p95 `≤ 95 s`; the owner confirms); (d) every turn radius `≥ ρ / sin(tilt_max)` or explicitly designed as a skid feature. Fallback: `1,200 m` at `15 m/s`, put through the same gates. Everything is parameterised by `V_TERM_CAP`, shader speed uniforms included (normalised `v / V_TERM_CAP`). | `V_TERM_CAP = 18.0 m/s` (provisional), `V_DRAG_RAMP = 14.0 m/s`, `rocker_race = 22.0 m`, `biteC1 = 3.5` (baseline) |
 | **2** | Crevasse fall penalty | **DECIDED (owner)** | `+2.5 s` + instant warp to `lastSafeGate - 4.0 m` preserves race tension while keeping comebacks possible. | `CREVASSE_PENALTY_S = 2.5 s`, `CREVASSE_RESET_BACK = 4.0 m` |
 | **3** | Invented speed multipliers (carve boost, wake pull, mist bonus) | **DECIDED (owner)** | **All cut.** Drop `+12%` carve slingshot, `+5%` wake draft pull, and mist gameplay bonus. Let banked carving win from real sim physics alone; keep frost-wake as **visual-only** rim occlusion. Measure clean vs. skid spread in Phase 1 before proposing any new physics mechanism. | `MIST_ALPHA_MAX = 0.42` (VFX only), `MIST_DUR = 1.4 s` (VFX only) |
 | **4** | Easy mode + Phase 2 transport + worktree | **DECIDED (owner)** | Easy stays allowed & tagged (`bestEasy`) with `+1.5 m/side` bridge shoulders and `SKID_BLEED_SCALE = 0.55`. Phase 2 starts with **`ice-lab` loopback / local split-screen** behind `RaceNetTransport` (`sendState` / `receiveState` / `clockSync`); no WebSocket/WebRTC/ENet yet. Work happens on fresh worktree `feat/serac-descent` off `feat/unreal-ref-realism`. | `BRIDGE_SHOULDER_EASY = +1.5 m`, `SKID_BLEED_SCALE_EASY = 0.55`, `bestEasy = true` |
@@ -453,7 +560,13 @@ stateDiagram-v2
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | **Speed-cap vs. `75–95 s` duration target** | Medium — clean runs could finish fast or slow | `V_TERM_CAP = 18.0 m/s` soft drag wall (Decision #1); measure clean vs. skid runs in Phase 1 and tighten drag wall if under `75 s` rather than shortening `1.4 km` |
-| **Baseline `biteC1 = 3.5` skids at `8.4 m/s`** (`blade.ts:92`) | High — entire race would auto-skid | Use dedicated `downhillParams` overlay (`biteC1_race = 10.5`) + banked berms; leave baseline rink physics untouched |
+| **Figure rocker (`2.05 m`) skids at `8.4 m/s`** (`blade.ts:92`) | High — entire race would auto-skid on the figure blade | **Resolved by D0:** `downhillParams` swaps in the long-track rocker (`22 m`, §6.6); deep-edge onset rises to `~28 m/s` with `biteC1` unchanged. The overlay must not leak into figure modes (Phase 1 test) |
+| **Onset fit valid at `30–48°` only** | Medium — shallow-edge grip is not checked against the formula | The rig matched `skidOnsetSpeed` within `1.3–4.6%` at `30–48°`. Below `30°` the earlier note ("no skid up to `80 m/s`") was **wrong at `20°`**: a 1 m/s grid shows a skid band from `1.09–1.12×` to `≤ 1.29×` the formula's onset (ρ `22`: `31–36 m/s`). At `10–15°` there is no skid from `1` to `80 m/s`. **Explained, not a grip divergence:** the probe holds body lean, and off balance the blade's own tilt falls with speed until it is under `flatThreshold` (`4°`). The blade is then flat (Glide) and carries no lateral demand. The formula assumes the blade keeps its tilt. `race-rocker.test.ts` locks this observed behaviour. **Do not extrapolate the formula below `30°`**; check shallow sweepers in the sim |
+| **Glide friction does not depend on rocker** (simplification) | Low–Medium — biases finish times, direction known, size not | `muLong(tilt, skidding, p, ice)` (`blade.ts`) never reads `rocker`. **(i) Calibration:** `muGlide = 0.006` is a project lever (`params.ts` header: "every value here is a lever, not a measurement"), checked against Federolf 2008, a hockey-blade sled (rocker `3.35 m`, `1.8 m/s`, measured `μ = 0.0071`), which it passes within tolerance (`data/validation/cases/glide-hockey-sled-federolf2008.json`). It has never been scored against a long-track blade: `glide-straight-speedskate-dekoning1992` is still a stub. **(ii) Sign:** adding rocker dependence at `22 m` would **lower** glide friction. The TU Delft short-track study (Thialf, upright sled, `~1.5 m/s`) found friction rises as rocker shortens, and de Koning 1992 measured `0.0046 ± 0.0004` on long-track straights at `8 m/s` (`docs/ice-literature.md`), below `0.006`. Its `1.868×` is the `10 m`-vs-`21 m` factor only, **not** a race-mode magnitude. **(iii) Bound:** lower friction makes runs **faster**, pushing toward the **75 s** (fast) bound. Unmeasured estimate: at `18 m/s` glide friction (`μ m g ≈ 3.2 N`) is about `3%` of air drag (`≈ 103 N`), so the shift should be small. T5 measures it with a `muGlide = 0.0046` sensitivity run. This is why gate (c) needs margin on **both** bounds |
+| **Figure blade drawn under race physics** | Medium — the look would lie about the physics | Race presentation needs a long-blade variant in all three clients before the race is playable; a figure blade with a toe pick is not acceptable in race mode |
+| **Legacy surface debt** (floating rink `rinkTilt`, lab `rinkRelief`) | Low — figure-side slopes still read the pre-D2 along-travel pull (no cross-slope balance) | Pinned bit-identical to `8ae029c` (`test/surface-legacy.test.ts`); migration only as a separate owner-approved figure-side change, never a Serac side effect (§6.8) |
+| **Base typecheck debt** | Low — 9 `tsc` errors predate Serac | `game/commentary.ts` (2), `game/soundscape.ts` (2), `test/carvefeel.test.ts` (4), `test/padcourse.test.ts` (1), identical at `4a679e7`. Separate cleanup task; Serac files add none |
+| **D2b approximations** (measured where noted) | Low–Medium | (1) a pivot takes the across-travel pull as held; (2) a flight ignores the ice curving under it; (3) a skater at exactly zero speed never starts sliding on a slope (the speed block needs motion); (4) `validateSurface()` checks curvature to leading order in the slope (`5%`), as a guard, not a definition. Pre-existing, no surface involved: zero grip with slip on goes non-finite (observed at tick 3). **Owner conditions (line review, 2026-12-21):** (3) is accepted only if the launch and steering need no passive slide from exact rest: D3 measures rest-on-slope with an explicit push, and if passive slide is needed for the start it is fixed before T5. (2) is accepted for Act I ground steering; it is fixed before any airborne crest or crevasse feature. The zero-grip NaN is a separate cleanup task; race params must reject zero grip or fail closed, so NaN never becomes a race state. M1b stays caught through `bodyCarveNeed`; the field is not removed to make the mutant equivalent |
 | **Ghost `game/ghost.ts` ≠ replay ghost** | Medium — wasted dev time if misused | Explicitly reuse `ReplayPlayer` (`sim/replay.ts`) for race ghosts, not `Ghost` |
 | **Crevasse mist overdraw on RTX 2080 / low-end GPUs** | Medium — frame drops in Act III | Enforce `≤ 3×` overdraw ceiling and 1-layer opaque-fog fallback (§7.2, §9.1) |
 | **High-speed motion sickness** | Medium — player discomfort | Default FOV clamp `+8°`, roll `±4°`, independent `speed_fx` & shake sliders (§9.3) |

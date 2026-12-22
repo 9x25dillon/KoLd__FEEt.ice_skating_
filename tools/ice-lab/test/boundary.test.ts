@@ -72,6 +72,24 @@ test("every transcendental in the simulation goes through sim/math.ts", () => {
   }
 });
 
+test("every Math member the simulation uses is on the exact list, sqrt by name (closure C1)", () => {
+  // Not an exception by omission: these are the members whose results
+  // ECMA-262 pins to the bit. Math.sqrt's last step (21.3.2.33) is
+  // "Return 𝔽(the square root of ℝ(n))", the correctly rounded root, and it
+  // is not among the functions the 21.3.2 note leaves approximate; the rest
+  // are constants, comparisons, rounding to integers and integer arithmetic.
+  // Anything else (random, the transcendentals) must not appear in sim/.
+  const exact = new Set(["abs", "ceil", "floor", "fround", "imul", "max", "min", "round", "sign", "sqrt", "trunc",
+    "PI", "E", "LN2", "LN10", "LOG2E", "LOG10E", "SQRT1_2", "SQRT2"]);
+  for (const { file, text } of sourcesIn("sim")) {
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    for (const hit of code.matchAll(/\bMath\s*\.\s*([A-Za-z_$][\w$]*)/g)) {
+      assert.ok(exact.has(hit[1]), `${file} uses Math.${hit[1]}, which is not on the exact list`);
+    }
+    assert.ok(!/\bMath\s*\[/.test(code), `${file} indexes Math by name`);
+  }
+});
+
 test("the simulation allocates no engine types and declares no enums", () => {
   // `enum` is not erasable syntax, and this rig runs on Node's native type
   // stripping with zero dependencies. One enum and nothing runs at all.
