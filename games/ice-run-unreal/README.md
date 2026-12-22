@@ -161,6 +161,21 @@ is not in `C:/Program Files/Epic Games/UE_5.8`) and carries nodejs.org's `node-v
 only those three handles inherited, no console window, reads that peek first, a 1 MiB stdin pipe, and quit,
 wait, terminate on the way out, as `posix_spawn` and `waitpid` do on Linux.
 
+**First time on Windows** (the owner's Windows 11 drive, 2026-12-21):
+
+1. Install the Epic Games Launcher, then Unreal Engine 5.8 from it (default folder
+   `C:\Program Files\Epic Games\UE_5.8`; set `UE_ROOT` if you put it elsewhere).
+2. Install Visual Studio with the **Game development with C++** workload and the Windows SDK, in the
+   version Epic's 5.8 release notes ask for: Unreal compiles the C++ module with it.
+3. Install Node.js 24 or newer and Git; FFmpeg too, for the music (without it the game has no music).
+4. `git clone https://github.com/9x25dillon/KoLd__FEEt.ice_skating_` (the skaters' `.glb` files are in Git).
+5. Play from the repo: `games\ice-run-unreal\run.cmd` (the first run compiles the module, imports the
+   skaters and compiles shaders: a long wait, once).
+6. Package: `node games/ice-run-unreal/tools/package.mjs --config=Development`, then run the
+   `IceRun.exe` in the new `Packaged\` folder.
+
+Known gap there: the Elite paddles are read from Linux's evdev (`IcePaddles`), so on Windows they do not bind.
+
 That Windows code is checked from Linux: `node games/ice-run-unreal/tools/win-bridge-check/run.mjs` builds
 `check.cpp` with the game's own `IceProcessWin.cpp` into a Windows program (`winegcc`), fetches the pinned
 `node.exe`, and runs it under Wine against the real bridge: argument quoting against `CommandLineToArgvW`,

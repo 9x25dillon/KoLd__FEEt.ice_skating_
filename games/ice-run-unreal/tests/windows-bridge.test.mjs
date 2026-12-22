@@ -46,6 +46,17 @@ test('the Windows game starts ICE_RUN_NODE, else node/node.exe it carries, else 
   assert.deepEqual([w.node.bin, w.platform, w.uat], ['node.exe', 'Win64', 'RunUAT.bat']);
 });
 
+test('on Windows, prepare.mjs builds with Build.bat into the Win64 editor module, and run.cmd plays from the repo', () => {
+  const prep = read('tools/prepare.mjs');
+  for (const part of ["'C:/Program Files/Epic Games/UE_5.8'", "'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'", "'Engine/Build/BatchFiles/Build.bat'",
+    "'Binaries/Win64/UnrealEditor-IceRun.dll'", "win ? 'Win64' : 'Linux'", "'cmd.exe'"]) assert.ok(prep.includes(part), part);
+  assert.doesNotMatch(prep, /execFileSync\((build|editorCmd),/, 'both go through run(), which sends a .bat through cmd.exe');
+  const cmd = read('run.cmd');
+  assert.match(cmd, /\r\n/, 'CRLF, as cmd.exe expects');
+  assert.match(cmd, /node "%~dp0tools\\prepare\.mjs" \|\| exit \/b 1/);
+  assert.match(cmd, /Engine\\Binaries\\Win64\\UnrealEditor\.exe" "%~dp0IceRun\.uproject" -game/);
+});
+
 const prefix = process.env.WINEPREFIX ?? join(root, 'Intermediate/WinePrefix');
 const cached = existsSync(join(root, 'Intermediate/NodeDist', TARGETS.windows.node.file));
 const runtime = existsSync(join(root, '../ice-run-godot/runtime/sim/solver.js'));
