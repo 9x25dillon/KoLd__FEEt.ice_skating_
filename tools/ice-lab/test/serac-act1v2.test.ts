@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { ACT1V2, act1Surface, balancedBank, centreline, constraintHash, design, generateAct1v2 } from "../game/serac-act1v2.ts";
 import { validateSurface } from "../sim/surface.ts";
 import { asin, atan2, cos, sin, tan } from "../sim/math.ts";
-import { raceTrack, TRACKS, TrackRefused } from "../game/serac-tracks.ts";
+import { raceTrack, TRACKS } from "../game/serac-tracks.ts";
 import { act1v2Audit, ACT1V2_FILE, ACT1V2_SEED, entryProblem, pilotLine } from "../bench/serac-act1v2.ts";
 import { pilotRun } from "../game/serac-pilot.ts";
 
@@ -17,12 +17,13 @@ const DEG = Math.PI / 180;
 const audit = act1v2Audit(ACT1V2_SEED, [1, 2, 3, 4, 5]);
 const { track } = audit.gen;
 
-test("the committed v2 is exactly what seed 1 generates, and the registry holds its hash, unlocked", () => {
+test("the committed v2 is exactly what seed 1 generates, and the registry locks those bytes", () => {
   assert.equal(readFileSync(ACT1V2_FILE, "utf8"), audit.json + "\n");
   assert.equal(TRACKS["serac-act1-v2"].sha256, audit.fileSha256);
-  assert.equal(track.locked, false);
-  assert.equal(TRACKS["serac-act1-v2"].locked, false);
-  assert.throws(() => raceTrack("serac-act1-v2"), (e: unknown) => e instanceof TrackRefused && e.reason === "unlocked");
+  assert.equal(audit.fileSha256, "187ecf4f197bc6546f061151afc6bc9573e70864ecefbd2e13952e504bf4be1b", "the owner locked this hash");
+  assert.equal(track.locked, false, "generated before the lock; the registry carries it");
+  assert.equal(TRACKS["serac-act1-v2"].locked, true);
+  assert.equal(JSON.stringify(raceTrack("serac-act1-v2")), audit.json);
   assert.equal(track.constraintHash, constraintHash());
   assert.equal(track.seed, ACT1V2_SEED);
 });

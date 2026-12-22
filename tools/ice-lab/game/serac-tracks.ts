@@ -26,6 +26,8 @@ export interface TrackEntry {
   locked: boolean;
   status: TrackStatus;
   note: string;
+  /** The owner's lock message, quoted. Required on a locked entry; race mode refuses a locked entry without it. */
+  ownerLock?: string;
 }
 
 export const TRACKS: Readonly<Record<string, Readonly<TrackEntry>>> = Object.freeze({
@@ -42,11 +44,17 @@ export const TRACKS: Readonly<Record<string, Readonly<TrackEntry>>> = Object.fre
   "serac-act1-v2": Object.freeze({
     file: "tracks/serac-act1-v2.json",
     sha256: "187ecf4f197bc6546f061151afc6bc9573e70864ecefbd2e13952e504bf4be1b",
-    locked: false,
-    status: "experimental",
+    locked: true,
+    status: "locked",
     note:
-      "Generated 2026-12-22 (serac-act1-gen/2, seed 1) for the owner's lock request; regenerates byte for byte on " +
-      "every Node build. Awaiting the owner's lock: until then race mode refuses it.",
+      "Generated 2026-12-22 (serac-act1-gen/2, seed 1); regenerates byte for byte on every Node build. Locked by " +
+      "the owner on these bytes. The file's own \"locked\": false is what the generator wrote before the lock and " +
+      "stays, because it is inside the locked hash: the registry, not the file, carries the lock.",
+    ownerLock:
+      "OWNER RESPONSE — CI incident accepted; #262 approved; Act I v2 LOCKED with conditions; T5 gated. " +
+      "ACT I v2: LOCKED. Turn list, seed 1, serac-act1-gen/2, file hash 187ecf4f…, constraint hash 48d44212… " +
+      "approved as reported: turn 0 at 31.73 m / 6.49 m/s, all margins met, gate (d) on the validated 29.60 m " +
+      "limit, 32 runs no fall/no skid, grip margin 33–73%, both Node builds + CI green.",
   }),
 });
 
@@ -69,8 +77,10 @@ export function checkTrackBytes(id: string, entry: Readonly<TrackEntry>, bytes: 
   return JSON.parse(Buffer.from(bytes).toString("utf8"));
 }
 
-function read(id: string): { entry: Readonly<TrackEntry>; data: unknown } {
-  const entry = TRACKS[id];
+type Registry = Readonly<Record<string, Readonly<TrackEntry>>>;
+
+function read(id: string, registry: Registry = TRACKS): { entry: Readonly<TrackEntry>; data: unknown } {
+  const entry = registry[id];
   if (!entry) throw new TrackRefused(id, "unlisted");
   return { entry, data: checkTrackBytes(id, entry, readFileSync(join(HERE, entry.file))) };
 }
@@ -80,10 +90,14 @@ export function evidenceTrack(id: string): { entry: Readonly<TrackEntry>; data: 
   return read(id);
 }
 
-/** The only way race mode gets a track: refused unless the owner locked it and its bytes match. */
-export function raceTrack(id: string): unknown {
-  const entry = TRACKS[id];
+/**
+ * The only way race mode gets a track: refused unless the owner locked it (the
+ * flag, the status and the quoted lock message, all three) and its bytes match.
+ * `registry` is for tests; race mode uses TRACKS.
+ */
+export function raceTrack(id: string, registry: Registry = TRACKS): unknown {
+  const entry = registry[id];
   if (!entry) throw new TrackRefused(id, "unlisted");
-  if (!entry.locked || entry.status !== "locked") throw new TrackRefused(id, "unlocked");
-  return read(id).data;
+  if (!entry.locked || entry.status !== "locked" || !entry.ownerLock) throw new TrackRefused(id, "unlocked");
+  return read(id, registry).data;
 }
