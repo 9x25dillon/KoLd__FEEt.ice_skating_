@@ -29,7 +29,7 @@ import { createState, step, bodyCarveDemand, edgeLetGoRadius } from "../sim/solv
 import { JUMP_PHASE } from "../sim/jump.ts";
 import { NEUTRAL_INPUT, FALL, REGIME, EVENT, MOVE } from "../sim/types.ts";
 import type { EdgeEvent, SkatingInput } from "../sim/types.ts";
-import { planeSurface, bankedTurnSurface, validateSurface, SurfaceRejected } from "../sim/surface.ts";
+import { planeSurface, bankedTurnSurface, validateSurface, SurfaceRejected, CONE_MIN_RADIUS } from "../sim/surface.ts";
 import type { Surface } from "../sim/surface.ts";
 import { parseReplay, verifyReplay, REPLAY_SOLVER } from "../sim/replay.ts";
 import { SETUPS, setupParams } from "../game/setups.ts";
@@ -376,4 +376,14 @@ test("an edge letting go opens to one rule, crossover or not: mass v² over what
   assert.equal(edgeLetGoRadius(m, v, 30, fBite, 25, 12), 1e6);           // held = 25 + 12 - 40 < 0: wide open
   assert.equal(edgeLetGoRadius(m, v, 30, 5, 25, 12), m * v * v / (25 + 12 - 5));
   // The branch is taken in the sim: test/surface-legacy.test.ts pins a crossover on a 6.8° bank.
+});
+
+test("a banked turn refuses to be read at its centre, where it has no slope direction, instead of returning NaN", () => {
+  const cone = bankedTurnSurface({ x: 5, y: -3 }, 7.4 * D);
+  for (const q of [{ x: 5, y: -3 }, { x: 5 + 1e-4, y: -3 }]) {
+    assert.throws(() => cone.gradient(q), SurfaceRejected);
+    assert.throws(() => cone.normalCurvature(q, { x: 1, y: 0 }), SurfaceRejected);
+  }
+  const g = cone.gradient({ x: 5 + CONE_MIN_RADIUS, y: -3 });
+  assert.ok(Number.isFinite(g.x) && Number.isFinite(g.y));
 });
