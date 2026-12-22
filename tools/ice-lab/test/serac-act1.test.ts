@@ -1,21 +1,22 @@
-// Act I v1 (D1, 2026-12-21): the generated planform keeps to the owner's
+// The Act I generator (D1, 2026-12-21): what it generates keeps to the owner's
 // locked envelope, its banks solve the D2b balance, its LUT is the exact
-// clothoid-blend geometry, and the committed file is what the seed produces.
+// clothoid-blend geometry. Act I v1 itself is quarantined evidence (containment,
+// 2026-12-22): no golden test regenerates it, because its bytes came from
+// CachyOS Node's Math and do not regenerate on the official build CI runs; its
+// bytes are checked against the registry hash in serac-tracks.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { ACT1, balancedBank, trackBank, fallLineSurface, generateAct1, gradeAt, iceCurvature } from "../game/serac-act1.ts";
 import { validateSurface } from "../sim/surface.ts";
-import { act1Audit, ACT1_FILE, ACT1_SEED } from "../bench/serac-act1.ts";
+import { act1Audit, ACT1_SEED } from "../bench/serac-act1.ts";
 
 const DEG = Math.PI / 180;
 const audit = act1Audit();
 const { track } = audit;
 
-test("the committed Act I v1 is exactly what its recorded seed generates", () => {
+test("the generator repeats itself within a run: the same seed gives the same track", () => {
   assert.equal(track.seed, ACT1_SEED);
-  assert.equal(readFileSync(ACT1_FILE, "utf8"), audit.json + "\n");
   assert.equal(JSON.stringify(generateAct1(ACT1_SEED).track), audit.json, "the generator is not deterministic");
 });
 

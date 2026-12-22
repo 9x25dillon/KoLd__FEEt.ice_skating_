@@ -1,0 +1,80 @@
+// tools/ice-lab/game/serac-tracks.ts — the Serac track registry and its lock gate.
+//
+// Every race track file under game/tracks/ is listed here with the sha256 of
+// its bytes and the owner's lock state. Race mode loads a track ONLY through
+// raceTrack(), which refuses an unlocked track, an unlisted one and one whose
+// bytes no longer match the recorded hash. Audit tools read a track through
+// evidenceTrack(), which checks the hash but not the lock.
+//
+// The lock is the owner's alone (owner response, 2026-12-22): a track turns
+// locked:true only in a commit that quotes the owner's lock message, behind the
+// owner-lock CI gate (docs/owner-lock.md). Nothing here is ever flipped to make
+// a test or a race pass.
+
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export type TrackStatus = "quarantined" | "experimental" | "locked";
+
+export interface TrackEntry {
+  /** Path under game/. */
+  file: string;
+  /** sha256 of the file's bytes, as committed. */
+  sha256: string;
+  locked: boolean;
+  status: TrackStatus;
+  note: string;
+}
+
+export const TRACKS: Readonly<Record<string, Readonly<TrackEntry>>> = Object.freeze({
+  "serac-act1-v1": Object.freeze({
+    file: "tracks/serac-act1-v1.json",
+    sha256: "1b62aa81c8ce6ccdcf117277d264b8ccc3870aeb70024917d42202756454b337",
+    locked: false,
+    status: "quarantined",
+    note:
+      "Merged to main unlocked via PR #261 (2026-12-22 05:49 UTC). NOT LOCKED by the owner: turn 0 on the 5 m/s " +
+      "boundary, straight-line entry speeds, gate (d) carve limit without provenance, gate (b) at the cap only. " +
+      "Its bytes came from CachyOS Node and do not regenerate on the official build. Kept as evidence; never raced.",
+  }),
+});
+
+export class TrackRefused extends Error {
+  readonly id: string;
+  readonly reason: "unlisted" | "unlocked" | "hash";
+  constructor(id: string, reason: "unlisted" | "unlocked" | "hash") {
+    super(`track ${id} refused: ${reason}`);
+    this.name = "TrackRefused";
+    this.id = id;
+    this.reason = reason;
+  }
+}
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/** The bytes as parsed JSON, refused unless they hash to what the registry recorded. */
+export function checkTrackBytes(id: string, entry: Readonly<TrackEntry>, bytes: Uint8Array): unknown {
+  if (createHash("sha256").update(bytes).digest("hex") !== entry.sha256) throw new TrackRefused(id, "hash");
+  return JSON.parse(Buffer.from(bytes).toString("utf8"));
+}
+
+function read(id: string): { entry: Readonly<TrackEntry>; data: unknown } {
+  const entry = TRACKS[id];
+  if (!entry) throw new TrackRefused(id, "unlisted");
+  return { entry, data: checkTrackBytes(id, entry, readFileSync(join(HERE, entry.file))) };
+}
+
+/** For audits and reports: the hash is checked, the lock is not. */
+export function evidenceTrack(id: string): { entry: Readonly<TrackEntry>; data: unknown } {
+  return read(id);
+}
+
+/** The only way race mode gets a track: refused unless the owner locked it and its bytes match. */
+export function raceTrack(id: string): unknown {
+  const entry = TRACKS[id];
+  if (!entry) throw new TrackRefused(id, "unlisted");
+  if (!entry.locked || entry.status !== "locked") throw new TrackRefused(id, "unlocked");
+  return read(id).data;
+}
