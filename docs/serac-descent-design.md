@@ -396,6 +396,59 @@ stateDiagram-v2
 - **Ends:** `250.00 m` of track, drop `26.13 m`, `70.5 m` right of the start line, heading `24°` right of the start (the generator holds the line within `30°` of it). Width `28 → 22 m`.
 - **For the owner:** turn 0 starts exactly at the launch point, at `5.03 m/s` gliding, with no margin over the locked `5 m/s`. The generator's free choices (heading change `15–35°` a turn, straights `12–30 m`, spirals `≤ 8 m`, the `30°` heading limit) are its own, not approved numbers.
 
+### 6.11 · Act I v2, Generated and Audited (2026-12-22) — LOCK REQUEST, NOT LOCKED
+- **Owner-approved provisional constraints** (owner response, 2026-12-22): heading change `15–35°` a turn, straights `12–30 m`, spirals `≤ 8 m`, the line within `30°` of the fall line, launch straight up to `40 m`. **Owner v2 requirements:**
+  - turn 0 at radius `32–35 m`, entered at `≥ 6 m/s` in a measured turning run;
+  - every other turn entered at `≥ 5.5 m/s`;
+  - no untagged skid or fall;
+  - gate (d) at the validated carve limit;
+  - gate (b) at the local speed on the built bank;
+  - gate (a) grip margin.
+- **Generator** `serac-act1-gen/2` (`tools/ice-lab/game/serac-act1v2.ts`), **seed `1`**, schema `serac-track/2`.
+  - **Output:** `tools/ice-lab/game/tracks/serac-act1-v2.json`, file sha256 `187ecf4f197bc6546f061151afc6bc9573e70864ecefbd2e13952e504bf4be1b`.
+  - **Constraint hash:** `48d44212672a7ae20f5ab3bdf156735d551b6fcd4749d4935c3afe9a23fe85eb` (sha256 of the constraint set: approved, owner-provisional, owner-v2 and generator numbers, each labelled).
+  - **Registry:** `locked: false`, `status: "experimental"`; race mode refuses it.
+  - **Determinism:** byte-identical from CachyOS Node and official Node `26.15.0`. Only `sim/math.ts` trigonometry is used.
+  - **Command:** `node bench/serac-act1v2.ts` (`--diagnostics` adds the policy sweeps).
+- **Changes from v1:**
+  - The planform lives in the ice's own plane: the sim's intrinsic coordinates on Act I's `5° → 7°` fall line, which is the surface the speeds were measured on. Track `s` is the arc length the sim skates. Each turn's horizontal radius is reported beside its ice radius, and both are held in `[30, 43] m`.
+  - v1 took the grade from track `s` and treated the path as pointing down the fall line, even `30°` off it.
+  - Turn 0 starts where the straight glide reaches `6.5 m/s`. That threshold is my choice, so the turning audit can still read `≥ 6`; it puts turn 0 at **`30.5 m`**. The launch point stays `17 m`.
+- **Pre-lock turning audit** (`tools/ice-lab/game/serac-pilot.ts`):
+  - **What runs:** a closed-loop bot skates the line in the sim from exact rest with the push start. That is 32 runs: Simulation and Explorer (race params) × glide and pump × pilot seeds `1–8`. The seeds perturb the start (lateral `±0.5 m`, heading `±2°`) and add held lean noise of `±0.02 rad`.
+  - **How it steers:** by the edge alone, which is what the D3 lock covers.
+  - **Pumping policy:** a stroke every `0.6 s` under the cap, on straights only, with none in the `3 s` before a turn.
+  - **Result:** all 32 runs finish; no fall; zero skid ticks in any turn.
+
+| # | Side | Radius ice (horiz.) | Heading change | From → to (length) | Entry, slowest / median | Min speed | Line error max | Bank built |
+| ---: | --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| 0 | right | `32.0 m` (`31.73`) | `26°` | `30.50 → 52.28 m` (`21.78`) | `6.49 / 6.99 m/s` | `6.49` | `1.69 m` | `0°` |
+| 1 | left | `43.0` (`42.60`) | `20°` | `82.28 → 104.80` (`22.51`) | `9.24 / 9.46` | `9.24` | `1.47` | `0°` |
+| 2 | right | `39.5` (`39.08`) | `23°` | `127.80 → 151.58` (`23.78`) | `10.72 / 10.82` | `10.72` | `1.59` | `0°` |
+| 3 | left | `36.0` (`35.57`) | `25°` | `181.58 → 205.14` (`23.56`) | `11.54 / 11.60` | `11.54` | `1.58` | `0°` |
+| 4 | right | `35.0` (`34.54`) | `20°` | `219.14 → 237.47` (`18.33`) | `12.20 / 12.23` | `12.20` | `0.92` | `0°` |
+
+  The minimum speed equals the entry speed in every turn: on this grade a gliding skater still gains speed through the turns. Turn 0's line error is mostly drift from the push start, carried into the turn.
+- **Gate (d):** limit `ρ / sin 48° = 29.60 m`.
+  - **Provenance:** `ρ = 22 m` is the race rocker (D0); `48°` is the rig-validated tilt ceiling (D3, §6.9). Every bank is `0°`, so nothing is unrolled.
+  - **Margins:** turn 0 `2.13 m` (on its horizontal radius `31.73`); the others `4.93–12.99 m`. The v1 figure `24.33 m` came from `maxTilt 1.13 rad` and is withdrawn.
+- **Gate (b):** every turn is built flat, because the D2b balanced bank at the slowest measured entry is off-camber (`−29.2°` at turn 0 down to `−14.1°` at turn 4).
+  - **On the flat ice at the local speed:** body lean `φ = 7.6° / 11.4° / 16.5° / 20.7° / 23.4°`; flat carve tilt `τ = asin(ρ / r) = 43.4° / 30.8° / 33.8° / 37.7° / 38.9°`.
+  - **Measured blade tilt, max over runs:** `51.9° / 39.7° / 45.3° / 50.0° / 54.2°`. **It passes the validated `48°` for up to `33%` of turn 0, `5%` of turn 3 and `23%` of turn 4** (worst run in each).
+- **Gate (a):** grip margin = `1 −` the sim's worst `demandRatio` (needed over capacity) in every run.
+  - **Margins:** `50% / 48% / 35% / 73% / 33%`.
+  - **Cross-check:** the analytic onset at the cap on flat ice, `r 30–44 m`, is `27.9–28.1 m/s` (`1.55×`, §6.8).
+- **Tests:** `test/serac-act1v2.test.ts`, 14 tests; mutants 13/13 on official Node, each caught by a direct test. Full suite: `1524 tests, 1523 pass, 0 fail, 1 todo`, the same on both Node builds.
+- **For the owner (measured, not decided):**
+  1. **Tilt past `48°`.** No pilot setting tried keeps the peak under `48°`: the best is `52.5°`, at a `3.5 m` line error. The excess comes from the balance loop when curvature ramps in at speed, not from the radius (`τ ≤ 43.4°` everywhere). The rig follow-up (onset validation above `48°`) is what would cover it.
+  2. **Drop.** The drop is `24.54 m`, not the approved `26 m`. A 250 m track that turns covers `236.8 m` of fall line, ends at grade `6.89°`, and drops less. `26 m` holds only for a line straight down the fall line.
+  3. **Pumping at speed.** A stroke at `≥ 7 m/s` leaves the gliding blade in a flat Skid that `slipMode`'s scrape rule holds. Measured:
+     - **On straights:** 4,402 skid ticks across the 16 pumping runs; none gliding.
+     - **Stroking up to the turn:** runs fall. A stroke-free window of 0, 1 and 2 s finishes `0/10`, `1/10` and `2/10` runs; 3 and 4 s finish `10/10`.
+     - **Stroking through the turns:** `4/10` finish.
+     - This bears on T5's bot and on the cap.
+  4. **The pilot's free numbers are mine:** `3 s` stroke-free window, `0.4 s` lookahead, gains from D3's pilot.
+
 ---
 
 ## 7 · Shaders & VFX Spec
