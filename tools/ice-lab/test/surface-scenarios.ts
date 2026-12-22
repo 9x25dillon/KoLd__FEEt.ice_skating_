@@ -24,10 +24,20 @@ export interface Mods {
 }
 
 const DT = 1 / 120;
+/**
+ * A smooth wave of period `p` ticks in exact arithmetic: two parabolas, peak ±1.
+ * Not Math.sin: Node builds round sin differently in the last bit (CachyOS's
+ * /usr/bin/node and the official build CI runs disagree on sin(0.48)), and a
+ * pin must come out the same on every machine (containment, 2026-12-22).
+ */
+export function wave(k: number, p: number): number {
+  const u = (k % p) / p, h = u < 0.5 ? u : u - 0.5, v = 16 * h * (0.5 - h);
+  return u < 0.5 ? v : -v;
+}
 /** A busy pad: strokes on alternate feet, a slow lean wave, a breathing knee. */
 function input(m: Mods, k: number) {
   return {
-    ...m.NEUTRAL_INPUT, lean: 0.3 * Math.sin(k / 90), knee: 0.3 + 0.15 * Math.sin(k / 50),
+    ...m.NEUTRAL_INPUT, lean: 0.3 * wave(k, 565), knee: 0.3 + 0.15 * wave(k, 314),
     weight: k % 360 < 180 ? 1 : 0, push: k % 180 === 90, pushFoot: k % 360 < 180 ? 1 : 0,
   };
 }
@@ -60,15 +70,16 @@ export function labRelief(m: Mods): Record<string, number> {
 
 /** D2 parity: a 7.4° plane bank (no curvature) for 10 s, and one tick from rest on a 7.4° banked turn. */
 export function d2Parity(m: Mods): Record<string, number> {
-  const tb = Math.tan(7.4 * Math.PI / 180), R = 30;
+  // tan 7.4° as a literal (both Node builds give this double), so no pin rests on a libm.
+  const tb = 0.12987732371691979, R = 30;
   const plane = { gradient: () => ({ x: 0, y: tb }), normalCurvature: () => 0 };
   const cone = {
     gradient: (q: { x: number; y: number }) => {
-      const dx = q.x, dy = q.y - R, r = Math.hypot(dx, dy);
+      const dx = q.x, dy = q.y - R, r = Math.sqrt(dx * dx + dy * dy);
       return { x: tb * dx / r, y: tb * dy / r };
     },
     normalCurvature: (q: { x: number; y: number }, d: { x: number; y: number }) => {
-      const dx = q.x, dy = q.y - R, r = Math.hypot(dx, dy), along = (-dy * d.x + dx * d.y) / r;
+      const dx = q.x, dy = q.y - R, r = Math.sqrt(dx * dx + dy * dy), along = (-dy * d.x + dx * d.y) / r;
       return tb / r * along * along;
     },
   };
