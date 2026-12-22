@@ -153,6 +153,17 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> JumbotronMaterial;
 
+	/** arena.gd board_leds: the LED dasher panels on the boards' inner face, lit at the arena, broadcast and gala. */
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BoardLeds;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BoardLedMaterial;
+
+	/** The roof corners' volumetric shafts, whose strength and colour follow the venue (arena.gd beam_mat). */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BeamMaterial;
+
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> SurfaceBase;
 

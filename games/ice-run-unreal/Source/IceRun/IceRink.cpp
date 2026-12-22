@@ -249,6 +249,44 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 			RinkGlass->SetMaterial(0, UMaterialInstanceDynamic::Create(GlassBase, this));
 			HallParts.Add(RinkGlass);
 		}
+		// arena.gd board_leds: an LED dasher panel on the inner face of every board piece, 84 cm tall
+		// about 59 cm up and a centimetre proud of it, M_RibbonLED mapped round the sheet. ApplyVenue
+		// lights them at the arena, broadcast and gala (indoors) and hides them elsewhere.
+		if (UMaterialInterface* LedBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/Materials/M_RibbonLED.M_RibbonLED"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			TArray<FVector> LedV, LedN;
+			TArray<int32> LedT;
+			TArray<FVector2D> LedUV;
+			const FVector Low(0, 0, 59.0 - 42.0);
+			const FVector High(0, 0, 59.0 + 42.0);
+			for (int32 I = 0; I < Count; ++I)
+			{
+				const FVector A = Outline[I], B = Outline[(I + 1) % Count];
+				const FVector In = FVector(Middle - (A + B) * .5).GetSafeNormal2D();
+				const FVector Proud = In * 1.0;
+				const int32 BaseIdx = LedV.Num();
+				LedV.Append({A + Proud + Low, B + Proud + Low, B + Proud + High, A + Proud + High});
+				LedN.Append({In, In, In, In});
+				// UV.y = 0 at the panel's top, 1 at its foot, as Godot's QuadMesh.
+				LedUV.Append({FVector2D(0.0, 1.0), FVector2D(1.0, 1.0), FVector2D(1.0, 0.0), FVector2D(0.0, 0.0)});
+				Triangle(LedT, LedV, BaseIdx, BaseIdx + 1, BaseIdx + 2, In);
+				Triangle(LedT, LedV, BaseIdx, BaseIdx + 2, BaseIdx + 3, In);
+			}
+			if (!BoardLeds)
+			{
+				BoardLeds = NewObject<UProceduralMeshComponent>(this);
+				BoardLeds->SetupAttachment(RootComponent);
+				BoardLeds->SetCastShadow(false);
+				BoardLeds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				BoardLeds->RegisterComponent();
+			}
+			BoardLeds->CreateMeshSection_LinearColor(0, LedV, LedT, LedN, LedUV, {}, {}, false);
+			BoardLedMaterial = UMaterialInstanceDynamic::Create(LedBase, this);
+			BoardLedMaterial->SetScalarParameterValue(TEXT("WorldMapping"), 1.f);
+			BoardLedMaterial->SetScalarParameterValue(TEXT("LedCols"), 520.f);
+			BoardLeds->SetMaterial(0, BoardLedMaterial);
+			BoardLeds->SetVisibility(false);
+		}
 	}
 
 	// The hall, after arena.gd: concrete under everything, four raked banks, a dark roof.
@@ -297,6 +335,7 @@ void AIceRink::Build(double MinX, double MaxX, double MinY, double MaxY, double 
 	{
 		UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 		UMaterialInstanceDynamic* BeamMat = UMaterialInstanceDynamic::Create(BeamBase, this);
+		BeamMaterial = BeamMat;
 		for (const FVector2D CornerPos : {FVector2D(-1400, -1100), FVector2D(1400, -1100), FVector2D(-1400, 1100), FVector2D(1400, 1100)})
 		{
 			if (!Cone) break;
@@ -453,6 +492,16 @@ void AIceRink::UpdateCrowd(const FVector& SkaterAt, float Dt)
 	{
 		RibbonMaterial->SetScalarParameterValue(TEXT("Hype"), float(CrowdMood));
 		RibbonMaterial->SetScalarParameterValue(TEXT("Celebrate"), float(CelebratePulse));
+	}
+	if (BoardLedMaterial)
+	{
+		BoardLedMaterial->SetScalarParameterValue(TEXT("Hype"), float(CrowdMood));
+		BoardLedMaterial->SetScalarParameterValue(TEXT("Celebrate"), float(CelebratePulse));
+	}
+	// The follow-spot pool on the ice follows her (arena.gd update_crowd spot_pool_pos), in M_Ice's metres.
+	if (SheetMaterial)
+	{
+		SheetMaterial->SetVectorParameterValue(TEXT("SpotPoolPos"), FLinearColor(float(SkaterAt.X * .01), float(SkaterAt.Y * .01), 0.f, 0.f));
 	}
 	if (JumbotronMaterial)
 	{
@@ -1414,6 +1463,90 @@ void AIceRink::ApplyVenue(const TSharedPtr<FJsonObject>& Venue)
 	if (SheetMaterial)
 	{
 		SheetMaterial->SetScalarParameterValue(TEXT("OutdoorMode"), bOutdoor ? 1.f : 0.f);
+	}
+
+	// arena.gd apply_venue, the reference realism pass: LED dasher boards at the arena, broadcast and
+	// gala (indoors, not at the works); per lighting, the slab's tone, the boards' palette and their
+	// bounce on the ice, the follow-spot pool, the ribbon and the beams. Godot's colours here are
+	// source_color uniforms, linearised as Godot does; SheetTint goes raw (M_Ice linearises it).
+	{
+		auto Srgb = [](float R, float G, float B)
+		{
+			return FLinearColor::FromSRGBColor(FColor(uint8(FMath::RoundToInt(R * 255.f)), uint8(FMath::RoundToInt(G * 255.f)), uint8(FMath::RoundToInt(B * 255.f))));
+		};
+		FString Lighting = TEXT("arena");
+		Venue->TryGetStringField(TEXT("lighting"), Lighting);
+		bool bWorks = false;
+		Venue->TryGetBoolField(TEXT("works"), bWorks);
+		const bool bGala = Lighting == TEXT("gala");
+		const bool bBroadcast = Lighting == TEXT("broadcast");
+		const bool bLedBoards = !bOutdoor && !bWorks && (Lighting == TEXT("arena") || bBroadcast || bGala);
+		FLinearColor SheetCol(.71f, .78f, .85f, 1.f);
+		FLinearColor LedBase = Srgb(.03f, .08f, .22f);
+		FLinearColor LedAccent = Srgb(.14f, .56f, .98f);
+		FLinearColor LedAlt = Srgb(.28f, .30f, .90f);
+		float LedBounce = bLedBoards ? .78f : 0.f, PoolStrength = .18f, PoolRadius = 6.5f;
+		if (bBroadcast)
+		{
+			SheetCol = FLinearColor(.68f, .75f, .83f, 1.f);
+			LedBase = Srgb(.08f, .04f, .20f); LedAccent = Srgb(.95f, .20f, .62f); LedAlt = Srgb(.22f, .44f, 1.f);
+			LedBounce = 1.05f;
+			PoolStrength = .24f;
+			PoolRadius = 6.2f;
+		}
+		else if (bGala)
+		{
+			SheetCol = FLinearColor(.08f, .22f, .56f, 1.f);
+			LedBase = Srgb(.015f, .035f, .14f); LedAccent = Srgb(.16f, .48f, 1.f); LedAlt = Srgb(.46f, .22f, .92f);
+			LedBounce = .62f;
+			PoolStrength = 1.f;
+			PoolRadius = 4.8f;
+		}
+		else if (Lighting == TEXT("club") || Lighting == TEXT("dawn"))
+		{
+			SheetCol = FLinearColor(.80f, .86f, .90f, 1.f);
+			PoolStrength = 0.f;
+		}
+		else if (bOutdoor)
+		{
+			SheetCol = FLinearColor(.60f, .68f, .78f, 1.f);
+			PoolStrength = 0.f;
+		}
+		if (SheetMaterial)
+		{
+			SheetMaterial->SetVectorParameterValue(TEXT("SurroundTint"), bGala ? FLinearColor(.025f, .075f, .22f, 1.f) : FLinearColor(.09f, .13f, .19f, 1.f));
+			SheetMaterial->SetVectorParameterValue(TEXT("SheetTint"), SheetCol);
+			SheetMaterial->SetScalarParameterValue(TEXT("BoardLedStrength"), LedBounce);
+			SheetMaterial->SetVectorParameterValue(TEXT("BoardLedColor"), LedAccent);
+			SheetMaterial->SetVectorParameterValue(TEXT("BoardLedAlt"), LedAlt);
+			SheetMaterial->SetScalarParameterValue(TEXT("SpotPoolStrength"), PoolStrength);
+			SheetMaterial->SetVectorParameterValue(TEXT("SpotPoolColor"), bGala ? Srgb(.82f, .93f, 1.f) : Srgb(.96f, .98f, 1.f));
+			SheetMaterial->SetScalarParameterValue(TEXT("SpotPoolRadius"), PoolRadius);
+		}
+		if (BoardLeds)
+		{
+			BoardLeds->SetVisibility(bLedBoards);
+		}
+		for (UMaterialInstanceDynamic* Led : {RibbonMaterial.Get(), BoardLedMaterial.Get()})
+		{
+			if (!Led) continue;
+			Led->SetVectorParameterValue(TEXT("BaseColor"), LedBase);
+			Led->SetVectorParameterValue(TEXT("AccentColor"), LedAccent);
+			Led->SetVectorParameterValue(TEXT("SecondaryColor"), LedAlt);
+		}
+		if (RibbonMaterial)
+		{
+			RibbonMaterial->SetScalarParameterValue(TEXT("Brightness"), bOutdoor ? 0.f : (bGala ? .60f : (bBroadcast ? 1.28f : 1.05f)));
+		}
+		if (BoardLedMaterial)
+		{
+			BoardLedMaterial->SetScalarParameterValue(TEXT("Brightness"), !bLedBoards ? 0.f : (bGala ? .55f : (bBroadcast ? 1.25f : 1.02f)));
+		}
+		if (BeamMaterial)
+		{
+			BeamMaterial->SetVectorParameterValue(TEXT("BeamColor"), Srgb(.86f, bGala ? .94f : .93f, 1.f));
+			BeamMaterial->SetScalarParameterValue(TEXT("Intensity"), bOutdoor ? 0.f : (bGala ? .28f : (Lighting == TEXT("arena") || bBroadcast ? .16f : .07f)));
+		}
 	}
 
 	ClearDressing();

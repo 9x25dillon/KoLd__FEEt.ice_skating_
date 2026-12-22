@@ -49,7 +49,7 @@ void UIceSparkle::Step(float Dt)
 		if (Base)
 		{
 			UMaterialInstanceDynamic* GlintMat = UMaterialInstanceDynamic::Create(Base, this);
-			GlintMat->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor(217, 240, 255)));
+			GlintMat->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor(230, 245, 255)));
 			GlintMat->SetScalarParameterValue(TEXT("Roughness"), .08f);
 			GlintMat->SetScalarParameterValue(TEXT("Emissive"), GlowStrength);
 			SetMaterial(0, GlintMat);

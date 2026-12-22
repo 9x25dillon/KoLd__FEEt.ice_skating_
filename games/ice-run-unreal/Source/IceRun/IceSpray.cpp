@@ -74,7 +74,7 @@ void UIceSpray::Step(float Dt)
 		if (Base)
 		{
 			UMaterialInstanceDynamic* Snow = UMaterialInstanceDynamic::Create(Base, this);
-			Snow->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor(224, 237, 242)));
+			Snow->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(FColor(240, 247, 255)));
 			Snow->SetScalarParameterValue(TEXT("Roughness"), .8f);
 			SetMaterial(0, Snow);
 		}

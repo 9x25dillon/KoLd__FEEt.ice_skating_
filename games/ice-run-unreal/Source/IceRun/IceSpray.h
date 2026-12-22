@@ -27,24 +27,25 @@ public:
 	/** No snow: a new run. */
 	void Clear();
 
-	// skater.gd (#186): 110 fine powder grains a blade, each living .48 s, thrown within 30 degrees
-	// of the direction at .5 m/s at the least, falling at 4 m/s², 9 to 22 mm grains thinning out over
-	// their life (fade_out: 1 -> .75 at .55 -> 0 at 1.0) in cool snow powder (Color(.88,.93,.95)).
-	static constexpr int32 Amount = 110;
-	static constexpr float Lifetime = .48f;
+	// skater.gd (#186, finer in the reference realism pass): 340 powder grains a blade, each living
+	// .44 s, thrown within 30 degrees of the direction at .6 m/s at the least, falling at 3.8 m/s²,
+	// 6 to 16 mm grains thinning out over their life (fade_out: 1 -> .75 at .55 -> 0 at 1.0) in
+	// blue-white frost (Color(.94,.97,1.0)).
+	static constexpr int32 Amount = 340;
+	static constexpr float Lifetime = .44f;
 	static constexpr float SpreadDegrees = 30.f;
-	static constexpr float Gravity = 4.f;
-	static constexpr float SlowestThrow = .5f;
-	static constexpr float SmallestRadius = .009f;
-	static constexpr float LargestRadius = .022f;
+	static constexpr float Gravity = 3.8f;
+	static constexpr float SlowestThrow = .6f;
+	static constexpr float SmallestRadius = .006f;
+	static constexpr float LargestRadius = .016f;
 	static constexpr float FadeMid = .55f;
 	static constexpr float FadeMidScale = .75f;
 	// skater.gd landing_burst / trigger_ice_burst: radial snow splash on touchdown or fall.
-	static constexpr float BurstLifetime = .55f;
+	static constexpr float BurstLifetime = .52f;
 	static constexpr float BurstSpreadDegrees = 82.f;
 	static constexpr float BurstGravity = 5.5f;
-	static constexpr float BurstSmallestRadius = .010f;
-	static constexpr float BurstLargestRadius = .024f;
+	static constexpr float BurstSmallestRadius = .008f;
+	static constexpr float BurstLargestRadius = .020f;
 	static constexpr int32 BurstHeavyCount = 58;
 
 private:
