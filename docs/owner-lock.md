@@ -39,7 +39,7 @@ CI's **official Node** build is the reference for every pin and digest. CachyOS'
 
 **Standing rules (owner, 2026-12-22):**
 
-- **"Green" claims cite the CI run ID and platform**, not a local run alone. Example: "Ice Lab checks run 50991110956, `test (24)` and `test (26)` on official Node 24/26: 1524 tests, 1523 pass".
+- **"Green" claims cite the CI run ID and platform**, not a local run alone. Example: "Ice Lab checks run 50991110956, suite step of `test (24)` and `test (26)` (official Node 24/26): 1524 tests, 1523 pass; the job failed on the README check". Name the step when the job as a whole is red.
 - **Test inputs are never generated from `Math.sin/cos/tan` or any platform-approximated function**, only from exact arithmetic or `sim/math.ts`. That covers skater inputs, surfaces, and closed-loop bots whose inputs come through variables.
 - **The libm guard enforces it** (`tools/ice-lab/libm-guard.mjs`, CI step "libm guard" in the Node 26 job). It runs the whole suite twice, with every libm result shifted one ulp up and then down, as another platform's libm may round. It fails on any test outside `tools/ice-lab/test/libm-debt.json`. `test/libm-guard.test.ts` holds the static half.
 - **The debt** (24 tests, 2026-12-22) only shrinks:
