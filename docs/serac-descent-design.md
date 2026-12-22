@@ -346,6 +346,21 @@ stateDiagram-v2
 - **Fixture provenance:** both rebases (`/39 → /40 → /41`) ran `replay/rebase-fixture.ts` and reported `digestsUnchanged: true`. The 240 inputs, schemes and digests are identical; only the solver tag moved (and, at `/40`, the late-param default fills). The `setup-mapping` golden differs only in its tag. `/39` and `/40` clips are refused by name (tested).
 - **Legacy surface debt, pinned not migrated:** the floating rink's precessing tilt and the lab's crown/bowl relief keep their pre-D2 along-travel pull. Digests over a whole precession, and for both reliefs, are pinned to `8ae029c` (`test/surface-legacy.test.ts`). Moving them onto `Surface` is a separate, owner-approved figure-side change.
 
+### 6.9 · D3 Steering Envelope, Measured (2026-12-21; boundaries await the owner's lock)
+- **Probe** (`tools/ice-lab/bench/serac-steer.ts`, deterministic, `7,129` runs): a closed-loop pilot writes `SkatingInput` every tick, with no held lean. Lean comes from the local surface's demand, with feedback bounded to `±0.15 rad` and capped at what the turn actually being made balances. A speed hold taps push (strides, and crossovers once leaning). Strategies: `carve` (no pushes), `lean` (carve with crossovers), `step` and `step2` (feet turned toward the turn in the hips, inside foot or two-footed). A case passes when the skater turns `45°` (the smaller of the body's heading change and the smoothed travel's) without a fall, staying on the target circle (mean `≤ 10%`, worst `≤ 25%`). Surfaces: flat, a `7.4°` plane on-camber and off-camber, and a `7.4°` cone (curved bank, on-camber). Race params `downhillParams(setup)`; radius grid `1.5–75 m`, so `R_min` is grid-limited (`… 15, 18, 21, 24, 27 …`).
+- **Simulation+race, flat** (the other three surfaces are within one grid step from `5 m/s` up):
+
+| v (m/s) | 1 | 2–3 | 4 | 5 | 6 | 8 | 10 | 12 | 14 | 16 | 18 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `R_min` (m) | 43 (feet) | none | 21 | 21 | 18 | 18 | 18 | 24 | 24 | 27 | 27 |
+| max yaw (°/s) | 2.1 | 0 | 6.9 | 9.4 | 11.7 | 16.4 | 20.4 | 23.9 | 27.6 | 29.7 | 33.8 |
+| regime | — | none | carve+crossover | ← | ← | ← | ← | ← | ← | ← | ← |
+
+- **Measured regimes:** from `4–5 m/s` up, every surface and both setups steer by the edge (carve, with crossovers in Simulation; Explorer carves without pushes from `14–16 m/s`), at no skid, with blade tilt `40–63°`. Below about `4 m/s` there is **no sustained steering band**: most cells hold no radius in the grid, and the passes are isolated. Bounded skid-steer appears only in isolated cells at `2–4 m/s` on banks (`3–16°/s`, skid `24–87%`); there is no skid-steer band. **The proposed map (strides/step turns low, bounded skid-steer mid, carve above) is not what the sim does:** the measured map is "no steering under `~4 m/s`; carve(+crossover) from `~4–5 m/s`".
+- **Why the low band is empty (observed):** with the feet turned in the hips (footMode 1) the travel bends, but the body's heading does not follow (open loop: heading against travel reaches `45°`). The skater ends up travelling sideways to her own body, the lean runs away (a commanded `4–10°` became `−53°`) and she falls. Explorer has no foot turning at all. The `R_min 18 m` at `6–10 m/s` is inside the pure-edge limit `ρ / sin(maxTilt) = 24.3 m`, and Explorer reaches it without pushes, so it is not the crossovers; the cause (the contact moving toward the shorter-rocker toe, `rockerToeFraction 0.55`) is not yet measured.
+- **Rest on a slope** (owner condition on D2b approximation 3): from exact rest on the `5°` and `7°` fall line with no input the skater never moves (`0.00 m/s` at `3 s`). One explicit push launches her: `1.53` / `3.03 m/s` at `1` / `3 s` on `5°`, and `1.85` / `3.99` on `7°` (`0.75` and `1.07 m/s²` from `1–3 s`, against `g sin θ` of `0.855` and `1.195` before friction and drag). The start does not rely on passive slide, provided it begins with a push. Across a `7.4°` bank, one push moves `1.87 m` and slows to `0.50 m/s` by `3 s`.
+- **Consequence for D1 (owner's call):** Act I starts from rest, and the racer has no steering until about `4 m/s`, which is about `3 s` and `5–7 m` after a push on Act I's `5–7°`. Turns drawn before that point have no measured way to be skated.
+
 ---
 
 ## 7 · Shaders & VFX Spec
