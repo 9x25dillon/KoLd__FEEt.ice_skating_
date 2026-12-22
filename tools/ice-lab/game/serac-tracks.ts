@@ -39,6 +39,15 @@ export const TRACKS: Readonly<Record<string, Readonly<TrackEntry>>> = Object.fre
       "boundary, straight-line entry speeds, gate (d) carve limit without provenance, gate (b) at the cap only. " +
       "Its bytes came from CachyOS Node and do not regenerate on the official build. Kept as evidence; never raced.",
   }),
+  "serac-act1-v2": Object.freeze({
+    file: "tracks/serac-act1-v2.json",
+    sha256: "187ecf4f197bc6546f061151afc6bc9573e70864ecefbd2e13952e504bf4be1b",
+    locked: false,
+    status: "experimental",
+    note:
+      "Generated 2026-12-22 (serac-act1-gen/2, seed 1) for the owner's lock request; regenerates byte for byte on " +
+      "every Node build. Awaiting the owner's lock: until then race mode refuses it.",
+  }),
 });
 
 export class TrackRefused extends Error {
