@@ -344,7 +344,7 @@ stateDiagram-v2
   - Two-layer parallax internal fractures offset along refracted view vector (`refract(-to_eye, wnorm, 1.0/1.31)`).
   - Wrapped view-dependent SSS: `pow(clamp(dot(-to_eye, normalize(sun_dir)) * 0.6 + 0.4, 0.0, 1.0), 2.5) * sss_strength`.
   - Top snow-rime blend when `wnorm.y > 0.58`; view-space-corrected bump normal via `mat3(VIEW_MATRIX)`.
-- **Performance target:** `≤ 110` ALU instructions, `0` texture lookups (pure procedural), **single opaque pass** (zero overdraw!). Low-end LOD: disable second fracture parallax layer past `90 m`.
+- **Performance target (re-baselined regression ceiling):** `≤ 220` trig-free SPIR-V math ops (`0 Ext:Sin`; static regex guard `≤ 110`), `0` texture lookups (pure procedural), **single opaque pass** (zero overdraw!). Low-end LOD: disable second flute octave past `90 m`.
 
 ### 7.2 · `crevasse_mist.gdshader` *(New — Godot + UE HLSL `M_CrevasseMist`)*
 - **Acts:** III (abyssal fissures beneath bridges), V (fjord horizon haze).
@@ -358,7 +358,7 @@ stateDiagram-v2
   | `cam_fade_m` | `float` | `1..12` | `4.5` | Soft fade near camera to prevent clipping |
 - **Vertex:** Horizontal layered cards placed at `h = -3, -8, -15 m` below bridge deck.
 - **Fragment:** Dual-octave scrolling fBM alpha, depth-softened near solid edges (`DEPTH_TEXTURE` soft fade where available, fallback linear edge UV fade), strictly clamped `ALPHA <= 0.65`.
-- **Performance target:** `≤ 45` ALU, max `3` overlapping layers per bridge (**overdraw ceiling `3×`**). Low-end fallback: `1` single opaque-fog plane at `h = -10 m`.
+- **Performance target (re-baselined regression ceiling):** `≤ 130` trig-free SPIR-V math ops (`0 Ext:Sin`; static regex guard `≤ 45`), max `3` overlapping layers per bridge (**overdraw ceiling `3×`**). Low-end fallback: `1` single opaque-fog plane at `h = -10 m`.
 
 ### 7.3 · `calving_plume.gdshader` *(New — Godot + UE HLSL `M_CalvingPlume`)*
 - **Acts:** V (telegraphed calving cliff drops).
@@ -371,7 +371,7 @@ stateDiagram-v2
   | `lane_seed` | `float` | `0..100` | `1.0` | Deterministic noise offset |
 - **Vertex:** Curtain sheet + expanding ground billow mesh scaled by `progress`.
 - **Fragment:** Vertically scrolling wispy avalanche streaks descending with `progress`, Fresnel edge brightening, smooth alpha fade-in/out (`ALPHA <= 0.72`).
-- **Performance target:** `≤ 60` ALU, max `2` active plumes simultaneously (`≤ 4` draw calls). Low-end fallback: simple translucent quad curtain with single noise octave.
+- **Performance target (re-baselined regression ceiling):** `≤ 145` trig-free SPIR-V math ops (`0 Ext:Sin`; static regex guard `≤ 60`), max `2` active plumes simultaneously (`≤ 4` draw calls). Low-end fallback: simple translucent quad curtain with single noise octave.
 
 ### 7.4 · Per-Act Shader Matrix & Overdraw Budget
 
@@ -400,15 +400,15 @@ stateDiagram-v2
 | Calving slab impact | `calving_plume.gdshader` + ice chunk burst + camera tremor | `3.5 s` | `t_drop` reached |
 | Finish crossing | Gold/cyan flare bursts (non-strobing) | `4.0 s` | First racer crosses `s = 1400.0 m` |
 
-### 7.6 · Phase 0 Instruction-Count & GPU Frame-Time Gate (**Visual review passed · ALU caps recommended for re-baseline**)
+### 7.6 · Phase 0 Instruction-Count & GPU Frame-Time Gate (**Re-baselined · Gate closed on owner approval**)
 
-| Shader | Original §7 Cap | Static Regex Pre-check | Real `glslc -O` SPIR-V Math Ops (`Ext:Sin`) | Ratio vs. Original Cap | Status |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `glacier_serac.gdshader` *(v3)* | `≤ 110` | `97` (`+13`) | **`201`** (`0` Sin) | `1.8×` | Over original cap; see GPU ms below |
-| `crevasse_mist.gdshader` | `≤ 45` | `41` (`+4`) | **`115`** (`0` Sin) | `2.6×` | Over original cap; see GPU ms below |
-| `calving_plume.gdshader` | `≤ 60` | `58` (`+2`) | **`129`** (`0` Sin) | `2.2×` | Over original cap; see GPU ms below |
+| Shader | Original Guessed Cap | Static Regex Guard (proxy) | Measured `glslc -O` SPIR-V Math Ops (`Ext:Sin`) | Re-baselined SPIR-V Regression Ceiling | Ratio vs. Original Cap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `glacier_serac.gdshader` *(v3)* | `≤ 110` | `97` vs. `≤ 110` (`+13`) | **`201`** (`0` Sin) | **`≤ 220`** (`+19`) | `1.8×` |
+| `crevasse_mist.gdshader` | `≤ 45` | `41` vs. `≤ 45` (`+4`) | **`115`** (`0` Sin) | **`≤ 130`** (`+15`) | `2.6×` |
+| `calving_plume.gdshader` | `≤ 60` | `58` vs. `≤ 60` (`+2`) | **`129`** (`0` Sin) | **`≤ 145`** (`+16`) | `2.2×` |
 
-**Measured 1920×1080 Vulkan Forward+ performance (Godot 4.7.2, RTX 2080 SUPER, 30 steady-state frames, commit `d2eeae7`):**
+**Measured hardware & resolution scope:** NVIDIA GeForce **RTX 2080 SUPER**, **`1920×1080`**, Godot `4.7.2.stable` **Vulkan Forward+**, **30 steady-state frames**, commit `d2eeae7`.
 
 | Act (Render Script) | Output SHA-256 (prefix) | `gpu_avg` / `gpu_max` | §9.1 GPU Budget | Headroom | `cpu_avg` / `cpu_max` | Draw Calls (§9.1 Cap) | Prims |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -418,9 +418,21 @@ stateDiagram-v2
 
 > **Visual review (3/3 v3 stills inspected):** Act II shows clear river ice over pebbles with warm sky reflection, pillowy snowbanks, and vertical fluted aqua curtains; Act III shows diagonal sun-shafts cutting through deep indigo canyon shadows with dark granite peeking behind glowing cyan icicles; Act V shows glassy fjord sea-ice, diamond-dust snow glints, and a backlit calving plume. Zero rink markings on any act.
 >
-> **Gate recommendation — Option (b) re-baseline (not "passed against old caps"):** Static regex estimates were ~2× optimistic, so all 3 shaders exceed the original guessed ALU caps (`110/45/60`). However, real 1080p Vulkan Forward+ frame times are **`2.46–2.76 ms` GPU** (`4.5×–5.3×` under §9.1 budgets) and `247–270` draw calls (`≤ 360–390`), proving the *original ALU guesses* were wrong, not the shaders. Recommend re-baselining §7 caps to `220 / 130 / 145` (trig-free SPIR-V math ops, `0 Ext:Sin`) with status marked **"re-baselined on measured 1080p GPU frame time"** — awaiting owner sign-off to close the Phase 0 gate.
+> **Re-baseline status (owner approved 2026-12-21):** **Re-baselined to measured + ~10% headroom; not passed against the original guessed caps.** `220 / 130 / 145` is a **regression ceiling, not a target**. `games/ice-run-godot/tests/serac-shaders.test.mjs` keeps the static regex proxy guard (`110 / 45 / 60`) in a separate test and asserts the real `glslc -O` SPIR-V math-op ceilings (`220 / 130 / 145`, `0 Ext:Sin`) directly when `glslc` + `spirv-dis` are installed (zero cross-metric comparison).
 >
-> **Deferred polish (after gate close):** taper hanging icicle `r_bot` `0.25 → 0.02` and pull dark rock cliffs slightly inward (`±14–16 m`) for stronger charcoal-vs-aqua framing; add a checked-in render harness script.
+> **Look-dev vs. in-race caveat:** The measurement is the look-dev still scene (single frame, staged shaders), not an in-race capture. It is a conservative lower bound for shader cost, but race load includes geometry streaming and particle counts the still doesn't. Gate closes on this re-baseline; **Phase 1 exit includes a per-act perf check under race load.**
+>
+> **Reproducible 30-frame benchmark command (fish, sequential — one GPU job at a time):**
+> ```fish
+> set P /home/kill/KoLd__FEEt.ice_skating_/.claude/worktrees/serac-descent/games/ice-run-godot
+> set S /home/kill/.gemini/antigravity-cli/brain/f4c2e7b1-997d-4fa6-bdb4-5e181692d8aa/scratch/render_serac_act.gd
+> godot4 --path $P --rendering-driver vulkan --resolution 1280x720 --script $S -- 2 /tmp/serac-act-2.png
+> godot4 --path $P --rendering-driver vulkan --resolution 1280x720 --script $S -- 1 /tmp/serac-act-1.png
+> godot4 --path $P --rendering-driver vulkan --resolution 1280x720 --script $S -- 4 /tmp/serac-act-4.png
+> ```
+> *(Note: `project.godot`'s viewport settings produced `1920×1080` PNGs despite `--resolution 1280x720`. Check `render_serac_act.gd` logs for exact output dimensions.)*
+>
+> **Deferred polish (after gate close):** taper hanging icicle `r_bot` `0.25 → 0.02` and pull dark rock cliffs slightly inward (`±14–16 m`) for stronger charcoal-vs-aqua framing; promote `render_serac_act.gd` into the repo if CI runs headless Vulkan renders.
 
 ---
 
