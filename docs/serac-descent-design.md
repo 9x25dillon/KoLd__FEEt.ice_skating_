@@ -156,7 +156,7 @@ flowchart LR
 | Glide friction | `muGlide` | `0.006` | — | `0.004` | `0.015` | Repo: `tools/ice-lab/sim/params.ts:1146` |
 | Baseline skid friction | `muSkid` | `0.35` | — | `0.20` | `0.55` | Repo: `tools/ice-lab/sim/params.ts:1148` |
 | Air drag area (tuck / upright) | `cdA` | `0.42` / `0.495` | m² | `0.36` | `0.60` | Upright from `params.ts:1150`; tuck new — rationale: low stance buys speed |
-| Race edge-bite slope | `biteC1_race` | `10.5` | — | `3.5` | `14.0` | New — rationale: baseline `3.5` skids at `8.4 m/s` (`blade.ts:92`); `10.5` holds up to `~14.5 m/s` unbanked, `>18 m/s` banked |
+| Race blade rocker | `rocker_race` | `22.0` | m | `21.0` | `25.0` | **Owner D0 (2026-12-21), equipment-grounded** — long-track rocker (see §6.6). Edge-bite slope stays at the baseline `biteC1 = 3.5`: no race grip constant. Rig-verified by `tools/ice-lab/test/race-rocker.test.ts` |
 | Terminal speed cap (soft drag wall) | `V_TERM_CAP` | `18.0` | m/s | `14.0` | `20.0` | New — rationale: see Decision #1 (`1400 m` in `75–95 s` requires `14.7–18.7 m/s` average) |
 | Terminal drag ramp start | `V_DRAG_RAMP` | `14.0` | m/s | `11.0` | `16.0` | New — rationale: quadratic drag multiplier ramps smoothly above `14 m/s` to avoid hard clamp pop |
 | Clean-carve min edge angle | `CARVE_MIN_TILT` | `0.26` (`15°`) | rad | `0.17` | `0.44` | New — rationale: separates intentional carve from straight-line micro-wobble |
@@ -272,6 +272,28 @@ stateDiagram-v2
 - **RNG:** Seeded `raceSeed` (uint32) drives calving lane offset, dust jitter, and finish flares. Zero unseeded `Math.random()`.
 - **Input log format:** Extend `REPLAY_SCHEMA = "edgework-replay/1"` (`tools/ice-lab/sim/replay.ts:10`) with optional `trackId: "serac-descent"` and `raceSeed: number` header fields; per-tick input frame identical to `ReplayRecorder` (`MAX_REPLAY_TICKS = SIM_HZ * 300 = 36,000` ticks = `300 s`, more than 3× race duration; `MAX_REPLAY_BYTES = 64 MB`).
 - **Verification:** `verifyReplay` + `replayDigest` (`sim/replay.ts:344,540`) must report `divergence: null` across replays.
+
+### 6.6 · Race Blade (Owner D0, 2026-12-21)
+- **What changes:** only the blade. `downhillParams` sets `rocker = 22.0 m` (the figure blade is `2.05 m`, `params.ts`); `biteC0 = 0.08` and `biteC1 = 3.5` stay at baseline. No grip constant is invented.
+- **Provenance of `ρ = 22 m` (equipment-grounded):**
+  - Bont's long-track blade rockering service grinds `22 m` (templates `22 / 23 m`): <https://canada.bont.com/products/long-track-blade-rockering>
+  - Wikipedia "Ice skate" (citing VH Speed Skating): racing skates run from `8 m` (short track) to `22 m` (long track): <https://en.wikipedia.org/wiki/Ice_skate>
+  - The long-track band is `21–25 m`, with `22–23 m` standard (retailer guidance and the Viking / Cádomotus Gijsen rocker-gauge article, Dec 2021).
+  - The exact value is fixed by the D1 anchor (`48°` balances near `18 m/s`) and is rig-verified. It is no longer provisional.
+- **Rig measurement (2026-12-21, frictionless edge, path fitted from integrated positions):**
+
+| ρ (m) | Tilt | Balance speed (m/s) | Fitted radius (m) | ρ / sin(tilt) (m) | Skid onset measured / predicted (m/s) |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| `2.05` | `48°` | `5.48` | `2.77` | `2.76` | `8.71 / 8.52` |
+| `20` | `48°` | `17.12` | `27.02` | `26.91` | `26.95 / 26.60` |
+| `22` | `30°` | `15.79` | `43.68` | `44.00` | `29.36 / 28.11` |
+| `22` | `40°` | `16.78` | `34.10` | `34.23` | `28.51 / 27.97` |
+| `22` | `48°` | `17.96` | `29.72` | `29.60` | `28.26 / 27.90` |
+| `25` | `48°` | `19.14` | `33.77` | `33.64` | `30.12 / 29.75` |
+
+- **Result:** the fitted radius matches `ρ / sin(tilt)` within `1%` at every tilt from `10°` to `48°` for `ρ = 2.05, 20, 22, 25 m`. Onset matches `√(g·ρ·(c0 + c1·sin t) / sin t)` within `1.3–4.6%` at `30–48°` only (see §13). At the cap, the `48°` edge on `ρ = 22 m` holds to `~28 m/s`: about `1.55×` the cap in speed, `2.4×` in lateral force.
+- **Regression:** `tools/ice-lab/test/race-rocker.test.ts` asserts carve `≤ 1%` (`10–48°`), onset `≤ 5%` (`30–48°`), the `48°` anchor and bit-exact repeat runs.
+- **Pinning (Phase 1):** `rocker` is a `Params` field and replays already embed the full params by value (`initial.params`). Phase 1 adds `simVersion + paramsHash` (overlay included) `+ trackVersion` to the replay header. Acceptance is a test in which a replay with mismatched params or track is refused.
 
 ---
 
@@ -441,7 +463,7 @@ stateDiagram-v2
 
 | # | Question | Status | Decision & Rationale | Downstream Constants Locked |
 | --- | --- | --- | --- | --- |
-| **1** | Terminal speed cap | **DECIDED (owner)** | **`18.0 m/s` soft cap (drag wall, never hard clamp); track stays `1.4 km`.** If measured clean-carve runs finish under `75 s`, tighten the drag wall rather than shortening the track. | `V_TERM_CAP = 18.0 m/s`, `V_DRAG_RAMP = 14.0 m/s`, `biteC1_race = 10.5` |
+| **1** | Terminal speed cap | **PROVISIONAL (owner D1) — locks only on the owner's signature** | **`18.0 m/s` soft cap (drag wall, never hard clamp); track stays `1.4 km`.** Gates before the lock: (a) grip margin measured at each act's tightest turn; (b) banking recomputed at the cap and sane for the berm geometry (anchor: `ρ = 22 m` balances `48°` at `17.96 m/s`, `r ≈ 29.7 m`); (c) deterministic bot-run **median** inside `75–95 s` with margin; (d) every turn radius `≥ ρ / sin(tilt_max)` or explicitly designed as a skid feature. Fallback: `1,200 m` at `15 m/s`, put through the same gates. Everything is parameterised by `V_TERM_CAP`, shader speed uniforms included (normalised `v / V_TERM_CAP`). | `V_TERM_CAP = 18.0 m/s` (provisional), `V_DRAG_RAMP = 14.0 m/s`, `rocker_race = 22.0 m`, `biteC1 = 3.5` (baseline) |
 | **2** | Crevasse fall penalty | **DECIDED (owner)** | `+2.5 s` + instant warp to `lastSafeGate - 4.0 m` preserves race tension while keeping comebacks possible. | `CREVASSE_PENALTY_S = 2.5 s`, `CREVASSE_RESET_BACK = 4.0 m` |
 | **3** | Invented speed multipliers (carve boost, wake pull, mist bonus) | **DECIDED (owner)** | **All cut.** Drop `+12%` carve slingshot, `+5%` wake draft pull, and mist gameplay bonus. Let banked carving win from real sim physics alone; keep frost-wake as **visual-only** rim occlusion. Measure clean vs. skid spread in Phase 1 before proposing any new physics mechanism. | `MIST_ALPHA_MAX = 0.42` (VFX only), `MIST_DUR = 1.4 s` (VFX only) |
 | **4** | Easy mode + Phase 2 transport + worktree | **DECIDED (owner)** | Easy stays allowed & tagged (`bestEasy`) with `+1.5 m/side` bridge shoulders and `SKID_BLEED_SCALE = 0.55`. Phase 2 starts with **`ice-lab` loopback / local split-screen** behind `RaceNetTransport` (`sendState` / `receiveState` / `clockSync`); no WebSocket/WebRTC/ENet yet. Work happens on fresh worktree `feat/serac-descent` off `feat/unreal-ref-realism`. | `BRIDGE_SHOULDER_EASY = +1.5 m`, `SKID_BLEED_SCALE_EASY = 0.55`, `bestEasy = true` |
@@ -463,7 +485,10 @@ stateDiagram-v2
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | **Speed-cap vs. `75–95 s` duration target** | Medium — clean runs could finish fast or slow | `V_TERM_CAP = 18.0 m/s` soft drag wall (Decision #1); measure clean vs. skid runs in Phase 1 and tighten drag wall if under `75 s` rather than shortening `1.4 km` |
-| **Baseline `biteC1 = 3.5` skids at `8.4 m/s`** (`blade.ts:92`) | High — entire race would auto-skid | Use dedicated `downhillParams` overlay (`biteC1_race = 10.5`) + banked berms; leave baseline rink physics untouched |
+| **Figure rocker (`2.05 m`) skids at `8.4 m/s`** (`blade.ts:92`) | High — entire race would auto-skid on the figure blade | **Resolved by D0:** `downhillParams` swaps in the long-track rocker (`22 m`, §6.6); deep-edge onset rises to `~28 m/s` with `biteC1` unchanged. The overlay must not leak into figure modes (Phase 1 test) |
+| **Onset fit valid at `30–48°` only** | Medium — shallow-edge grip is unmeasured | The rig matched `skidOnsetSpeed` within `1.3–4.6%` at `30–48°`. Below `30°` the formula predicts `27–29 m/s` but the sim showed **no skid up to `80 m/s`**. That formula/sim divergence is unexplained; **do not extrapolate onset below `30°`**. Shallow sweepers must be checked in the sim, not by formula |
+| **Glide friction does not depend on rocker** (simplification) | Low–Medium — the race blade may be slower in the sim than on ice | `muLong(tilt, skidding, p, ice)` (`blade.ts`) never reads `rocker`. A TU Delft short-track study measured friction `1.868 (±0.050)×` higher for a `10 m` rocker than for `21 m` (upright sled, `~1.5 m/s`), so a real long blade glides easier than the sim's figure-tuned `muGlide`. Kept as is: the error makes runs slower, which is conservative for gate (c). Revisit only with measured data at race speed |
+| **Figure blade drawn under race physics** | Medium — the look would lie about the physics | Race presentation needs a long-blade variant in all three clients before the race is playable; a figure blade with a toe pick is not acceptable in race mode |
 | **Ghost `game/ghost.ts` ≠ replay ghost** | Medium — wasted dev time if misused | Explicitly reuse `ReplayPlayer` (`sim/replay.ts`) for race ghosts, not `Ghost` |
 | **Crevasse mist overdraw on RTX 2080 / low-end GPUs** | Medium — frame drops in Act III | Enforce `≤ 3×` overdraw ceiling and 1-layer opaque-fog fallback (§7.2, §9.1) |
 | **High-speed motion sickness** | Medium — player discomfort | Default FOV clamp `+8°`, roll `±4°`, independent `speed_fx` & shake sliders (§9.3) |
