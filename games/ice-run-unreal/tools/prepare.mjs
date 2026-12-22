@@ -4,7 +4,8 @@
 //
 //   node games/ice-run-unreal/tools/prepare.mjs [--content] [--no-build]
 //
-// UE_ROOT is the installed engine (default ~/UnrealEngine/Linux_Unreal_Engine_5.8.4).
+// UE_ROOT is the installed engine (default ~/UnrealEngine/Linux_Unreal_Engine_5.8.4; on Windows,
+// C:/Program Files/Epic Games/UE_5.8, where the Epic Games Launcher installs 5.8).
 import {existsSync, statSync, readdirSync, readFileSync, mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -14,9 +15,16 @@ import {homedir} from 'node:os';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const godot = join(root, '../ice-run-godot');
 const project = join(root, 'IceRun.uproject');
-const engine = process.env.UE_ROOT ?? join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4');
-const editorCmd = join(engine, 'Engine/Binaries/Linux/UnrealEditor-Cmd');
-const build = join(engine, 'Engine/Build/BatchFiles/Linux/Build.sh');
+const win = process.platform === 'win32';
+const engine = process.env.UE_ROOT ?? (win ? 'C:/Program Files/Epic Games/UE_5.8' : join(homedir(), 'UnrealEngine/Linux_Unreal_Engine_5.8.4'));
+const editorCmd = join(engine, win ? 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe' : 'Engine/Binaries/Linux/UnrealEditor-Cmd');
+const build = join(engine, win ? 'Engine/Build/BatchFiles/Build.bat' : 'Engine/Build/BatchFiles/Linux/Build.sh');
+/** Runs a tool; a .bat goes through cmd.exe, each argument quoted (the engine sits under "Program Files"). */
+function run(file, argv) {
+  if (!file.endsWith('.bat')) return execFileSync(file, argv, {stdio: 'inherit'});
+  const q = a => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+  return execFileSync('cmd.exe', ['/d', '/s', '/c', `"${[file, ...argv].map(q).join(' ')}"`], {stdio: 'inherit', windowsVerbatimArguments: true});
+}
 const args = new Set(process.argv.slice(2));
 
 function newest(dir) {
@@ -51,9 +59,9 @@ if (!existsSync(editorCmd)) {
 }
 
 // 2. The C++ module, when its source is newer than the library.
-const library = join(root, 'Binaries/Linux/libUnrealEditor-IceRun.so');
+const library = join(root, win ? 'Binaries/Win64/UnrealEditor-IceRun.dll' : 'Binaries/Linux/libUnrealEditor-IceRun.so');
 if (!args.has('--no-build') && (!existsSync(library) || newest(join(root, 'Source')) > statSync(library).mtimeMs)) {
-  execFileSync(build, ['IceRunEditor', 'Linux', 'Development', `-Project=${project}`, '-WaitMutex'], {stdio: 'inherit'});
+  run(build, ['IceRunEditor', win ? 'Win64' : 'Linux', 'Development', `-Project=${project}`, '-WaitMutex']);
 }
 
 // 3. Content: the skaters through Interchange, and the materials, when missing or asked for.
@@ -61,6 +69,6 @@ const manifest = join(root, 'Content/Generated/music.json');
 const sources = [join(root, 'tools/build_content.py'), ...['skater-athlete', 'skater-competition', 'skater-berserker', 'skater', 'spectator', 'skater-rival-ansa', 'skater-rival-katya', 'skater-rival-noor', 'skater-rival-remi', 'skater-rival-teodora', 'skater-rival-lio', 'skater-partner', 'coach-mara', 'skater-build-light', 'skater-build-strong'].map(n => join(godot, `assets/generated/${n}.glb`))];
 const stale = !existsSync(manifest) || sources.some(s => existsSync(s) && statSync(s).mtimeMs > statSync(manifest).mtimeMs);
 if (args.has('--content') || stale) {
-  execFileSync(editorCmd, [project, '-run=pythonscript', `-script=${join(root, 'tools/build_content.py')}`, '-unattended', '-nosplash', '-nullrhi'], {stdio: 'inherit'});
+  run(editorCmd, [project, '-run=pythonscript', `-script=${join(root, 'tools/build_content.py')}`, '-unattended', '-nosplash', '-nullrhi']);
 }
 console.log('Unreal client prepared.');
