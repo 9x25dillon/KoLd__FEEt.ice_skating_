@@ -26,16 +26,16 @@ public:
 
 	// skater.gd sparkle_spray: 48 cool-white glints (Color(.85,.94,1.0), glow 1.45), 0.44 s life,
 	// 4.4 m/s^2 gravity, 1.2..4.4 m/s speed, 5..16 mm grains, spread 34 deg on hard slip / 16 deg on hard carve.
-	static constexpr int32 Amount = 48;
-	static constexpr float Lifetime = .44f;
+	static constexpr int32 Amount = 140;
+	static constexpr float Lifetime = .40f;
 	static constexpr float DefaultSpreadDegrees = 22.f;
 	static constexpr float SlipSpreadDegrees = 34.f;
 	static constexpr float CarveSpreadDegrees = 16.f;
 	static constexpr float Gravity = 4.4f;
-	static constexpr float SlowestThrow = 1.2f;
-	static constexpr float SmallestRadius = .005f;
-	static constexpr float LargestRadius = .016f;
-	static constexpr float GlowStrength = 1.45f;
+	static constexpr float SlowestThrow = 1.25f;
+	static constexpr float SmallestRadius = .0035f;
+	static constexpr float LargestRadius = .0095f;
+	static constexpr float GlowStrength = 1.25f;
 	static constexpr float FadeMid = .55f;
 	static constexpr float FadeMidScale = .75f;
 

@@ -11,7 +11,7 @@ float hash2(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 void vertex() {
  cut_data=INSTANCE_CUSTOM.w > .001 ? INSTANCE_CUSTOM : vec4(.65,0.0,.5,1.0);
  float distance_to_eye=length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz);
- float width_scale=clamp(distance_to_eye*.16,1.0,4.8)*(1.0+cut_data.y*2.3+cut_data.z*.35);
+ float width_scale=clamp(distance_to_eye*.15,1.0,4.2)*(1.0+cut_data.y*1.45+cut_data.z*.28);
  VERTEX.x*=width_scale;
  world_pos=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 }
@@ -22,21 +22,22 @@ void fragment() {
  if(edge_fade<=.002) discard;
  float load_n=clamp(cut_data.x,0.0,1.4);
  float skid_n=clamp(cut_data.y,0.0,1.0);
- float grain=hash2(floor(world_pos.xz*210.0));
- // Clean carved edge: shadow channel in the hollow, bright frost shavings pushed to the lips.
- float groove=1.0-smoothstep(0.0,.44,across);
- float ridge=smoothstep(.24,.56,across)*(1.0-smoothstep(.56,.94,across));
- vec3 groove_col=vec3(.23,.36,.48);
- vec3 frost_col=vec3(.86,.93,.97);
- vec3 clean_cut=mix(groove_col,frost_col,ridge*(.58+grain*.28));
+ float grain=hash2(floor(world_pos.xz*240.0));
+ float fine_chip=pow(hash2(floor(world_pos.xz*390.0+vec2(7.3,3.1))),10.0);
+ // Clean carved edge: cool incised shadow channel in the hollow flanked by bright crystalline frost shavings.
+ float groove=1.0-smoothstep(0.0,.42,across);
+ float ridge=smoothstep(.22,.56,across)*(1.0-smoothstep(.56,.95,across));
+ vec3 groove_col=vec3(.14,.26,.40);
+ vec3 frost_col=vec3(.93,.97,1.0);
+ vec3 clean_cut=mix(groove_col,frost_col,ridge*(.70+grain*.24));
  // Lateral skid or snowplow: broader, chalky scraped frost across the whole ribbon.
- vec3 skid_cut=mix(vec3(.68,.79,.87),frost_col,.58+grain*.32);
+ vec3 skid_cut=mix(vec3(.68,.78,.87),frost_col,.48+grain*.28);
  ALBEDO=mix(clean_cut,skid_cut,skid_n);
- ROUGHNESS=mix(.42,.84,max(skid_n,ridge*.7));
- SPECULAR=mix(.42,.18,skid_n);
- // Subtle overhead crystal glint along fresh shaved snow lips.
- float glint=pow(grain,14.0)*(ridge+skid_n*.6)*.22;
- EMISSION=vec3(.78,.89,.96)*glint;
- float strength=clamp(.44+.28*load_n+.26*skid_n,0.0,.88);
- ALPHA=edge_fade*strength*(groove*.95+ridge*.85+skid_n*.65);
+ ROUGHNESS=mix(.38,.86,max(skid_n,ridge*.72));
+ SPECULAR=mix(.46,.20,skid_n);
+ // Subtle crystal micro-glint along fresh shaved lips without turning skids into glowing stripes.
+ float glint=(pow(grain,14.0)+fine_chip*.65)*(ridge+skid_n*.55)*.24;
+ EMISSION=vec3(.86,.94,1.0)*glint;
+ float strength=clamp(.46+.24*load_n+.20*skid_n,0.0,.78);
+ ALPHA=edge_fade*strength*(groove*.90+ridge*.88+skid_n*.58);
 }

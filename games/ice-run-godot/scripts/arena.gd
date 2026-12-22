@@ -60,6 +60,8 @@ var concrete_mat: StandardMaterial3D
 var dressing: Node3D      # per-venue extras: washes, string lights, pines, stars, the Kiss & Cry, the judges
 var rink_glass: Node3D    # tempered acrylic boards glass & stanchions (hidden outdoors)
 var boards: Node3D        # the boards themselves (hidden on the frozen river, where snow is banked instead)
+var board_leds: Node3D    # illuminated rinkside broadcast LED perimeter ribbon (arenas/broadcast/gala)
+var rink_board_labels: Array[Label3D] = []
 var floor_slab: MeshInstance3D
 var ice_sheet: MeshInstance3D
 var key_rotation := Vector3(-68,-32,0)
@@ -85,6 +87,7 @@ var celebrate_pulse := 0.0
 var ovation_strength := 0.0
 var ovation_phase := 0.0
 var ribbon_led_mat: ShaderMaterial
+var board_led_mat: ShaderMaterial
 var jumbotron_mat: ShaderMaterial
 var beam_mat: ShaderMaterial
 var venue_title := "GRAND PRIX"
@@ -261,6 +264,18 @@ func _ready() -> void:
 	add_child(world)
 	ribbon_led_mat = ShaderMaterial.new()
 	ribbon_led_mat.shader = load("res://shaders/ribbon_led.gdshader")
+	board_led_mat = ShaderMaterial.new()
+	board_led_mat.shader = load("res://shaders/ribbon_led.gdshader")
+	board_led_mat.set_shader_parameter("world_mapping",1.0)
+	board_led_mat.set_shader_parameter("led_cols",520.0)
+	board_led_mat.set_shader_parameter("base_color",Color(.03,.08,.22))
+	board_led_mat.set_shader_parameter("accent_color",Color(.14,.56,.98))
+	board_led_mat.set_shader_parameter("secondary_color",Color(.28,.30,.90))
+	ribbon_led_mat.set_shader_parameter("base_color",Color(.03,.08,.22))
+	ribbon_led_mat.set_shader_parameter("accent_color",Color(.14,.56,.98))
+	ribbon_led_mat.set_shader_parameter("secondary_color",Color(.28,.30,.90))
+	board_leds = Node3D.new()
+	boards.add_child(board_leds)
 	jumbotron_mat = ShaderMaterial.new()
 	jumbotron_mat.shader = load("res://shaders/jumbotron.gdshader")
 	beam_mat = ShaderMaterial.new()
@@ -368,9 +383,12 @@ func _ready() -> void:
 			banner.rotation.y = angle
 			banner_nodes.append(banner)
 			banner_signs.append(sign_text("GRAND\nPRIX",basis*Vector3(x,13,42.6),.014,Color("d8c295"),angle+PI,hall))
-		# Board typography faces the ice.
+		# Board typography faces the ice (shown on practice/club rinks when LED dashers are off).
 		for x in [-13,0,13]:
-			board_sign(sign_text("EDGEWORK" if x==0 else "THE ICE REMEMBERS",basis*Vector3(x,.63,27.8),.007,Color("294b60"),angle+PI,boards))
+			var lbl := sign_text("EDGEWORK" if x==0 else "THE ICE REMEMBERS",basis*Vector3(x,.63,27.8),.007,Color("294b60"),angle+PI,boards)
+			board_sign(lbl)
+			lbl.visible = false
+			rink_board_labels.append(lbl)
 	var seat_mesh := BoxMesh.new()
 	seat_mesh.size = Vector3(.5,.07,.46)
 	var vertex_mat := mat(Color.WHITE,0,.85)
@@ -547,6 +565,21 @@ func wall_segment(a: Vector2, b: Vector2, board: Material, rail: Material) -> vo
 	top.layers = 1|MIRROR_LAYER
 	kick.layers = 1|MIRROR_LAYER
 	kick.rotation.y = yaw
+	# Illuminated rinkside LED ribbon face pointing strictly inward onto the ice sheet.
+	if board_leds != null and board_led_mat != null:
+		var inward := Vector2(-(b.y-a.y),b.x-a.x).normalized()
+		if inward.dot(-center) < 0.0:
+			inward = -inward
+		var led_pane := MeshInstance3D.new()
+		var led_mesh := QuadMesh.new()
+		led_mesh.size = Vector2(seg_len+.02,.84)
+		led_pane.mesh = led_mesh
+		led_pane.material_override = board_led_mat
+		led_pane.position = Vector3(center.x+inward.x*.118,.59,center.y+inward.y*.118)
+		led_pane.rotation.y = atan2(inward.x,inward.y)
+		led_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		led_pane.layers = 1|MIRROR_LAYER
+		board_leds.add_child(led_pane)
 	# Tempered competition glass and brushed-steel stanchions rising cleanly off the dasher rail.
 	var pane_mesh := QuadMesh.new()
 	pane_mesh.size = Vector2(seg_len+.02,1.14)
@@ -626,6 +659,11 @@ func update_crowd(skater_at: Vector3, dt: float) -> void:
 	if ribbon_led_mat != null:
 		ribbon_led_mat.set_shader_parameter("hype",crowd_mood)
 		ribbon_led_mat.set_shader_parameter("celebrate",celebrate_pulse)
+	if board_led_mat != null:
+		board_led_mat.set_shader_parameter("hype",crowd_mood)
+		board_led_mat.set_shader_parameter("celebrate",celebrate_pulse)
+	if ice_material != null:
+		ice_material.set_shader_parameter("spot_pool_pos",Vector2(skater_at.x,skater_at.z))
 	if jumbotron_mat != null:
 		jumbotron_mat.set_shader_parameter("hype",crowd_mood)
 		jumbotron_mat.set_shader_parameter("celebrate",celebrate_pulse)
@@ -1194,24 +1232,71 @@ func apply_venue(v: Dictionary) -> void:
 		var wash_avg := Color(.35,.52,1.0) if wash.is_empty() else Color(wash_sum.x/float(wash.size()),wash_sum.y/float(wash.size()),wash_sum.z/float(wash.size()))
 		ice_material.set_shader_parameter("wash_tint",wash_avg)
 		ice_material.set_shader_parameter("wash_strength",0.0 if wash.is_empty() else (1.0 if lighting == "gala" else .55))
+	var use_led_boards := (not outdoor) and (not on_works) and (lighting in ["arena","broadcast","gala"])
+	if board_leds != null:
+		board_leds.visible = use_led_boards
+	for lbl in rink_board_labels:
+		lbl.visible = not use_led_boards
+	var sheet_col := Color(.71,.78,.85)
+	var led_base := Color(.03,.08,.22)
+	var led_accent := Color(.14,.56,.98)
+	var led_alt := Color(.28,.30,.90)
+	var led_bounce := .78 if use_led_boards else 0.0
+	var pool_strength := .18
+	var pool_radius := 6.5
+	var beam_col := Color(.86,.93,1.0)
+	if lighting == "broadcast":
+		sheet_col = Color(.68,.75,.83)
+		led_base = Color(.08,.04,.20)
+		led_accent = Color(.95,.20,.62)
+		led_alt = Color(.22,.44,1.0)
+		led_bounce = 1.05
+		pool_strength = .24
+		pool_radius = 6.2
+	elif lighting == "gala":
+		sheet_col = Color(.08,.22,.56)
+		led_base = Color(.015,.035,.14)
+		led_accent = Color(.16,.48,1.0)
+		led_alt = Color(.46,.22,.92)
+		led_bounce = .62
+		pool_strength = 1.0
+		pool_radius = 4.8
+		beam_col = Color(.86,.94,1.0)
+	elif lighting in ["club","dawn"]:
+		sheet_col = Color(.80,.86,.90)
+		pool_strength = 0.0
+	elif outdoor:
+		sheet_col = Color(.60,.68,.78)
+		pool_strength = 0.0
+	if ice_material != null:
+		ice_material.set_shader_parameter("surround_tint",Color(.025,.075,.22) if lighting == "gala" else Color(.09,.13,.19))
+		ice_material.set_shader_parameter("sheet_tint",sheet_col)
+		ice_material.set_shader_parameter("board_led_strength",led_bounce)
+		ice_material.set_shader_parameter("board_led_color",led_accent)
+		ice_material.set_shader_parameter("board_led_alt",led_alt)
+		ice_material.set_shader_parameter("spot_pool_strength",pool_strength)
+		ice_material.set_shader_parameter("spot_pool_color",Color(.82,.93,1.0) if lighting == "gala" else Color(.96,.98,1.0))
+		ice_material.set_shader_parameter("spot_pool_radius",pool_radius)
+	if lighting == "gala":
+		env.ambient_light_energy = .10*float(l.get("ambientScale",1))
 	if follow_spot != null:
 		if lighting == "gala":
 			follow_spot.visible = true
-			follow_base_energy = 32.0
-			follow_spot.spot_angle = 13.5
-			follow_spot.light_volumetric_fog_energy = 3.8
-			follow_spot.light_color = Color("fff2dc")
+			follow_base_energy = 42.0
+			follow_spot.spot_angle = 13.0
+			follow_spot.light_volumetric_fog_energy = 4.2
+			follow_spot.light_color = Color("fff6e8")
 		elif lighting == "broadcast":
 			follow_spot.visible = true
-			follow_base_energy = 9.0
-			follow_spot.spot_angle = 21.0
-			follow_spot.light_volumetric_fog_energy = 1.8
+			follow_base_energy = 10.5
+			follow_spot.spot_angle = 20.0
+			follow_spot.light_volumetric_fog_energy = 2.0
 			follow_spot.light_color = Color("f6f9ff")
 		elif lighting == "arena":
 			follow_spot.visible = true
-			follow_base_energy = 7.0
+			follow_base_energy = 8.0
 			follow_spot.spot_angle = 21.0
-			follow_spot.light_volumetric_fog_energy = 1.65
+			follow_spot.light_volumetric_fog_energy = 1.75
 			follow_spot.light_color = Color("f4f8ff")
 		elif lighting == "club":
 			follow_spot.visible = true
@@ -1223,9 +1308,18 @@ func apply_venue(v: Dictionary) -> void:
 			follow_spot.visible = false
 		follow_spot.light_energy = follow_base_energy
 	if beam_mat != null:
-		beam_mat.set_shader_parameter("intensity",0.0 if outdoor else (.24 if lighting == "gala" else (.15 if lighting in ["arena","broadcast"] else .07)))
+		beam_mat.set_shader_parameter("beam_color",beam_col)
+		beam_mat.set_shader_parameter("intensity",0.0 if outdoor else (.28 if lighting == "gala" else (.16 if lighting in ["arena","broadcast"] else .07)))
 	if ribbon_led_mat != null:
-		ribbon_led_mat.set_shader_parameter("brightness",0.0 if outdoor else (1.2 if lighting in ["broadcast","gala"] else .95))
+		ribbon_led_mat.set_shader_parameter("base_color",led_base)
+		ribbon_led_mat.set_shader_parameter("accent_color",led_accent)
+		ribbon_led_mat.set_shader_parameter("secondary_color",led_alt)
+		ribbon_led_mat.set_shader_parameter("brightness",0.0 if outdoor else (.60 if lighting == "gala" else (1.28 if lighting == "broadcast" else 1.05)))
+	if board_led_mat != null:
+		board_led_mat.set_shader_parameter("base_color",led_base)
+		board_led_mat.set_shader_parameter("accent_color",led_accent)
+		board_led_mat.set_shader_parameter("secondary_color",led_alt)
+		board_led_mat.set_shader_parameter("brightness",0.0 if not use_led_boards else (.55 if lighting == "gala" else (1.25 if lighting == "broadcast" else 1.02)))
 	if jumbotron_mat != null:
 		jumbotron_mat.set_shader_parameter("brightness",0.0 if outdoor else (1.15 if lighting in ["broadcast","gala"] else .95))
 	if crowd_material != null:

@@ -478,17 +478,62 @@ test('Unreal matches Godot whiter ice, warm-up tracings, glancing surround refle
   const contentPy = read('tools/build_content.py');
   const rinkCpp = read('Source/IceRun/IceRink.cpp');
 
-  // Whiter near-neutral albedo lift, 7 m cell / 2.5-8 m warm-up tracings, and glancing surround tint.
-  assert.match(iceShader, /vec3\(1\.08,1\.0,\.97\)/);
-  assert.match(contentPy, /float3\(1\.08, 1\.0, \.97\)/, 'M_Ice neutral white lift');
-  assert.match(contentPy, /\* \.94;/, 'M_Ice clean albedo scale');
+  // The reference realism slab: sheet_tint over (.72, .79, .86), the clean albedo capped at .96 and
+  // scaled .92, three-scale hairline scratches (7 m cells, 2.1-8 m arcs; 3.1 m wisps), roughness +.30.
+  const squash = s => s.replace(/\s/g, '');
+  // The scratch normal: ice.gdshader NORMAL_MAP and NORMAL_MAP_DEPTH, term for term, from the arcs'
+  // analytic side (traced_grad) and wisps (mid_arcs) the tracing node also outputs; no wear map in Unreal.
+  const nm = iceShader.match(/NORMAL_MAP=vec3\(\.5\+\(noise\(p\*24\.0\)-\.5\)\*\(([\d.]+)\+skate_wear\*[\d.]+\)\+clamp\(traced_grad,-1\.0,1\.0\)\*([\d.]+)\*tracing_strength,\.5\+\(grain-\.5\)\*\(([\d.]+)\+skate_wear\*[\d.]+\)\+mid_arcs\*([\d.]+)\*tracing_strength,1\.0\);\s*NORMAL_MAP_DEPTH=([\d.]+)\+skate_wear\*[\d.]+\+fine_scratches\*([\d.]+);/);
+  assert.ok(nm, 'ice.gdshader scratch NORMAL_MAP found');
+  assert.match(iceShader, /traced_grad\+=\(d_len-r_arc<0\.0\?-1\.0:1\.0\)\*stroke;/);
+  assert.ok(contentPy.includes('traced_grad += (step(r_arc, d_len) * 2. - 1.) * stroke;'), 'M_Ice arc side as traced_grad');
+  assert.ok(contentPy.includes(`(s.noise(p * 24.) - .5) * ${nm[1]} + clamp(Grad, -1., 1.) * ${nm[2]} * TracingStrength`), 'M_Ice normal x');
+  assert.ok(contentPy.includes(`(grain - .5) * ${nm[3]} + MidArcs * ${nm[4]} * TracingStrength`), 'M_Ice normal y');
+  assert.ok(contentPy.includes(`float depth = ${nm[5]} + Traced * ${nm[6]};`), 'M_Ice normal depth');
+  assert.match(iceShader, /float grain=hash\(floor\(p\*270\.0\)\);/);
+  assert.ok(contentPy.includes('float grain = s.hash(floor(p * 270.));'), 'M_Ice frost grain');
+  assert.ok(contentPy.includes('("Grad", traced, "Grad"), ("MidArcs", traced, "MidArcs")'), 'tracing outputs wired to the normal');
+  assert.match(iceShader, /uniform vec3 sheet_tint : source_color = vec3\(\.72,\.79,\.86\);/);
+  assert.match(iceShader, /\*sheet_tint\/vec3\(\.72,\.79,\.86\)/);
+  assert.match(contentPy, /"SheetTint", unreal\.LinearColor\(\.72, \.79, \.86, 1\.0\)/, 'M_Ice SheetTint default');
+  assert.match(contentPy, /s\.to_linear\(SheetTint\.rgb\) \/ float3\(\.72, \.79, \.86\)/, 'M_Ice linearises SheetTint as a source_color');
+  assert.match(iceShader, /min\(base\+grooming\*\.024-scratches\*\.050\+grain\*\.010,vec3\(\.96\)\)\*\.92/);
+  assert.match(contentPy, /min\(base, float3\(\.96, \.96, \.96\)\) \* \.92;/, 'M_Ice clean albedo cap and scale');
   assert.match(contentPy, /floor\(p \/ 7\.\)/, 'M_Ice 7 m tracing cells');
-  assert.match(contentPy, /2\.5 \+ h2 \* 5\.5/, 'M_Ice 2.5-8 m arc radii');
-  assert.match(contentPy, /"TracingStrength"/, 'M_Ice TracingStrength parameter');
-  assert.match(contentPy, /"OutdoorMode"/, 'M_Ice OutdoorMode parameter');
-  assert.match(contentPy, /"SurroundTint"/, 'M_Ice SurroundTint parameter');
-  assert.match(contentPy, /traced_rough\.set_editor_property\("const_b", \.25\)/, 'M_Ice tracing roughness lift');
+  assert.match(iceShader, /float r_arc=2\.1\+hash\(c\+9\.1\)\*5\.9;/);
+  assert.match(contentPy, /2\.1 \+ s\.hash\(c \+ 9\.1\) \* 5\.9/, 'M_Ice 2.1-8 m arc radii');
+  assert.match(iceShader, /vec2 mcell=floor\(p\/3\.1\);/);
+  assert.match(contentPy, /floor\(p \/ 3\.1\)/, 'M_Ice 3.1 m mid-scale wisps');
+  assert.ok(squash(contentPy).includes(squash('saturate(traced * .88 + mid_arcs * .44 + micro_lines * .26)')) && iceShader.includes('traced*.88+mid_arcs*.44+micro_lines*.26'), 'scratch mix');
+  assert.match(iceShader, /fine_scratches\*\.30,0\.05,\.78\)/);
+  assert.match(contentPy, /traced_rough\.set_editor_property\("const_b", \.30\)/, 'M_Ice scratch roughness lift');
+  // The LED boards' bounce and the follow-spot pool, by ice.gdshader's own numbers.
+  for (const term of ['exp(-dist_boards*.092)*(.18+.82*fresnel)', 'spot_core*.90+spot_halo*.32', 'smoothstep(.08,.44,fresnel)*.56']) {
+    assert.ok(squash(iceShader).includes(squash(term)), `ice.gdshader ${term}`);
+  }
+  for (const term of ['exp(-dist_boards * .092) * (.18 + .82 * fresnel)', 'core * .90 + halo * .32', 'smoothstep(.08, .44, fresnel) * .56']) {
+    assert.ok(contentPy.includes(term), `M_Ice ${term}`);
+  }
+  for (const name of ['TracingStrength', 'OutdoorMode', 'SurroundTint', 'BoardLedStrength', 'BoardLedColor', 'BoardLedAlt', 'SpotPoolStrength', 'SpotPoolPos', 'SpotPoolColor', 'SpotPoolRadius']) {
+    assert.match(contentPy, new RegExp(`"${name}"`), `M_Ice ${name} parameter`);
+  }
   assert.match(rinkCpp, /SheetMaterial->SetScalarParameterValue\(TEXT\("OutdoorMode"\), bOutdoor \? 1\.f : 0\.f\);/, 'ApplyVenue toggles OutdoorMode on sheet');
+  assert.match(rinkCpp, /SheetMaterial->SetVectorParameterValue\(TEXT\("SpotPoolPos"\)/, 'the spot pool follows the skater');
+  // arena.gd apply_venue's palettes, lighting by lighting: the slab, the LED colours, the bounce and the pool.
+  const arena = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const venue = arena.slice(arena.indexOf('var use_led_boards'), arena.indexOf('if ice_material != null:\n\t\tice_material.set_shader_parameter("surround_tint"'));
+  const colours = name => [...venue.matchAll(new RegExp(`${name} :?= Color\\(([^)]*)\\)`, 'g'))].map(m => m[1].split(',').map(Number));
+  const cpp = (name, raw) => [...rinkCpp.matchAll(new RegExp(raw ? `${name}(?:\\(| = FLinearColor\\()([^)]*)\\)` : `${name} = Srgb\\(([^)]*)\\)`, 'g'))].map(m => m[1].split(',').slice(0, 3).map(v => Number(v.replace('f', ''))));
+  assert.deepEqual(cpp('SheetCol', true), colours('sheet_col'), 'slab tone per lighting');
+  assert.deepEqual(cpp('LedBase', false), colours('led_base'), 'LED base per lighting');
+  assert.deepEqual(cpp('LedAccent', false), colours('led_accent'), 'LED accent per lighting');
+  assert.deepEqual(cpp('LedAlt', false), colours('led_alt'), 'LED second colour per lighting');
+  const nums = (src, re) => [...src.matchAll(re)].map(m => Number(m[1]));
+  assert.deepEqual(nums(rinkCpp, /LedBounce = (?:bLedBoards \? )?([\d.]+)f/g), nums(venue, /led_bounce :?= ([\d.]+)/g), 'LED bounce per lighting');
+  assert.deepEqual(nums(rinkCpp, /PoolStrength = ([\d.]+)f/g), nums(venue, /pool_strength :?= ([\d.]+)/g), 'spot pool per lighting');
+  assert.deepEqual(nums(rinkCpp, /PoolRadius = ([\d.]+)f/g), nums(venue, /pool_radius :?= ([\d.]+)/g), 'spot pool radius per lighting');
+  assert.match(arena, /var use_led_boards := \(not outdoor\) and \(not on_works\) and \(lighting in \["arena","broadcast","gala"\]\)/);
+  assert.match(rinkCpp, /const bool bLedBoards = !bOutdoor && !bWorks && \(Lighting == TEXT\("arena"\) \|\| bBroadcast \|\| bGala\);/, 'LED boards where arena.gd shows them');
   // Every roof/truss/fixture box passes bShadow = false (#178).
   const roofAdds = [...rinkCpp.matchAll(/RoofParts\.Add\(Box\([^;]+\)\);/g)].map(m => m[0]);
   assert.ok(roofAdds.length >= 5, 'roof parts registered');
@@ -515,9 +560,14 @@ test('Unreal matches Godot landing/fall snow burst (trigger_ice_burst) and hero 
   assert.match(frameCpp, /Landed\.Height = Number\(O, TEXT\("height"\)\);/, 'IceFrame parses landed.height');
   assert.match(sprayCpp, /void UIceSpray::Burst\(/, 'UIceSpray exposes Burst');
   assert.match(skaterCpp, /Spray->Burst\(/, 'AIceSkater triggers landing/fall bursts');
-  assert.match(skaterCpp, /HeroRim->SetRelativeLocation\(IceSimSpace::FromBody\(FVector\(0\.0, 2\.05, 1\.15\)\)\);/, 'HeroRim position matches skater.gd');
-  assert.match(skaterCpp, /FColor::FromHex\(TEXT\("fff0da"\)\)/, 'HeroRim warm champagne colour');
-  assert.match(skaterCpp, /HeroRim->SetAttenuationRadius\(440\.f\);/, 'HeroRim 4.4 m range');
+  // hero_rim as skater.gd places, tints and reaches it; its energy and specular scale by skater.gd's own ratio.
+  const rimAt = gd.match(/hero_rim\.position = Vector3\(([^)]*)\)/)[1].split(',').map(Number);
+  const rimCpp = skaterCpp.match(/HeroRim->SetRelativeLocation\(IceSimSpace::FromBody\(FVector\(([^)]*)\)\)\);/)[1].split(',').map(Number);
+  assert.deepEqual(rimCpp, rimAt, 'HeroRim position matches skater.gd');
+  assert.match(skaterCpp, new RegExp(`FColor::FromHex\\(TEXT\\("${gd.match(/hero_rim\.light_color = Color\("(\w+)"\)/)[1]}"\\)\\)`), 'HeroRim warm champagne colour');
+  assert.equal(Number(skaterCpp.match(/HeroRim->SetAttenuationRadius\(([\d.]+)\.f\);/)[1]), Number(gd.match(/hero_rim\.omni_range = ([\d.]+)/)[1]) * 100, 'HeroRim range');
+  assert.match(skaterCpp, new RegExp(`HeroRim->SetIntensity\\(180\\.f \\* ${gd.match(/hero_rim\.light_energy = ([\d.]+)/)[1].replace('.', '\\.')}f / 1\\.35f\\);`), 'HeroRim energy');
+  assert.match(skaterCpp, new RegExp(`HeroRim->SetSpecularScale\\(${gd.match(/hero_rim\.light_specular = ([\d.]+)/)[1].replace('.', '\\.')}f / 1\\.3f\\);`), 'HeroRim specular');
   assert.match(skaterCpp, /HeroRim->SetCastShadows\(false\);/, 'HeroRim casts no shadow');
 });
 
@@ -546,9 +596,57 @@ test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, cr
   assert.match(skaterCpp, /ContactShadow->SetRelativeLocation\(FVector\(0\.0, 0\.0, 2\.2 - Position\.Z\)\);/, 'contact shadow stays on ice');
   assert.match(skaterCpp, /ContactShadow->SetRelativeScale3D\(FVector\(\.8 \* \(1\.0 \+ HeightM \* \.3\)\)\);/, 'contact shadow spreads with jump height');
 
-  // Polished steel blades (0.94/0.11), champagne crystal trim (0.55/0.22), and hidden native laces under tights over boot.
-  assert.match(skaterCpp, /MetallicFactor"\), \.94f\)/, 'blade steel metallic');
-  assert.match(skaterCpp, /RoughnessFactor"\), \.11f\)/, 'blade steel roughness');
+  // Polished steel blades (skater.gd _apply_blade_steel), champagne crystal trim (0.55/0.22), and hidden native laces under tights over boot.
+  const steel = gd.slice(gd.indexOf('func _apply_blade_steel'));
+  const steelHex = steel.match(/steel\.albedo_color = Color\("(\w+)"\)/)[1];
+  const steelMetal = steel.match(/steel\.metallic = ([\d.]+)/)[1];
+  const steelRough = steel.match(/steel\.roughness = ([\d.]+)/)[1];
+  assert.ok(skaterCpp.includes(`NativeHex = TEXT("${steelHex}"); NativeRough = ${steelRough}f; NativeMetal = ${steelMetal}f;`), 'blade steel colour, roughness and metal');
+  for (const [part, fn] of [['boot', '_apply_boot_leather'], ['laces', '_apply_boot_laces']]) {
+    const body = gd.slice(gd.indexOf(`func ${fn}`));
+    const hex = body.match(/\.albedo_color = Color\("(\w+)"\)/)[1];
+    const rough = body.match(/\.roughness = ([\d.]+)/)[1];
+    assert.ok(skaterCpp.includes(`*Part == TEXT("${part}")) { NativeHex = TEXT("${hex}"); NativeRough = ${rough}f; }`), `native ${part} finish`);
+  }
+  // The boot's pebbled grain and the heel's laminations: tools/skate_leather.py makes skater.gd's
+  // procedural normals from the same hash and formulas, and sets the same scales and tiling.
+  const leatherPy = read('tools/skate_leather.py');
+  const hashBody = gd.slice(gd.indexOf('static func _hash2i'), gd.indexOf('static func _get_boot_grain_normal'));
+  for (const constant of hashBody.match(/\d{6,}/g)) assert.ok(leatherPy.includes(constant), `leather hash constant ${constant}`);
+  const grainBody = gd.slice(gd.indexOf('static func _get_boot_grain_normal'), gd.indexOf('static func _get_heel_textures'));
+  const heelBody = gd.slice(gd.indexOf('static func _get_heel_textures'), gd.indexOf('func _apply_boot_leather'));
+  const asPy = expr => expr.trim().replaceAll('_hash2i', 'hash2i').replace(/^cos\(/, 'math.cos(');
+  for (const expr of [grainBody.match(/var fine := (.+)/)[1], grainBody.match(/var grain := (.+)/)[1], heelBody.match(/var slope := (.+)/)[1]]) {
+    assert.ok(leatherPy.includes(asPy(expr)), `skate_leather.py computes ${asPy(expr)}`);
+  }
+  const grainBytes = grainBody.match(/round\((128\.0 - dx \* [\d.]+)\).*\n.*round\((128\.0 - dy \* [\d.]+)\).*\n.*= (\d+)/);
+  assert.ok(leatherPy.includes(`byte(${grainBytes[1]}), byte(${grainBytes[2]}), ${grainBytes[3]}`), 'boot grain bytes');
+  const heelBytes = heelBody.match(/n_bytes\[idx\] = (\d+)\n.*round\((128\.0 - slope \* [\d.]+)\).*\n.*= (\d+)/);
+  assert.ok(leatherPy.includes(`(${heelBytes[1]}, byte(${heelBytes[2]}), ${heelBytes[3]})`), 'heel lamination bytes');
+  const leather = gd.slice(gd.indexOf('func _apply_boot_leather'), gd.indexOf('func _apply_boot_heel'));
+  const heel = gd.slice(gd.indexOf('func _apply_boot_heel'), gd.indexOf('func _apply_boot_laces'));
+  const bootScale = leather.match(/normal_scale = ([\d.]+)/)[1], bootTiles = leather.match(/uv1_scale = Vector3\(([\d.]+),/)[1];
+  const heelScale = heel.match(/normal_scale = ([\d.]+)/)[1];
+  const dyedScale = gd.match(/shod\.normal_scale = ([\d.]+)/)[1];
+  assert.ok(leatherPy.includes(`("ivory_leather_boots", "T_BootGrain_N", ${bootScale}, ${bootTiles})`), 'boot grain scale and tiling');
+  assert.ok(leatherPy.includes(`("stacked_leather_heel", "T_HeelStack_N", ${heelScale}, 1.0)`), 'heel lamination scale');
+  assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${bootScale}f : ${dyedScale}f)`), 'native and dyed boot grain in ApplySkates');
+  assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${heelScale}f : 0.f)`), 'native heel laminations, a dyed heel flat');
+  assert.ok(skaterCpp.includes('TEXT("Banded"), bNative ? 1.f : 0.f'), 'native heel banded colour, dyed heel undarkened');
+  assert.ok(skaterCpp.includes('GeneratedMaterial(TEXT("M_Heel"))'), 'M_Heel wired and allowlisted in IceSkater.cpp');
+  assert.match(contentPy, /def heel_material\(\):/, 'M_Heel generated');
+  assert.match(contentPy, /new_material\("M_Heel"\)/, 'M_Heel asset name');
+  const heelFn = contentPy.slice(contentPy.indexOf('def heel_material'), contentPy.indexOf('def hidden_cover_material'));
+  for (const flag of ['used_with_skeletal_mesh', 'used_with_morph_targets', 'two_sided']) {
+    assert.ok(heelFn.includes(`m.set_editor_property("${flag}", True)`), `M_Heel ${flag}: worn on the morphing body in place of a double-sided glTF instance`);
+  }
+  assert.match(contentPy, /\n    heel_material\(\)\n/, 'main() builds M_Heel');
+  for (const token of ['374761393', '668265263', '1274126177', '1.15', '.82 + .26 * layer', '112., 81., 59.', 'slope * 48. / 127.5', '246. / 127.5 - 1.']) {
+    assert.ok(contentPy.includes(token), `HEEL_SURFACE matches skater.gd token ${token}`);
+  }
+  assert.match(leatherPy, /"bHasNormalTexture", True/, 'the glTF normal switch on');
+  assert.match(leatherPy, /"flip_green_channel", True/, "Godot's green-up normals flipped for Unreal");
+  assert.match(read('tools/prepare.mjs'), /tools\/skate_leather\.py/, 'prepare.mjs runs skate_leather.py');
   assert.match(skaterCpp, /MetallicFactor"\), \.55f\)/, 'crystal trim metallic');
   assert.match(skaterCpp, /RoughnessFactor"\), \.22f\)/, 'crystal trim roughness');
   assert.match(skaterCpp, /MaterialName == TEXT\("boot laces"\) && bHasTightsCover && !bBootColoured && !bLacesColoured/, 'native laces hidden under tights over boot');
@@ -593,6 +691,19 @@ test('Unreal ports arena broadcast & atmosphere shaders: M_Glass, M_RibbonLED, M
   assert.match(rinkCpp, /RibbonMaterial->SetScalarParameterValue\(TEXT\("Celebrate"\)/, 'RibbonLED driven by live Celebrate');
   assert.match(rinkCpp, /JumbotronMaterial->SetScalarParameterValue\(TEXT\("Hype"\)/, 'Jumbotron driven by live Hype');
   assert.match(rinkCpp, /JumbotronMaterial->SetScalarParameterValue\(TEXT\("Celebrate"\)/, 'Jumbotron driven by live Celebrate');
+  // arena.gd board_leds: inward LED dasher panels mapped round the sheet, cheering with the crowd.
+  const arena = readFileSync(join(godot, 'scripts/arena.gd'), 'utf8');
+  const ribbon = readFileSync(join(godot, 'shaders/ribbon_led.gdshader'), 'utf8');
+  assert.match(arena, /board_led_mat\.set_shader_parameter\("led_cols",520\.0\)/);
+  assert.match(rinkCpp, /BoardLedMaterial->SetScalarParameterValue\(TEXT\("WorldMapping"\), 1\.f\);/, 'board LEDs map round the sheet');
+  assert.match(rinkCpp, /BoardLedMaterial->SetScalarParameterValue\(TEXT\("LedCols"\), 520\.f\);/, 'board LED diode columns');
+  assert.match(rinkCpp, /BoardLedMaterial->SetScalarParameterValue\(TEXT\("Hype"\)/, 'board LEDs driven by live Hype');
+  assert.match(rinkH, /TObjectPtr<UProceduralMeshComponent> BoardLeds;/, 'IceRink declares BoardLeds');
+  for (const name of ['SecondaryColor', 'WorldMapping', 'LedCols']) assert.match(contentPy, new RegExp(`"${name}"`), `M_RibbonLED ${name}`);
+  for (const term of ['smoothstep(0.24, 0.05, chev)', 'abs(UV.y - 0.5) * 0.85) * 0.42', 'power * 1.48']) {
+    assert.ok(ribbon.includes(term), `ribbon_led.gdshader ${term}`);
+    assert.ok(contentPy.includes(term.replace(/0\./g, '.')), `M_RibbonLED ${term}`);
+  }
 });
 
 test('the Unreal client keeps the bridge-first native-solver handoff explicit', () => {

@@ -186,11 +186,14 @@ AIceSkater::AIceSkater()
 	// skater.gd hero_rim: warm champagne rim/kick light separating hair, shoulders & pleats from dark stands.
 	HeroRim = CreateDefaultSubobject<UPointLightComponent>(TEXT("HeroRim"));
 	HeroRim->SetupAttachment(Root);
-	HeroRim->SetRelativeLocation(IceSimSpace::FromBody(FVector(0.0, 2.05, 1.15)));
-	HeroRim->SetLightColor(FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("fff0da"))));
+	// skater.gd hero_rim, softened so it no longer blows out her crown or glares on her arms:
+	// energy 1.35 -> .55 and specular 1.3 -> .42, moved up, aside and back, reaching 4.8 m.
+	HeroRim->SetRelativeLocation(IceSimSpace::FromBody(FVector(.35, 2.35, 1.95)));
+	HeroRim->SetLightColor(FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("fff0dc"))));
 	HeroRim->SetIntensityUnits(ELightUnits::Candelas);
-	HeroRim->SetIntensity(180.f);
-	HeroRim->SetAttenuationRadius(440.f);
+	HeroRim->SetIntensity(180.f * .55f / 1.35f);
+	HeroRim->SetSpecularScale(.42f / 1.3f);
+	HeroRim->SetAttenuationRadius(480.f);
 	HeroRim->SetCastShadows(false);
 	StandIn->SetRelativeLocation(FVector(0.0, 0.0, 85.0));
 	StandIn->SetRelativeScale3D(FVector(.32, .32, 1.7));
@@ -491,12 +494,59 @@ int32 AIceSkater::ApplySkates(const TSharedPtr<FJsonObject>& Look)
 		(*Want)->TryGetStringField(TEXT("hex"), Hex);
 		(*Want)->TryGetNumberField(TEXT("roughness"), Roughness);
 		(*Want)->TryGetNumberField(TEXT("metallic"), Metallic);
+		// Use M_Heel on heel slots so native walnut heels get skater.gd's banded colour texture and
+		// lamination normal at runtime while dyed heels stay clean and undarkened (Banded = 0).
+		if (*Part == TEXT("heel"))
+		{
+			if (UMaterialInterface* HeelBase = GeneratedMaterial(TEXT("M_Heel")))
+			{
+				UMaterialInstanceDynamic* Existing = Cast<UMaterialInstanceDynamic>(Body->GetMaterial(I));
+				if (Existing && Existing->Parent == HeelBase)
+				{
+					M = Existing;
+				}
+				else
+				{
+					M = UMaterialInstanceDynamic::Create(HeelBase, this);
+					Body->SetMaterial(I, M);
+				}
+			}
+		}
 		const TTuple<FLinearColor, float, float>& Own = NativeSkates[I];
 		// The clearcoat of a patent finish has no parameter on the glTF material: it shows as the low roughness alone.
-		const bool bNativeBlade = bNative && *Part == TEXT("blade");
 		M->SetVectorParameterValue(TEXT("BaseColorFactor"), bNative || Hex.IsEmpty() ? Own.Get<0>() : FLinearColor::FromSRGBColor(FColor::FromHex(Hex)));
-		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNativeBlade ? .11f : (bNative ? Own.Get<1>() : float(Roughness)));
-		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNativeBlade ? .94f : (bNative ? Own.Get<2>() : float(Metallic)));
+		M->SetScalarParameterValue(TEXT("RoughnessFactor"), bNative ? Own.Get<1>() : float(Roughness));
+		M->SetScalarParameterValue(TEXT("MetallicFactor"), bNative ? Own.Get<2>() : float(Metallic));
+		// skater.gd's native finishes (the reference realism pass): polished steel (cfd6de, .96 metal,
+		// .08 rough), pebbled white leather (ede8df, .48), the stacked walnut heel (M_Heel's banded
+		// laminations, with its mean tone #6a4d38 as fallback, .58) and matte cotton laces (f2efe9, .88).
+		if (bNative)
+		{
+			const TCHAR* NativeHex = nullptr;
+			float NativeRough = 0.f, NativeMetal = 0.f;
+			if (*Part == TEXT("blade")) { NativeHex = TEXT("cfd6de"); NativeRough = .08f; NativeMetal = .96f; }
+			else if (*Part == TEXT("boot")) { NativeHex = TEXT("ede8df"); NativeRough = .48f; }
+			else if (*Part == TEXT("heel")) { NativeHex = TEXT("6a4d38"); NativeRough = .58f; }
+			else if (*Part == TEXT("laces")) { NativeHex = TEXT("f2efe9"); NativeRough = .88f; }
+			if (NativeHex)
+			{
+				M->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor::FromSRGBColor(FColor::FromHex(NativeHex)));
+				M->SetScalarParameterValue(TEXT("RoughnessFactor"), NativeRough);
+				M->SetScalarParameterValue(TEXT("MetallicFactor"), NativeMetal);
+			}
+		}
+		// The pebbled leather grain and the heel's laminations: .42 on the native boot and .36 on a
+		// dyed one, .55 and banded colour on the native heel, flat and undarkened on a dyed heel.
+		if (*Part == TEXT("boot"))
+		{
+			M->SetScalarParameterValue(TEXT("NormalScale"), bNative ? .42f : .36f);
+		}
+		else if (*Part == TEXT("heel"))
+		{
+			M->SetScalarParameterValue(TEXT("NormalScale"), bNative ? .55f : 0.f);
+			M->SetScalarParameterValue(TEXT("Banded"), bNative ? 1.f : 0.f);
+			M->SetScalarParameterValue(TEXT("SpecularFactor"), bNative ? .24f : .5f);
+		}
 		++Worn;
 	}
 	// skater.gd recolour() sees both choices together; a skate change must update the cover too.
@@ -1521,14 +1571,18 @@ void AIceSkater::Pose(float Dt)
 			LooseUp = Up;
 		}
 		AimFoot(FName(TEXT("Foot") + Suffix), Ankle, LooseToe, LooseUp);
-		// skater.gd: snow from just under the ankle, thrown back and up, when this edge slips sideways
-		// at speed on the ice; the more the blade is loaded, the harder it throws.
+		// skater.gd: frost from just under the ankle, thrown back and low, when this edge slips sideways
+		// at speed on the ice (the more the blade is loaded, the harder it throws), or on a deep loaded
+		// carve (a crisp low fan, harder the faster she goes).
 		SprayAnkles[I] = Ankle;
 		const FTransform& Here = GetActorTransform();
+		const bool bSlipSpray = Blade.LatSlipAccel > .24 && FMath::Abs(Blade.LongSpeed) > .9;
+		const bool bCarveSpray = !S.bFallen && FMath::Abs(S.Lean) > .26 && FMath::Abs(Blade.LongSpeed) > 2.4 && Blade.NormalLoad > BodyWeight * .35;
 		Spray->Feed(I, Here.TransformPosition(IceSimSpace::FromBody(Ankle - FVector(0.0, .08, 0.0))),
-			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .4, 1.0))),
-			float(1.0 + 1.6 * FMath::Clamp(Blade.NormalLoad / BodyWeight, 0.0, 1.5)),
-			bEffects && bOnIce && Blade.LatSlipAccel > .3 && FMath::Abs(Blade.LongSpeed) > 1.0);
+			Here.TransformVectorNoScale(IceSimSpace::DirFromBody(FVector(0.0, .28, 1.0))),
+			bSlipSpray ? float(1.25 + 1.85 * FMath::Clamp(Blade.NormalLoad / BodyWeight, 0.0, 1.5))
+				: float(.9 + .9 * FMath::Clamp(FMath::Abs(Blade.LongSpeed) / 8.0, 0.0, 1.2)),
+			bEffects && bOnIce && (bSlipSpray || bCarveSpray));
 
 		const FVector Shoulder = Neck + ShoulderTilt.RotateVector(RotY(FVector(Side * ShoulderRest.X, -ShoulderRest.Y, 0.0), Shoulders));
 		double Spread = !bAir ? .45 : FMath::Clamp(S.JumpInertia / 6.0, .12, .45);
@@ -2186,6 +2240,7 @@ int32 AIceSkater::ForeignMaterials() const
 		if (Worn == GeneratedMaterial(TEXT("M_Chiffon"))
 			|| Worn == GeneratedMaterial(TEXT("M_Fabric"))
 			|| Worn == GeneratedMaterial(TEXT("M_Sheer"))
+			|| Worn == GeneratedMaterial(TEXT("M_Heel"))
 			|| Worn == GeneratedMaterial(TEXT("M_HiddenCover")))
 		{
 			continue;

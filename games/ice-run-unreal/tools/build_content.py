@@ -224,13 +224,13 @@ def custom_node(material, name, code, inputs, x, y):
     node.set_editor_property("code", code)
     node.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     pins = []
-    for pin, _ in inputs:
+    for pin, *_ in inputs:
         entry = unreal.CustomInput()
         entry.set_editor_property("input_name", pin)
         pins.append(entry)
     node.set_editor_property("inputs", pins)
-    for pin, expression in inputs:
-        mel.connect_material_expressions(expression, "", node, pin)
+    for pin, expression, *named in inputs:
+        mel.connect_material_expressions(expression, named[0] if named else "", node, pin)
     return node
 
 
@@ -557,6 +557,59 @@ def sheer_material():
     return m
 
 
+# skater.gd _get_heel_textures: exact 16x64 stacked walnut heel laminations (colour + green-down normal).
+# Runtime scalar Banded (1.0 native, 0.0 dyed) keeps a dyed heel clean and undarkened, avoiding the
+# glTF base-colour static switch problem.
+HEEL_SURFACE = """
+float2 uv = frac(UV);
+int x = clamp(int(floor(uv.x * 16.)), 0, 15);
+int y = clamp(int(floor(uv.y * 64.)), 0, 63);
+uint n = uint((x * 374761393 + y * 668265263) & 0x7fffffff);
+n = (n ^ (n >> 13u)) * 1274126177u;
+n = n ^ (n >> 16u);
+float h = float(n & 0xffffu) / 65535.;
+float layer = .5 + .5 * sin(float(y) * 1.15);
+float dark = .82 + .26 * layer;
+float jitter = (h - .5) * .06;
+float3 srgb = saturate(float3(112., 81., 59.) * (dark + jitter) / 255.);
+float3 band = lerp(srgb / 12.92, pow((srgb + .055) / 1.055, 2.4), step(.04045, srgb));
+float slope = cos(float(y) * 1.15);
+// Godot green-up (128 - slope * 48) flipped to Unreal green-down (+slope * 48 / 127.5).
+float ny = (slope * 48. / 127.5) * NormalScale;
+Normal = normalize(float3(0., ny, 246. / 127.5 - 1.));
+return lerp(BaseColorFactor.rgb, band, Banded);
+"""
+
+
+def heel_material():
+    """M_Heel: stacked walnut heel laminations for native heels without darkening dyed heels."""
+    m = new_material("M_Heel")
+    # Worn on the skater's skinned body, whose morphs (Blink) move every section, in place of a
+    # double-sided glTF instance (MI_Default_Opaque_DS): without these the packaged game draws the
+    # default material on the heel.
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    m.set_editor_property("used_with_morph_targets", True)
+    m.set_editor_property("two_sided", True)
+    base_color = parameter(m, unreal.MaterialExpressionVectorParameter, "BaseColorFactor", unreal.LinearColor(.144, .074, .040, 1.0), -900, 0)
+    rough = parameter(m, unreal.MaterialExpressionScalarParameter, "RoughnessFactor", .58, -900, 180)
+    metal = parameter(m, unreal.MaterialExpressionScalarParameter, "MetallicFactor", 0.0, -900, 260)
+    spec = parameter(m, unreal.MaterialExpressionScalarParameter, "SpecularFactor", .24, -900, 340)
+    banded = parameter(m, unreal.MaterialExpressionScalarParameter, "Banded", 1.0, -900, 420)
+    normal_scale = parameter(m, unreal.MaterialExpressionScalarParameter, "NormalScale", .55, -900, 500)
+    uv = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -900, 580)
+    node = outputs(custom_node(m, "HeelSurface", HEEL_SURFACE, [
+        ("UV", uv), ("BaseColorFactor", base_color), ("Banded", banded), ("NormalScale", normal_scale)
+    ], -500, 0), [("Normal", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
+    mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(node, "Normal", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+    mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
 def hidden_cover_material():
     """An explicit masked zero-opacity material for a coloured boot's removed tights cover."""
     m = new_material("M_HiddenCover")
@@ -717,50 +770,149 @@ def contact_shadow_material():
     return m
 
 
-ICE_TRACINGS = """
+# ice.gdshader's indoor sheet (agy's reference realism pass): a cooler translucent slab, hairline
+# blade scratches at three scales, the follow-spot pool, the LED boards' bounce and pin-point frost
+# glints. Worked in metres from the sheet centre (WP.xy * .01), as ICE_NATURAL. Not ported: the live
+# mirror (Lumen reflects instead) and the skate-wear map (the Unreal sheet has none yet), so the
+# terms they feed count as zero, and the scratch normal (M_Ice takes no normal).
+ICE_COMMON = """
+struct FSheet
+{
+    float hash(float2 q) { return frac(sin(dot(q, float2(127.1, 311.7))) * 43758.5453); }
+    float noise(float2 q)
+    {
+        float2 i = floor(q), f = frac(q);
+        f = f * f * (3. - 2. * f);
+        return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+    float fresnel(float3 n, float3 v)
+    {
+        float ndv = saturate(abs(dot(normalize(n), normalize(v))));
+        return .018 + (1. - .018) * pow(1. - ndv, 5.);
+    }
+    float spot(float2 p, float2 at, float radius, float strength)
+    {
+        float d = length(p - at);
+        float core = exp(-pow(d / max(radius, 1.), 2.));
+        float halo = exp(-pow(d / max(radius * 2.15, 1.), 2.));
+        return (core * .90 + halo * .32) * strength;
+    }
+    float3 to_linear(float3 c) { return lerp(c / 12.92, pow((max(c, 0.) + .055) / 1.055, 2.4), step(.04045, c)); }
+};
+FSheet s;
 float2 p = WP.xy * .01;
 float pixel = max(fwidth(p.x) + fwidth(p.y), .002);
+"""
+
+ICE_TRACINGS = ICE_COMMON + """
+float worn = s.noise(p * .55 + 11.) * .6 + s.noise(p * 2.3) * .4;
+float scuff = smoothstep(.40, .84, worn);
+float center_zone = smoothstep(27., 5.5, length(p));
+float arc_break = smoothstep(.12, .82, s.noise(p * 1.45 + 3.7) * .65 + s.noise(p * 4.8 + 11.2) * .35);
+// (1) warm-up arcs: three per 7 m cell, 2.1-8 m radius, hairlines broken along their length.
 float traced = 0.;
+float traced_grad = 0.;
 float2 cell = floor(p / 7.);
 for (int i = -1; i <= 1; ++i)
 for (int j = -1; j <= 1; ++j)
-for (int k = 0; k < 2; ++k)
+for (int k = 0; k < 3; ++k)
 {
     float2 c = cell + float2(float(i), float(j)) + float(k) * 31.7;
-    float h0 = frac(sin(dot(c, float2(127.1, 311.7))) * 43758.5453);
-    float h1 = frac(sin(dot(c + 4.3, float2(127.1, 311.7))) * 43758.5453);
-    float h2 = frac(sin(dot(c + 9.1, float2(127.1, 311.7))) * 43758.5453);
-    float h3 = frac(sin(dot(c + 2.7, float2(127.1, 311.7))) * 43758.5453);
-    float h4 = frac(sin(dot(c + 6.5, float2(127.1, 311.7))) * 43758.5453);
-    float h5 = frac(sin(dot(c + 1.9, float2(127.1, 311.7))) * 43758.5453);
-    float2 d = p - (cell + float2(float(i), float(j)) + float2(h0, h1)) * 7.;
-    float ring = abs(length(d) - (2.5 + h2 * 5.5));
-    float span = 1. + h3 * 2.4;
-    float raw = atan2(d.y, d.x) - h4 * 6.2832;
+    float2 d = p - (cell + float2(float(i), float(j)) + float2(s.hash(c), s.hash(c + 4.3))) * 7.;
+    float r_arc = 2.1 + s.hash(c + 9.1) * 5.9;
+    float d_len = length(d);
+    float ring = abs(d_len - r_arc);
+    float span = .85 + s.hash(c + 2.7) * 2.4;
+    float raw = atan2(d.y, d.x) - s.hash(c + 6.5) * 6.2832;
     float along = raw - 6.2832 * floor(raw / 6.2832);
-    float on = smoothstep(0., .3, along) * (1. - smoothstep(span - .3, span, along)) * (.45 + .55 * h5);
-    traced = max(traced, (1. - smoothstep(.006, .012 + pixel * .5, ring)) * on * min(1., .04 / pixel));
+    float on = smoothstep(0., .38, along) * (1. - smoothstep(span - .45, span, along)) * (.28 + .72 * s.hash(c + 1.9));
+    float stroke = (1. - smoothstep(.0022, .0072 + pixel * .36, ring)) * on * min(1., .032 / pixel);
+    traced = max(traced, stroke * (.48 + .52 * arc_break));
+    // Which side of the arc: the bevel of ice.gdshader's NORMAL_MAP (-1 inside, +1 outside).
+    traced_grad += (step(r_arc, d_len) * 2. - 1.) * stroke;
 }
-return traced * TracingStrength;
+// (2) denser turns and spin-entry wisps (3.1 m cells), stronger near centre ice.
+float mid_arcs = 0.;
+float2 mcell = floor(p / 3.1);
+for (int mi = -1; mi <= 1; ++mi)
+for (int mj = -1; mj <= 1; ++mj)
+for (int mk = 0; mk < 2; ++mk)
+{
+    float2 mc = mcell + float2(float(mi), float(mj)) + float(mk) * 19.3 + 7.7;
+    float2 md = p - (mcell + float2(float(mi), float(mj)) + float2(s.hash(mc), s.hash(mc + 3.1))) * 3.1;
+    float mring = abs(length(md) - (.72 + s.hash(mc + 8.2) * 2.6));
+    float mspan = .75 + s.hash(mc + 5.4) * 2.4;
+    float mraw = atan2(md.y, md.x) - s.hash(mc + 11.9) * 6.2832;
+    float malong = mraw - 6.2832 * floor(mraw / 6.2832);
+    float mon = smoothstep(0., .30, malong) * (1. - smoothstep(mspan - .38, mspan, malong)) * (.22 + .78 * s.hash(mc + 2.3));
+    float ms = (1. - smoothstep(.0018, .0060 + pixel * .30, mring)) * mon * min(1., .026 / pixel);
+    mid_arcs = max(mid_arcs, ms * (.40 + .60 * arc_break));
+}
+mid_arcs *= .42 + .58 * center_zone;
+// (3) faint crossing micro-scuffs.
+float rot_a = p.x * .866 - p.y * .5;
+float rot_b = p.x * .5 + p.y * .866;
+float micro_lines = max(smoothstep(.88, .98, s.noise(float2(rot_a * 14., p.y * 1.2))), smoothstep(.89, .98, s.noise(float2(rot_b * 16., p.x * 1.4 + 5.3))))
+    * min(1., .045 / pixel) * (.24 + .36 * scuff + .32 * center_zone);
+Grad = traced_grad;
+MidArcs = mid_arcs;
+return saturate(traced * .88 + mid_arcs * .44 + micro_lines * .26) * TracingStrength;
 """
 
 ICE_GLANCE = """
 float ndv = saturate(abs(dot(normalize(N), normalize(V))));
 float fresnel = .018 + (1. - .018) * pow(1. - ndv, 5.);
-return smoothstep(.1, .45, fresnel) * .5 * (1. - Traced * .5);
+return smoothstep(.08, .44, fresnel) * .56 * (1. - Traced * .42);
 """
 
-ICE_ALBEDO = """
-float3 base = lerp(Base, float3(1., 1., 1.), Traced * .85);
-float3 clean = min(base * float3(1.08, 1.0, .97), float3(.98, .98, .98)) * .94;
+# The slab: ice.gdshader no longer brightens the sheet by (1.2, 1.3, 1.36) nor lifts it by
+# (1.08, 1.0, .97); its tone is sheet_tint (a source_color, so linearised) over (.72, .79, .86).
+ICE_ALBEDO = ICE_COMMON + """
+float3 tint = s.to_linear(SheetTint.rgb) / float3(.72, .79, .86);
+float3 base = Base / float3(1.2, 1.3, 1.36) * tint;
+float spot_lit = s.spot(p, SpotPoolPos.xy, SpotPoolRadius, SpotPoolStrength);
+float3 frost_white = lerp(float3(.88, .93, .98), float3(1., 1., 1.), saturate(.35 + spot_lit * .65));
+base = lerp(base, frost_white, Traced * .44);
+float3 clean = min(base, float3(.96, .96, .96)) * .92;
 return clean * (1. - Glance);
 """
 
-ICE_SURROUND = """
-float3 surround = lerp(SurroundTint, float3(.05, .08, .16), OutdoorMode);
-return surround * Glance;
+# Glow in ice.gdshader's units, times Nits so it reads under the hall's fixed exposure (as SkyGlow).
+ICE_SURROUND = ICE_COMMON + """
+float fresnel = s.fresnel(N, V);
+float3 surround = lerp(SurroundTint, float3(.05, .08, .16), OutdoorMode) * Glance;
+float2 q = abs(p) - 19.;
+float rink_sdf = length(max(q, float2(0., 0.))) + min(max(q.x, q.y), 0.);
+float dist_boards = max(0., 9. - rink_sdf);
+float led_az = atan2(p.x, p.y) / 6.2831853 + .5;
+float led_wave = .58 + .42 * smoothstep(.42, .08, abs(frac(led_az * 14. - Time * .05) - .5));
+float3 led_mix = lerp(BoardLedColor.rgb, BoardLedAlt.rgb, smoothstep(.15, .85, .5 + .5 * sin(led_az * 12.566 + Time * .18)));
+float3 board_bounce = led_mix * led_wave * exp(-dist_boards * .092) * (.18 + .82 * fresnel) * BoardLedStrength * .46 * (1. - Traced * .22);
+float spot_lit = s.spot(p, SpotPoolPos.xy, SpotPoolRadius, SpotPoolStrength);
+float glint_fade = 1. - smoothstep(.0035, .018, pixel);
+float2 g_uv = p * 135.;
+float2 g_cell = floor(g_uv);
+float g_h = s.hash(g_cell + floor(normalize(V).xy * 8.) * .17);
+float2 g_ctr = float2(s.hash(g_cell + 3.7), s.hash(g_cell + 9.2)) * .68 + .16;
+float g_dot = 1. - smoothstep(.02, .13, length(frac(g_uv) - g_ctr));
+float micro = g_dot * step(.935, g_h) * glint_fade * (fresnel * .36 * (1. - OutdoorMode) + spot_lit * .48);
+float frost_sparkle = g_dot * step(.84, g_h) * glint_fade * Traced * .18 * (.30 + spot_lit * .75);
+float3 spot_glow = SpotPoolColor.rgb * spot_lit * (.26 + .58 * Traced + .22 * frost_sparkle);
+return surround + (board_bounce + spot_glow + micro * .78) * Nits;
 """
 
+# ice.gdshader's NORMAL_MAP and NORMAL_MAP_DEPTH (lines 272-273), term for term: the bevel across
+# each warm-up arc (Grad, the 7 m arcs' side), the 3.1 m wisps (MidArcs), fine noise and the 270/m
+# frost grain, deepened by the scratches (Traced is the fine_scratches mix). Godot keeps it on outdoor
+# rinks too; Unreal has no skate-wear map, so wear is 0. Godot encodes .5-centred and mixes by depth,
+# so the tangent offset is 2 x offset x depth.
+ICE_NORMAL = ICE_COMMON + """
+float grain = s.hash(floor(p * 270.));
+float2 offs = float2((s.noise(p * 24.) - .5) * .024 + clamp(Grad, -1., 1.) * .045 * TracingStrength,
+                     (grain - .5) * .020 + MidArcs * .032 * TracingStrength);
+float depth = .18 + Traced * .14;
+return normalize(float3(offs * 2. * depth, 1.));
+"""
 
 GLASS_SURFACE = """
 float3 n = normalize(N);
@@ -786,39 +938,35 @@ return float2(emit, alpha);
 GLASS_EMIT = GLASS_EMIT_ALPHA.replace("return float2(emit, alpha);", "return emit;")
 GLASS_ALPHA = GLASS_EMIT_ALPHA.replace("return float2(emit, alpha);", "return alpha;")
 
-RIBBON_LED_COLOR = """
-float speed = .16 + Hype * .34 + Celebrate * .48;
-float u = UV.x * 18. - Time * speed * 4.;
-float chev = abs(frac(u + abs(UV.y - .5) * 1.6) - .5);
-float stripe = smoothstep(.18, .04, chev);
-float secondary = smoothstep(.09, .02, abs(frac(u * 2. + .25) - .5)) * .45;
-float wave = .5 + .5 * sin(UV.x * 25.1327 - Time * 9.5);
-float gold_mix = saturate(Celebrate * (.65 + .35 * wave) + Hype * .38);
-float3 band = lerp(AccentColor, GoldColor, gold_mix);
-float2 px = frac(float2(UV.x * 420., UV.y * 16.));
+RIBBON_LED_COMMON = """
+float speed = .12 + Hype * .30 + Celebrate * .44;
+float u_raw = WorldMapping > .5 ? atan2(WP.x, WP.y) / 6.2831853 + .5 : UV.x;
+float u = u_raw * (WorldMapping > .5 ? 12. : 18.) - Time * speed * 1.4;
+float chev = abs(frac(u + abs(UV.y - .5) * 1.15) - .5);
+float stripe = smoothstep(.24, .05, chev);
+float inner_echo = smoothstep(.10, .02, abs(frac(u * 1.5 + .30) - .5)) * .42;
+float diamond = smoothstep(.32, .07, abs(frac(u * .5) - .5) + abs(UV.y - .5) * .85) * .42;
+float wave = .5 + .5 * sin(u_raw * 25.1327 - Time * 8.5);
+float gold_mix = saturate(Celebrate * (.65 + .35 * wave) + Hype * .34);
+float3 motif = lerp(AccentColor.rgb, SecondaryColor.rgb, smoothstep(.15, .85, .5 + .5 * sin(u_raw * 12.566 + Time * .28)));
+float3 band = lerp(motif, GoldColor.rgb, gold_mix);
+float2 px = frac(float2(u_raw * LedCols, UV.y * 16.));
 float diode = smoothstep(.08, .22, px.x) * smoothstep(.92, .78, px.x)
     * smoothstep(.10, .26, px.y) * smoothstep(.90, .74, px.y);
-float edge_trim = smoothstep(.14, .02, UV.y) + smoothstep(.86, .98, UV.y);
-float3 lit = lerp(BaseColor, band, saturate(stripe * .85 + secondary + edge_trim * .45));
+float edge_trim = smoothstep(.12, .02, UV.y) + smoothstep(.88, .98, UV.y);
+float bezel = WorldMapping > .5 ? (1. - smoothstep(.04, .075, UV.y)) + smoothstep(.925, .96, UV.y) : 0.;
+float3 lit = lerp(BaseColor.rgb, band, saturate(stripe * .85 + inner_echo + diamond + edge_trim * .36));
+lit = lerp(lit, BaseColor.rgb * .32, saturate(bezel));
+"""
+
+RIBBON_LED_COLOR = RIBBON_LED_COMMON + """
 return lit * (.28 + .72 * diode);
 """
 
-RIBBON_LED_EMISSIVE = """
-float speed = .16 + Hype * .34 + Celebrate * .48;
-float u = UV.x * 18. - Time * speed * 4.;
-float chev = abs(frac(u + abs(UV.y - .5) * 1.6) - .5);
-float stripe = smoothstep(.18, .04, chev);
-float secondary = smoothstep(.09, .02, abs(frac(u * 2. + .25) - .5)) * .45;
-float wave = .5 + .5 * sin(UV.x * 25.1327 - Time * 9.5);
-float gold_mix = saturate(Celebrate * (.65 + .35 * wave) + Hype * .38);
-float3 band = lerp(AccentColor, GoldColor, gold_mix);
-float2 px = frac(float2(UV.x * 420., UV.y * 16.));
-float diode = smoothstep(.08, .22, px.x) * smoothstep(.92, .78, px.x)
-    * smoothstep(.10, .26, px.y) * smoothstep(.90, .74, px.y);
-float edge_trim = smoothstep(.14, .02, UV.y) + smoothstep(.86, .98, UV.y);
-float3 lit = lerp(BaseColor, band, saturate(stripe * .85 + secondary + edge_trim * .45));
-float power = (.72 + Hype * .55 + Celebrate * .95) * Brightness;
-return lit * (.35 + .65 * diode) * power * 1.45;
+# Glow in ribbon_led.gdshader's units, times Nits so it reads under the hall's fixed exposure.
+RIBBON_LED_EMISSIVE = RIBBON_LED_COMMON + """
+float power = (.76 + Hype * .52 + Celebrate * .90) * Brightness;
+return lit * (.38 + .62 * diode) * power * 1.48 * Nits;
 """
 
 JUMBOTRON_COLOR = """
@@ -841,33 +989,37 @@ return col * mask;
 """
 
 VOLUMETRIC_BEAM = """
-float edge = pow(saturate(abs(dot(normalize(N), normalize(V)))), 2.1);
-float top_fade = smoothstep(0., .16, UV.y);
-float bottom_fade = smoothstep(1., .18, UV.y);
+float edge = pow(saturate(abs(dot(normalize(N), normalize(V)))), 2.35);
+float top_fade = smoothstep(0., .14, UV.y);
+float bottom_fade = smoothstep(1., .12, UV.y);
 float mote_a = .5 + .5 * sin(UV.y * 18. - Time * .75 + UV.x * 12.566);
 float mote_b = .5 + .5 * sin(UV.y * 31. + Time * .45 - UV.x * 18.85);
-float haze = .82 + .18 * (mote_a * mote_b) * Shimmer;
-float alpha = clamp(edge * top_fade * bottom_fade * Intensity * haze, 0., .45);
-return BeamColor * alpha;
+float haze = .78 + .22 * (mote_a * mote_b) * Shimmer;
+float alpha = edge * top_fade * bottom_fade * Intensity * haze;
+// volumetric_beam.gdshader is blend_add, which weights its albedo by its alpha; here that product, times Nits.
+return BeamColor * alpha * 1.12 * clamp(alpha, 0., .50) * Nits;
 """
 
+# trace.gdshader's clean cut (no skid: the Unreal groove carries no cut data), the default load .65:
+# a cool incised hollow flanked by bright crystalline frost lips. WP is in cm, so 240/m is 2.4.
 TRACE_ALBEDO = """
 float across = abs(UV.x - .5) * 2.;
-float grain = frac(sin(dot(floor(WP.xy * 2.1), float2(127.1, 311.7))) * 43758.5453);
-float ridge = smoothstep(.24, .56, across) * (1. - smoothstep(.56, .94, across));
-float3 groove_col = float3(.23, .36, .48);
-float3 frost_col = float3(.86, .93, .97);
-return lerp(groove_col, frost_col, ridge * (.58 + grain * .28));
+float grain = frac(sin(dot(floor(WP.xy * 2.4), float2(127.1, 311.7))) * 43758.5453);
+float ridge = smoothstep(.22, .56, across) * (1. - smoothstep(.56, .95, across));
+float3 groove_col = float3(.14, .26, .40);
+float3 frost_col = float3(.93, .97, 1.);
+return lerp(groove_col, frost_col, ridge * (.70 + grain * .24));
 """
 
 TRACE_ALPHA_GLINT = """
 float across = abs(UV.x - .5) * 2.;
 float edge_fade = 1. - smoothstep(.66, 1., across);
-float grain = frac(sin(dot(floor(WP.xy * 2.1), float2(127.1, 311.7))) * 43758.5453);
-float groove = 1. - smoothstep(0., .44, across);
-float ridge = smoothstep(.24, .56, across) * (1. - smoothstep(.56, .94, across));
-float glint = pow(grain, 14.) * ridge * .22;
-float alpha = edge_fade * .62 * (groove * .95 + ridge * .85);
+float grain = frac(sin(dot(floor(WP.xy * 2.4), float2(127.1, 311.7))) * 43758.5453);
+float fine_chip = pow(frac(sin(dot(floor(WP.xy * 3.9 + float2(7.3, 3.1)), float2(127.1, 311.7))) * 43758.5453), 10.);
+float groove = 1. - smoothstep(0., .42, across);
+float ridge = smoothstep(.22, .56, across) * (1. - smoothstep(.56, .95, across));
+float glint = (pow(grain, 14.) + fine_chip * .65) * ridge * .24;
+float alpha = edge_fade * (.46 + .24 * .65) * (groove * .90 + ridge * .88);
 return float2(alpha, glint);
 """
 TRACE_ALPHA = TRACE_ALPHA_GLINT.replace("return float2(alpha, glint);", "return alpha;")
@@ -919,15 +1071,17 @@ def ribbon_led_material():
     gold = parameter(m, unreal.MaterialExpressionVectorParameter, "GoldColor", unreal.LinearColor(1.0, .82, .42, 1.0), -1300, 780)
     uv = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -1300, 960)
     time = mel.create_material_expression(m, unreal.MaterialExpressionTime, -1300, 1100)
+    # The rinkside dasher boards (arena.gd board_leds) map round the sheet in world space: WorldMapping 1.
+    secondary = parameter(m, unreal.MaterialExpressionVectorParameter, "SecondaryColor", unreal.LinearColor(.20, .34, .88, 1.0), -1600, 0)
+    world_mapping = parameter(m, unreal.MaterialExpressionScalarParameter, "WorldMapping", 0.0, -1600, 180)
+    led_cols = parameter(m, unreal.MaterialExpressionScalarParameter, "LedCols", 420.0, -1600, 280)
+    nits = parameter(m, unreal.MaterialExpressionScalarParameter, "Nits", 600.0, -1600, 380)
+    wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -1600, 480)
+    pins = [("UV", uv), ("Time", time), ("Hype", hype), ("Celebrate", celebrate), ("BaseColor", base_color), ("AccentColor", accent),
+            ("SecondaryColor", secondary), ("GoldColor", gold), ("WorldMapping", world_mapping), ("LedCols", led_cols), ("WP", wp)]
 
-    col = custom_node(m, "RibbonColor", RIBBON_LED_COLOR, [
-        ("UV", uv), ("Time", time), ("Hype", hype), ("Celebrate", celebrate),
-        ("BaseColor", base_color), ("AccentColor", accent), ("GoldColor", gold)
-    ], -700, 150)
-    emit = custom_node(m, "RibbonEmissive", RIBBON_LED_EMISSIVE, [
-        ("UV", uv), ("Time", time), ("Hype", hype), ("Celebrate", celebrate),
-        ("Brightness", brightness), ("BaseColor", base_color), ("AccentColor", accent), ("GoldColor", gold)
-    ], -700, 600)
+    col = custom_node(m, "RibbonColor", RIBBON_LED_COLOR, pins, -700, 150)
+    emit = custom_node(m, "RibbonEmissive", RIBBON_LED_EMISSIVE, pins + [("Brightness", brightness), ("Nits", nits)], -700, 600)
     rough = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 350)
     rough.set_editor_property("r", .22)
     metal = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 450)
@@ -998,10 +1152,11 @@ def volumetric_beam_material():
     normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -1100, 580)
     view = mel.create_material_expression(m, unreal.MaterialExpressionCameraVectorWS, -1100, 720)
     time = mel.create_material_expression(m, unreal.MaterialExpressionTime, -1100, 860)
+    nits = parameter(m, unreal.MaterialExpressionScalarParameter, "Nits", 600.0, -1100, 1000)
 
     beam = custom_node(m, "VolumetricBeam", VOLUMETRIC_BEAM, [
         ("BeamColor", beam_color), ("Intensity", intensity), ("Shimmer", shimmer),
-        ("UV", uv), ("N", normal), ("V", view), ("Time", time)
+        ("UV", uv), ("N", normal), ("V", view), ("Time", time), ("Nits", nits)
     ], -550, 260)
     mel.connect_material_property(beam, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     mel.recompile_material(m)
@@ -1021,7 +1176,7 @@ def trace_material():
     alpha = scalar_custom_node(m, "TraceAlpha", TRACE_ALPHA, [("UV", uv), ("WP", wp)], -650, 260)
     glint_scale = scalar_custom_node(m, "TraceGlint", TRACE_GLINT, [("UV", uv), ("WP", wp)], -650, 420)
     glint_tint = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -350, 480)
-    glint_tint.set_editor_property("constant", unreal.LinearColor(.78, .89, .96, 1.0))
+    glint_tint.set_editor_property("constant", unreal.LinearColor(.86, .94, 1.0, 1.0))
     emissive = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -150, 380)
     mel.connect_material_expressions(glint_tint, "", emissive, "A")
     mel.connect_material_expressions(glint_scale, "", emissive, "B")
@@ -1078,15 +1233,36 @@ def ice_material():
     mel.connect_material_expressions(color, "", tinted, "A")
     mel.connect_material_expressions(tone, "", tinted, "B")
 
-    # Warm-up tracings and glancing reflection of the hall/sky (#179).
+    # The slab, the LED boards' bounce and the follow-spot pool (ice.gdshader sheet_tint, board_led_*,
+    # spot_pool_*). IceRink.cpp sets them per venue and moves the pool with the skater.
+    sheet_tint = parameter(m, unreal.MaterialExpressionVectorParameter, "SheetTint", unreal.LinearColor(.72, .79, .86, 1.0), -1600, 0)
+    led_strength = parameter(m, unreal.MaterialExpressionScalarParameter, "BoardLedStrength", 0.0, -1600, 150)
+    led_color = parameter(m, unreal.MaterialExpressionVectorParameter, "BoardLedColor", unreal.LinearColor(.16, .56, .98, 1.0), -1600, 250)
+    led_alt = parameter(m, unreal.MaterialExpressionVectorParameter, "BoardLedAlt", unreal.LinearColor(.28, .32, .92, 1.0), -1600, 400)
+    pool_strength = parameter(m, unreal.MaterialExpressionScalarParameter, "SpotPoolStrength", 0.0, -1600, 550)
+    pool_pos = parameter(m, unreal.MaterialExpressionVectorParameter, "SpotPoolPos", unreal.LinearColor(0.0, 0.0, 0.0, 0.0), -1600, 650)
+    pool_color = parameter(m, unreal.MaterialExpressionVectorParameter, "SpotPoolColor", unreal.LinearColor(.95, .98, 1.0, 1.0), -1600, 800)
+    pool_radius = parameter(m, unreal.MaterialExpressionScalarParameter, "SpotPoolRadius", 5.4, -1600, 950)
+    nits = parameter(m, unreal.MaterialExpressionScalarParameter, "Nits", 600.0, -1600, 1050)
+    time = mel.create_material_expression(m, unreal.MaterialExpressionTime, -1600, 1150)
+
+    # Hairline blade scratches at three scales and the glancing reflection of the hall/sky (#179).
     traced = custom_node(m, "IceTracings", ICE_TRACINGS, [("WP", wp), ("TracingStrength", tracing_strength)], -800, 1050)
+    outputs(traced, [("Grad", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("MidArcs", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
     traced.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     glance = custom_node(m, "IceGlance", ICE_GLANCE, [("N", normal), ("V", view), ("Traced", traced)], -550, 1450)
     glance.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
-    albedo = custom_node(m, "IceAlbedo", ICE_ALBEDO, [("Base", tinted), ("Traced", traced), ("Glance", glance)], -300, 0)
-    surround_emissive = custom_node(m, "IceSurround", ICE_SURROUND, [("SurroundTint", surround_tint), ("OutdoorMode", outdoor_mode), ("Glance", glance)], -300, 1300)
+    albedo = custom_node(m, "IceAlbedo", ICE_ALBEDO, [
+        ("Base", tinted), ("Traced", traced), ("Glance", glance), ("WP", wp), ("SheetTint", sheet_tint),
+        ("SpotPoolPos", pool_pos), ("SpotPoolRadius", pool_radius), ("SpotPoolStrength", pool_strength)
+    ], -300, 0)
+    surround_emissive = custom_node(m, "IceSurround", ICE_SURROUND, [
+        ("SurroundTint", surround_tint), ("OutdoorMode", outdoor_mode), ("Glance", glance), ("WP", wp), ("N", normal), ("V", view),
+        ("Time", time), ("Traced", traced), ("BoardLedStrength", led_strength), ("BoardLedColor", led_color), ("BoardLedAlt", led_alt),
+        ("SpotPoolPos", pool_pos), ("SpotPoolRadius", pool_radius), ("SpotPoolStrength", pool_strength), ("SpotPoolColor", pool_color), ("Nits", nits)
+    ], -300, 1300)
 
-    # Roughness: the parameter, raised by patches (+0.14), grain (+0.05), and frosted warm-up tracings (+0.25).
+    # Roughness: the parameter, raised by patches (+0.14), grain (+0.05), and frosted scratches (+0.30).
     patch_rough = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -800, 600)
     patch_rough.set_editor_property("const_b", .14)
     mel.connect_material_expressions(patches, "", patch_rough, "A")
@@ -1094,7 +1270,7 @@ def ice_material():
     grain_rough.set_editor_property("const_b", .05)
     mel.connect_material_expressions(grain, "", grain_rough, "A")
     traced_rough = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -550, 950)
-    traced_rough.set_editor_property("const_b", .25)
+    traced_rough.set_editor_property("const_b", .30)
     mel.connect_material_expressions(traced, "", traced_rough, "A")
     add_a = mel.create_material_expression(m, unreal.MaterialExpressionAdd, -550, 400)
     mel.connect_material_expressions(rough, "", add_a, "A")
@@ -1108,11 +1284,13 @@ def ice_material():
 
     # The rink's colour, roughness and glow pass through ICE_NATURAL, which takes over on natural ice
     # (and holds the rink's specular, .23).
+    ice_normal = custom_node(m, "IceNormal", ICE_NORMAL, [("WP", wp), ("Traced", traced), ("Grad", traced, "Grad"), ("MidArcs", traced, "MidArcs"), ("TracingStrength", tracing_strength)], -250, 820)
     natural = natural_ice(m, wp, albedo, add_c, surround_emissive, traced)
     mel.connect_material_property(natural, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(natural, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(natural, "Spec", unreal.MaterialProperty.MP_SPECULAR)
     mel.connect_material_property(natural, "Emit", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.connect_material_property(ice_normal, "", unreal.MaterialProperty.MP_NORMAL)
     mel.recompile_material(m)
     assets.save_loaded_asset(m)
     return m
@@ -1365,6 +1543,13 @@ struct FRock
         return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
     }
     float tri(float3 p, float3 w) { return noise(p.yz) * w.x + noise(p.xz) * w.y + noise(p.xy) * w.z; }
+    float rock_h(float3 p, float3 w)
+    {
+        float macro = tri(p * 2.6, w) * .55 + tri(p * 8.8, w) * .30 + tri(p * 26., w) * .15;
+        float seam = abs(tri(p * 1.9 + 4.7, w) - .5) * 2.;
+        float crack = 1. - smoothstep(.02, .16, seam);
+        return macro - crack * .32;
+    }
 };
 FRock F;
 float3 wpos = float3(WP.x, WP.z, WP.y) * .01;
@@ -1372,18 +1557,37 @@ float3 wnorm = normalize(float3(N.x, N.z, N.y));
 float3 w = pow(abs(wnorm), 4.);
 w /= w.x + w.y + w.z;
 float g = F.tri(wpos * 2.6, w) * .5 + F.tri(wpos * 9., w) * .3 + F.tri(wpos * 31., w) * .2;
-float3 col = lerp(float3(.25, .245, .24), float3(.47, .455, .43), g);
-col = lerp(col, float3(.08, .08, .09), step(.8, F.tri(wpos * 70., w)) * .55);
-col = lerp(col, float3(.70, .67, .62), step(.86, F.tri(wpos * 55. + 3., w)) * .45);
-float lichen = smoothstep(.58, .68, F.tri(wpos * 1.1 + 7., w)) * smoothstep(.15, .5, wpos.y);
-col = lerp(col, lerp(float3(.42, .44, .33), float3(.50, .36, .20), step(.6, F.tri(wpos * 4., w))), lichen * .6);
-float snow = smoothstep(.5, .78, wnorm.y + (F.tri(wpos * 3.5, w) - .5) * .35) * smoothstep(.1, .4, wpos.y);
-float rime = (1. - smoothstep(0., .22, wpos.y + (F.tri(wpos * 6., w) - .5) * .12)) * .75;
-Rough = lerp(.84, .9, snow);
-return lerp(col, float3(.86, .89, .93), max(snow, rime));
+float seam = abs(F.tri(wpos * 1.9 + 4.7, w) - .5) * 2.;
+float crevice = 1. - smoothstep(.02, .18, seam);
+float3 col = lerp(float3(.24, .235, .23), float3(.48, .46, .43), g) * (1. - crevice * .34);
+float mica = smoothstep(.74, .86, F.tri(wpos * 72., w));
+float feldspar = smoothstep(.80, .92, F.tri(wpos * 54. + 3., w));
+col = lerp(col, float3(.07, .075, .085), mica * .62);
+col = lerp(col, float3(.72, .69, .64), feldspar * .48);
+float lichen = smoothstep(.55, .70, F.tri(wpos * 1.15 + 7., w)) * smoothstep(.15, .48, wpos.y);
+float rust_mix = smoothstep(.48, .68, F.tri(wpos * 4.2 + 2.3, w));
+col = lerp(col, lerp(float3(.40, .43, .32), float3(.52, .37, .22), rust_mix), lichen * .62);
+float wet = 1. - smoothstep(0., .28, wpos.y + (F.tri(wpos * 5., w) - .5) * .08);
+col *= 1. - wet * .34;
+float snow_raw = wnorm.y + (F.tri(wpos * 3.5, w) - .5) * .35;
+float snow = smoothstep(.48, .76, snow_raw) * smoothstep(.1, .4, wpos.y);
+float snow_lip = smoothstep(.36, .50, snow_raw) * (1. - snow) * smoothstep(.1, .4, wpos.y);
+col = lerp(col, col * float3(.78, .84, .94), snow_lip * .35);
+float rime = (1. - smoothstep(0., .20, wpos.y + (F.tri(wpos * 6., w) - .5) * .11)) * .78;
+float frost_mask = max(snow, rime);
+float e = .035;
+float h0 = F.rock_h(wpos, w);
+float3 grad = float3(F.rock_h(wpos + float3(e, 0, 0), w) - h0, F.rock_h(wpos + float3(0, e, 0), w) - h0, F.rock_h(wpos + float3(0, 0, e), w) - h0);
+float3 gnorm = normalize(wnorm - grad * lerp(.65, .18, snow) / e * .025);
+Normal = float3(gnorm.x, gnorm.z, gnorm.y);
+float rock_rough = clamp(.85 - mica * .34 - crevice * .06 + lichen * .08, .36, .96);
+rock_rough = lerp(rock_rough, .28, wet * (1. - rime * .7));
+Rough = lerp(rock_rough, .86, snow);
+Spec = lerp(lerp(.36, .58, mica), lerp(.52, .32, snow), max(snow, wet * .65));
+return lerp(col, lerp(float3(.82, .87, .94), float3(.90, .92, .95), frost_mask), frost_mask);
 """
 
-# shaders/snow.gdshader: wind-packed snow, earth through it on steep banks, a few glinting crystals.
+# shaders/snow.gdshader: wind-packed sastrugi snow, loam banks, multi-scale diamond-dust glints.
 SNOW_SURFACE = """
 struct FSnow
 {
@@ -1394,22 +1598,53 @@ struct FSnow
         f = f * f * (3. - 2. * f);
         return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
     }
+    float drift_h(float2 p)
+    {
+        float warp = noise(p * .26 + 3.1) * 3.6 + noise(p * .72 - 1.4) * 1.1;
+        float sastrugi = pow(abs(sin(p.x * 1.55 + p.y * .58 + warp)), 4.5);
+        float fine = pow(abs(sin(p.x * 3.4 + p.y * 1.25 + warp * 1.7 + 5.2)), 3.) * .28;
+        return sastrugi * .76 + fine * .24;
+    }
 };
 FSnow F;
 float3 wpos = float3(WP.x, WP.z, WP.y) * .01;
+float3 wnorm = normalize(float3(N.x, N.z, N.y));
 float2 p = wpos.xz;
-float n = F.noise(p * .7) * .6 + F.noise(p * 3.1) * .3 + F.noise(p * 13.) * .1;
-float up = abs(normalize(N).z);
-float bare = (1. - smoothstep(.62, .8, up + (n - .5) * .22)) * EarthShows;
-float ripple = pow(abs(sin(p.x * 1.7 + p.y * .6 + F.noise(p * .3) * 4.)), 6.);
-float3 col = float3(.86, .89, .94) * (.93 + .07 * n) * (1. - ripple * .04);
-col = lerp(col, float3(.17, .15, .13) * (.7 + .6 * F.noise(p * 5.)), bare);
+float n = F.noise(p * .7) * .55 + F.noise(p * 3.1) * .30 + F.noise(p * 13.) * .15;
+float grit = F.noise(p * 27. + 4.3);
+float up = abs(wnorm.y);
+float bare = (1. - smoothstep(.61, .81, up + (n - .5) * .24)) * EarthShows;
+float damp_rim = smoothstep(.08, .38, bare) * (1. - smoothstep(.45, .88, bare)) * EarthShows;
+float h = F.drift_h(p);
+float hx = F.drift_h(p + float2(.16, 0.)) - h;
+float hz = F.drift_h(p + float2(0., .16)) - h;
+float crest = smoothstep(.35, .88, h);
+float3 snow_tint = float3(.86, .89, .94);
+float3 col = lerp(snow_tint * float3(.88, .94, 1.06), snow_tint * float3(1.03, 1.02, 1.), crest) * (.92 + .08 * n);
+float3 loam = float3(.17, .15, .13) * (.62 + .58 * F.noise(p * 5.) + .18 * (grit - .5)) * (1. - damp_rim * .26);
+col = lerp(col, loam, bare);
 float3 cam = float3(Cam.x, Cam.z, Cam.y) * .01;
 float3 to_eye = normalize(cam - wpos);
 float pixel = max(fwidth(p.x) + fwidth(p.y), 1e-4);
-float glint = step(.996, F.hash(floor(p * 70.) + floor(to_eye.xz * 9.))) * (1. - bare) * min(1., .02 / pixel);
-Rough = lerp(.74, .95, bare);
-Emit = float3(glint, glint, glint) * .9 * Glow;
+float aa = min(1., .025 / pixel);
+float2 g1 = p * 68. + floor(to_eye.xz * 8.5) * 1.37;
+float2 c1 = floor(g1);
+float h1 = F.hash(c1 + 2.1);
+float dot1 = 1. - smoothstep(.08, .24, length(frac(g1) - (float2(F.hash(c1 + 4.3), F.hash(c1 + 8.7)) * .56 + .22)));
+float2 g2 = p * 125. + floor(to_eye.xz * 11.) * 2.11;
+float2 c2 = floor(g2);
+float h2 = F.hash(c2 + 7.9);
+float dot2 = 1. - smoothstep(.06, .20, length(frac(g2) - (float2(F.hash(c2 + 1.9), F.hash(c2 + 5.5)) * .58 + .21)));
+float glint = (dot1 * smoothstep(.978, .996, h1) + dot2 * smoothstep(.982, .998, h2) * .68) * (1. - bare) * aa;
+float3 glint_col = lerp(float3(.82, .93, 1.), float3(1., .99, .96), F.hash(c1 + 11.3));
+float nx = (hx * 1.45 + (F.noise(p * 9.) - .5) * .28) * (1. - bare) + (F.noise(p * 14.) - .5) * .55 * bare;
+float nz = (hz * 1.45 + (F.noise(p * 9. + 5.) - .5) * .28) * (1. - bare) + (F.noise(p * 14. + 7.) - .5) * .55 * bare;
+float3 gnorm = normalize(wnorm + float3(clamp(nx, -.45, .45), 0., clamp(nz, -.45, .45)) * lerp(.52, .65, bare));
+Normal = float3(gnorm.x, gnorm.z, gnorm.y);
+float snow_rough = lerp(.82, .58, crest) + .05 * (grit - .5);
+Rough = clamp(lerp(snow_rough, lerp(.94, .72, damp_rim), bare), .45, .97);
+Spec = lerp(lerp(.30, .46, crest), .24, bare);
+Emit = glint_col * glint * .72 * Glow;
 return col;
 """
 
@@ -1448,14 +1683,18 @@ def natural_ice(m, wp, albedo, rough, emit, traced):
 def rock_material():
     """The boulders and shore stones (Source/IceRun/IceRink's natural ice): rock.gdshader."""
     m = new_material("M_Rock")
+    m.set_editor_property("tangent_space_normal", False)
     wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -900, 0)
     normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 150)
-    node = outputs(custom_node(m, "RockSurface", ROCK_SURFACE, [("WP", wp), ("N", normal)], -500, 0), [("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
-    specular = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 250)
-    specular.set_editor_property("r", .35)
+    node = outputs(custom_node(m, "RockSurface", ROCK_SURFACE, [("WP", wp), ("N", normal)], -500, 0), [
+        ("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+        ("Spec", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+        ("Normal", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
+    ])
     mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(node, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
-    mel.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.connect_material_property(node, "Spec", unreal.MaterialProperty.MP_SPECULAR)
+    mel.connect_material_property(node, "Normal", unreal.MaterialProperty.MP_NORMAL)
     mel.recompile_material(m)
     assets.save_loaded_asset(m)
     return m
@@ -1466,19 +1705,24 @@ def snow_material():
     shovelled snow, all snow however steep; Glow scales the crystals' glints to the scene's light."""
     m = new_material("M_Snow")
     m.set_editor_property("two_sided", True)
+    m.set_editor_property("tangent_space_normal", False)
     earth = parameter(m, unreal.MaterialExpressionScalarParameter, "EarthShows", 1.0, -900, 300)
     glow = parameter(m, unreal.MaterialExpressionScalarParameter, "Glow", 1.0, -900, 400)
     wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -900, 0)
     normal = mel.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 150)
     cam = mel.create_material_expression(m, unreal.MaterialExpressionCameraPositionWS, -900, 500)
     node = custom_node(m, "SnowSurface", SNOW_SURFACE, [("WP", wp), ("N", normal), ("Cam", cam), ("EarthShows", earth), ("Glow", glow)], -500, 0)
-    outputs(node, [("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1), ("Emit", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
-    specular = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 250)
-    specular.set_editor_property("r", .32)
+    outputs(node, [
+        ("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+        ("Spec", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+        ("Emit", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
+        ("Normal", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
+    ])
     mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(node, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(node, "Spec", unreal.MaterialProperty.MP_SPECULAR)
     mel.connect_material_property(node, "Emit", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.connect_material_property(node, "Normal", unreal.MaterialProperty.MP_NORMAL)
     mel.recompile_material(m)
     assets.save_loaded_asset(m)
     return m
@@ -1560,6 +1804,7 @@ def main():
     chiffon_material()
     fabric_material()
     sheer_material()
+    heel_material()
     hidden_cover_material()
     crowd_material()
     eye_material()

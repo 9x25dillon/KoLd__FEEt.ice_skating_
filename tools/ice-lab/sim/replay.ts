@@ -4,6 +4,7 @@ import { DEFAULT_PARAMS, SIM_DT, SIM_HZ } from "./params.ts";
 import type { Params } from "./params.ts";
 import { createState, step } from "./solver.ts";
 import { IceGrid } from "./ice.ts";
+import type { Surface } from "./surface.ts";
 import { crc32 } from "./math.ts";
 import type { SkaterState, SkatingInput, EdgeEvent } from "./types.ts";
 
@@ -313,7 +314,25 @@ export const REPLAY_SCHEMA = "edgework-replay/1";
 //       2026-12-17, also unbumped: Params twistConserveMode (0 everywhere,
 //       LATE_PARAMS); SkaterState optional twistIu, present only at 1. Every
 //       digest unchanged.
-export const REPLAY_SOLVER = "ice-lab-f64/39";
+//   /40 2026-12-21: surface-frame gravity (owner decision D2, sim/surface.ts):
+//       step() takes an optional Surface. Over one, gravity's normal part
+//       replaces g and its in-plane part acts along and across the travel.
+//       No surface (every figure mode, the fixture) is arithmetic unchanged:
+//       fixture rebased, every digest unchanged. Bumped anyway, by the
+//       owner's word, so a clip from before the change is refused by name and
+//       never replayed over a surface it was not recorded on.
+//   /41 2026-12-21: curved ice (owner decision D2b, sim/surface.ts): a Surface
+//       must state its normal curvature; while a blade is on the ice the
+//       curvature along the travel adds v² κn to the normal load, and where
+//       the load would reach zero contact is lost (FALL.ContactLost, new).
+//       The air feels gravity's in-plane part; a pivot its along-travel part.
+//       SkaterState optional bodyCarveNeed, present only over a surface. No
+//       surface (every figure mode, the fixture): arithmetic unchanged,
+//       fixture rebased, every digest unchanged; /39 and /40 clips refused.
+//       Amended before merge (owner review closure C2, no clip recorded at
+//       /41 over a surface yet): the tick contact is lost carries no load, so
+//       no blade bites, holds or scrubs on it.
+export const REPLAY_SOLVER = "ice-lab-f64/41";
 export const MAX_REPLAY_TICKS = SIM_HZ * 300;
 export const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
 
@@ -508,9 +527,12 @@ export class ReplayPlayer {
    * original run actually chewed.
    */
   private readonly ice: IceGrid;
+  private readonly surface: Surface | undefined;
 
-  constructor(clip: Replay) {
+  /** `surface`: the ground the clip was recorded over (sim/surface.ts), if not a level sheet. */
+  constructor(clip: Replay, surface?: Surface) {
     this.clip = clip;
+    this.surface = surface;
     this.params = { ...clip.initial.params };
     this.state = createState(this.params, clip.initial.speed, clip.initial.lean);
     this.ice = new IceGrid(clip.initial.params.rinkHalfLength, clip.initial.params.rinkHalfWidth);
@@ -530,15 +552,15 @@ export class ReplayPlayer {
     if (frame.params) this.params = { ...frame.params };
     this.scheme = frame.scheme;
     this.events.length = 0;
-    step(this.state, frame.input, this.params, SIM_DT, this.events, this.ice);
+    step(this.state, frame.input, this.params, SIM_DT, this.events, this.ice, this.surface);
     const actual = replayDigest(this.state, this.events);
     this.index++;
     if (actual !== frame.digest) this.divergence = { tick: this.index, expected: frame.digest, actual };
   }
 }
 
-export function verifyReplay(clip: Replay): { ticks: number; divergence: ReplayDivergence | null } {
-  const player = new ReplayPlayer(clip);
+export function verifyReplay(clip: Replay, surface?: Surface): { ticks: number; divergence: ReplayDivergence | null } {
+  const player = new ReplayPlayer(clip, surface);
   while (!player.done) player.advance();
   return { ticks: player.index, divergence: player.divergence };
 }
