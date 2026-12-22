@@ -133,6 +133,29 @@ the ice. A plain glide or the Explorer brake hardly slips, so it throws little.
 The career saves to `games/ice-run-unreal/Saved/IceRun/career-v1.json`, apart from the Godot
 game's save: the two builds do not share a career yet.
 
+## Package (Linux)
+
+A package a player unzips and plays, with nothing installed:
+
+```sh
+node games/ice-run-unreal/tools/package.mjs --config=Development   # first time: logs and console
+node games/ice-run-unreal/tools/package.mjs                        # Shipping
+```
+
+It runs `tools/prepare.mjs`, then UAT's BuildCookRun (Linux, cook, pak, archive) into a new folder,
+`Packaged/IceRun-linux-<config>-<stamp>/`; nothing earlier is replaced. Into the packaged project
+folder (`<package>/Linux/IceRun/`) it adds the skating engine: `bridge/` and `runtime/` as the Godot
+export ships them, and `node/`, nodejs.org's official Node 26.15.0 for linux-x64 (pinned by SHA-256
+in the script, downloaded once into `Intermediate/NodeDist`, with its LICENCE). A distro's own Node
+links its own libraries and would not start on another machine; the official build needs only glibc.
+The game starts `ICE_RUN_NODE` if set, else that `node/bin/node`, else a Node on PATH. It then starts
+the staged engine exactly as the game does and skates two ticks, and writes `README.txt` and
+`package-manifest.json` (hashes of the Node, the bridge and the solver).
+
+`--engine-only=<dir>` does only the engine part, into `<dir>/IceRun`, without Unreal (the tests use it).
+The game reads `Content/Generated/{skaters,crowd,music}.json` as files, so `DefaultGame.ini` stages
+`Generated` in the pak.
+
 ## Verify
 
 ```sh
@@ -193,5 +216,5 @@ Godot's body frame so it reads against `skater.gd`; the one conversion to Unreal
 frame is `IceSimSpace::FromBody`. A turn about an axis changes sense across that conversion,
 which is why the spine and head twists are negated there.
 
-Not yet here: a packaged build. The venue is plain next to the Godot Northlight
-arena.
+Not yet here: a Windows package (the bridge is started with `posix_spawn`, Linux only). The venue is
+plain next to the Godot Northlight arena.
