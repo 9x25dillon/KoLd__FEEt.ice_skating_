@@ -159,14 +159,14 @@ func _build_stage() -> void:
 	deck.position = Vector3(0.0, 0.0, -24.0)
 	add_child(deck)
 
-	# Dark charcoal-slate rock canyon cliffs framing the glowing aqua ice curtains (high contrast!).
+	# Dark charcoal-slate rock canyon cliffs framing the glowing aqua ice curtains (pulled inward ±14–16.5 m).
 	var cliffs := [
-		[Vector3(-19.5, 10.0, -8.0), 11.0, 7.5, 58.0, 9, Vector3(0.03, 0.4, -0.06)],
-		[Vector3(20.0, 11.0, -12.0), 11.5, 8.0, 62.0, 8, Vector3(-0.02, -0.5, 0.05)],
-		[Vector3(-22.0, 14.0, -34.0), 13.5, 9.0, 72.0, 9, Vector3(0.02, 0.2, -0.05)],
-		[Vector3(21.5, 15.0, -38.0), 13.0, 8.5, 70.0, 9, Vector3(-0.03, -0.3, 0.06)],
-		[Vector3(-24.0, 16.0, -64.0), 15.0, 10.0, 78.0, 8, Vector3(0.01, 0.7, -0.04)],
-		[Vector3(24.0, 16.0, -66.0), 15.0, 10.0, 78.0, 8, Vector3(-0.01, -0.6, 0.04)],
+		[Vector3(-14.2, 10.0, -8.0), 8.2, 5.6, 58.0, 9, Vector3(0.03, 0.4, -0.06)],
+		[Vector3(14.6, 11.0, -12.0), 8.6, 6.0, 62.0, 8, Vector3(-0.02, -0.5, 0.05)],
+		[Vector3(-15.5, 14.0, -34.0), 9.6, 6.6, 72.0, 9, Vector3(0.02, 0.2, -0.05)],
+		[Vector3(15.4, 15.0, -38.0), 9.4, 6.4, 70.0, 9, Vector3(-0.03, -0.3, 0.06)],
+		[Vector3(-16.5, 16.0, -64.0), 10.8, 7.2, 78.0, 8, Vector3(0.01, 0.7, -0.04)],
+		[Vector3(16.5, 16.0, -66.0), 10.8, 7.2, 78.0, 8, Vector3(-0.01, -0.6, 0.04)],
 	]
 	for cf in cliffs:
 		_add_cyl(cf[0], float(cf[1]), float(cf[2]), float(cf[3]), int(cf[4]), rock_mat, cf[5])
@@ -182,9 +182,9 @@ func _build_stage() -> void:
 			var r_bot := 2.6 + float(i % 3) * 0.75
 			var r_top := 1.4 + float((i + 1) % 3) * 0.65
 			_add_cyl(Vector3(x, h * 0.36 - 4.0, z), r_bot, r_top, h, 10, serac_mat, Vector3(0.02 * s, float(i) * 0.4, -0.04 * s))
-			# Hanging icicle organ-pipe buttress pinned beside the main curtain.
+			# Hanging icicle organ-pipe buttress with razor-tapered tip (r_bot = 0.02).
 			var ih := h * 0.62
-			_add_cyl(Vector3(x - s * 1.75, ih * 0.55 + 1.5, z + 1.4), 0.25, 1.55, ih, 8, serac_mat)
+			_add_cyl(Vector3(x - s * 1.75, ih * 0.55 + 1.5, z + 1.4), 0.02, 1.55, ih, 8, serac_mat)
 
 	# Pillowy rounded snowbanks curving organically along both sides of the ice ribbon.
 	for i in 14:
