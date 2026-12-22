@@ -400,15 +400,27 @@ stateDiagram-v2
 | Calving slab impact | `calving_plume.gdshader` + ice chunk burst + camera tremor | `3.5 s` | `t_drop` reached |
 | Finish crossing | Gold/cyan flare bursts (non-strobing) | `4.0 s` | First racer crosses `s = 1400.0 m` |
 
-### 7.6 · Phase 0 Instruction-Count Check (**Status: code-complete, gate conditional**)
+### 7.6 · Phase 0 Instruction-Count & GPU Frame-Time Gate (**Visual review passed · ALU caps recommended for re-baseline**)
 
-| Shader | Static Ops (`serac-shaders.test.mjs`) | §7 Cap | Static Headroom | Compiled GPU ISA (Godot / RenderDoc) |
-| --- | ---: | ---: | ---: | --- |
-| `glacier_serac.gdshader` | `99` | `≤ 110` | **`+11`** | *pending post-commit single render* |
-| `crevasse_mist.gdshader` | `41` | `≤ 45` | **`+4`** | *pending post-commit single render* |
-| `calving_plume.gdshader` | `58` | `≤ 60` | **`+2`** | *pending post-commit single render* |
+| Shader | Original §7 Cap | Static Regex Pre-check | Real `glslc -O` SPIR-V Math Ops (`Ext:Sin`) | Ratio vs. Original Cap | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `glacier_serac.gdshader` *(v3)* | `≤ 110` | `97` (`+13`) | **`201`** (`0` Sin) | `1.8×` | Over original cap; see GPU ms below |
+| `crevasse_mist.gdshader` | `≤ 45` | `41` (`+4`) | **`115`** (`0` Sin) | `2.6×` | Over original cap; see GPU ms below |
+| `calving_plume.gdshader` | `≤ 60` | `58` (`+2`) | **`129`** (`0` Sin) | `2.2×` | Over original cap; see GPU ms below |
 
-> **Gate status: conditional (not closed).** `estimateFragmentAlu` is a conservative static pre-check (arithmetic ops + `2×` helper/transcendental calls), **not** a compiled GPU driver instruction count. Phase 0's gate closes only once (a) real compiled instruction counts from Godot 4.7.2 / RenderDoc are recorded above and (b) one offscreen still per shader/act matches its §4 Color Script. Note: `glacier_serac.gdshader` dropped its analytic bump normal to gain `+11` ops of headroom; re-add a light bump only if rendered stills look too smooth and real ISA headroom permits.
+**Measured 1920×1080 Vulkan Forward+ performance (Godot 4.7.2, RTX 2080 SUPER, 30 steady-state frames, commit `d2eeae7`):**
+
+| Act (Render Script) | Output SHA-256 (prefix) | `gpu_avg` / `gpu_max` | §9.1 GPU Budget | Headroom | `cpu_avg` / `cpu_max` | Draw Calls (§9.1 Cap) | Prims |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Act II (`act=1`)** | `130b335b` (`serac-act-1.png`) | **`2.582`** / `2.760 ms` | `≤ 11.5 ms` | **`+8.92 ms` (`4.5×`)** | `0.171` / `0.238 ms` | `270` (`≤ 360`) | `67,700` |
+| **Act III (`act=2`)** | `5d6dd992` (`serac-act-2.png`) | **`2.458`** / `2.777 ms` | `≤ 13.0 ms` | **`+10.54 ms` (`5.3×`)** | `0.192` / `0.537 ms` | `265` (`≤ 380`) | `62,324` |
+| **Act V (`act=4`)** | `f72261ca` (`serac-act-4.png`) | **`2.762`** / `3.166 ms` | `≤ 13.2 ms` | **`+10.44 ms` (`4.8×`)** | `0.175` / `0.199 ms` | `247` (`≤ 390`) | `55,524` |
+
+> **Visual review (3/3 v3 stills inspected):** Act II shows clear river ice over pebbles with warm sky reflection, pillowy snowbanks, and vertical fluted aqua curtains; Act III shows diagonal sun-shafts cutting through deep indigo canyon shadows with dark granite peeking behind glowing cyan icicles; Act V shows glassy fjord sea-ice, diamond-dust snow glints, and a backlit calving plume. Zero rink markings on any act.
+>
+> **Gate recommendation — Option (b) re-baseline (not "passed against old caps"):** Static regex estimates were ~2× optimistic, so all 3 shaders exceed the original guessed ALU caps (`110/45/60`). However, real 1080p Vulkan Forward+ frame times are **`2.46–2.76 ms` GPU** (`4.5×–5.3×` under §9.1 budgets) and `247–270` draw calls (`≤ 360–390`), proving the *original ALU guesses* were wrong, not the shaders. Recommend re-baselining §7 caps to `220 / 130 / 145` (trig-free SPIR-V math ops, `0 Ext:Sin`) with status marked **"re-baselined on measured 1080p GPU frame time"** — awaiting owner sign-off to close the Phase 0 gate.
+>
+> **Deferred polish (after gate close):** taper hanging icicle `r_bot` `0.25 → 0.02` and pull dark rock cliffs slightly inward (`±14–16 m`) for stronger charcoal-vs-aqua framing; add a checked-in render harness script.
 
 ---
 
