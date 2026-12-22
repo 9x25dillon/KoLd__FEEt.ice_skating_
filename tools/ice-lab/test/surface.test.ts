@@ -35,6 +35,10 @@ import { parseReplay, verifyReplay, REPLAY_SOLVER } from "../sim/replay.ts";
 import { SETUPS, setupParams } from "../game/setups.ts";
 import { downhillParams } from "../game/serac.ts";
 import { makeRaceGhost, parseRaceGhost, RaceGhostRejected } from "../game/serac-ghost.ts";
+import { atan, atan2, cos, sin, tan } from "../sim/math.ts";
+
+/** Euclidean length from exact IEEE operations (Math.hypot is platform-approximated). */
+const hyp = (...v: number[]): number => Math.sqrt(v.reduce((acc, x) => acc + x * x, 0));
 
 const D = Math.PI / 180, DT = 1 / 120;
 const FIXTURE = readFileSync(new URL("./fixtures/replay-v1.json", import.meta.url), "utf8");
@@ -50,7 +54,7 @@ test("a level surface is no surface at all, to the bit, in every setup; the fixt
       const s = createState(p, 6, 0), ev: EdgeEvent[] = [];
       for (let k = 0; k < 900; k++) {
         const input: SkatingInput = {
-          ...NEUTRAL_INPUT, lean: 0.35 * Math.sin(k / 70), knee: 0.3 + 0.2 * Math.sin(k / 45),
+          ...NEUTRAL_INPUT, lean: 0.35 * sin(k / 70), knee: 0.3 + 0.2 * sin(k / 45),
           weight: k % 240 < 120 ? 1 : 0, push: k % 120 === 60, pushFoot: (k % 240 < 120 ? 1 : 0) as 0 | 1,
         };
         step(s, input, p, DT, ev, undefined, surface);
@@ -66,7 +70,7 @@ test("a level surface is no surface at all, to the bit, in every setup; the fixt
 function inPlaneAccel(p: Params, G: { x: number; y: number }, headingDeg: number) {
   const s = createState(p, 10, 0), surf = planeSurface(G.x, G.y);
   const h = headingDeg * D;
-  s.heading = { x: Math.cos(h), y: Math.sin(h) }; s.vel = { x: 10 * Math.cos(h), y: 10 * Math.sin(h) };
+  s.heading = { x: cos(h), y: sin(h) }; s.vel = { x: 10 * cos(h), y: 10 * sin(h) };
   for (const b of s.blade) b.tangent = { ...s.heading };
   const input = { ...NEUTRAL_INPUT, weight: 1 };
   for (let k = 0; k < 120; k++) step(s, input, p, DT, [], undefined, surf);   // the knee settles
@@ -79,13 +83,13 @@ test("no grip: the body accelerates at gravity's in-plane part, g sin θ straigh
   for (const [name, p0] of [["default (slip off)", DEFAULT_PARAMS], ["simulation (slip on)", setupParams("simulation")]] as const) {
     const p = { ...lossless(p0), biteC0: 0, biteC1: 0 };
     for (const tdeg of [3, 7.4, 10]) for (const az of [90, 45, 200]) {
-      const t = Math.tan(tdeg * D), G = { x: t * Math.cos(az * D), y: t * Math.sin(az * D) };
+      const t = tan(tdeg * D), G = { x: t * cos(az * D), y: t * sin(az * D) };
       const N = Math.sqrt(1 + G.x * G.x + G.y * G.y), want = { x: -9.81 * G.x / N, y: -9.81 * G.y / N };
       const { a, s } = inPlaneAccel(p, G, 0);
       assert.equal(s.fallReason, FALL.None, `${name} ${tdeg}° az ${az}: fell`);
-      const mag = Math.hypot(a.x, a.y), wmag = Math.hypot(want.x, want.y);
+      const mag = hyp(a.x, a.y), wmag = hyp(want.x, want.y);
       assert.ok(Math.abs(mag / wmag - 1) < 0.01, `${name} ${tdeg}° az ${az}: |a| ${mag} vs g sin θ ${wmag}`);
-      const ang = Math.acos((a.x * want.x + a.y * want.y) / (mag * wmag)) / D;
+      const ang = atan2(Math.abs(a.x * want.y - a.y * want.x), a.x * want.x + a.y * want.y) / D;
       assert.ok(ang < 0.5, `${name} ${tdeg}° az ${az}: ${ang}° off downhill`);
     }
   }
@@ -95,23 +99,23 @@ test("within grip: a flat blade holds a 3° traverse body-vertical; past its bit
   const p = lossless(DEFAULT_PARAMS), g = p.gravity;
   // Held: tan 3° = 0.052 is under the flat bite's 0.08.
   {
-    const b = 3 * D, s = createState(p, 10, b), surf = planeSurface(0, Math.tan(b));
+    const b = 3 * D, s = createState(p, 10, b), surf = planeSurface(0, tan(b));
     const input = { ...NEUTRAL_INPUT, lean: b / p.maxLean, weight: 1 };
     for (let k = 1; k <= 180; k++) {
       step(s, input, p, DT, [], undefined, surf);
       assert.ok(Math.abs(s.vel.y) < 1e-9, `tick ${k}: sideways speed ${s.vel.y}`);
       if (k <= 120) assert.ok(Math.abs(s.lean - b) < 0.3 * D, `tick ${k}: lean ${s.lean / D}° vs bank 3°`);
       // Once the knee has settled the hold is the whole pull, m g sin β.
-      if (k >= 90) assert.ok(Math.abs(s.latAccel / (g * Math.sin(b)) - 1) < 0.005, `tick ${k}: hold ${s.latAccel} vs g sin β`);
+      if (k >= 90) assert.ok(Math.abs(s.latAccel / (g * sin(b)) - 1) < 0.005, `tick ${k}: hold ${s.latAccel} vs g sin β`);
     }
   }
   // Slides: the bite at 7.4° and 10° (blade still flat on the first tick) is short of the pull.
   for (const bdeg of [7.4, 10]) {
-    const b = bdeg * D, s = createState(p, 10, b), surf = planeSurface(0, Math.tan(b));
+    const b = bdeg * D, s = createState(p, 10, b), surf = planeSurface(0, tan(b));
     step(s, { ...NEUTRAL_INPUT, lean: b / p.maxLean, weight: 1 }, p, DT, [], undefined, surf);
-    const bl = s.blade[1], gN = g * Math.cos(b), mBlade = bl.normalLoad / gN;
+    const bl = s.blade[1], gN = g * cos(b), mBlade = bl.normalLoad / gN;
     assert.ok(Math.abs(bl.tilt) < p.flatThreshold && bl.regime === REGIME.Glide, `${bdeg}°: blade not flat`);
-    const excess = (mBlade * g * Math.sin(b) - bl.biteCapacity) * DT / p.mass;
+    const excess = (mBlade * g * sin(b) - bl.biteCapacity) * DT / p.mass;
     assert.ok(excess > 0, `${bdeg}°: bite covers the pull`);
     assert.ok(Math.abs(-s.vel.y / excess - 1) < 0.01, `${bdeg}°: slid ${-s.vel.y} vs excess ${excess}`);
   }
@@ -120,13 +124,13 @@ test("within grip: a flat blade holds a 3° traverse body-vertical; past its bit
 /** v at which a carve on a banked turn balances with blade tilt = lean = L: R = ρ / sin L, tan L = F / N (D2b). */
 function balancedSpeed(R: number, L: number, b: number, g = 9.81): number {
   // F/m = v²/R - g sin β, N/m = g cos β + v² tan β / R  (intrinsic R; κn = tan β / R along the turn).
-  return Math.sqrt(g * R * (Math.sin(b) + Math.tan(L) * Math.cos(b)) / (1 - Math.tan(L) * Math.tan(b)));
+  return Math.sqrt(g * R * (sin(b) + tan(L) * cos(b)) / (1 - tan(L) * tan(b)));
 }
 
 test("a balanced carve on a banked turn matches the curved-bank analytic condition, as flat matches its own", () => {
   const L = 45 * D;
   for (const [name, p0] of [["default+race", DEFAULT_PARAMS], ["simulation+race", setupParams("simulation")]] as const) {
-    const p = lossless(downhillParams(p0)), R = p.rocker / Math.sin(L);
+    const p = lossless(downhillParams(p0)), R = p.rocker / sin(L);
     const carve = (bdeg: number) => {
       const b = bdeg * D, v = balancedSpeed(R, L, b);
       const s = createState(p, v, L), surf = bdeg ? bankedTurnSurface({ x: 0, y: R }, b) : undefined;
@@ -135,7 +139,7 @@ test("a balanced carve on a banked turn matches the curved-bank analytic conditi
       for (let k = 0; k < 600; k++) {
         step(s, input, p, DT, [], undefined, surf);
         assert.notEqual(s.blade[1].regime, REGIME.Skid, `${name} ${bdeg}°: skidded at tick ${k}`);
-        if (k >= 360) { sum += Math.hypot(s.pos.x, s.pos.y - R); n++; }
+        if (k >= 360) { sum += hyp(s.pos.x, s.pos.y - R); n++; }
       }
       assert.equal(s.fallReason, FALL.None, `${name} ${bdeg}°: fell`);
       return { r: sum / n, lean: s.lean, tilt: s.blade[1].tilt };
@@ -168,9 +172,9 @@ test("near the grip limit the bank's help is what holds the carve: the same turn
   const L = 45 * D, b = 10 * D;
   // The bite is 6% over what the blade needs on the bank (F/N = tan L) and well
   // short of the whole turn, which flat ice asks of it.
-  const c1 = (1.06 * Math.tan(L) - DEFAULT_PARAMS.biteC0) / Math.sin(L);
+  const c1 = (1.06 * tan(L) - DEFAULT_PARAMS.biteC0) / sin(L);
   for (const [name, p0] of [["default+race", DEFAULT_PARAMS], ["simulation+race", setupParams("simulation")]] as const) {
-    const p = { ...lossless(downhillParams(p0)), biteC1: c1 }, R = p.rocker / Math.sin(L);
+    const p = { ...lossless(downhillParams(p0)), biteC1: c1 }, R = p.rocker / sin(L);
     const v = balancedSpeed(R, L, b);
     const go = (surf?: Surface) => {
       const s = createState(p, v, L);
@@ -178,7 +182,7 @@ test("near the grip limit the bank's help is what holds the carve: the same turn
       for (let k = 0; k < 600; k++) {
         step(s, { ...NEUTRAL_INPUT, lean: L / p.maxLean, weight: 1 }, p, DT, [], undefined, surf);
         if (s.blade[1].regime === REGIME.Skid) skid++;
-        if (k >= 360) { sum += Math.hypot(s.pos.x, s.pos.y - R); n++; }
+        if (k >= 360) { sum += hyp(s.pos.x, s.pos.y - R); n++; }
       }
       return { skid, r: sum / n, fell: s.fallReason !== FALL.None };
     };
@@ -200,14 +204,14 @@ test("near the grip limit the bank's help is what holds the carve: the same turn
 
 /** Steady carve round a banked turn of horizontal curvature κ at speed v, lean held at `lean`: averages over 3–5 s. */
 function bankedCarve(p: Params, bdeg: number, v: number, kappa: number, lean: number) {
-  const b = bdeg * D, R = 1 / (kappa * Math.cos(b));
+  const b = bdeg * D, R = 1 / (kappa * cos(b));
   const s = createState(p, v, lean), surf = bankedTurnSurface({ x: 0, y: R }, b);
   let r = 0, n = 0, Nm = 0, lat = 0, need = 0, skid = 0;
   for (let k = 0; k < 600; k++) {
     step(s, { ...NEUTRAL_INPUT, lean: lean / p.maxLean, weight: 1 }, p, DT, [], undefined, surf);
     if (s.blade[1].regime === REGIME.Skid) skid++;
     if (k >= 360) {
-      r += Math.hypot(s.pos.x, s.pos.y - R); Nm += (s.blade[0].normalLoad + s.blade[1].normalLoad) / p.mass;
+      r += hyp(s.pos.x, s.pos.y - R); Nm += (s.blade[0].normalLoad + s.blade[1].normalLoad) / p.mass;
       lat += s.latAccel; need += (s.bodyCarveNeed ?? NaN) / p.mass; n++;
     }
   }
@@ -217,13 +221,13 @@ function bankedCarve(p: Params, bdeg: number, v: number, kappa: number, lean: nu
 test("the owner's banked turn, 18 m/s at r 30 m: normal load g cos β + v²κ sin β, lateral v²κ cos β - g sin β; off-camber too", () => {
   const g = 9.81, v = 18, k = 1 / 30;
   // The owner's worked numbers (2026-12-21) at 7.4°: N/m ≈ 11.12, lateral ≈ 9.44.
-  const N74 = g * Math.cos(7.4 * D) + v * v * k * Math.sin(7.4 * D), F74 = v * v * k * Math.cos(7.4 * D) - g * Math.sin(7.4 * D);
+  const N74 = g * cos(7.4 * D) + v * v * k * sin(7.4 * D), F74 = v * v * k * cos(7.4 * D) - g * sin(7.4 * D);
   assert.ok(Math.abs(N74 - 11.12) < 0.01 && Math.abs(F74 - 9.44) < 0.01, `worked numbers ${N74} ${F74}`);
   for (const [name, p0, rTol] of [["default+race", DEFAULT_PARAMS, 0.01], ["simulation+race", setupParams("simulation"), 0.025]] as const) {
     const p = lossless(downhillParams(p0));
     for (const bdeg of [7.4, 10, -7.4]) {
-      const b = bdeg * D, N = g * Math.cos(b) + v * v * k * Math.sin(b), F = v * v * k * Math.cos(b) - g * Math.sin(b);
-      const c = bankedCarve(p, bdeg, v, k, Math.atan(F / N));
+      const b = bdeg * D, N = g * cos(b) + v * v * k * sin(b), F = v * v * k * cos(b) - g * sin(b);
+      const c = bankedCarve(p, bdeg, v, k, atan(F / N));
       const tag = `${name} ${bdeg}°`;
       assert.equal(c.fell, FALL.None, `${tag}: fell`);
       assert.ok(Math.abs(c.Nm / N - 1) < 0.005, `${tag}: N/m ${c.Nm} vs ${N}`);
@@ -238,13 +242,13 @@ test("no lateral grip needed where v²κ = g tan β: the turn is followed with t
   for (const [name, p0] of [["default+race", DEFAULT_PARAMS], ["simulation+race", setupParams("simulation")]] as const) {
     const p = lossless(downhillParams(p0));
     for (const bdeg of [7.4, 10]) {
-      const b = bdeg * D, k = g * Math.tan(b) / (v * v), c = bankedCarve(p, bdeg, v, k, 0);
+      const b = bdeg * D, k = g * tan(b) / (v * v), c = bankedCarve(p, bdeg, v, k, 0);
       const tag = `${name} ${bdeg}°`;
       assert.equal(c.fell, FALL.None, `${tag}: fell`);
       assert.ok(Math.abs(c.r / c.R - 1) < 0.001, `${tag}: R ${c.r} vs ${c.R}`);
       assert.ok(Math.abs(c.lat) < 0.01, `${tag}: sideways ${c.lat}`);
       assert.ok(Math.abs(c.lean) < 0.1 * D, `${tag}: lean ${c.lean / D}°`);
-      assert.ok(Math.abs(c.Nm / (g * Math.cos(b) + v * v * k * Math.sin(b)) - 1) < 0.001, `${tag}: N/m ${c.Nm}`);
+      assert.ok(Math.abs(c.Nm / (g * cos(b) + v * v * k * sin(b)) - 1) < 0.001, `${tag}: N/m ${c.Nm}`);
     }
   }
 });
@@ -316,16 +320,16 @@ test("curvature is stated, never defaulted: step refuses a surface without it; v
 test("in the air the whole of world g acts and the ice's curvature does not: g cos β on the normal, g sin β in the plane", () => {
   const p = { ...lossless(setupParams("simulation")), cdA: 0 }, g = p.gravity;
   for (const bdeg of [7.4, 10]) {
-    const b = bdeg * D, R = 30 / Math.cos(b), surf = bankedTurnSurface({ x: 0, y: R }, b);
+    const b = bdeg * D, R = 30 / cos(b), surf = bankedTurnSurface({ x: 0, y: R }, b);
     const s = createState(p, 18, 0);
     s.jump = { ...s.jump, phase: JUMP_PHASE.Air, z: 1, vz: 0 };
     const v0 = { ...s.vel }, vz0 = s.jump.vz, ticks = 12;
     for (let k = 0; k < ticks; k++) step(s, NEUTRAL_INPUT, p, DT, [], undefined, surf);
     assert.equal(s.jump.phase, JUMP_PHASE.Air, `${bdeg}°: landed`);
     const T = ticks * DT, az = (s.jump.vz - vz0) / T, a = { x: (s.vel.x - v0.x) / T, y: (s.vel.y - v0.y) / T };
-    assert.ok(Math.abs(az / (-g * Math.cos(b)) - 1) < 1e-9, `${bdeg}°: normal ${az} vs -g cos β`);
-    assert.ok(Math.abs(Math.hypot(a.x, a.y) / (g * Math.sin(b)) - 1) < 0.01, `${bdeg}°: in-plane ${Math.hypot(a.x, a.y)} vs g sin β`);
-    assert.ok(Math.abs(Math.hypot(az, Math.hypot(a.x, a.y)) / g - 1) < 0.002, `${bdeg}°: |g| in flight`);
+    assert.ok(Math.abs(az / (-g * cos(b)) - 1) < 1e-9, `${bdeg}°: normal ${az} vs -g cos β`);
+    assert.ok(Math.abs(hyp(a.x, a.y) / (g * sin(b)) - 1) < 0.01, `${bdeg}°: in-plane ${hyp(a.x, a.y)} vs g sin β`);
+    assert.ok(Math.abs(hyp(az, hyp(a.x, a.y)) / g - 1) < 0.002, `${bdeg}°: |g| in flight`);
   }
 });
 
@@ -336,9 +340,9 @@ test("the body-level carve check weighs the carve net of the bank's help", () =>
   assert.ok(Math.abs(bodyCarveDemand(60, 0.5, 18, -1.5) - 60 * 10.5) < 1e-9);
   // And in the solver, on the owner's turn (slip on): the check's demand is the lateral share, not the whole turn.
   const g = 9.81, v = 18, k = 1 / 30, b = 7.4 * D, p = lossless(downhillParams(setupParams("simulation")));
-  const N = g * Math.cos(b) + v * v * k * Math.sin(b), F = v * v * k * Math.cos(b) - g * Math.sin(b);
-  const c = bankedCarve(p, 7.4, v, k, Math.atan(F / N));
-  assert.ok(Math.abs(c.need / F - 1) < 0.01, `body demand ${c.need} m/s² vs lateral share ${F} (whole turn ${v * v * k * Math.cos(b)})`);
+  const N = g * cos(b) + v * v * k * sin(b), F = v * v * k * cos(b) - g * sin(b);
+  const c = bankedCarve(p, 7.4, v, k, atan(F / N));
+  assert.ok(Math.abs(c.need / F - 1) < 0.01, `body demand ${c.need} m/s² vs lateral share ${F} (whole turn ${v * v * k * cos(b)})`);
 });
 
 test("a pivot (a three-turn's cusp) still feels the slope along its travel: g sin θ dt a tick, down and up", () => {
@@ -346,13 +350,13 @@ test("a pivot (a three-turn's cusp) still feels the slope along its travel: g si
     const p = setupParams(setup), s = createState(p, 5, -0.15), lean = -0.15 / p.maxLean;
     for (let k = 0; k < 64; k++) step(s, { ...NEUTRAL_INPUT, lean, weight: 1, turn: k >= 60 }, p, DT, []);
     assert.equal(s.move, MOVE.Turn, `${setup}: not pivoting`);
-    const snap = JSON.stringify(s), sp = Math.hypot(s.vel.x, s.vel.y), dir = { x: s.vel.x / sp, y: s.vel.y / sp };
-    const th = 5 * D, want = p.gravity * Math.sin(th) * DT, input = { ...NEUTRAL_INPUT, lean, weight: 1 };
+    const snap = JSON.stringify(s), sp = hyp(s.vel.x, s.vel.y), dir = { x: s.vel.x / sp, y: s.vel.y / sp };
+    const th = 5 * D, want = p.gravity * sin(th) * DT, input = { ...NEUTRAL_INPUT, lean, weight: 1 };
     const after = (sign: number) => {
       const t = JSON.parse(snap);
-      step(t, input, p, DT, [], undefined, sign === 0 ? undefined : planeSurface(sign * Math.tan(th) * dir.x, sign * Math.tan(th) * dir.y));
+      step(t, input, p, DT, [], undefined, sign === 0 ? undefined : planeSurface(sign * tan(th) * dir.x, sign * tan(th) * dir.y));
       assert.equal(t.move, MOVE.Turn, `${setup}: left the pivot`);
-      return Math.hypot(t.vel.x, t.vel.y);
+      return hyp(t.vel.x, t.vel.y);
     };
     const flat = after(0);
     assert.ok(Math.abs((after(-1) - flat) / want - 1) < 0.02, `${setup}: downhill gain vs g sin θ dt`);

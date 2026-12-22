@@ -14,6 +14,10 @@ import { NEUTRAL_INPUT } from "../sim/types.ts";
 import type { EdgeEvent, SkaterState, SkatingInput } from "../sim/types.ts";
 import { FigureEight, CENTRES, RADIUS, START_SPEED } from "../app/figure8.ts";
 import { EdgeCourse, GATES, GATE_SPACING, WEAVE, START_SPEED as EDGE_SPEED } from "../app/edges.ts";
+import { atan, atan2, cos, sin } from "../sim/math.ts";
+
+/** Euclidean length from exact IEEE operations (Math.hypot is platform-approximated). */
+const hyp = (...v: number[]): number => Math.sqrt(v.reduce((acc, x) => acc + x * x, 0));
 
 export function figureBot(p: Params = PRESETS.responsive,
   each?: (input: SkatingInput, s: SkaterState, events: EdgeEvent[]) => void): { s: SkaterState; run: FigureEight } {
@@ -24,13 +28,13 @@ export function figureBot(p: Params = PRESETS.responsive,
   for (let t = 0; t < 60 * 120 && run.state === "running"; t++) {
     const k = run.lobe;
     if (k !== lobe) { lobe = k; since = 0; }
-    const c = CENTRES[k], dx = s.pos.x - c.x, dy = s.pos.y - c.y, dist = Math.hypot(dx, dy);
-    const v = Math.hypot(s.vel.x, s.vel.y) || 1e-6, dir = k === 0 ? -1 : 1;
+    const c = CENTRES[k], dx = s.pos.x - c.x, dy = s.pos.y - c.y, dist = hyp(dx, dy);
+    const v = hyp(s.vel.x, s.vel.y) || 1e-6, dir = k === 0 ? -1 : 1;
     const tx = (dir < 0 ? dy : -dy) / dist, ty = (dir < 0 ? -dx : dx) / dist;
     const vx = s.vel.x / v, vy = s.vel.y / v;
-    const out = Math.atan2(vx * dx / dist + vy * dy / dist, vx * tx + vy * ty);
-    const most = Math.atan(v * v / (9.81 * Math.max(RADIUS * 0.55, 1)));
-    const phi = Math.max(0, Math.min(most, Math.atan(v * v / (9.81 * RADIUS)) + 0.04 * (dist - RADIUS) + 0.4 * out));
+    const out = atan2(vx * dx / dist + vy * dy / dist, vx * tx + vy * ty);
+    const most = atan(v * v / (9.81 * Math.max(RADIUS * 0.55, 1)));
+    const phi = Math.max(0, Math.min(most, atan(v * v / (9.81 * RADIUS)) + 0.04 * (dist - RADIUS) + 0.4 * out));
     const pushing = k === 1 && since < 40;
     const input = { ...NEUTRAL_INPUT, weight: pushing ? 0.5 : k === 0 ? 1 : 0, knee: 0.45,
       lean: (k === 0 ? -1 : 1) * phi / p.maxLean, push: k === 1 && since === 0 };
@@ -61,12 +65,13 @@ export function edgeBot(p: Params = PRESETS.responsive,
   let gate = 0, since = 999;
   for (let t = 0; t < 60 * 120 && run.state === "running"; t++) {
     if (run.next !== gate) { gate = run.next; since = 0; }
-    const v = Math.hypot(s.vel.x, s.vel.y) || 1e-6, x = s.pos.x, y = s.pos.y, xa = x + v * ahead;
-    const curve = -A * k * k * Math.sin(k * xa) / Math.pow(1 + (A * k * Math.cos(k * xa)) ** 2, 1.5);
-    const heading = Math.atan2(s.vel.y, s.vel.x) - Math.atan(A * k * Math.cos(k * x));
-    const most = Math.atan(v * v / (9.81 * 3));
+    const v = hyp(s.vel.x, s.vel.y) || 1e-6, x = s.pos.x, y = s.pos.y, xa = x + v * ahead;
+    const slope = A * k * cos(k * xa), q = 1 + slope * slope;
+    const curve = -A * k * k * sin(k * xa) / (q * Math.sqrt(q));
+    const heading = atan2(s.vel.y, s.vel.x) - atan(A * k * cos(k * x));
+    const most = atan(v * v / (9.81 * 3));
     const phi = Math.max(-most, Math.min(most,
-      Math.atan(v * v * curve / 9.81) - ke * (y - A * Math.sin(k * x)) - kh * heading));
+      atan(v * v * curve / 9.81) - ke * (y - A * sin(k * x)) - kh * heading));
     const edge = GATES[Math.min(gate, GATES.length - 1)].edge;
     const pushing = since < 40 && v < 4.8;
     const input = { ...NEUTRAL_INPUT, knee: 0.45, weight: pushing ? 0.5 : edge[0] === "R" ? 1 : 0,

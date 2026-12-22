@@ -13,6 +13,7 @@ import { createState, step } from "../sim/solver.ts";
 import { NEUTRAL_INPUT } from "../sim/types.ts";
 import type { EdgeEvent, SkaterState, SkatingInput } from "../sim/types.ts";
 import { SessionMeter } from "../sim/session.ts";
+import { sin } from "../sim/math.ts";
 
 const p = PRESETS.responsive;
 
@@ -32,7 +33,7 @@ function play(ticks: number, at: (i: number, s: SkaterState) => SkatingInput) {
 test("a calm session reports what it did", () => {
   const { summary, state } = play(1200, (i) => ({
     ...NEUTRAL_INPUT, weight: 1, knee: 0.45,
-    lean: 0.25 * Math.sin(i * 0.01), push: i % 90 === 0,
+    lean: 0.25 * sin(i * 0.01), push: i % 90 === 0,
   }));
   assert.ok(!state.fallen, "this sequence should stay up");
   assert.ok(Math.abs(summary.freePlaySeconds - 10) < 0.01, `${summary.freePlaySeconds}`);
@@ -51,7 +52,7 @@ test("the metrics describe skating, not lying on the ice", () => {
   // strokes stop at the fall to keep the body on the ice long enough to matter.
   const { summary, state } = play(2400, (i, s) => ({
     ...NEUTRAL_INPUT, weight: 1, knee: 0.45,
-    lean: 0.45 * Math.sin(i * 0.006), push: !s.fallen && i % 90 === 0,
+    lean: 0.45 * sin(i * 0.006), push: !s.fallen && i % 90 === 0,
   }));
   assert.ok(state.fallen, "this one is supposed to go down");
   assert.ok(summary.downSeconds > 5, `and stay down: ${summary.downSeconds.toFixed(1)} s`);
@@ -73,7 +74,7 @@ test("standing up is the retry, ends the down time, and is not a stroke", () => 
     const getUp = down && i === fellAt + 240;
     return {
       ...NEUTRAL_INPUT, weight: 1, knee: 0.45,
-      lean: down ? 0 : 0.45 * Math.sin(i * 0.006),
+      lean: down ? 0 : 0.45 * sin(i * 0.006),
       push: getUp || (!down && i < fellAt && i % 90 === 0) || (!down && fellAt < 0 && i % 90 === 0),
     };
   });

@@ -13,6 +13,7 @@ import type { Params } from "../sim/params.ts";
 import { createState, step } from "../sim/solver.ts";
 import { NEUTRAL_INPUT, FALL } from "../sim/types.ts";
 import { equilibriumLean } from "../sim/blade.ts";
+import { sin, tan } from "../sim/math.ts";
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 
@@ -99,8 +100,8 @@ test("MEASURED: speed buys depth, and it buys it as v squared", () => {
   // Measured: 16 / 27 / 46 degrees at 3 / 4 / 6 m/s.
   assert.ok(slow < mid && mid < fast, `${slow} / ${mid} / ${fast} deg at 3 / 4 / 6 m/s`);
 
-  const r1 = Math.tan(deg(mid)) / Math.tan(deg(slow));
-  const r2 = Math.tan(deg(fast)) / Math.tan(deg(mid));
+  const r1 = tan(deg(mid)) / tan(deg(slow));
+  const r2 = tan(deg(fast)) / tan(deg(mid));
   // 3 -> 4 m/s: measured 1.777 against (4/3)^2 = 1.778. That is the model
   // agreeing with its own algebra, not a tuned number.
   assert.ok(Math.abs(r1 - 16 / 9) < 0.15,
@@ -164,7 +165,7 @@ test("equilibrium lean is the arctangent it claims to be", () => {
  */
 const sequence = (i: number) => ({
   ...NEUTRAL_INPUT,
-  lean: 0.30 * Math.sin(i * 0.017), knee: 0.45, weight: 0.5,
+  lean: 0.30 * sin(i * 0.017), knee: 0.45, weight: 0.5,
   pitch: 0, push: i % 90 === 0, brake: false,
 });
 
