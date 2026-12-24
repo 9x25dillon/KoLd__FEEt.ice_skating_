@@ -706,11 +706,21 @@ func update_jumbotron(frame: Dictionary, dt: float) -> void:
 	for sign in board_signs:
 		sign.text = headline
 
+# scripts/graphics_quality.gd: the ice mirror is a second render of the scene, so its size matters most on a small GPU.
+var mirror_width := 1280
+var mirror_msaa := Viewport.MSAA_2X
+
+func set_mirror_quality(width: int, msaa: Viewport.MSAA) -> void:
+	mirror_width = width
+	mirror_msaa = msaa
+	if mirror_view != null:
+		mirror_view.msaa_3d = msaa
+
 func add_mirror() -> void:
 	mirror_view = SubViewport.new()
 	mirror_view.size = Vector2i(1280,720)
 	mirror_view.transparent_bg = true
-	mirror_view.msaa_3d = Viewport.MSAA_2X
+	mirror_view.msaa_3d = mirror_msaa
 	mirror_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_view.world_3d = get_world_3d()
 	add_child(mirror_view)
@@ -739,7 +749,7 @@ func update_mirror(camera: Camera3D) -> void:
 	mirror_camera.near = camera.near
 	mirror_camera.far = camera.far
 	var window := camera.get_viewport().get_visible_rect().size
-	mirror_view.size = Vector2i(1280,maxi(1,int(1280.0*window.y/window.x)))
+	mirror_view.size = Vector2i(mirror_width,maxi(1,int(float(mirror_width)*window.y/window.x)))
 
 func add_traces(frames: Array) -> void:
 	for pair in frames:
