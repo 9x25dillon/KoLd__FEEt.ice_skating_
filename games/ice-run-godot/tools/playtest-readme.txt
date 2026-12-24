@@ -12,7 +12,7 @@ START
      If you got the file from the person who asked you to test, choose
      More info, then Run anyway.
 [end]
-  3. The first launch can sit on the title screen while it prepares your graphics card.
+  3. The first launch can sit on the title screen while it prepares your graphics card, up to a minute on some computers.
      Nothing else needs installing, and the game never uses the internet.
 
 YOU NEED

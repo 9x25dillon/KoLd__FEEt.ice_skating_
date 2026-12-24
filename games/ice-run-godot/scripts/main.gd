@@ -1411,6 +1411,11 @@ func show_page(page: String) -> void:
 ## scripts/playtest.gd: the questions, then one file the player can send. Written by the bridge, sent by nobody.
 func show_feedback_page() -> void:
 	clear_menu("Playtest feedback","Answer what you like, then save. It makes one file on this computer; nothing is sent until you send it.",true)
+	if not playtest_saved.is_empty():
+		menu.add_child(paragraph("Saved. Please send this file to the person who asked you to play:\n"+playtest_saved,14))
+		menu.add_child(keyed(button("Show me the file",func():
+			if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN: toggle_fullscreen()
+			OS.shell_show_in_file_manager(playtest_saved)),"feedback-show"))
 	for q in Playtest.CHOICES:
 		menu.add_child(paragraph(str(q.title),15))
 		var at := int(playtest.answers.get(q.id+"At",0))
@@ -1434,11 +1439,6 @@ func show_feedback_page() -> void:
 			on_error("The skating engine isn't running, so feedback can't be saved here.")
 			return
 		link.send("playtestReport",{"report":playtest.report({"setup":skating_setup,"assistance":assistance,"easy":easy_mode,"tier":tier_choice,"steady":steady_choice,"graphics":quality.choice,"graphicsLevel":quality.level,"controller":Input.get_joy_name(primary_joypad()) if primary_joypad() >= 0 else "keyboard"})}),true),"feedback-save"))
-	if not playtest_saved.is_empty():
-		menu.add_child(paragraph("Saved. Please send this file to the person who asked you to play:\n"+playtest_saved,14))
-		menu.add_child(keyed(button("Show me the file",func():
-			if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN: toggle_fullscreen()
-			OS.shell_show_in_file_manager(playtest_saved)),"feedback-show"))
 	menu.add_child(button("← Back",func():show_page("home")))
 
 func begin_result_reveal() -> void:
@@ -2288,6 +2288,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 		if overlay.visible and current_page == "feedback":
 			focus_key = "feedback-show"
 			show_page("feedback")
+			menu_scroll.set_deferred("scroll_vertical",0)
 		return
 	if op == "export" or op == "metrics":
 		notice.text = "Saved: "+str(data.path)
@@ -2384,12 +2385,16 @@ func on_engine(op: String, data: Dictionary) -> void:
 		playing = true
 		overlay.hide()
 		if top_buttons: top_buttons.show()
-		if hud_brand: hud_brand.show()
+		# The LIVE badge (scripts/broadcast.gd) carries the name in play and sits in the same corner.
+		if hud_brand: hud_brand.hide()
 		if hud_edition: hud_edition.show()
 		get_viewport().gui_release_focus()
 		broadcast.show()
 		if not music_waiting:
-			broadcast.announce("TAKE THE ICE", "Northlight Arena  /  "+active_mode.capitalize())
+			var venue_name := "Northlight Arena"
+			for v in catalog.get("venues",[]):
+				if str(v.id) == str(frame.get("venue","")): venue_name = str(v.name)
+			broadcast.announce("TAKE THE ICE", venue_name+"  /  "+active_mode.capitalize())
 		if not boot_test and not screenshot_test and DisplayServer.get_name() != "headless":
 			director.start_intro(skater.position,follow_direction)
 		notice.text = ""
@@ -2694,7 +2699,7 @@ func resume_game() -> void:
 	paused_by_disconnect = false
 	overlay.hide()
 	if top_buttons: top_buttons.show()
-	if hud_brand: hud_brand.show()
+	if hud_brand: hud_brand.hide()
 	if hud_edition: hud_edition.show()
 	get_viewport().gui_release_focus()
 	playing = true

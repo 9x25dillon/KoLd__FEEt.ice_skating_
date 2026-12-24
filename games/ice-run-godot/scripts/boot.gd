@@ -48,7 +48,7 @@ func _ready() -> void:
 	var status := Label.new()
 	# ASCII only: the UI font fallback is set up later by main.gd, and a missing glyph here
 	# would send Godot on a system font scan before the first frame.
-	status.text = ("Preparing the ice for this graphics card.\nThe first launch takes about ten seconds; after that it starts in a few."
+	status.text = ("Preparing the ice for this graphics card.\nThe first launch can take up to a minute. After that it starts in a few seconds."
 		if first_launch else "Loading the rink...")
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.add_theme_font_size_override("font_size", 20)
