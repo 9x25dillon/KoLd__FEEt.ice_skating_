@@ -18,7 +18,7 @@ import {loadSegmentRules} from '../runtime/sim/pcs.js';
 import {newSchemeState} from '../runtime/app/schemes.js';
 import {SETUPS,isSetup,setupParams,setupInput} from '../runtime/game/setups.js';
 import {gameInput,GAME_PARAMS} from '../runtime/game/controls.js';
-import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel} from '../runtime/game/full-controls.js';
+import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel,boostHeld} from '../runtime/game/full-controls.js';
 import {BeginnerCoach,BEGINNER_PARAMS} from '../runtime/game/beginner.js';
 import {CareerState,Choreography,CAREER_EVENTS,ELEMENTS,MEDALS,EVENT_FLOORS,LESSON_XP,PLAN_EXTRA,SEASONS,seasonOf,seasonEnds,eventCompetition,promotionAt} from '../runtime/game/career.js';
 import {loadCompetitionFormats} from '../runtime/game/competition.js';
@@ -49,8 +49,9 @@ import {IceRun,LIGHTS} from '../runtime/game/run.js';
 import {RookieCourse,ROOKIE_GATES} from '../runtime/game/rookie.js';
 import {CircuitCourse,CIRCUIT_NODES} from '../runtime/game/circuit.js';
 import {AuroraCourse,AURORA_GATES,AURORA_REFERENCE_LIBRARY} from '../runtime/game/aurora.js';
-import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
+import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,DEFAULT_TIER,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
 import {easyParams,EASY_STEADY,EASY_ASSISTANCE} from '../runtime/game/easy.js';
+import {Boost,NO_HELP,boostHelp} from '../runtime/game/boost.js';
 import {parseRouter,loadHistory,pushHistory} from '../runtime/app/router.js';
 import {tierOffer,tierName,loadPlayed,savePlayed} from '../runtime/game/tieroffer.js';
 import {CarveFeelDrill,CARVE_DRILL_TITLE,carveDrillResult} from '../runtime/game/carvefeel-drill.js';
@@ -99,7 +100,7 @@ function keyValueStore(json){
  return {getItem:k=>m.get(k)??null,setItem:(k,v)=>void m.set(k,String(v)),serialize:()=>JSON.stringify(Object.fromEntries(m))};
 }
 const PILOT_PROFILE=defaultControllerProfile();
-export const emptyControls=()=>({lx:0,ly:0,rx:0,ry:0,lean:0,pitch:0,kx:0,ky:0,kPrimaryX:0,kAltX:0,knee:.35,weight:.5,carriage:0,windup:0,push:false,brake:false,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,reset:false,pause:false,cyclePreset:false,cycleScheme:false,cycleJump:false,cycleView:false,zoom:0,dpadStep:0,tilt:0,toggleGame:false,cycleGhost:false,pickJump:-1,cycleProfile:false,cycleMoves:false,cycleRink:false});
+export const emptyControls=()=>({lx:0,ly:0,rx:0,ry:0,lean:0,pitch:0,kx:0,ky:0,kPrimaryX:0,kAltX:0,knee:.35,weight:.5,carriage:0,windup:0,boost:false,push:false,brake:false,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,reset:false,pause:false,cyclePreset:false,cycleScheme:false,cycleJump:false,cycleView:false,zoom:0,dpadStep:0,tilt:0,toggleGame:false,cycleGhost:false,pickJump:-1,cycleProfile:false,cycleMoves:false,cycleRink:false});
 export class IceEngine {
  constructor(save=null,wardrobe=null,studio=null,board=null,router=null) {
   // The figure eights the router has read, the answers to its offers, and seconds skated (D4's first hour).
@@ -195,6 +196,8 @@ export class IceEngine {
    this.auroraReference=Number.isInteger(options.auroraReference)&&options.auroraReference>=0&&options.auroraReference<AURORA_REFERENCE_LIBRARY.length?options.auroraReference:-1;
   }
   const auroraRef=this.auroraReference>=0?AURORA_REFERENCE_LIBRARY[this.auroraReference]??null:null;
+  // game/boost.ts: the breath she boosts on, and how much of it helps in this run. The computer's showcase never boosts.
+  this.boost=new Boost();this.boost.help=mode==='showcase'?NO_HELP:boostHelp({easy:this.runEasy,beginner:this.beginner,tier:this.tier??DEFAULT_TIER,minimal:steadyDefault(this.setup)==='off'});
   this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();this.circuit=mode==='circuit'?new CircuitCourse():null;this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;
   // game/floating.ts: the beacon drill on a sheet that tilts and turns (sim rinkTilt). The client keeps the best time.
   // game/carvefeel.ts: the 30 s figure eight, whose clean tracings the router reads (app/router.ts).
@@ -511,12 +514,15 @@ export class IceEngine {
     }
     if(this.player.done||this.pairMismatch){this.finished=true;this.result={title:this.player.divergence||this.pairMismatch?'Replay mismatch':'Replay verified',detail:`${this.player.index} ticks${this.pairs?' · both partners':''}`,replay:true};}
     // The replay's states dance as the run's did: the same choreographer on the same states.
+    this.boost.follow(this.state,this.params,this.replayBase);
     this.comboLinked=this.combo.sample(this.state);this.dance();
    } else {
     const s=this.state;
     const canPush=!s.fallen&&s.move===MOVE.None&&s.jump.phase===JUMP_PHASE.None&&!c.brake&&!c.spin&&!c.turn&&!c.twizzle&&!c.inaBauer&&!low;
     // No cruise in a lesson: a step asks for the player's own pushes and glides.
-    const repeat=canPush&&s.tick%90===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5));
+    // The boost (game/boost.ts) spends her breath; in pairs she skates at her partner's pace, without it.
+    this.boost.press(!this.pilot&&!this.pairs&&(c.boost||(this.scheme===3&&boostHeld(c.hardware,this.controllerProfile,this.setup))),s);
+    const repeat=canPush&&((s.tick%90===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5)))||this.boost.pushes(s));
     const live={...c,push:(i===0&&c.push)||repeat,autoPush:repeat,toe:i===0&&c.toe};
     // game/pilot.ts: in a showcase the computer's pad replaces the player's, through Simulation's own mapping, unaided.
     const pad=this.pilot?{...emptyControls(),hardware:this.pilot.pad(s,this.routine?.current,SIM_DT)}:null;
@@ -527,9 +533,11 @@ export class IceEngine {
       :gameInput(live,s,this.scheme,this.steering,low,this.params,this.controllerProfile);
     const coached=!pad&&this.beginner?this.coach.apply(mapped.input,s,this.params,this.scheme!==3&&i===0&&c.cycleJump,SIM_DT):mapped.input;
     // The steadying hand (game/steady.ts) on what the player asked; the recorder keeps what it handed on.
-    const input=pad?coached:this.hand.apply(coached,s,this.params);
+    const eased=this.boost.params(this.params),input=pad?coached:this.boost.shape(this.hand.apply(coached,s,eased),s,eased);
     this.low=mapped.cantilever;
-    this.tick(this.rusty?this.rusty.apply(input,s):input,(c.pairHold?1:0)|(c.pairLift?2:0));
+    const skated=this.boost.params(this.params);
+    this.tick(this.rusty?this.rusty.apply(input,s):input,(c.pairHold?1:0)|(c.pairLift?2:0),skated);
+    this.boost.after(this.state,skated);
    }
    this.elapsed+=SIM_DT;
    if(this.practiceWatch&&!this.player)this.practiceWatch.observe(this.state);
@@ -540,13 +548,13 @@ export class IceEngine {
   return this.snapshot();
  }
  /** Same solver and recording order as Ice Run; renderer never writes physics. */
- tick(input,pairActions=0) {
+ tick(input,pairActions=0,params=this.params) {
   const events=[];
-  step(this.state,input,this.params,SIM_DT,events,this.ice);
-  if(!this.unrecorded)this.recorder.capture(input,this.params,this.state,events,['A','B','C','D'][this.scheme]);
+  step(this.state,input,params,SIM_DT,events,this.ice);
+  if(!this.unrecorded)this.recorder.capture(input,params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
-  resolveRinkCollision(this.state,events,this.params,this.stones);this.events.push(...events);
+  resolveRinkCollision(this.state,events,params,this.stones);this.events.push(...events);
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
@@ -694,7 +702,7 @@ export class IceEngine {
  /** game/choreo.ts on the state this tick left: presentation only, so a replay of the same states dances the same. */
  dance(){
   const t=tracks[this.runTrack??this.track];
-  this.choreo.sample(this.state,{time:this.elapsed,beat:t?{bpm:t.bpm,offset:t.offset}:null,combo:this.comboLinked??'',expression:this.armStyle??1,finished:this.finished,bows:this.mode==='career'||this.mode==='composer',fallError:this.params.fallError});
+  this.choreo.sample(this.state,{time:this.elapsed,beat:t?{bpm:t.bpm,offset:t.offset}:null,combo:this.comboLinked??'',expression:this.armStyle??1,finished:this.finished,bows:this.mode==='career'||this.mode==='composer',fallError:this.params.fallError,boost:this.boost.level});
   this.comboLinked='';
  }
  finishLesson(){
@@ -717,7 +725,7 @@ export class IceEngine {
  placeForLesson(entry){
   this.state=entryState(this.params,entry,this.state.tick);this.steering=newSchemeState();
   this.ice=new IceGrid(this.params.rinkHalfLength,this.params.rinkHalfWidth);
-  this.recorder=new ReplayRecorder(this.params,4.5);this.unrecorded=true;
+  this.recorder=new ReplayRecorder(this.params,4.5);this.unrecorded=true;this.boost.reset();
   this.lesson.entered(this.state);
   this.syncGhost(true);
  }
@@ -729,7 +737,7 @@ export class IceEngine {
   const clip=parseReplay(paired?JSON.stringify(root.solo):json);
   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
-  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;
+  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
   // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged (and sets no record).
   this.runEasy=false;
   if(paired){this.mode='pairs';this.pairs=new PairsSession(this.state,this.params,root.challenge);this.pairPlayback=root.partners;}
@@ -847,6 +855,7 @@ export class IceEngine {
    // game/easy.ts: this run was laid with Easy on (the HUDs tag it); `easyOn` is the switch, for the menus.
    easy:this.runEasy,easyOn:this.easy,
    carve:this.carve?this.carve.snapshot(this.state):null,
+   boost:this.boost.view(),
    steady:{level:this.steadyLevel(),choice:this.steadyChoice,name:steadyName(this.steadyLevel()),held:this.hand.held},
    // For a meter: the lean now, the lean this speed's edge can hold, the hand's limit when it is on, and where she falls.
    balance:{lean:s.lean,edge:safeLean(s,this.params)/SAFE_SHARE*this.params.maxLean,limit:this.hand.strength>0?this.hand.limit(s,this.params)*this.params.maxLean:null,fallLean:this.params.fallLean},

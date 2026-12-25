@@ -16,6 +16,11 @@
 //   blade catches    slipMode 0 and torqueMode 0, as Repertoire and every
 //                    measurement before stages B/C: the blades follow their
 //                    arc and never skid out (the trunk model needs slip).
+//   jump rotation    with the trunk off, the arms' whip goes back to the one put
+//                    in at takeoff (armsWhipMode 0) and the tuck to the inertia
+//                    that whip was measured with (0.95, not the 0.5 that goes with
+//                    the swung one). MEASURED 2026-12-25: left at 0.5, every jump on
+//                    Explorer turned about four times and 32 of 32 loops fell.
 //   steadying hand   Firm (game/steady.ts's strongest level).
 //   boards assist    on (game/rink.ts), as Beginner mode and the lessons.
 //   lean assist      Blade Explorer's assistance at its top, 1.
@@ -26,7 +31,7 @@
 // Never applied to the computer's showcase. Scoring and career rules are
 // untouched: easy mode changes how the skater moves, not how a run is judged.
 
-import { PRESETS } from "../sim/params.ts";
+import { DEFAULT_PARAMS, PRESETS } from "../sim/params.ts";
 import type { Params } from "../sim/params.ts";
 import type { SteadyLevel } from "./steady.ts";
 
@@ -60,6 +65,11 @@ export function easyParams(p: Params): Params {
   for (const key of EASY_FROM_ASSISTED) out[key] = PRESETS.assisted[key];
   out.slipMode = 0;
   out.torqueMode = 0;
+  // sim/params.ts validate(): the swung whip needs the trunk, which is off here.
+  if (out.armsWhipMode === 1) {
+    out.armsWhipMode = 0;
+    out.jumpInertiaTucked = Math.max(out.jumpInertiaTucked, DEFAULT_PARAMS.jumpInertiaTucked);
+  }
   out.landingShock = p.landingShock * EASY_AUTHORED.landingShockScale;
   out.fallErrorTime = p.fallErrorTime * EASY_AUTHORED.fallErrorTimeScale;
   out.boardsAssistMode = 1;
