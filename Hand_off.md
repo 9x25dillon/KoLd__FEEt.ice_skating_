@@ -1,101 +1,104 @@
 # Hand-off — EDGEWORK (`KoLd__FEEt.ice_skating_`)
 
 ## Resume here
-**Newest close:** 21 December 2026, 21:25 PST · Antigravity · session `antigravity-56de` (wrap-up of `f4c2e7b1`)
+**Newest close:** 25 December 2026, 20:30 PST · Claude Code (Opus 5.6) · session `79022d2e`
 
-**Where things stand:**
-- **Visual realism & `M_Heel` (`feat/unreal-ref-realism`):** Waves 1 & 3 plus `M_Heel` and the rev-2 Serac design doc are pushed (`d728add`). **6 files remain uncommitted** in `.claude/worktrees/unreal-ref-realism`: F4+F3 `M_Heel` hardening (`IceSkater.cpp`, `project.test.mjs`), Wave 4 Water Treatment Works (`works_concrete.gdshader`, `works_water.gdshader`, `treatment_works.gd`), and browser 2D rink polish (`tools/ice-lab/game/scene.ts`). All named checks pass (`28/0/5 skip`, `3/0`, `17/0`).
-- **The Serac Descent (`feat/serac-descent`):** Phase 0 shader look-dev, dual-metric test, real 1080p Vulkan Forward+ timings (`2.46–2.76 ms`), re-baseline (`220/130/145` SPIR-V math ops, `0 Ext:Sin`), `docs/downhill-cross-courses.md`, and look-dev polish (`8ae029c`) are all pushed. **Claude Code (`claude-code-ab02`) is LIVE** on `feat/serac-descent` (D2/D2b + closures C1–C3 pushed through `98d7064`, untracked `tools/ice-lab/bench/serac-steer.ts`).
-- **Corrections to the 18 Dec hand-off:** `origin/main` has moved to `58f0c69` (PR #258); the Dec 18 leg-pump climb check (`floating-rink.test.mjs`) and Codex's `retune-2026-12-17.md` landed on Dec 21. Do NOT re-do them.
+**Where things stand:** `origin/main` is `1b5f706`: the fx pack, two routines skated from video (wireframe, then rendered), and ponytails that swing all landed today (#266, #268, #269, #270). Draft **#271** (this branch) gives the podium, the kiss-and-cry and the warm-up the same hair and fixes three ways the tail was thrown into the air. Draft **#267** (title screen and menus) fails its checks on one line of text and still points at a branch that is already merged. Two worktrees hold finished but uncommitted work by Antigravity.
 
-**Decision needed:** On `feat/unreal-ref-realism`, commit the 3 uncommitted topics as separate commits (F4+F3, Wave 4, `scene.ts`), park them, or hold until after live renders? (Do not push `feat/serac-descent` while `claude-code-ab02` is LIVE.)
+**This file merges two hand-offs.** Antigravity closed at 20:18 in `ew-gfx-polish` and left its own `Hand_off.md` there, uncommitted. Everything in it that still holds is here. Two things in it are out of date: the hair files are committed (#271), and #267 is not the only open PR.
+
+**Decision needed:** merge #271 once its checks pass? Reply `Merge 271 when green`.
 
 **Start with:**
-1. `git -C .claude/worktrees/unreal-ref-realism status -sb` (expect the 6 uncommitted files listed below).
-2. `git -C .claude/worktrees/serac-descent status -sb` and `porter_brief` (check if `claude-code-ab02` finished D3).
-3. Review findings below on `works_concrete.gdshader` / `works_water.gdshader` before committing Wave 4, or run the live Unreal & Godot renders.
+1. `gh pr checks 271 --repo 9x25dillon/KoLd__FEEt.ice_skating_`: all five should pass.
+2. On `feat/menu-title-story`, `games/ice-run-godot/scripts/main.gd:943`: put back the button text `Photo mode   /   hold the ice still and frame your own shot`. The Unreal parity test (`games/ice-run-unreal/tests/project.test.mjs:277`) looks for it; that is why #267 is red.
+3. `gh pr edit 267 --repo 9x25dillon/KoLd__FEEt.ice_skating_ --base main`: it merges into main with no conflicts (tried with `git merge-tree`, 20:23).
 
 ## Progress track (newest first)
 | Date (PST) | Session | Shipped (hash / PR) | State after |
 |---|---|---|---|
-| 2026-12-21 20:09–21:18 | Claude `c301`/`8e4b`/`ab02` | `feat/serac-descent` `dcc37e5`..`98d7064` | Solver `/40` (surface-frame gravity) & `/41` (curved-ice normal load, `FALL.ContactLost = 7`), C1–C3 review closures. `claude-code-ab02` LIVE on D3. |
-| 2026-12-21 19:07–20:03 | Antigravity + Claude `94c9` | `feat/serac-descent` `4a679e7`..`8ae029c` | Phase 0 shaders (`glacier_serac` v3 fluted curtains, `crevasse_mist`, `calving_plume`), `serac_lookdev.gd` + polish (`8ae029c`), `docs/downhill-cross-courses.md` (`Fjordspire Rush` starter), dual-metric SPIR-V re-baseline (`25c8303`, 6/6 pass). |
-| 2026-12-21 19:09 | Antigravity / Claude | `feat/unreal-ref-realism` `d728add` | `docs/serac-descent-design.md` rev 2 (owner-approved: 18 m/s soft cap, magic multipliers cut, loopback `RaceNetTransport`). |
-| 2026-12-21 17:53–18:38 | Antigravity + `fbd0`/`a595` | `feat/unreal-ref-realism` `f57bc8d`..`531a038` | Waves 1 & 3 Godot/Unreal realism + `skate_leather.py` + `M_Heel` (PR #259 per `a595`; `531a038` UBT-built in scratch copy). |
-| 2026-12-21 (earlier) | several | `main` `58f0c69` (PR #258) | Unreal Windows bridge (`prepare.mjs`, `run.cmd`), #257 before it. |
-| 2026-12-18 17:40–18:15 | Claude `2c7217de` | #251 `84782f4` | `twistConserveMode` JPSE re-search (mode still 0; see archived hand-off). |
-| 2026-12-18 12:50–17:40 | Claude `2c7217de` | #247–#250 (`541119b`, `f80658d`) | Easy tags in all 3 clients; floating tilt capped at 3.5° (peak 4.7°). |
-
-Older rows: `docs/handoff-before-serac-phase0-2026-12-21.md` (the 18 Dec hand-off, whole) and earlier archives.
+| 2026-12-25 20:17 | Claude `79022d2e` | draft #271 `4ccf68f` | Hair swings on the podium, the bench and in the warm-up. New-pose, stutter and start-at-speed faults fixed. |
+| 2026-12-25 20:06 | Claude `79022d2e` | #270 `1b5f706` | Ponytails and braids swing (`fx/hair.gd`), from seven bones added at run time. |
+| 2026-12-25 19:09 | Claude `79022d2e` | #269 `8b0170c` | Triple loop from video: 106 frames, 0.53 s off the ice, 34 cm. Routine picker. |
+| 2026-12-25 18:16 | Claude `79022d2e` | #268 `ea26cf0` | Two spins from video: 413 frames. Tracking, 3D lift and arm check in `tools/video-pose/routine/`. |
+| 2026-12-25 17:44 | Claude `79022d2e` + Antigravity `f06e` | #266 `2c91274` | The fx pack runs: black-ice rink, light trails, cloud breath, pairs event, trick book. |
+| 2026-12-25 17:37 | Antigravity `f06e` | draft #267 `275d680` | Cold Open title screen, five-door menu, `Watch scene`, menu sounds off. |
+| 2026-12-25 | Antigravity `f06e` | uncommitted | `ew-gfx-polish` (shaders) and `ew-lateral-stroking` (stroking), see below. |
+| 2026-12-25 16:02 | Codex `01a2afa8` | uncommitted | `ew-claude-hooks`: safety hooks for Claude sessions. |
+| 2026-12-21 | Claude `ab02`, Antigravity `56de` | `feat/serac-descent` `98d7064` and earlier | See `docs/handoff-before-gfx-polish-2026-12-25.md`. |
 
 ## In flight
-- **`feat/unreal-ref-realism` uncommitted (6 files, verified 21:26 PST):**
-  1. **F4+F3 `M_Heel` hardening:** `games/ice-run-unreal/Source/IceRun/IceSkater.cpp` (`bHeelSlot` check in `ForeignMaterials()`), `games/ice-run-unreal/tests/project.test.mjs` (F4 assertion + executable 64-bit GDScript vs 32-bit `uint` HLSL parity across `64×64` boot / `16×64` heel texels). **Left:** commit separately; run live Unreal build & visual check (F1 dyed-heel `RoughnessFactor` reuse check too). **Verify:** `node --test games/ice-run-unreal/tests/project.test.mjs` (28 pass, 0 fail, 5 skip).
-  2. **Wave 4 Water Treatment Works:** `games/ice-run-godot/shaders/works_concrete.gdshader` *(new)*, `games/ice-run-godot/shaders/works_water.gdshader` *(new)*, `games/ice-run-godot/scripts/treatment_works.gd`. **Left:** replace `sin()` hash with trig-free hash (see review findings), optional live Godot render, commit separately. **Verify:** `GODOT_BIN=/nonexistent-godot node --test games/ice-run-godot/tests/graphics.test.mjs` (3 pass, 0 fail).
-  3. **Browser 2D rink polish:** `tools/ice-lab/game/scene.ts`. **Left:** `tsc` typecheck on a machine with `tsc`, browser visual check, commit separately. **Verify:** `node --test tools/ice-lab/test/{aurora,glacier,game-camera,game-menu,rink}.test.ts` (17 pass, 0 fail).
-- **`feat/serac-descent` (pushed to `98d7064`, `claude-code-ab02` LIVE):** `?? tools/ice-lab/bench/serac-steer.ts` untracked. Do NOT edit or push until `claude-code-ab02` checks out.
-- **Wave 2** (9 Godot surface shaders: `crowd`, `glass`, `contact`, `chiffon`, `fabric`, `sheer`, `hair`, `eye`, `jumbotron`): uncommitted in `/home/kill/Work(EdgeWork)/ew-ref-realism-p2` (from `antigravity-595a`). Not yet merged into this worktree.
+- **Hair, #271** on `feat/hair-on-the-podium` (pushed, draft). Done: code, tests, looked at in the running game. Left: the owner's merge. Verify: `node --test games/ice-run-godot/tests/hair.test.mjs` (needs Godot).
+- **Menus, #267** on `feat/menu-title-story` (pushed, draft, checks red). Left: the two fixes under "Start with"; decide where `fx_pack.gd`'s "Skated from video" entry goes among the five doors; try it with a controller.
+- **`ew-gfx-polish`** on `feat/gfx-polish` (uncommitted, 13 code files). Shader hashes without `sin`, cheaper `works_concrete`, a crisper wireframe rim, a routine counter and restart. Left: compile and look at it in Godot, then a draft PR. Its code applies cleanly on top of #271 (tried 20:22). Leave its `Hand_off.md` out of that commit: this one replaces it. The archive beside it is the same file as here.
+- **`ew-lateral-stroking`** on `feat/lateral-stroking-styles` (uncommitted: `carriage.ts`, `skater.gd`). Arms closer in, forward and reverse pumping. Left: `node games/ice-run-godot/tools/prepare.mjs`, skate it both ways, then a draft PR. Applies cleanly on top of #271.
+- **`ew-claude-hooks`** (uncommitted: `.claude/`, `docs/claude-hooks.md`). Left: the owner's review.
+- **Pairs lifts** (not started). In `lift.1` the partner floats well above the lifting skater's hands. `tools/ice-lab/game/motion/pairs.ts:15` puts the partner 1.35 m up; `fx/pairs/pair_hands.gd` `place_partner` applies it. A task card with a full brief is waiting in the app ("Bring the pair's hands together in lifts").
 
 ## Decisions (why things are the way they are)
-- 2026-12-21 **Serac speed cap = 18.0 m/s soft drag wall on 1.4 km** (owner): keeps the 75–95 s target; tighten drag wall instead of shortening track if clean runs land `<75 s`.
-- 2026-12-21 **No invented magic speed multipliers** (owner): cut `+12%` carve boost, `+5%` wake pull, and mist bonus. Banked carving must win through sim physics; frost-wake stays visual-only rim occlusion (`MIST_ALPHA_MAX = 0.42`, `MIST_DUR = 1.4 s`).
-- 2026-12-21 **Phase 2 transport = `ice-lab` loopback / local split-screen first** behind thin `RaceNetTransport` (`sendState` / `receiveState` / `clockSync`). No WebSocket/WebRTC/ENet yet.
-- 2026-12-21 **Serac Phase 0 gate closed via (c) measure first → (b) re-baseline** (owner): `2.58 / 2.46 / 2.76 ms` GPU avg at 1080p Vulkan Forward+ (RTX 2080 SUPER, 30 steady frames, `d2eeae7`) vs §9.1 `11.5 / 13.0 / 13.2 ms` budgets (4.5×–5.3× headroom). §7 ceilings re-baselined to `220 / 130 / 145` trig-free SPIR-V math ops (`0 Ext:Sin`), marked *"Re-baselined to measured + ~10% headroom; not passed against the original guessed caps"*. Dual-metric test keeps static regex guards (`110/45/60`) separate from real `glslc -O` SPIR-V checks.
-- 2026-12-21 **Phase 1 exit requires a per-act GPU perf check under race load** (look-dev stills are a conservative lower bound).
-- 2026-12-21 **Build `Fjordspire Rush` (`STARTER`/Easy) first** from `docs/downhill-cross-courses.md`, `The Viaduct Plunge` second. Design parked until after Serac corridor work.
-- Earlier owner decisions (Easy tags, floating tilt cap, `twistConserveMode` off until playtest): see `docs/handoff-before-serac-phase0-2026-12-21.md`.
+- 2026-12-25 **Motion measured from TikTok clips stays on this PC** (owner). The public repo gets motion only from openly licensed clips, with the video's author credited and the skater not named.
+- 2026-12-25 **Wireframe first, then the rendered skater, with the arms checked against the video in every frame** (owner). Numbers and limits: `docs/video-routine.md`.
+- 2026-12-25 **Breath is a cloud**: clear, then white, then a dim grey as the skater tires. Not streams (owner).
+- 2026-12-25 **Hair is real bones added at run time**, so shadow, mirror, wireframe and boost light follow by themselves. Rejected: editing `skater.gd` (another session has it open) and new models.
+- 2026-12-25 **The fx pack hands out the hair** as skaters appear (`hair_for_all`). Rejected: editing `podium.gd` and `kiss_cry.gd`; without the pack they still work.
+- 2026-12-25 **Cold Open at every launch, `Watch scene` by hand, menu sounds off** (owner, #267).
+- 2026-12-25 **No splayed "baby bird" arms or stiff legs** when stroking (owner).
+- **Each "Merge when green" covers one PR.** Otherwise agents open drafts and stop (`docs/owner-lock.md`).
 
 ## Dead ends and traps
-- **Static regex ALU counts grossly undercounted inlined shader helpers:** regex gave `97/41/58` while real `glslc -O` SPIR-V gave `201/115/129` (v3) and `341/83/97` (v1). Always measure compiled SPIR-V (`glslc -O` + `spirv-dis`) AND real GPU frame time.
-- **Bare `python3 build_content.py` / `skate_leather.py` fails** (both `import unreal`). Use `node games/ice-run-unreal/tools/prepare.mjs`.
-- **Fish line-wrap splits long `git add` / `godot4 --script` pastes:** caused partial push `4a679e7` and failed Act III launch. Keep fish commands short with `set P ...` / `set S ...`.
-- **`serac_lookdev._ready()` overwrote `apply_act()`** making all 3 initial PNGs byte-identical (`9eab580c...`). Fixed with `initial_act`.
-- **Sandbox limits:** `.git` is read-only, no network/`gh auth`, no `tsc`/UE binary, and `godot4` lives outside sandbox. `hanoffed/scripts/scan.sh` is missing on disk.
-- **Shared rules carried over:** building Unreal from Claude's shell hangs at UBT `rm .psym`; unload Ollama before Unreal renders; bare `node --test` in `tools/ice-lab` gives a false failure; unplug physical gamepad before `pad-acceptance`.
+- **Do not run the bridge suite beside other suites.** `host.test.mjs` has a 15 s limit and was cancelled with seven suites going at once ("161 pass, 0 fail"). Alone: 162. Check `cancelled`, not only `fail`.
+- **Saving a picture stalls the game** for about a quarter of a second, and what moves shows it. Take numbers in a run that saves no pictures.
+- **Still air** made the ponytail trail too far round in a spin. The air now turns with the head (`SWIRL`, `RUB` in `hair.gd`).
+- `--capture` ends play after its shot. For a scripted run set `main.screenshot_test = false` once the game is up.
+- A new worktree has no `games/ice-run-godot/runtime/` until `tools/prepare.mjs` has run.
+- The tracker exists: `tools/video-pose/routine/`. Do not write another.
+- `docs/pairs-event.md` gives clip times as phases; the code uses seconds. Change both or neither.
+- zsh stops a whole command when a glob matches nothing: use `find`, or quote it.
 
 ## Open questions (settle these first)
-1. **Commit plan for `feat/unreal-ref-realism`'s 6 uncommitted files:** split into 3 commits (F4+F3, Wave 4, `scene.ts`), or fix Wave 4's `sin()` hash & extra `tri()` calls first?
-2. **Unreal visual acceptance (F1–F4):** confirm live dyed-heel `RoughnessFactor` reuse (F1), native vs dyed heel parity, `T_BootGrain_N` pebble scale, and `M_Ice`/`M_Rock`/`M_Snow` normals on the build box (`node --test games/ice-run-unreal/tests/project.test.mjs` with UE present so the 5 skips run).
-3. **Wave 4 Godot render + `serac_lookdev.gd` polish spot-check (`8ae029c`):** neither has been viewed in Godot yet.
-4. **D2+D2b review + D3/D1 on `feat/serac-descent`:** check `claude-code-ab02`'s output once it checks out.
-5. **Carry-overs from 18 Dec:** turn `twistConserveMode` on? Fidelity clips for O6/O1?
+1. **The body itself jumps in places.** In a programme of jump, spin, jump, 5 of 4,024 frames had the head snap to a new pose, once 22 cm in the air. The hair hides it; the body does not. Log the bones around those frames.
+2. **Five more swinging heads in the warm-up:** the cost was not measured. One is about 0.065 ms a frame. Run a warm-up with `--disable-vsync`.
+3. **The ghost skater's hair is still stiff** (`main.gd:285`, made before the pack). Give it hair, or leave it as a ghost?
+4. **Choosing a routine with a controller** has not been tried by hand.
+5. Carried over: `twistConserveMode` stays off until a playtest; nine Godot surface shaders wait in `ew-ref-realism-p2`.
 
-## State (verified 21:25–21:28 PST, 21 Dec)
-- **`.claude/worktrees/unreal-ref-realism`** `feat/unreal-ref-realism`: synced with `origin/feat/unreal-ref-realism` at `d728add`; **6 uncommitted files** (4 modified, 2 new). No live Porter claims on these 6 files.
-- **`.claude/worktrees/serac-descent`** `feat/serac-descent`: synced with `origin/feat/serac-descent` at `98d7064`; 1 untracked file (`tools/ice-lab/bench/serac-steer.ts`). `claude-code-ab02` LIVE (holds 7 claims).
-- **Outer checkout** `~/KoLd__FEEt.ice_skating_`: `phase17-assurance` (`e94d0d9`), ~99 old dirty files — never touch.
-- **PRs / CI:** could not query live GitHub (`gh` unauthenticated in sandbox). Repo is **PUBLIC**.
+## State (verified 20:18–20:30 PST)
+- `origin/main` `1b5f706`. This branch is 0 behind.
+- **#271**: no conflicts; owner-lock and both Node 24 runs passed; both Node 26 runs were waiting at 20:26.
+- **#267**: no conflicts, base `feat/boost-breath-finish` (merged), test runs red.
+- Outer checkout `~/KoLd__FEEt.ice_skating_`: about 99 old changed files. Never touch it.
+- Antigravity was still open after its 20:18 hand-off, but had changed no file in any worktree since. The repo is **public**.
 
 ## Project health
-- Named checks run this wrap-up (all PASS; 0 FAIL):
-  - `node --test games/ice-run-unreal/tests/project.test.mjs`: **28 pass · 0 fail · 5 skip** (needs `UE_ROOT` / prepared bridge).
-  - `GODOT_BIN=/nonexistent-godot node --test games/ice-run-godot/tests/graphics.test.mjs` (`unreal-ref-realism`): **3 pass · 0 fail**.
-  - `GODOT_BIN=/nonexistent-godot node --test games/ice-run-godot/tests/{serac-shaders,graphics}.test.mjs` (`serac-descent`): **6 pass · 0 fail** (static `97/41/58`, SPIR-V `201/115/129`, `Sin=0`).
-  - `node --test tools/ice-lab/test/{aurora,glacier,game-camera,game-menu,rink}.test.ts` (`unreal-ref-realism`): **17 pass · 0 fail**.
-- Secret/debug scan on `unreal-ref-realism` diff + new shader files: clean (no emails, tokens, `TODO`/`FIXME`, or `console.log`).
-- Findings in Wave 4 shaders (not yet fixed): `works_concrete.gdshader:21` and `works_water.gdshader:15` use `fract(sin(...))` hash (triggers `Ext:Sin`); `works_concrete.gdshader:43-82` calls `tri()` 12+ times per fragment (36+ `noise()` calls).
+- On `4ccf68f`: `hair`, `kiss-cry`, `broadcast-ceremony`, `routine` pass with Godot 4.7.2. Bridge suite as CI runs it: 186 tests, 162 pass, 0 fail, 24 skipped. `tools/video-pose`: 35 pass. `libm-guard`: 24 recorded, none new.
+- Not run here: Ice Lab tests and typecheck (npm packages are not installed in this worktree). CI runs the Ice Lab tests.
+- Small weak spot: `give_hair` (`fx/fx_pack.gd:124`) would add a second tail to a skater that leaves a scene and comes back. Nothing does that today.
 
 ## Next steps, in order
-1. User decides on the 3 uncommitted topics in `feat/unreal-ref-realism` (optional: replace `sin()` hash in Wave 4 shaders first, then commit separately in fish).
-2. Run live Unreal build + `project.test.mjs` (0 skips) and capture visual acceptance stills for F1–F4, `T_BootGrain_N`, and Wave 3; capture Wave 4 Water Treatment Works Godot still and optional Act III polish still (`8ae029c`).
-3. Wait for `claude-code-ab02` checkout on `feat/serac-descent`, review D2+D2b+closures (`git diff dcc37e5~1 98d7064 -- tools/ice-lab/sim`), then proceed with D3/D1 and per-act perf check under race load at Phase 1 exit.
-4. Decide whether to bring Wave 2's 9 Godot surface shaders from `/home/kill/Work(EdgeWork)/ew-ref-realism-p2` into the repo.
+1. Owner: `Merge 271 when green`.
+2. #267: restore the photo-mode text, retarget to `main`, get it green, try it with a controller.
+3. `ew-gfx-polish`: compile and look at it in Godot, then a draft PR.
+4. `ew-lateral-stroking`: prepare, skate forward and in reverse, then a draft PR.
+5. Pairs lifts: start the waiting card.
+6. The jumping body (open question 1).
 
 ## One-shot check
-    git -C .claude/worktrees/unreal-ref-realism status -sb
-    git -C .claude/worktrees/serac-descent status -sb
-    node --test .claude/worktrees/unreal-ref-realism/games/ice-run-unreal/tests/project.test.mjs
-    env GODOT_BIN=/nonexistent-godot node --test .claude/worktrees/serac-descent/games/ice-run-godot/tests/serac-shaders.test.mjs .claude/worktrees/serac-descent/games/ice-run-godot/tests/graphics.test.mjs
+    bash ~/.claude/skills/hanoffed/scripts/scan.sh --root ~/Work\(EdgeWork\) --fetch
+    gh pr list --repo 9x25dillon/KoLd__FEEt.ice_skating_ --state open
+    git -C ~/Work\(EdgeWork\)/ew-gfx-polish status -sb
+    git -C ~/Work\(EdgeWork\)/ew-lateral-stroking status -sb
 
 ## Rules that still apply
-- **Delete nothing:** no deletes, resets, cleans, force pushes, or unarchived hand-off overwrites.
-- **Public repo:** commit only as `196308352+9x25dillon@users.noreply.github.com`. Never copy reference photos/videos, secrets, or personal email into the repo.
-- **Porter:** check in at `/home/kill/KoLd__FEEt.ice_skating_` and claim before editing; never touch another LIVE agent's files or the outer checkout's branch.
-- **No full Godot suite** locally (named files + `GODOT_BIN=/nonexistent-godot`); **no concurrent GPU jobs**; one agent ships at a time.
-- **Physics changes & merges are the owner's call.**
+- **Delete nothing:** no deletes, resets, cleans, force pushes, or overwriting an unarchived hand-off.
+- **Public repo:** commit only as `196308352+9x25dillon@users.noreply.github.com`. Nothing from `pics and vids` or `~/edgework-takes` goes in, nor any secret or private email.
+- **Draft PRs only.** Never apply `owner-lock`; never merge without the owner's word for that PR.
+- **Porter:** check in and claim before editing; leave other agents' worktrees alone.
+- **Coding goes through `kgirl` first**; review its diffs.
+- **One windowed Godot at a time**; headless runs may share. No full Godot suite locally.
+- Physics changes are the owner's call.
 
 ## Vocabulary so far
-… double counting · frame of reference · ablation · precedence (17 Dec) · positive feedback · binding constraint (18 Dec) · **total order · tail latency · hearsay · chain of custody (20 Dec)** · **re-baseline · inlining (21 Dec)**. Full ledger: `~/.claude/skills/hanoffed/vocabulary.md`.
+… retraction (24 Dec) · clean-room · redaction · retarget · fresnel · **observer effect · tolerance (25 Dec)**. Full ledger: `~/.claude/skills/hanoffed/vocabulary.md`.
 
 ## Opening prompt for next session (edit the brackets)
-> Read `.claude/worktrees/unreal-ref-realism/Hand_off.md` and run its one-shot check plus `porter_brief`. Then [split & commit the 3 uncommitted topics in unreal-ref-realism after fixing Wave 4's sin() hash | run the live Unreal F1–F4 visual acceptance checks | check claude-code-ab02's D3 status on feat/serac-descent]. Stipulate: [live work | review only, no git actions]. When we wrap up: /hanoffed [target].
+> Read `Hand_off.md` in `~/Work(EdgeWork)/ew-video-routine` and run its one-shot check. Then [fix #267: photo-mode text, base to main, checks green | look at `ew-gfx-polish` in Godot and open a draft PR]. Stipulate: live work, draft PRs only. Done means [all checks green and one still of each changed screen that you have looked at]. When we wrap up: /hanoffed [target].
