@@ -1,7 +1,7 @@
 # Hand-off — EDGEWORK (`KoLd__FEEt.ice_skating_`)
 
 ## Resume here
-**Newest close:** 25 December 2026, 20:30 PST · Claude Code (Opus 5.6) · session `79022d2e`
+**Newest close:** 25 December 2026, 20:24 PST · Claude Code (Opus 5.6) · session `79022d2e`
 
 **Where things stand:** `origin/main` is `1b5f706`: the fx pack, two routines skated from video (wireframe, then rendered), and ponytails that swing all landed today (#266, #268, #269, #270). Draft **#271** (this branch) gives the podium, the kiss-and-cry and the warm-up the same hair and fixes three ways the tail was thrown into the air. Draft **#267** (title screen and menus) fails its checks on one line of text and still points at a branch that is already merged. Two worktrees hold finished but uncommitted work by Antigravity.
 
@@ -12,7 +12,7 @@
 **Start with:**
 1. `gh pr checks 271 --repo 9x25dillon/KoLd__FEEt.ice_skating_`: all five should pass.
 2. On `feat/menu-title-story`, `games/ice-run-godot/scripts/main.gd:943`: put back the button text `Photo mode   /   hold the ice still and frame your own shot`. The Unreal parity test (`games/ice-run-unreal/tests/project.test.mjs:277`) looks for it; that is why #267 is red.
-3. `gh pr edit 267 --repo 9x25dillon/KoLd__FEEt.ice_skating_ --base main`: it merges into main with no conflicts (tried with `git merge-tree`, 20:23).
+3. `gh pr edit 267 --repo 9x25dillon/KoLd__FEEt.ice_skating_ --base main`: it merges into main with no conflicts (tried with `git merge-tree`).
 
 ## Progress track (newest first)
 | Date (PST) | Session | Shipped (hash / PR) | State after |
@@ -30,7 +30,7 @@
 ## In flight
 - **Hair, #271** on `feat/hair-on-the-podium` (pushed, draft). Done: code, tests, looked at in the running game. Left: the owner's merge. Verify: `node --test games/ice-run-godot/tests/hair.test.mjs` (needs Godot).
 - **Menus, #267** on `feat/menu-title-story` (pushed, draft, checks red). Left: the two fixes under "Start with"; decide where `fx_pack.gd`'s "Skated from video" entry goes among the five doors; try it with a controller.
-- **`ew-gfx-polish`** on `feat/gfx-polish` (uncommitted, 13 code files). Shader hashes without `sin`, cheaper `works_concrete`, a crisper wireframe rim, a routine counter and restart. Left: compile and look at it in Godot, then a draft PR. Its code applies cleanly on top of #271 (tried 20:22). Leave its `Hand_off.md` out of that commit: this one replaces it. The archive beside it is the same file as here.
+- **`ew-gfx-polish`** on `feat/gfx-polish` (uncommitted, 13 code files). Shader hashes without `sin`, cheaper `works_concrete`, a crisper wireframe rim, a routine counter and restart. Left: compile and look at it in Godot, then a draft PR. Its code applies cleanly on top of #271 (tried with `git apply --check`). Leave its `Hand_off.md` out of that commit: this one replaces it. The archive beside it is the same file as here.
 - **`ew-lateral-stroking`** on `feat/lateral-stroking-styles` (uncommitted: `carriage.ts`, `skater.gd`). Arms closer in, forward and reverse pumping. Left: `node games/ice-run-godot/tools/prepare.mjs`, skate it both ways, then a draft PR. Applies cleanly on top of #271.
 - **`ew-claude-hooks`** (uncommitted: `.claude/`, `docs/claude-hooks.md`). Left: the owner's review.
 - **Pairs lifts** (not started). In `lift.1` the partner floats well above the lifting skater's hands. `tools/ice-lab/game/motion/pairs.ts:15` puts the partner 1.35 m up; `fx/pairs/pair_hands.gd` `place_partner` applies it. A task card with a full brief is waiting in the app ("Bring the pair's hands together in lifts").
@@ -62,9 +62,9 @@
 4. **Choosing a routine with a controller** has not been tried by hand.
 5. Carried over: `twistConserveMode` stays off until a playtest; nine Godot surface shaders wait in `ew-ref-realism-p2`.
 
-## State (verified 20:18–20:30 PST)
+## State (verified 20:18–20:24 PST)
 - `origin/main` `1b5f706`. This branch is 0 behind.
-- **#271**: no conflicts; owner-lock and both Node 24 runs passed; both Node 26 runs were waiting at 20:26.
+- **#271**: no conflicts; on `4ccf68f` owner-lock and both Node 24 runs passed, and Node 26 had not started. Adding this file started the checks again.
 - **#267**: no conflicts, base `feat/boost-breath-finish` (merged), test runs red.
 - Outer checkout `~/KoLd__FEEt.ice_skating_`: about 99 old changed files. Never touch it.
 - Antigravity was still open after its 20:18 hand-off, but had changed no file in any worktree since. The repo is **public**.
