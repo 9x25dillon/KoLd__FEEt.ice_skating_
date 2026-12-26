@@ -23,6 +23,9 @@ const FAN := 1.5              # how much wider the ends are when it flies
 const BRAID := .15            # how much of BACK and FAN, and of the air's hold, a braid has: it is heavy and tied at both ends
 const FAN_AT := 9.0           # m/s past the head at which they are
 const JUMP := 1.2             # m in one frame: she was put somewhere else, not skated there
+const FASTEST := 20.0         # m/s: unless the frame was a long one, and she could have
+const SNAP := 14.0            # rad/s: a head that turns on its own body faster than this was put in another pose
+const DROP := 7.0             # m/s: and so was one that moves this fast where the body stands
 const LONG := .23             # m below the crown that hair must reach to swing
 const TIE := .6               # how far the first link's turn is taken by the hair at the tie itself
 
@@ -43,12 +46,19 @@ var head := -1
 var at := PackedVector3Array()
 var going := PackedVector3Array()
 var was := Transform3D.IDENTITY   # from the rest pose to the world, for the head, a frame ago
+var held_so := Quaternion.IDENTITY   # how the head sat on the body then, and where
+var held_at := Vector3.ZERO
 var fan := 0.0
 var ready_to_swing := false
+var fresh := false                # just put back at rest: its speed is still to come, from hers
 
 func _process(dt: float) -> void:
-	if not by_hand:
-		swing(dt)
+	if by_hand:
+		return
+	if skater!=null and not skater.is_visible_in_tree():
+		ready_to_swing = false   # it hangs again when she is next seen
+		return
+	swing(dt)
 
 func reset() -> void:
 	ready_to_swing = false
@@ -220,7 +230,13 @@ func swing(dt: float) -> void:
 		return
 	var now := carried(head)
 	var joints: PackedVector3Array = tail.joints
-	if not ready_to_swing or (now*joints[0]).distance_to(was*joints[0])>JUMP:
+	# Against her own body, so that a spin does not count.
+	var sits := (skater.global_basis.inverse()*now.basis).get_rotation_quaternion()
+	var place := skater.to_local(now*joints[0])
+	var put := sits.angle_to(held_so)>maxf(.2,SNAP*dt) or place.distance_to(held_at)>maxf(.12,DROP*dt)
+	held_so = sits
+	held_at = place
+	if not ready_to_swing or (now*joints[0]).distance_to(was*joints[0])>maxf(JUMP,FASTEST*dt):
 		at.resize(LINKS+1)
 		going.resize(LINKS+1)
 		for k in LINKS+1:
@@ -228,8 +244,9 @@ func swing(dt: float) -> void:
 			going[k] = Vector3.ZERO
 		fan = 0.0
 		ready_to_swing = true
-	elif dt<=0.0 or held:
-		# No time has passed, so she was put into this pose: it goes with her head as it hung.
+		fresh = true
+	elif dt<=0.0 or held or put:
+		# No time has passed between the two, so she was put into this pose: it goes with her head as it hung.
 		var turned := now*was.affine_inverse()
 		for k in LINKS+1:
 			at[k] = turned*at[k]
@@ -254,6 +271,10 @@ func fly(now: Transform3D, dt: float) -> void:
 	if spun.w<0.0:
 		spun = -spun
 	var turning := spun.get_axis()*spun.get_angle()/dt if spun.get_angle()>1e-5 else Vector3.ZERO
+	if fresh:   # she may be skating already, and then so is her hair
+		fresh = false
+		for k in LINKS+1:
+			going[k] = (root_now-root_was)/dt+turning.cross(at[k]-at[0])
 	var solid := solids()
 	for s in steps:
 		var f := float(s+1)/float(steps)

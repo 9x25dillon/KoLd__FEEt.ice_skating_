@@ -28,5 +28,9 @@ test('long hair hangs, trails a glide and stands out in a spin, at any frame rat
       assert.ok(s.stretched < .2, `${r.model}: a link is ${s.stretched} longer or shorter than it is`);
     }
     assert.ok(r.held < 1e-4, `${r.model}: held, it moved`);
+    for (const cut of ['bow', 'sit']) assert.ok(r[cut] < -15, `${r.model}: a new pose (${cut}) throws the tail to ${r[cut]} degrees up`);
+    for (const moment of ['start', 'stall']) assert.ok(r[moment] < r.glide.up + 12, `${r.model}: gliding, a ${moment} throws the tail to ${r[moment]} degrees up, not ${r.glide.up}`);
   }
+  // One each, on the bench and on the podium; it swings (true) if there is enough of it.
+  assert.deepEqual(JSON.parse(out.match(/^GIVEN (.*)$/m)[1]), {'bench skater-athlete': [true], 'bench coach-mara': [false], 'podium skater-rival-noor': [false], 'podium skater-athlete': [true]});
 });
