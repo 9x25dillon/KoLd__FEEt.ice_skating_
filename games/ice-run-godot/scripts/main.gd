@@ -22,6 +22,8 @@ const CHARACTERS: Array[Dictionary] = [
 	{"name": "Original Violet", "path": "res://assets/generated/skater.glb"},
 ]
 var link: Node
+## fx/fx_pack.gd: the breath, boost, route and pairs presentation. Null when left out.
+var fx_pack: Node
 var arena: Node3D
 # The floating rink (game/floating.ts): the arena and the skaters ride this node, which tilts with the sim's
 # rinkTilt while the camera and sky stay level. Identity in every other mode, so nothing else moves.
@@ -326,6 +328,7 @@ func _ready() -> void:
 	link.received.connect(on_engine)
 	link.failed.connect(on_error)
 	add_child(link)
+	add_fx_pack()
 	get_window().focus_exited.connect(func():
 		if playing and not boot_test:
 			pause_game())
@@ -445,6 +448,21 @@ func bind_slider_focus(slider: HSlider, title_label: Label) -> void:
 		title_label.add_theme_color_override("font_color",Color("f0d494")))
 	slider.focus_exited.connect(func():
 		title_label.add_theme_color_override("font_color",Color("e6edef")))
+
+# Loaded by path and optional: the game runs the same without fx/. Smoke tests and captures skip it unless --fx.
+func add_fx_pack() -> void:
+	var args := OS.get_cmdline_user_args()
+	if "--no-fx" in args or ((boot_test or screenshot_test) and not "--fx" in args):
+		return
+	if not ResourceLoader.exists("res://fx/fx_pack.gd"):
+		return
+	var pack_script = load("res://fx/fx_pack.gd")
+	if not pack_script is GDScript or not pack_script.can_instantiate():
+		push_warning("fx pack did not load")
+		return
+	fx_pack = pack_script.new()
+	add_child(fx_pack)
+	fx_pack.setup(self)
 
 func build_ui() -> void:
 	ui = CanvasLayer.new()
@@ -834,6 +852,7 @@ func show_page(page: String) -> void:
 	broadcast.hide()
 	# D3 fix: focus_menu MUST flush before deferred scroll restoration so ScrollContainer.follow_focus
 	# on unsorted VBox children does not clobber prev_scroll back to 0.
+	if fx_pack != null: fx_pack.page_built.call_deferred(page)
 	call_deferred("focus_menu")
 	if same_page and prev_scroll > 0:
 		menu_scroll.set_deferred("scroll_vertical",prev_scroll)
@@ -2150,6 +2169,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	# The moment before the music (game/motion/intro.ts): she stands at her start spot. The tests skate straight in.
 	var intro := not boot_test and (not screenshot_test or "--capture-intro" in OS.get_cmdline_user_args())
 	var options := {"mode":mode,"event":index,"sequence":sequence if mode=="composer" else null,"pairsChallenge":challenge,"course":lesson_course if mode=="lesson" else null,"warmup":warm,"intro":intro}
+	if fx_pack != null: extra = fx_pack.start_options(mode,extra)
 	options.merge(extra,true)
 	if mode == "floating" and floating_best > 0.0:
 		options["floatingBest"] = floating_best
@@ -2161,6 +2181,9 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 		link.send("start",{"options":options})
 
 func on_engine(op: String, data: Dictionary) -> void:
+	# Pack catalogue and save replies are not skating snapshots.
+	if op in ["packBook","packCharacter","packPractise","packExport","pairBook","pairProgram"]:
+		return
 	if op == "hello":
 		session_active = false
 		catalog = data.catalog
@@ -2797,6 +2820,9 @@ func toggle_instant_replay() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	# The fx pack's screens take their own keys (fx/ui/screen.gd): Escape there is "back", not "resume".
+	if fx_pack != null and fx_pack.screen_open() and event.physical_keycode != KEY_F11:
+		return
 	if instant_replay.active:
 		match event.physical_keycode:
 			KEY_ESCAPE, KEY_F9, KEY_BACKSPACE, KEY_B: toggle_instant_replay()
@@ -2957,6 +2983,9 @@ func navigate_back() -> void:
 		show_page("home")
 
 func _input(event: InputEvent) -> void:
+	# The same for the pad: B and Menu belong to the screen that is up.
+	if fx_pack != null and fx_pack.screen_open():
+		return
 	# Consume the press before the results button exists, preventing an accidental second selection.
 	if result_reveal != null and result_reveal.visible:
 		if event is InputEventKey:
@@ -3064,6 +3093,7 @@ func _physics_process(dt: float) -> void:
 		c = {"hardware":{"axes":[.28,0.0,0.0,0.0],"buttons":[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"keys":[],"connected":true}}
 	c["pairHold"] = pair_hold_pending
 	c["pairLift"] = pair_lift_pending
+	if fx_pack != null: fx_pack.add_controls(c)
 	link.send("frame",{"controls":c,"ticks":ticks,"low":low})
 	push_pending = false
 	toe_pending = false

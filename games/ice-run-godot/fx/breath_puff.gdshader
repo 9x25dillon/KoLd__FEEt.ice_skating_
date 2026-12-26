@@ -3,8 +3,8 @@ shader_type spatial;
 // lips, curls as it slows, and tears into wisps before it is gone. fx/breath_plume.gd fills the
 // MultiMesh; every number that matters arrives per puff, so one draw call carries the whole plume.
 //
-// INSTANCE_CUSTOM  x: age 0..1   y: the puff's own random 0..1   z: density 0..1   w: heat 0..1
-// COLOR            rgb: tint (the breath's own white, or the skater's style colour while boosting)
+// INSTANCE_CUSTOM  x: age 0..1   y: the puff's own random 0..1   z: density 0..1   w: unused
+// COLOR            rgb: the cloud's colour, which is how tired she is: clear, white, then a dim grey-white
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
 
 uniform float softness : hint_range(0.02, 1.0) = 0.22; // metres over which a puff fades into what it touches
@@ -17,7 +17,6 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_dis
 varying float age;
 varying float seed;
 varying float density;
-varying float heat;
 varying vec3 tint;
 varying float scatter;
 
@@ -48,7 +47,6 @@ void vertex() {
 	age = INSTANCE_CUSTOM.x;
 	seed = INSTANCE_CUSTOM.y;
 	density = INSTANCE_CUSTOM.z;
-	heat = INSTANCE_CUSTOM.w;
 	tint = COLOR.rgb;
 	// Face the camera, keep the size the script gave it, and turn slowly in its own direction.
 	float turn = (seed - 0.5) * 5.0 + (seed > 0.5 ? 1.0 : -1.0) * age * 0.9;
@@ -73,8 +71,9 @@ void fragment() {
 	float body = fbm(q * 1.7 - vec2(0.0, age * 0.7));
 	// Young: a round core. Old: only what the noise has not eaten.
 	float core = 1.0 - smoothstep(0.0, 1.0, r);
-	float torn = smoothstep(age * 0.78, age * 0.78 + 0.30, body + core * 0.42);
-	float shape = core * core * (3.0 - 2.0 * core) * torn;
+	float torn = smoothstep(age * 0.70, age * 0.70 + 0.34, body + core * 0.42);
+	// Lumps, not a disc: the noise decides where the edge is, and the disc only that there is one.
+	float shape = smoothstep(0.16, 0.92, core + (body - 0.5) * 1.15) * smoothstep(0.0, 0.30, core) * torn;
 	float life = smoothstep(0.0, 0.10, age) * (1.0 - smoothstep(0.45, 1.0, age));
 	// Fades into the skater and the boards instead of slicing through them.
 	float raw = textureLod(depth_texture, SCREEN_UV, 0.0).r;
@@ -84,7 +83,8 @@ void fragment() {
 	// And out of the way of a camera that skates through it.
 	float near = smoothstep(0.25, 0.9, -VERTEX.z);
 	float a = shape * life * density * gain * soft * near;
-	vec3 cool = mix(vec3(0.80, 0.88, 0.98), vec3(1.0), core);
-	ALBEDO = mix(cool, tint, clamp(heat * 1.1, 0.0, 1.0)) * (1.0 + backlight * scatter + heat * 0.55 * core);
-	ALPHA = clamp(a, 0.0, 0.85);
+	// Lit from above: a little shade under each lump, or a white cloud is a flat cut-out.
+	float shade = mix(0.84, 1.0, clamp(0.55 - p.y * 0.45 + (body - 0.5) * 0.5, 0.0, 1.0));
+	ALBEDO = tint * shade * (1.0 + backlight * scatter * 0.4);
+	ALPHA = clamp(a * 1.5, 0.0, 0.92);
 }

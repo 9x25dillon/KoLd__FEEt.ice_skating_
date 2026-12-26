@@ -1,5 +1,5 @@
 extends RefCounted
-# Puts up a rink from fx/venues. The arena calls dress() at the end of apply_venue() for a venue whose
+# Puts up a rink from fx/venues. scripts/arena.gd calls dress() at the end of apply_venue() for a venue whose
 # table entry (tools/ice-lab/game/venues-national.ts) names one in `pack`; every other venue is
 # untouched. A rink that will not load leaves the arena as the table alone describes it.
 
@@ -12,6 +12,7 @@ const BUILDERS := {
 	"observatory": "res://fx/venues/observatory.gd",
 	"heritage-rink": "res://fx/venues/heritage_rink.gd",
 	"nationals-hall": "res://fx/venues/nationals_hall.gd",
+	"black-ice": "res://fx/venues/black_ice.gd",
 }
 
 # Runs the rink's animate() while it stands. A child of the arena's dressing, so it goes with it.
@@ -19,6 +20,7 @@ class Ticker extends Node:
 	var rink
 	func _process(dt: float) -> void:
 		if rink!=null:
+			rink.flash_policy = rink.a.flash_policy   # the player may change it while the rink stands
 			rink.clock += dt
 			rink.animate(dt)
 
@@ -38,7 +40,9 @@ static func dress(arena, v: Dictionary) -> bool:
 	arena.boards.visible = not away.has("boards")
 	arena.floor_slab.visible = not away.has("floor")
 	if arena.rink_glass!=null: arena.rink_glass.visible = arena.rink_glass.visible and not away.has("glass")
-	if away.has("hall"): arena.hall.visible = false
+	if away.has("hall"):
+		arena.hall.visible = false
+		arena.set_crowd(0.0)   # the seats go with the stands, and nobody sits on the air
 	if away.has("roof"): arena.roof.visible = false
 	(arena.ice_sheet.mesh as PlaneMesh).size = rink.ice_size()
 	(arena.key_lights[0][0] as DirectionalLight3D).rotation_degrees = rink.key_light()

@@ -145,7 +145,7 @@ func draw_bottom_row(tint: Color) -> void:
 	elif bool(view.get("easing",false)) and flow>.01:
 		label(Vector2(14.0,y),"FLOW",MUTED,8)
 		for i in 8:
-			var on := float(i)<round(flow*8.0)
+			var on := float(i)<roundf(flow*8.0)
 			draw_rect(Rect2(44.0+float(i)*9.0,y-6.0,7.0,5.0),Color(tint,.85) if on else Color(FAINT,.25))
 	elif level<.02 and not bool(view.get("latched",false)):
 		label(Vector2(14.0,y),"BOOST  "+hint,Color(MUTED,.75),8)
