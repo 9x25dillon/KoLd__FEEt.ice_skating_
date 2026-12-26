@@ -139,7 +139,7 @@ func drive(frame: Dictionary, skater: Node3D, style: String, dt: float) -> void:
 	level = lerpf(level,clampf(float(boost.get("level",0.0)),0.0,1.0),1.0-exp(-11.0*step))
 	if level<.004: level = 0.0
 	var s: Dictionary = frame.state
-	cut_line(s,step)
+	cut_line(s,skater,step)
 	draw_line_on_ice()
 	pass_air(s,skater.global_position,step)
 	wear_aura(skater)
@@ -150,7 +150,7 @@ func drive(frame: Dictionary, skater: Node3D, style: String, dt: float) -> void:
 
 # ── the line ────────────────────────────────────────────────────────────────
 
-func cut_line(s: Dictionary, dt: float) -> void:
+func cut_line(s: Dictionary, skater: Node3D, dt: float) -> void:
 	var lasts: float = look.lasts
 	for i in line_age.size():
 		line_age[i] += dt/lasts
@@ -158,11 +158,12 @@ func cut_line(s: Dictionary, dt: float) -> void:
 		drop_oldest()
 	for side in 2:
 		var blade: Dictionary = s.blade[side]
-		var on: bool = level>.02 and bool(blade.inContact) and not bool(s.fallen) and int(s.jump.phase)!=2
+		var on: bool = level>.02 and bool(blade.inContact) and side!=skater.lifted_blade() and not bool(s.fallen) and int(s.jump.phase)!=2
 		if not on:
 			run_of[side] = -1
 			continue
-		var at := SimSpace.point(blade.contact.x,blade.contact.y,ICE_LIFT)
+		# Under the blade as a stroke draws it (skater.gd trace_shift).
+		var at: Vector3 = SimSpace.point(blade.contact.x,blade.contact.y,ICE_LIFT)+skater.trace_shift[side]
 		if run_of[side]<0:
 			runs += 1
 			run_of[side] = runs

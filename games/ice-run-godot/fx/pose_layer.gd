@@ -94,12 +94,12 @@ func _process(dt: float) -> void:
 static func swung(from: Vector3, to: Vector3, share_of: float) -> Vector3:
 	return (Quaternion.IDENTITY.slerp(between(from,to),share_of)*from).normalized()
 
-# A leg is only hers to pose while its blade is off the ice.
+# A leg is only hers to pose while its blade is off the ice, and no stroke has it (scripts/stride.gd).
 func may_move(part: int) -> bool:
 	if part in LEFT_LEG:
-		return not on_ice(0)
+		return not on_ice(0) and float(skater.stride.legs[0])<.01
 	if part in RIGHT_LEG:
-		return not on_ice(1)
+		return not on_ice(1) and float(skater.stride.legs[1])<.01
 	# A hand on a blade stays on it.
 	if part in [ARM_L,FORE_L,ARM_R,FORE_R]:
 		return maxf(float(skater.catch_w),float(skater.biellmann_w))<.2

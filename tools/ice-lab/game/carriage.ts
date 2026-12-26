@@ -7,8 +7,9 @@
 //
 // So there is no loose limb anywhere in this file. Two things only, and never both at once:
 //
-//   THE PUMP   while they stroke. The arms swing in opposition to the legs, on game/swing.ts's own
-//              pendulum: the same swing that loads the blade, so what is seen is what the edge feels.
+//   THE PUMP   while they stroke for speed, on the boost or backward. The arms swing against the legs, on
+//              game/swing.ts's own pendulum: the same swing that loads the blade, so what is seen is what the
+//              edge feels. Plain forward stroking carries its own arms (the Godot client's scripts/stride.gd).
 //   A LINE     when something ends or opens out: a landing, a deep edge, a push let run, a long glide,
 //              a stop. What the ice is doing to the body right then says which way the arms are already
 //              travelling, and the line chosen from game/motion/heritage.ts is the one that carries that on.
@@ -98,8 +99,11 @@ const FEEL = 0.16;
 const FULL = 7;
 /** rad of lean that opens an edge line, and that closes it again. */
 const DEEP = 0.28, SHALLOW = 0.15;
-/** s of coasting before a glide is something to dance on; after a push before it is let run. */
-const GLIDE_AFTER = 1, RUN_AFTER = 0.16;
+/**
+ * s of coasting before a glide is something to dance on; after a push before it is let run. Both longer than the
+ * longest glide between two strokes (1.2 s, cruising at full speed), or every stroke would throw the arms out wide.
+ */
+const GLIDE_AFTER = 1.7, RUN_AFTER = 1.25;
 /** s for a line that has been let go to be forgotten. */
 const LEAVES = 0.5;
 /** s the forearm and the head come after the upper arm. */
@@ -356,7 +360,11 @@ export class Carriage {
     };
   }
 
-  /** Opposite arm to opposite leg on forward stroking; low, checked forward balance on reverse C-cuts. */
+  /**
+   * The boost's arms, driving for speed: as a leg goes out and back, the arm on its own side comes forward and the
+   * other goes behind. Going forward without the boost the arms belong to the stride itself (the Godot client's
+   * scripts/stride.gd: soft, low, a small sway), and this gives way to it. Backward, low and checked for the C-cuts.
+   */
   private pumping(s: SkaterState, c: CarriageContext): LayerPose {
     const way = WAYS[c.style], w = c.swing, lag = clamp(w.rate * 0.05, -0.3, 0.3);
     const speed = Math.hypot(s.vel.x, s.vel.y);
@@ -371,15 +379,16 @@ export class Carriage {
       const fold = way.bend + way.fold * Math.max(0, f + carry);
       return [hang(side, f + carry, open), hang(side, f + carry + fold - behind * swingAmp, open * (1 - 0.52 * Math.max(0, f + carry)))];
     };
-    const [upperArmL, forearmL] = arm(-1, w.angle, lag), [upperArmR, forearmR] = arm(1, -w.angle - late * w.rate, -lag);
-    // Forward: lean lightly over the loaded push knee. Reverse: deeper "chair sit" pitch with checked shoulders.
-    const over = (s.strokeFoot === FOOT.Right ? 1 : -1) * lerp(0.11, 0.06, rev) * saturate(w.load / 0.09);
+    // The swing's angle is positive on her right foot's push (game/swing.ts): that is her right arm forward.
+    const [upperArmL, forearmL] = arm(-1, -w.angle, -lag), [upperArmR, forearmR] = arm(1, w.angle + late * w.rate, lag);
+    // Forward: a little toward the foot she is going onto. Reverse: deeper "chair sit" pitch with checked shoulders.
+    const over = (s.strokeFoot === FOOT.Right ? 1 : -1) * lerp(-0.05, 0.06, rev) * saturate(w.load / 0.09);
     const ahead = lerp(0.08 + 0.12 * w.energy, 0.18 + 0.06 * w.energy, rev);
     return {
-      weight: this.pumped * saturate(w.energy * 1.7) * way.weight * lerp(0.65, 1, saturate(c.boost)) * (1 - saturate(c.taken)),
+      weight: this.pumped * saturate(w.energy * 1.7) * way.weight * lerp(0.65 * rev, 1, saturate(c.boost)) * (1 - saturate(c.taken)),
       rate: way.rate * 1.7,
-      // Checked shoulders while skating backward; crisp opposing shoulder drive going forward.
-      twist: w.angle * lerp(16, 6, rev),
+      // Checked shoulders while skating backward; going forward the shoulder goes with its arm, against the hips.
+      twist: -w.angle * lerp(16, 6, rev),
       seg: { trunk: unit([over, 1, -ahead]), upperArmL, forearmL, upperArmR, forearmR },
     };
   }
