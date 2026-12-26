@@ -37,7 +37,8 @@ test("boardsImpact reports hits without mutating skater state", () => {
   const hit = boardsImpact(s);
   assert.ok(hit !== null);
   assert.equal(hit.kind, "boards");
-  assert.equal(hit.speed, 2);
+  // Within rounding: the boards' normal comes from rink.ts, which uses the platform's own hypot.
+  assert.ok(Math.abs(hit.speed - 2) < 1e-9);
   assert.equal(hit.fall, false);
   assert.equal(s.pos.x, RINK.maxX + 0.05, "position unchanged");
   assert.equal(s.vel.x, 2, "velocity unchanged");

@@ -41,7 +41,7 @@ test("only the keys it names change; the input is left alone", () => {
   const got = easyParams(base);
   assert.deepEqual(base, before, "easyParams copies");
   const touched = new Set<string>([...EASY_FROM_ASSISTED, "slipMode", "torqueMode", "landingShock", "fallErrorTime", "boardsAssistMode",
-    "armsWhipMode", "jumpInertiaTucked"]);
+    "armsWhipMode", "jumpInertiaTucked", "footMode", "freeLegMode"]);
   for (const key of Object.keys(base) as (keyof typeof base)[]) {
     if (!touched.has(key)) assert.equal(got[key], base[key], key);
   }

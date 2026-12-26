@@ -70,6 +70,10 @@ export function easyParams(p: Params): Params {
     out.armsWhipMode = 0;
     out.jumpInertiaTucked = Math.max(out.jumpInertiaTucked, DEFAULT_PARAMS.jumpInertiaTucked);
   }
+  // The turned feet need slip and the swung free leg needs the trunk. The solver already ignores both with those
+  // off, so this changes no skating; it only says so in params validate() accepts.
+  out.footMode = 0;
+  out.freeLegMode = 0;
   out.landingShock = p.landingShock * EASY_AUTHORED.landingShockScale;
   out.fallErrorTime = p.fallErrorTime * EASY_AUTHORED.fallErrorTimeScale;
   out.boardsAssistMode = 1;
