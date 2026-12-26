@@ -512,7 +512,7 @@ export class IceEngine {
    if(typeof value==='number'&&(!Number.isFinite(c[key])||Math.abs(c[key])>10))throw Error('Invalid control '+key);
    if(typeof value==='boolean'&&typeof c[key]!=='boolean')throw Error('Invalid button '+key);
   }
-  this.trace=[];this.events=[];this.partnerTrace=[];this.contactHits=[];
+  this.trace=[];this.events=[];this.partnerTrace=[];this.contactHits=[];this.ahead=null;
   for(let i=0;i<ticks&&!this.finished;i++) {
    // The moment before the music (game/motion/intro.ts): she stands; the program's clock waits.
    if(this.intro){this.intro.tick(SIM_DT,(c.hardware?.buttons?.[0]??0)>.5||c.push);if(this.intro.done)this.intro=null;continue;}
@@ -536,6 +536,7 @@ export class IceEngine {
     // The boost (game/boost.ts) spends her breath; in pairs she skates at her partner's pace, without it.
     this.boost.press(!this.pilot&&!this.pairs&&!this.partnerEvent&&(c.boost||(this.scheme===3&&boostHeld(c.hardware,this.controllerProfile,this.setup))),s);
     const repeat=canPush&&((s.tick%90===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5)))||this.boost.pushes(s));
+    this.ahead=canPush&&!this.pilot?{held:!!controls.pushHeld,cruise:this.cruise&&this.mode!=='lesson'}:null;
     const live={...c,push:(i===0&&c.push)||repeat,autoPush:repeat,toe:i===0&&c.toe};
     // game/pilot.ts: in a showcase the computer's pad replaces the player's, through Simulation's own mapping, unaided.
     const pad=this.pilot?{...emptyControls(),hardware:this.pilot.pad(s,this.routine?.current,SIM_DT)}:null;
@@ -561,6 +562,19 @@ export class IceEngine {
    if(this.pairs&&this.state.tick%4===0)this.partnerTrace.push(this.pairs.partner.blade.map(b=>({x:b.contact.x,y:b.contact.y,contact:b.inContact&&this.pairs.partner.jump.phase!==JUMP_PHASE.Air&&!this.pairs.partner.fallen&&this.pairs.liftPhase==='none'})));
   }
   return this.snapshot();
+ }
+ // Ticks to the next push she will take by herself, or null with none coming: scripts/stride.gd brings the free foot
+ // in for it. advance()'s own rules for `repeat`, read ahead. Changes nothing.
+ beat(){
+  const s=this.state,a=this.ahead;if(!a||this.finished)return null;
+  let next=(90-s.tick%90)%90;if(next*SIM_DT<s.strokeTime-1e-9)next+=90;
+  // Cruise pushes only below 5.5 m/s, so this needs her speed by then: up there a push adds .7 m/s each second and a
+  // glide loses .07+.0056v^2, both measured. Too close to call, it is coming: a foot in early can wait beside the other,
+  // and one called late has to snap in.
+  const v=Math.hypot(s.vel.x,s.vel.y),driven=Math.max(0,s.strokeTime);
+  const speed=v+.7*driven-(.07+.0056*v*v)*(next*SIM_DT-driven);
+  const beat=Math.min(a.held||a.cruise&&speed<5.53?next:Infinity,this.boost.pushDue(s));
+  return Number.isFinite(beat)?beat:null;
  }
  // The hits of this batch of ticks, for fx/boards_fx.gd. A dozen is more than a frame can show.
  note(hit){if(hit&&(this.contactHits??=[]).length<12)this.contactHits.push(hit);}
@@ -879,7 +893,7 @@ export class IceEngine {
    // game/easy.ts: this run was laid with Easy on (the HUDs tag it); `easyOn` is the switch, for the menus.
    easy:this.runEasy,easyOn:this.easy,
    carve:this.carve?this.carve.snapshot(this.state):null,
-   boost:this.boost.view(),
+   boost:this.boost.view(),beat:this.beat(),
    steady:{level:this.steadyLevel(),choice:this.steadyChoice,name:steadyName(this.steadyLevel()),held:this.hand.held},
    // For a meter: the lean now, the lean this speed's edge can hold, the hand's limit when it is on, and where she falls.
    balance:{lean:s.lean,edge:safeLean(s,this.params)/SAFE_SHARE*this.params.maxLean,limit:this.hand.strength>0?this.hand.limit(s,this.params)*this.params.maxLean:null,fallLean:this.params.fallLean},

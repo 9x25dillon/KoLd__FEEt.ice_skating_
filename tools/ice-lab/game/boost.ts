@@ -191,6 +191,12 @@ export class Boost {
     return true;
   }
 
+  /** Ticks to the next push it will take for her, if she goes on as she is; Infinity with none coming. Changes nothing. */
+  pushDue(s: SkaterState): number {
+    if (this.help.guide <= 0 || this.level < 0.3 || s.fallen || s.move !== MOVE.None || s.jump.phase !== JUMP_PHASE.None || this.soft > 0) return Infinity;
+    return Math.max(0, Math.ceil((0.5 - this.sincePush) / SIM_DT - 1e-6) - 1, Math.ceil(s.strokeTime / SIM_DT - 1e-6));
+  }
+
   params(p: Params): Params { return this.swing.params(boostParams(p, this.level, this.flow * this.help.flow, this.flight !== null), step8(this.level)); }
 
   /** The input handed to the solver: the player's own, helped as far as this run allows. Never writes to `s`. */
