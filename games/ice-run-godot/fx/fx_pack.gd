@@ -33,6 +33,7 @@ var boost_fx
 var route_fx
 var cut_fx
 var character_fx
+var hair: Array = []          # a swinging ponytail for each skater whose hair is long
 var boards_fx
 var pair_fx
 # Layers over the skater's pose.
@@ -83,6 +84,11 @@ func setup(host) -> void:
 		main.skater.add_child(body_layer)
 	if pair_hands != null:
 		main.skater.add_child(pair_hands)
+	for one in [main.skater,main.partner]:   # last, when the head is where it will be
+		var tail = make("res://fx/hair.gd")
+		if tail != null:
+			one.add_child(tail)
+			hair.append(tail)
 	coach = make("res://fx/ui/coach_hud.gd")
 	meter = make("res://fx/breath_meter.gd")
 	pair_hud = make("res://fx/pairs/pair_hud.gd")
@@ -130,6 +136,8 @@ func _process(dt: float) -> void:
 	var photo: bool = main.photo_mode
 	var live: bool = main.playing and not main.overlay.visible and not main.result_reveal.visible and not photo and not replaying
 	follow_venue()
+	for tail in hair:
+		tail.held = photo or (main.session_active and not main.playing and not replaying)
 	if quality != null:
 		quality.freeze(photo)
 		if live:
@@ -333,6 +341,8 @@ func clear_effects() -> void:
 		body_layer.reset()
 	if pair_hands != null:
 		pair_hands.reset()
+	for tail in hair:
+		tail.reset()
 	place_weight = 0.0
 
 # ── what the bridge answers ─────────────────────────────────────────────────

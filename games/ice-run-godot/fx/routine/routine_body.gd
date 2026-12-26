@@ -4,6 +4,7 @@ extends Node3D
 # pose: only what is drawn over the bones differs, so what the wire shows is what the render will do.
 
 const Skater = preload("res://scripts/skater.gd")
+const Hair = preload("res://fx/hair.gd")
 ## The bones drawn as lines, and which colour: body, her left arm, her right arm.
 const LINES := [["Hips","Spine",0],["Spine","Head",0],["ArmL","ArmR",0],["ThighL","ThighR",0],
 	["ThighL","ShinL",0],["ShinL","FootL",0],["ThighR","ShinR",0],["ShinR","FootR",0],
@@ -16,6 +17,8 @@ const BRISK := 60.0          # 1/s: how fast the blade finds the ice as she take
 const PALM := .075           # m from the wrist to what the hand holds
 
 var her
+var hair
+var stepped := 0.0           # s this pose is on from the last when no time is running: one frame on, while paused
 var wire := false
 var shown := 1.0
 var core: ShaderMaterial
@@ -38,6 +41,9 @@ func build(model_path: String, skin: Dictionary, as_wire: bool) -> void:
 	her.apply_skin(skin)
 	if her.breath_vapor != null:
 		her.breath_vapor.visible = false
+	hair = Hair.new()
+	hair.by_hand = true
+	her.add_child(hair)
 	if not wire:
 		return
 	core = ShaderMaterial.new()
@@ -133,6 +139,10 @@ func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: A
 	height = up
 	her.position.y = settled+height
 	her.swing_skirt(clampf(dt,0.0,.05),moved[0],moved[1],legs())
+	if cut and dt>0.0:
+		hair.reset()             # but a still is the same moment, held
+	hair.swing(maxf(dt,stepped))
+	stepped = 0.0
 	if wire:
 		draw_lines()
 
