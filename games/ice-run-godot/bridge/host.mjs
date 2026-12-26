@@ -2,14 +2,19 @@ import {createInterface} from 'node:readline';
 import {mkdirSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {IceEngine} from './engine.mjs';
+import {PairRun} from './pair-event.mjs';
 const saveDir=resolve(process.argv[2]??'.');mkdirSync(saveDir,{recursive:true});
-const savePath=join(saveDir,'career-v1.json'),wardrobePath=join(saveDir,'wardrobe-v1.json'),studioPath=join(saveDir,'studio-v1.json'),boardPath=join(saveDir,'arcade-v1.json'),routerPath=join(saveDir,'router-v1.json');
+const savePath=join(saveDir,'career-v1.json'),wardrobePath=join(saveDir,'wardrobe-v1.json'),studioPath=join(saveDir,'studio-v1.json'),boardPath=join(saveDir,'arcade-v1.json'),routerPath=join(saveDir,'router-v1.json'),packPath=join(saveDir,'pack-v1.json');
 let saved=null;try{saved=readFileSync(savePath,'utf8');}catch{}
 let worn=null;try{worn=readFileSync(wardrobePath,'utf8');}catch{}
 let made=null;try{made=readFileSync(studioPath,'utf8');}catch{}
 let scores=null;try{scores=readFileSync(boardPath,'utf8');}catch{}
 let routed=null;try{routed=readFileSync(routerPath,'utf8');}catch{}
-const engine=new IceEngine(saved,worn,made,scores,routed);
+let packed=null;try{packed=readFileSync(packPath,'utf8');}catch{}
+const pairPath=join(saveDir,'pair-programmes-v1.json');
+let pairPrograms=[];
+try{const raw=JSON.parse(readFileSync(pairPath,'utf8'));if(Array.isArray(raw))for(const item of raw.slice(0,16)){try{pairPrograms.push(PairRun.program(item));}catch{}}}catch{}
+const engine=new IceEngine(saved,worn,made,scores,routed,packed);
 function keep(path,data){writeFileSync(path+'.tmp',data);renameSync(path+'.tmp',path);}
 function save(){
  const data=engine.career.serialize();if(data!==saved){keep(savePath,data);saved=data;}
@@ -18,6 +23,9 @@ function save(){
  const board=engine.board.serialize();if(board!==scores){keep(boardPath,board);scores=board;}
  const router=engine.routerSerialize();if(router!==(routed??'{}')){keep(routerPath,router);routed=router;}
 }
+// The fx pack's own record (the chosen character, the route's rung, the trick book): written when a run is laid
+// or the book is opened, not with every frame.
+function savePack(){const pack=engine.fx.serialize();if(pack!==packed){keep(packPath,pack);packed=pack;}}
 const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
 lines.on('line',line=>{
  let req;
@@ -26,7 +34,14 @@ lines.on('line',line=>{
   req=JSON.parse(line);let data;
   switch(req.op){
    case 'hello':data={catalog:engine.catalog(),frame:engine.snapshot()};break;
-   case 'start':data=engine.start(req.options);break;
+   case 'start':data=engine.start(req.options);savePack();break;
+   // bridge/pack.mjs: the pack's screens. None of these is a frame.
+   case 'packBook':data={shelf:req.shelf,book:engine.fx.book(req.shelf)};savePack();break;
+   case 'pairBook':{const book=PairRun.catalogue();data={...book,programs:[...book.programs,...pairPrograms]};break;}
+   case 'pairProgram':{const p=PairRun.program(req.program);if(p.track>=engine.catalog().tracks.length)throw Error('Unknown music selection');const at=pairPrograms.findIndex(x=>x.name===p.name);if(at<0&&pairPrograms.length>=16)throw Error('Sixteen programmes are already saved');const next=[...pairPrograms];if(at<0)next.push(p);else next[at]=p;keep(pairPath,JSON.stringify(next));pairPrograms=next;data={program:p,programs:pairPrograms};break;}
+   case 'packExport':{const path=join(saveDir,'fx-pack-v1.json');const book={format:'edgework-fx/1',tricks:engine.fx.book('tricks'),cast:engine.fx.book('cast'),lines:engine.fx.book('lines'),pairs:PairRun.available?PairRun.catalogue():null};keep(path,JSON.stringify(book));data={path};break;}
+   case 'packCharacter':engine.fx.choose(req.id??null);savePack();data={character:req.id??null};break;
+   case 'packPractise':engine.fx.practise(req.id??null);data={practise:req.id??null};break;
    case 'controller':engine.configure({controllerProfile:req.profile});data={profile:engine.controllerProfile};break;
    case 'configure':engine.configure(req.options);data=engine.snapshot();break;
    case 'ghost':data=engine.setGhost(req.enabled);break;
@@ -63,11 +78,11 @@ lines.on('line',line=>{
    case 'poster':{const out=engine.exportPoster(req.options??{});const path=join(saveDir,'the-line-poster.svg');keep(path,out.svg);data={path,theme:out.theme,coverage:out.coverage,sampleCount:out.sampleCount,markerCount:out.markerCount};break;}
    case 'replay':{const path=join(saveDir,'ice-run-replay.json');if(!existsSync(path))throw Error('Save a replay first');data=engine.replay(readFileSync(path,'utf8'));break;}
    case 'metrics':{const path=join(saveDir,'session-metrics.json');writeFileSync(path,JSON.stringify(engine.meter.summary(),null,2));data={path};break;}
-   case 'quit':save();process.exit(0);break;
+   case 'quit':save();savePack();process.exit(0);break;
    default:throw Error('Unknown command');
   }
   let saveError=null;try{save();}catch(error){saveError='Could not save career: '+error.message;}
   process.stdout.write(JSON.stringify({id:req.id,ok:true,data,saveError})+'\n');
  }catch(error){process.stdout.write(JSON.stringify({id:req?.id??0,ok:false,error:error.message})+'\n');}
 });
-lines.on('close',()=>process.exit(0));
+lines.on('close',()=>{try{savePack();}catch{}process.exit(0);});

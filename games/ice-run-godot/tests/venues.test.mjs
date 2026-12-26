@@ -3,11 +3,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {IceEngine} from '../bridge/engine.mjs';
 import {VENUES,EVENT_VENUE} from '../runtime/game/venues.js';
+import {NATIONAL_VENUES} from '../runtime/game/venues-national.js';
 import {CAREER_EVENTS} from '../runtime/game/career.js';
 
 test('the catalogue carries every venue, once, as the data module has it', () => {
- const e=new IceEngine();
- assert.deepEqual(e.catalog().venues,VENUES);
+ const e=new IceEngine(),venues=e.catalog().venues;
+ // The career's venues first, then the national rinks free skating can choose.
+ assert.deepEqual(venues,[...VENUES,...NATIONAL_VENUES]);
+ assert.equal(new Set(venues.map(v=>v.id)).size,venues.length);
 });
 
 test('a snapshot names its venue: a new engine is free skating, outdoors', () => {

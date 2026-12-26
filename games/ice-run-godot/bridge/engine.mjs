@@ -18,7 +18,7 @@ import {loadSegmentRules} from '../runtime/sim/pcs.js';
 import {newSchemeState} from '../runtime/app/schemes.js';
 import {SETUPS,isSetup,setupParams,setupInput} from '../runtime/game/setups.js';
 import {gameInput,GAME_PARAMS} from '../runtime/game/controls.js';
-import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel} from '../runtime/game/full-controls.js';
+import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel,boostHeld} from '../runtime/game/full-controls.js';
 import {BeginnerCoach,BEGINNER_PARAMS} from '../runtime/game/beginner.js';
 import {CareerState,Choreography,CAREER_EVENTS,ELEMENTS,MEDALS,EVENT_FLOORS,LESSON_XP,PLAN_EXTRA,SEASONS,seasonOf,seasonEnds,eventCompetition,promotionAt} from '../runtime/game/career.js';
 import {loadCompetitionFormats} from '../runtime/game/competition.js';
@@ -49,8 +49,12 @@ import {IceRun,LIGHTS} from '../runtime/game/run.js';
 import {RookieCourse,ROOKIE_GATES} from '../runtime/game/rookie.js';
 import {CircuitCourse,CIRCUIT_NODES} from '../runtime/game/circuit.js';
 import {AuroraCourse,AURORA_GATES,AURORA_REFERENCE_LIBRARY} from '../runtime/game/aurora.js';
-import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
+import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,DEFAULT_TIER,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
 import {easyParams,EASY_STEADY,EASY_ASSISTANCE} from '../runtime/game/easy.js';
+import {Boost,NO_HELP,boostHelp} from '../runtime/game/boost.js';
+// The fx pack (bridge/pack.mjs): guarded, so an engine without it, or with a broken one, skates as before.
+import {PackRun,problems as packProblems} from './pack.mjs';
+import {PairRun} from './pair-event.mjs';
 import {parseRouter,loadHistory,pushHistory} from '../runtime/app/router.js';
 import {tierOffer,tierName,loadPlayed,savePlayed} from '../runtime/game/tieroffer.js';
 import {CarveFeelDrill,CARVE_DRILL_TITLE,carveDrillResult} from '../runtime/game/carvefeel-drill.js';
@@ -63,12 +67,14 @@ import {checkTimeline,cueTimes,spreadTimeline,retime,nudge,addCue,removeCue,requ
 import {ComboTracker} from '../runtime/sim/combo.js';
 import {Playground,SNOWFLAKES,TARGETS} from '../runtime/game/playground.js';
 import {resolveRinkCollision,RINK} from '../runtime/game/rink.js';
+import {resolveBodyContact,separatePartners,boardsImpact} from '../runtime/game/contact.js';
 import {PairsSession,PAIRS_PHRASES} from '../runtime/game/pairs.js';
 import {STYLES,styleParams} from '../runtime/game/styles.js';
 import {RIVAL_BACKSTORIES,ORIGINS,originById,leanOf} from '../runtime/game/backstories.js';
 import {Studio,buildModel,sheetFrom,tradePoint,tradeBlock,parseSheet,sheetOverall,creatorCatalog} from '../runtime/game/creator.js';
 import {MODES,ArcadeRun,ArcadeBoard,arcadeRounds,ARCADE_LIVES,rivalCharacter,createdCharacter,characterParams,exhibitionEvent} from '../runtime/game/modes.js';
 import {VENUES,venueFor,venueById} from '../runtime/game/venues.js';
+import {NATIONAL_VENUES,NATIONAL_ACOUSTICS} from '../runtime/game/venues-national.js';
 import {ProgramPilot,showcaseProgram,PILOT_ELEMENTS} from '../runtime/game/pilot.js';
 import {CommentaryBooth,BOOTH} from '../runtime/game/commentary.js';
 import {LineRecorder,analyzeTrace,renderLinePoster,themeForVenue,POSTER_THEMES} from '../runtime/game/poster.js';
@@ -99,9 +105,10 @@ function keyValueStore(json){
  return {getItem:k=>m.get(k)??null,setItem:(k,v)=>void m.set(k,String(v)),serialize:()=>JSON.stringify(Object.fromEntries(m))};
 }
 const PILOT_PROFILE=defaultControllerProfile();
-export const emptyControls=()=>({lx:0,ly:0,rx:0,ry:0,lean:0,pitch:0,kx:0,ky:0,kPrimaryX:0,kAltX:0,knee:.35,weight:.5,carriage:0,windup:0,push:false,brake:false,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,reset:false,pause:false,cyclePreset:false,cycleScheme:false,cycleJump:false,cycleView:false,zoom:0,dpadStep:0,tilt:0,toggleGame:false,cycleGhost:false,pickJump:-1,cycleProfile:false,cycleMoves:false,cycleRink:false});
+export const emptyControls=()=>({lx:0,ly:0,rx:0,ry:0,lean:0,pitch:0,kx:0,ky:0,kPrimaryX:0,kAltX:0,knee:.35,weight:.5,carriage:0,windup:0,boost:false,push:false,brake:false,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,reset:false,pause:false,cyclePreset:false,cycleScheme:false,cycleJump:false,cycleView:false,zoom:0,dpadStep:0,tilt:0,toggleGame:false,cycleGhost:false,pickJump:-1,cycleProfile:false,cycleMoves:false,cycleRink:false});
 export class IceEngine {
- constructor(save=null,wardrobe=null,studio=null,board=null,router=null) {
+ constructor(save=null,wardrobe=null,studio=null,board=null,router=null,pack=null) {
+  this.fx=new PackRun(pack);
   // The figure eights the router has read, the answers to its offers, and seconds skated (D4's first hour).
   this.routerStore=keyValueStore(router);this.routerHistory=loadHistory(this.routerStore);this.routerDecisions=loadDecisions(this.routerStore);this.played=loadPlayed(this.routerStore);this.carve=null;
   this.wardrobe=Wardrobe.restore(wardrobe);this.draft=null;this.skates=parseSkates(null);
@@ -126,10 +133,10 @@ export class IceEngine {
   this.style='classical'; this.choreo=new Choreographer(this.style);
   this.start({mode:'free'});
  }
- catalog() {return {motion:libraryIndex(),story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},tiers:ROUTED_TIERS.map(id=>({id,name:id.charAt(0).toUpperCase()+id.slice(1),...tierTable[id],within:Object.fromEntries(SETUPS.map(x=>[x.id,assistsFor(x.id,tierTable[id])]))})),bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,auroraGates:AURORA_GATES,carveCircles:CARVE_CENTRES.map(c=>({x:c.x,y:c.y,r:CARVE_RADIUS})),floatingBeacons:FLOATING_BEACONS.map(b=>({x:b.x,y:b.y,r:FLOATING_REACH})),auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:VENUES,booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:VENUE_ACOUSTICS};}
+ catalog() {return {pairEvent:{available:PairRun.available},fx:{here:this.fx.here,problems:packProblems},motion:libraryIndex(),story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},tiers:ROUTED_TIERS.map(id=>({id,name:id.charAt(0).toUpperCase()+id.slice(1),...tierTable[id],within:Object.fromEntries(SETUPS.map(x=>[x.id,assistsFor(x.id,tierTable[id])]))})),bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,auroraGates:AURORA_GATES,carveCircles:CARVE_CENTRES.map(c=>({x:c.x,y:c.y,r:CARVE_RADIUS})),floatingBeacons:FLOATING_BEACONS.map(b=>({x:b.x,y:b.y,r:FLOATING_REACH})),auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:[...VENUES,...NATIONAL_VENUES],booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:{...VENUE_ACOUSTICS,...NATIONAL_ACOUSTICS}};}
  start(options={}) {
   const mode=options.mode??this.mode??'free';
-  if(!['free','career','rookie','timed','composer','pairs','armdrill','lesson','arcade','exhibition','showcase','circuit','aurora','floating','carvefeel'].includes(mode)) throw Error('Unknown skating mode');
+  if(!['free','career','rookie','timed','composer','pairs','pairevent','armdrill','lesson','arcade','exhibition','showcase','circuit','aurora','floating','carvefeel'].includes(mode)) throw Error('Unknown skating mode');
   if(mode==='arcade'&&(!this.arcade||this.arcade.over))throw Error('Start an arcade climb first');
   // game/modes.ts: who skates an arcade round, an exhibition or a showcase. The career skater by default.
   const who=['arcade','exhibition','showcase'].includes(mode)?this.character(mode==='arcade'?this.arcade.character:options.character??'career'):null;
@@ -138,6 +145,7 @@ export class IceEngine {
   const dance=options.dance??null;
   if(dance!==null&&(!dance||!styleById(dance.style)||!tracks[dance.track]||!Number.isInteger(dance.seed)))throw Error('Unknown dance sequence');
   if(options.pairsChallenge!==undefined&&typeof options.pairsChallenge!=='boolean')throw Error('Invalid pairs challenge');
+  if(options.contact!==undefined&&!['standard','soft'].includes(options.contact))throw Error('Unknown contact setting');
   if(options.warmup!==undefined&&typeof options.warmup!=='boolean')throw Error('Invalid warm-up choice');
   if(options.intro!==undefined&&typeof options.intro!=='boolean')throw Error('Invalid intro choice');
   if(options.warmupSeconds!==undefined&&(!Number.isFinite(options.warmupSeconds)||options.warmupSeconds<1||options.warmupSeconds>360))throw Error('A warm-up runs 1–360 seconds');
@@ -158,9 +166,9 @@ export class IceEngine {
   this.mode=mode;this.event=index;
   // game/venues.ts: the room this run is skated in. Presentation only; the sheet is the same everywhere.
   // Free skating may choose its ice (the frozen river, the glacial tarn); a lesson course may declare its own venue.
-  if(options.venue!==undefined&&options.venue!==null&&(mode!=='free'||!venueById(options.venue)))throw Error('Unknown venue for free skating');
+  if(options.venue!==undefined&&options.venue!==null&&(!['free','pairevent'].includes(mode)||!venueById(options.venue)))throw Error('Unknown venue for free skating');
   const courseVenue=mode==='lesson'&&course&&course!=='trust'?courseById(course)?.venue:null;
-  this.venue=mode==='free'&&options.venue?options.venue:courseVenue??venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
+  this.venue=['free','pairevent'].includes(mode)&&options.venue?options.venue:courseVenue??venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
   // The venue's stones stand on the ice: game/rink.ts answers them with the boards.
   this.stones=venueById(this.venue)?.stones??[];
   // A showcase is the computer's run: the pilot skates Simulation (game/pilot.ts), whatever the player's setup.
@@ -189,12 +197,15 @@ export class IceEngine {
   if(mode==='floating')Object.assign(this.params,FLOATING_TILT);
   this.state=createState(this.params,4.5);
   this.pairs=mode==='pairs'?new PairsSession(this.state,this.params,options.pairsChallenge??false):null;
+  this.partnerEvent=mode==='pairevent'?new PairRun(this.state,this.params,options):null;
   this.pairFrames=[];this.pairPlayback=null;this.pairMismatch=false;this.partnerTrace=[];
   this.ice=new IceGrid(this.params.rinkHalfLength,this.params.rinkHalfWidth);
   if(options.auroraReference!==undefined){
    this.auroraReference=Number.isInteger(options.auroraReference)&&options.auroraReference>=0&&options.auroraReference<AURORA_REFERENCE_LIBRARY.length?options.auroraReference:-1;
   }
   const auroraRef=this.auroraReference>=0?AURORA_REFERENCE_LIBRARY[this.auroraReference]??null:null;
+  // game/boost.ts: the breath she boosts on, and how much of it helps in this run. The computer's showcase never boosts.
+  this.boost=new Boost();this.boost.help=mode==='showcase'?NO_HELP:boostHelp({easy:this.runEasy,beginner:this.beginner,tier:this.tier??DEFAULT_TIER,minimal:steadyDefault(this.setup)==='off'});
   this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();this.circuit=mode==='circuit'?new CircuitCourse():null;this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;
   // game/floating.ts: the beacon drill on a sheet that tilts and turns (sim rinkTilt). The client keeps the best time.
   // game/carvefeel.ts: the 30 s figure eight, whose clean tracings the router reads (app/router.ts).
@@ -216,7 +227,7 @@ export class IceEngine {
   if(mode==='career')this.routine.armExpression=armExpression(focus,this.career.armBest[focus]);
   if(timeline&&!this.routine.setCues(cueTimes(tracks[timeline.track],timeline)))throw Error('This program no longer matches its music');
   this.lesson=mode==='lesson'?(course==='trust'?new Tutorial(this.setup):new Tutorial(this.setup,0,courseSteps(courseById(course),this.setup))):null;this.lessonXp=0;
-  this.recorder=new ReplayRecorder(this.params,4.5);this.unrecorded=false;this.player=null;this.meter=new SessionMeter();this.elements=new ElementRecorder();this.elapsed=0;this.low=false;this.technical=0;this.scoredTick=-1;this.finished=false;this.result=null;this.events=[];this.trace=[];
+  this.recorder=new ReplayRecorder(this.params,4.5);this.contact=options.contact==='soft'&&['free','pairs','pairevent'].includes(mode)?'soft':'standard';this.contactHits=[];this.unrecorded=mode==='pairevent'||this.contact==='soft';this.player=null;this.meter=new SessionMeter();this.elements=new ElementRecorder();this.elapsed=0;this.low=false;this.technical=0;this.scoredTick=-1;this.finished=false;this.result=null;this.events=[];this.trace=[];
   // A new run dances from nothing, in the chosen style, with this body (the career's own, worn).
   this.choreo.reset();this.choreo.setStyle(this.style);this.choreo.setPhysique(physiqueOf(mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]));
   this.lastElement=null;this.bestElement=null;this.comboLinked='';
@@ -259,8 +270,11 @@ export class IceEngine {
   // game/soundscape.ts: Design Bible §5.3-5.5 acoustic mix director (hush, -9 dB jump interiority, clap-along).
   this.soundscape=new SoundscapeDirector({mode,venue:this.venue,musicBpm:runTrack?.bpm??112,musicOffset:runTrack?.offset??0},this.state.landed.tick);
   this.syncGhost(true);
+  this.fx.start(this);
   return this.snapshot();
  }
+ /** The run's music as beats a second and where the first falls, or null. */
+ beatGrid(){const t=tracks[this.runTrack];return t?{bpm:t.bpm,offset:t.offset}:null;}
  /** Setups that have authored routines in game/ghost.ts TRICKS. */
  ghostAvailableSetups(){return [...new Set(TRICKS.map(t=>t.setup))];}
  /** Routines in TRICKS matching the active setup for Free Skate. */
@@ -491,13 +505,14 @@ export class IceEngine {
  advance(controls={},ticks=2,low=false) {
   if(!Number.isInteger(ticks)||ticks<1||ticks>12)throw Error('Tick batches must contain 1–12 ticks');
   const c={...emptyControls(),...controls};
+  if(this.partnerEvent)PairRun.validate(c.seats);
   for(const key of ['pairHold','pairLift'])if(c[key]!==undefined&&typeof c[key]!=='boolean')throw Error('Invalid button '+key);
   if(!this.player&&this.scheme===3&&!validHardware(c.hardware))throw Error("Invalid raw controller input");
   for(const [key,value] of Object.entries(emptyControls())) {
    if(typeof value==='number'&&(!Number.isFinite(c[key])||Math.abs(c[key])>10))throw Error('Invalid control '+key);
    if(typeof value==='boolean'&&typeof c[key]!=='boolean')throw Error('Invalid button '+key);
   }
-  this.trace=[];this.events=[];this.partnerTrace=[];
+  this.trace=[];this.events=[];this.partnerTrace=[];this.contactHits=[];
   for(let i=0;i<ticks&&!this.finished;i++) {
    // The moment before the music (game/motion/intro.ts): she stands; the program's clock waits.
    if(this.intro){this.intro.tick(SIM_DT,(c.hardware?.buttons?.[0]??0)>.5||c.push);if(this.intro.done)this.intro=null;continue;}
@@ -511,12 +526,16 @@ export class IceEngine {
     }
     if(this.player.done||this.pairMismatch){this.finished=true;this.result={title:this.player.divergence||this.pairMismatch?'Replay mismatch':'Replay verified',detail:`${this.player.index} ticks${this.pairs?' · both partners':''}`,replay:true};}
     // The replay's states dance as the run's did: the same choreographer on the same states.
+    this.boost.follow(this.state,this.params,this.replayBase);
     this.comboLinked=this.combo.sample(this.state);this.dance();
+    this.fx.tick(this,this.params);
    } else {
     const s=this.state;
     const canPush=!s.fallen&&s.move===MOVE.None&&s.jump.phase===JUMP_PHASE.None&&!c.brake&&!c.spin&&!c.turn&&!c.twizzle&&!c.inaBauer&&!low;
     // No cruise in a lesson: a step asks for the player's own pushes and glides.
-    const repeat=canPush&&s.tick%90===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5));
+    // The boost (game/boost.ts) spends her breath; in pairs she skates at her partner's pace, without it.
+    this.boost.press(!this.pilot&&!this.pairs&&!this.partnerEvent&&(c.boost||(this.scheme===3&&boostHeld(c.hardware,this.controllerProfile,this.setup))),s);
+    const repeat=canPush&&((s.tick%90===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5)))||this.boost.pushes(s));
     const live={...c,push:(i===0&&c.push)||repeat,autoPush:repeat,toe:i===0&&c.toe};
     // game/pilot.ts: in a showcase the computer's pad replaces the player's, through Simulation's own mapping, unaided.
     const pad=this.pilot?{...emptyControls(),hardware:this.pilot.pad(s,this.routine?.current,SIM_DT)}:null;
@@ -527,9 +546,13 @@ export class IceEngine {
       :gameInput(live,s,this.scheme,this.steering,low,this.params,this.controllerProfile);
     const coached=!pad&&this.beginner?this.coach.apply(mapped.input,s,this.params,this.scheme!==3&&i===0&&c.cycleJump,SIM_DT):mapped.input;
     // The steadying hand (game/steady.ts) on what the player asked; the recorder keeps what it handed on.
-    const input=pad?coached:this.hand.apply(coached,s,this.params);
+    const eased=this.boost.params(this.params),input=pad?coached:this.boost.shape(this.hand.apply(coached,s,eased),s,eased);
     this.low=mapped.cantilever;
-    this.tick(this.rusty?this.rusty.apply(input,s):input,(c.pairHold?1:0)|(c.pairLift?2:0));
+    const skated=this.boost.params(this.params);
+    const partnered=this.partnerEvent?this.partnerEvent.input(input,s,c.seats):input;
+    this.tick(this.rusty?this.rusty.apply(partnered,s):partnered,(c.pairHold?1:0)|(c.pairLift?2:0),skated);
+    this.boost.after(this.state,skated);
+    this.fx.tick(this,skated);
    }
    this.elapsed+=SIM_DT;
    if(this.practiceWatch&&!this.player)this.practiceWatch.observe(this.state);
@@ -539,22 +562,28 @@ export class IceEngine {
   }
   return this.snapshot();
  }
+ // The hits of this batch of ticks, for fx/boards_fx.gd. A dozen is more than a frame can show.
+ note(hit){if(hit&&(this.contactHits??=[]).length<12)this.contactHits.push(hit);}
  /** Same solver and recording order as Ice Run; renderer never writes physics. */
- tick(input,pairActions=0) {
+ tick(input,pairActions=0,params=this.params) {
   const events=[];
-  step(this.state,input,this.params,SIM_DT,events,this.ice);
-  if(!this.unrecorded)this.recorder.capture(input,this.params,this.state,events,['A','B','C','D'][this.scheme]);
+  step(this.state,input,params,SIM_DT,events,this.ice);
+  if(!this.unrecorded)this.recorder.capture(input,params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
-  resolveRinkCollision(this.state,events,this.params,this.stones);this.events.push(...events);
+  // game/contact.ts: the soft boards when the run asked for them; either way the client hears of the hit.
+  this.note(this.contact==='soft'?resolveBodyContact(this.state,events,params):boardsImpact(this.state,this.stones));
+  resolveRinkCollision(this.state,events,params,this.stones);this.events.push(...events);
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
   if(this.pairs){
    this.pairs.tick(this.state,input,pairActions);
+   if(this.contact==='soft'&&!this.pairs.holding)this.note(separatePartners(this.state,this.pairs.partner));
    if(this.pairFrames.length<this.recorder.ticks)this.pairFrames.push({actions:pairActions,digest:replayDigest(this.pairs.partner,this.pairs.events)});
    if(this.pairs.done){this.finished=true;this.result=this.pairs.result();}
   }
+  if(this.partnerEvent){this.partnerEvent.tick(this.state);if(this.partnerEvent.done){this.finished=true;this.result=this.partnerEvent.result();}}
   this.practice.sample(this.state,this.low,SIM_DT);
   if(this.mode==='rookie')this.rookie.sample(this.state,SIM_DT);
   if(this.circuit)this.circuit.sample(this.state,SIM_DT);
@@ -694,7 +723,7 @@ export class IceEngine {
  /** game/choreo.ts on the state this tick left: presentation only, so a replay of the same states dances the same. */
  dance(){
   const t=tracks[this.runTrack??this.track];
-  this.choreo.sample(this.state,{time:this.elapsed,beat:t?{bpm:t.bpm,offset:t.offset}:null,combo:this.comboLinked??'',expression:this.armStyle??1,finished:this.finished,bows:this.mode==='career'||this.mode==='composer',fallError:this.params.fallError});
+  this.choreo.sample(this.state,{time:this.elapsed,beat:t?{bpm:t.bpm,offset:t.offset}:null,combo:this.comboLinked??'',expression:this.armStyle??1,finished:this.finished,bows:this.mode==='career'||this.mode==='composer',fallError:this.params.fallError,boost:this.boost.level});
   this.comboLinked='';
  }
  finishLesson(){
@@ -717,7 +746,7 @@ export class IceEngine {
  placeForLesson(entry){
   this.state=entryState(this.params,entry,this.state.tick);this.steering=newSchemeState();
   this.ice=new IceGrid(this.params.rinkHalfLength,this.params.rinkHalfWidth);
-  this.recorder=new ReplayRecorder(this.params,4.5);this.unrecorded=true;
+  this.recorder=new ReplayRecorder(this.params,4.5);this.unrecorded=true;this.boost.reset();
   this.lesson.entered(this.state);
   this.syncGhost(true);
  }
@@ -729,13 +758,15 @@ export class IceEngine {
   const clip=parseReplay(paired?JSON.stringify(root.solo):json);
   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
-  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;
+  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
   // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged (and sets no record).
   this.runEasy=false;
   if(paired){this.mode='pairs';this.pairs=new PairsSession(this.state,this.params,root.challenge);this.pairPlayback=root.partners;}
   return this.snapshot();
  }
- exportReplay(){return this.pairs?JSON.stringify({format:'edgework-pairs/1',challenge:this.pairs.challenge,solo:JSON.parse(this.recorder.toJson()),partners:this.pairFrames}):this.recorder.toJson();}
+ // A placed lesson is unrecorded too, but it only has an empty clip to give; the pairs event and soft contact move
+ // her in ways a replay cannot repeat, so those refuse.
+ exportReplay(){if(this.mode==='pairevent'||this.contact==='soft')throw Error('This assisted run is not replay-recorded.');return this.pairs?JSON.stringify({format:'edgework-pairs/1',challenge:this.pairs.challenge,solo:JSON.parse(this.recorder.toJson()),partners:this.pairFrames}):this.recorder.toJson();}
  /** game/poster.ts: export "The Line" stylised SVG tracing poster for the current/finished run. */
  exportPoster(options={}){
   const samples=this.lineRecorder?.samples??[];
@@ -823,10 +854,11 @@ export class IceEngine {
    :'Three-turn';
   const move=s.fallen?`Recover · ${recoverHow(words)}`:s.jump.phase===JUMP_PHASE.Air?'Jump · in flight':s.jump.phase===JUMP_PHASE.Load?'Gather · release to take off':s.move===MOVE.Spin?'Spin':s.move===MOVE.Twizzle?'Twizzle':s.move===MOVE.InaBauer?'Ina Bauer':s.move===MOVE.Spiral?'Spiral':s.move===MOVE.Turn?turnLabel:this.low?'Cantilever':s.crossover&&s.strokeTime>0?'Crossover':'Glide';
   const baseMotion=this.motion?this.motion.frame(s,this.elapsed):null;
-  return {choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
+  const motion=this.partnerEvent?.view().bodies.lead??(this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion);
+  return {pairEvent:this.partnerEvent?.view()??null,pairPartner:this.partnerEvent?.partner()??null,recordable:!this.unrecorded,contact:this.contactHits?.length?this.contactHits:null,pack:this.fx.view(motion),choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
    arcade:this.arcade?{character:this.arcade.character,round:this.arcade.round,rounds:this.arcade.rounds.map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title})),lives:this.arcade.lives,points:this.arcade.points,over:this.arcade.over,cleared:this.arcade.cleared}:null,board:this.board.entries,
    showcase:this.showcase,pilotPad:this.pilot?this.pilotShown:null,who:this.who?{id:this.who.id,name:this.who.name,costume:this.who.costume,model:this.who.model??null}:null,
-   motion:this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
+   motion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
    recover:recoverHow(words),
    practiceNote:this.practiceWatch&&!this.player?this.practiceWatch.note:null,
@@ -847,6 +879,7 @@ export class IceEngine {
    // game/easy.ts: this run was laid with Easy on (the HUDs tag it); `easyOn` is the switch, for the menus.
    easy:this.runEasy,easyOn:this.easy,
    carve:this.carve?this.carve.snapshot(this.state):null,
+   boost:this.boost.view(),
    steady:{level:this.steadyLevel(),choice:this.steadyChoice,name:steadyName(this.steadyLevel()),held:this.hand.held},
    // For a meter: the lean now, the lean this speed's edge can hold, the hand's limit when it is on, and where she falls.
    balance:{lean:s.lean,edge:safeLean(s,this.params)/SAFE_SHARE*this.params.maxLean,limit:this.hand.strength>0?this.hand.limit(s,this.params)*this.params.maxLean:null,fallLean:this.params.fallLean},

@@ -6,7 +6,7 @@ import { strict as assert } from "node:assert";
 
 import { easyParams, EASY_FROM_ASSISTED, EASY_AUTHORED, EASY_STEADY, EASY_ASSISTANCE } from "../game/easy.ts";
 import { setupParams, SETUPS } from "../game/setups.ts";
-import { PRESETS } from "../sim/params.ts";
+import { PRESETS, validate } from "../sim/params.ts";
 import { STEADY_LEVELS, isSteadyLevel } from "../game/steady.ts";
 
 test("easy mode takes the assisted preset's balance model and jump assist whole, in every setup", () => {
@@ -40,7 +40,8 @@ test("only the keys it names change; the input is left alone", () => {
   const before = { ...base };
   const got = easyParams(base);
   assert.deepEqual(base, before, "easyParams copies");
-  const touched = new Set<string>([...EASY_FROM_ASSISTED, "slipMode", "torqueMode", "landingShock", "fallErrorTime", "boardsAssistMode"]);
+  const touched = new Set<string>([...EASY_FROM_ASSISTED, "slipMode", "torqueMode", "landingShock", "fallErrorTime", "boardsAssistMode",
+    "armsWhipMode", "jumpInertiaTucked", "footMode", "freeLegMode"]);
   for (const key of Object.keys(base) as (keyof typeof base)[]) {
     if (!touched.has(key)) assert.equal(got[key], base[key], key);
   }
@@ -51,4 +52,9 @@ test("the hand and the lean assist are the strongest the game already offers", (
   assert.equal(EASY_STEADY, STEADY_LEVELS.reduce((a, b) => (b.strength > a.strength ? b : a)).id);
   assert.equal(EASY_ASSISTANCE, 1);
   assert.doesNotThrow(() => setupParams("explorer", EASY_ASSISTANCE));
+});
+
+test("easy params are ones the solver accepts, in every setup", () => {
+  // Until 2026-12-25 easy left armsWhipMode 1 with the trunk it needs switched off.
+  for (const s of SETUPS) assert.deepEqual(validate(easyParams(setupParams(s.id))), [], s.id);
 });

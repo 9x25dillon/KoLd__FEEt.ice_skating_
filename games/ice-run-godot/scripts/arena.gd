@@ -1186,7 +1186,7 @@ func apply_venue(v: Dictionary) -> void:
 	else:
 		env.background_mode = Environment.BG_COLOR
 		env.fog_sky_affect = 1.0
-	if outdoor and not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora and not is_caldera and not is_circus and not is_ai:
+	if outdoor and not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora and not is_caldera and not is_circus and not is_ai and not v.has("pack"):
 		add_pines()
 		add_stars()
 	if bool(v.get("kissAndCry",false)):
@@ -1325,6 +1325,16 @@ func apply_venue(v: Dictionary) -> void:
 	if crowd_material != null:
 		flash_base = 0.0 if outdoor else (1.0 if lighting == "broadcast" else (.78 if lighting == "arena" else (.55 if lighting == "gala" else 0.0)))
 		refresh_flashes()
+	# fx/venues: a rink from the venue pack builds over what the table described. Without it the table stands.
+	if v.has("pack"):
+		dress_from_pack(v)
+
+func dress_from_pack(v: Dictionary) -> void:
+	if not ResourceLoader.exists("res://fx/venues/venue_pack.gd"):
+		return
+	var venue_pack = load("res://fx/venues/venue_pack.gd")
+	if venue_pack is GDScript and venue_pack.can_instantiate():
+		venue_pack.dress(self,v)
 
 # A coloured spot on the ice from high in the roof, one of `count` around the sheet.
 func add_wash(color: Color, k: int, count: int) -> void:
