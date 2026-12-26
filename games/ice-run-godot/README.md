@@ -246,6 +246,28 @@ Add `--shots=<dir> --ticks=60,300` (with a display) for stills, or Godot's
 agrees with the simulation, not that either matches a real skater. CI has no Godot, so
 this check runs locally.
 
+### The forward stride
+
+Plain forward skating is the exception. The solver holds both blades a fixed 24 cm apart
+and pushes her from there, so `scripts/stride.gd` draws the stroke itself: load, push,
+glide on one bent leg, recover. The sim's own push starts and drives every stroke, its
+speed sets how long and deep, and without a push there is no stroke. The bridge sends
+one extra number, `beat`: the ticks until her next automatic push, so she gathers in
+time for it. Nothing in the physics changes.
+
+`tools/stride_clip.mjs <scene>` records default play from the real engine, and
+`tools/stride_lab.gd` draws it through the real skater script, to measure or to film:
+
+```sh
+node games/ice-run-godot/tools/stride_clip.mjs fast /tmp/fast.json
+godot4 --headless --path games/ice-run-godot --script res://tools/stride_lab.gd -- --clip=/tmp/fast.json --out=/tmp/fast.drawn.json
+node --test games/ice-run-godot/tests/stride.test.mjs
+```
+
+With a display and Godot's `--write-movie`, `--view=side|front|rear|all --slow=4` films it.
+During a stroke `pose_lab.gd --check` sees feet away from the solver's fixed places; the
+stride test measures those frames instead.
+
 ## The athlete and the arena's look
 
 The default skater is built on MakeHuman's CC0 anatomy and textures (`assets/source/makehuman`,
