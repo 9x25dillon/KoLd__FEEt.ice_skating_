@@ -194,6 +194,8 @@ func seek(at: float) -> void:
 	last_frame = -1.0
 	if ink != null and clock<was-.5:
 		ink.clear()
+	for made in [wire,real]:
+		made.stepped = clock-was if made.visible and clock-was<.1 else 0.0
 	strike(0.0)
 
 # A hand closes on a skate over a few frames, not in one.

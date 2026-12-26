@@ -93,7 +93,7 @@ func pictures(dir: String) -> void:
 	eye.far = 200
 	root.add_child(eye)
 	eye.make_current()
-	var out := {"wire":[],"real":[],"mid":[]}
+	var out := {"wire":[],"real":[],"mid":[],"hair":[]}
 	stage.last_frame = -1.0
 	for k in 30:
 		play(0)
@@ -112,6 +112,8 @@ func pictures(dir: String) -> void:
 		var down := deg_to_rad(stage.video_lens()[0])
 		var across := deg_to_rad(stage.video_lens()[1])
 		out.mid.append([mid.x,mid.y,mid.z])
+		# Where the ponytail is tied and where it ends.
+		out.hair.append(stage.real.hair.ends().map(func(p): return [p.x,p.y,p.z]))
 		eye.global_position = mid+Vector3(-sin(across)*cos(down),sin(down),cos(across)*cos(down))*20.0
 		eye.look_at(mid)
 		await RenderingServer.frame_post_draw

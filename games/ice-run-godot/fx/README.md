@@ -37,7 +37,7 @@ single `fx pack:` warning lists which. On the engine side `bridge/pack.mjs` does
 
 | Under | What |
 | --- | --- |
-| the skater | `pose_layer`, then `body_physics` (order matters: the pose first, the weight on top) |
+| the skater | `pose_layer`, then `body_physics` (order matters: the pose first, the weight on top), and `hair` last: a ponytail or braid that swings from where the head ended up; the partner has one too |
 | `main.deck` | breath cloud, boost effects, route, cut, character effects, boards |
 | the black-ice rink | `light_ink`: her way across the ice as light, kept for the finale's view from above |
 | `routine/` | a routine measured from video, in wireframe and rendered (`docs/video-routine.md`); its frames are in `routines/` |
