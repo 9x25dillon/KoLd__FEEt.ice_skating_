@@ -33,7 +33,7 @@ var boost_fx
 var route_fx
 var cut_fx
 var character_fx
-var hair: Array = []          # a swinging ponytail for each skater whose hair is long
+var hair: Array = []          # the swinging hair of everyone who stands still when the run does
 var boards_fx
 var pair_fx
 # Layers over the skater's pose.
@@ -84,11 +84,13 @@ func setup(host) -> void:
 		main.skater.add_child(body_layer)
 	if pair_hands != null:
 		main.skater.add_child(pair_hands)
-	for one in [main.skater,main.partner]:   # last, when the head is where it will be
-		var tail = make("res://fx/hair.gd")
-		if tail != null:
-			one.add_child(tail)
-			hair.append(tail)
+	give_hair(main.skater,true)
+	give_hair(main.partner,true)
+	# The rest are made when they are wanted: rivals in the warm-up, then the bench and the podium, which move
+	# on when the run is over.
+	hair_for_all(main,true)
+	hair_for_all(main.kiss_cry,false)
+	hair_for_all(main.podium,false)
 	coach = make("res://fx/ui/coach_hud.gd")
 	meter = make("res://fx/breath_meter.gd")
 	pair_hud = make("res://fx/pairs/pair_hud.gd")
@@ -113,6 +115,22 @@ func setup(host) -> void:
 	if not problems.is_empty():
 		push_warning("fx pack: " + "; ".join(problems))
 
+# Every skater that comes into `place` from now on, once whoever makes them has dressed them.
+func hair_for_all(place: Node, with_run: bool) -> void:
+	place.child_entered_tree.connect(func(node): give_hair.call_deferred(node,with_run))
+
+# Hair that swings, for a skater: the last of their layers, when the head is where it will be. Untyped, as whoever
+# came in may be gone again by the time this is called.
+func give_hair(one, with_run: bool) -> void:
+	if not is_instance_valid(one) or one.get_script() != main.skater.get_script():
+		return
+	var tail = make("res://fx/hair.gd")
+	if tail == null:
+		return
+	one.add_child(tail)
+	if with_run:
+		hair.append(tail)
+
 func make(path: String):
 	if not ResourceLoader.exists(path):
 		problems.append(path + " is missing")
@@ -136,6 +154,7 @@ func _process(dt: float) -> void:
 	var photo: bool = main.photo_mode
 	var live: bool = main.playing and not main.overlay.visible and not main.result_reveal.visible and not photo and not replaying
 	follow_venue()
+	hair = hair.filter(func(tail): return is_instance_valid(tail))
 	for tail in hair:
 		tail.held = photo or (main.session_active and not main.playing and not replaying)
 	if quality != null:
@@ -342,7 +361,8 @@ func clear_effects() -> void:
 	if pair_hands != null:
 		pair_hands.reset()
 	for tail in hair:
-		tail.reset()
+		if is_instance_valid(tail):
+			tail.reset()
 	place_weight = 0.0
 
 # ── what the bridge answers ─────────────────────────────────────────────────
