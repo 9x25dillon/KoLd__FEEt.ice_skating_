@@ -16,6 +16,7 @@ extends Node
 # PRESENTATION ONLY: it reads main's frame and writes nothing back to the solver but the pairs event's pad
 # readings. A child of main, so its _process runs after the arena and the skaters have had theirs.
 
+const ROUTINES := "res://fx/routines"
 const SETTINGS := "user://fx-settings.cfg"
 const DESIGN := Vector2(1920,1080)
 ## Along the bottom, between the game's score card (to x 400) and its lean panel (from x 805), and under the
@@ -408,6 +409,8 @@ func page_built(page: String) -> void:
 			if part(main.catalog,"fx").get("here",false) == true:
 				entry("Trick book   /   Every figure, and how yours are going →",ask_book.bind("tricks"),index_of(before))
 				entry("A way of moving   /   Skate like one of the cast →",ask_book.bind("cast"),index_of(before))
+			if not routines().is_empty():
+				entry("Skated from video   /   A real routine, in wireframe and then for real →",open_routine,index_of(before))
 			if pads != null and part(main.catalog,"pairEvent").get("available",false) == true:
 				entry("Pairs event   /   Lifts, throws and ice dance for two, a third to coach →",ask_pairs,index_of(before))
 			if pads != null:
@@ -541,6 +544,24 @@ func start_pairs(result: Dictionary) -> void:
 
 func skate_again() -> void:
 	main.start_game("pairevent",0,false,pair_options.duplicate(true))
+
+# A real skater's routine, measured from video, on the black ice (docs/video-routine.md).
+func routines() -> Array:
+	var out: Array = []
+	for file in DirAccess.get_files_at(ROUTINES):
+		if file.ends_with(".json"):
+			out.append(ROUTINES+"/"+file)
+	out.sort()
+	return out
+
+func open_routine() -> void:
+	var stage = make("res://fx/routine/routine_stage.gd")
+	if stage == null:
+		return
+	open_panel(stage)
+	if not stage.open({"main":main,"file":routines()[0]}):
+		close_panel()
+		main.notice.text = "That routine could not be read."
 
 func open_pad_lab() -> void:
 	var lab = make("res://fx/ui/pad_lab.gd")
