@@ -1554,8 +1554,8 @@ func _process(dt: float) -> void:
 	arm_lag_rate += (-ARM_LAG_STIFFNESS*(arm_lag-clampf(carrying*.04,-.5,.5))-ARM_LAG_DAMPING*arm_lag_rate-yaw_pull*.9)*dt
 	arm_lag = clampf(arm_lag+arm_lag_rate*dt,-.6,.6)
 	var curve := clampf(yaw_rate_now*.14,-.4,.4) if grounded else 0.0
-	# Subtle stroke counter-twist and breathing poise in the upper torso, not a runner's sway.
-	var push_twist := (1.0 if int(state.strokeFoot)==0 else -1.0)*stroking*.06
+	# Stroke counter-twist: crisp opposing drive going forward, checked quiet shoulders going backward.
+	var push_twist := (1.0 if int(state.strokeFoot)==0 else -1.0)*stroking*lerpf(.11,.04,backing)
 	var trunk_swing := (push_twist+sin(breath_clock)*.025*arm_style) if grounded and not spinning else 0.0
 	# The shoulders hold square across the line she is travelling on, whichever way the
 	# hips have turned under them, forward or backward. Fades out by 90 degrees off the
@@ -1612,8 +1612,11 @@ func _process(dt: float) -> void:
 			h.y += -.035 if under else .05
 		var free := Vector3(side*.04,.25,.04 if i == 0 else -.03)
 		if not air or coming_down:
-			# Trailing behind the skating foot and clear of it, lengthening smoothly with speed and edge depth.
-			free = Vector3(side*(.11+extension*.16+glide_line*.05),.21+ext_reach*.10,.38+ext_reach*.17)
+			# Forward: 45-degree back-lateral push extending smoothly behind and drawing tight under the hip.
+			# Reverse (backward): outward-forward C-cut sweep instead of dragging behind like forward skating.
+			var fwd_free := Vector3(side*(.10+extension*.20+glide_line*.04),.16+ext_reach*.12,.22+ext_reach*.30)
+			var rev_free := Vector3(side*(.12+extension*.24+glide_line*.03),.15+stroking*.05,-.24-extension*.18)
+			free = fwd_free.lerp(rev_free,backing)
 			if grounded: free.x += base.x/support
 			if camel: free = Vector3(side*.08,.94,.68)
 			elif sit: free = Vector3(side*.1,.20,-.60)
@@ -1872,12 +1875,18 @@ func _process(dt: float) -> void:
 			var breath_e := sin(breath_clock)
 			var breath_h := sin(breath_clock-.75)
 			var push_side := 1.0 if i == int(state.strokeFoot) else -1.0
-			var stroke_bloom := stroking*settle*lerpf(.5,1.0,arm_style)
+			var stroke_bloom := stroking*settle*lerpf(.65,1.0,arm_style)
 			var arm_lag_amount := arm_lag*lerpf(.45,.95,arm_style)*settle
-			elbow += Vector3(side*(.012*breath_e+.025*stroke_bloom),.018*breath_e+.015*stroke_bloom,push_side*.045*stroke_bloom)*flow_size
+			# Forward: grounded front-to-back opposing arm pump (no wide baby-bird side splay).
+			# Reverse (backward): quiet forward-checked arms for C-cut balance.
+			var fwd_e := Vector3(side*(.010*breath_e+.012*stroke_bloom),.018*breath_e+.018*stroke_bloom,push_side*.11*stroke_bloom)
+			var rev_e := Vector3(side*(.014*breath_e+.018*stroke_bloom),.016*breath_e+.012*stroke_bloom,-.055+push_side*.025*stroke_bloom)
+			elbow += fwd_e.lerp(rev_e,backing)*flow_size
 			elbow = elbow.rotated(Vector3.UP,arm_lag_amount*.35)
 			var hanging_forearm := hand-elbow
-			hanging_forearm += Vector3(side*(.018*breath_h+.035*stroke_bloom),.026*breath_h+.025*stroke_bloom,push_side*.075*stroke_bloom)*flow_size
+			var fwd_h := Vector3(side*(.014*breath_h+.014*stroke_bloom),.026*breath_h+.030*stroke_bloom,push_side*.17*stroke_bloom)
+			var rev_h := Vector3(side*(.018*breath_h+.022*stroke_bloom),.022*breath_h+.018*stroke_bloom,-.085+push_side*.035*stroke_bloom)
+			hanging_forearm += fwd_h.lerp(rev_h,backing)*flow_size
 			hand = elbow+hanging_forearm.rotated(Vector3.UP,arm_lag_amount)
 		# Critically-damped springs with hierarchical wave lag (hands soften slightly behind elbows),
 		# staying crisp on saves, air tucks, falls, and spin finishes so arm-open ordering stays exact.

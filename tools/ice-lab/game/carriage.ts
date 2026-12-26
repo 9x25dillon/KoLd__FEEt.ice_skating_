@@ -72,14 +72,14 @@ export interface CarriageView {
 /** How each style of skater moves: how far the swing opens to the side, how the elbow bends, how quickly it all goes. */
 interface Way { open: number; bend: number; fold: number; rate: number; carry: number; weight: number }
 const WAYS: Readonly<Record<StyleId, Way>> = {
-  // A wide, soft swing, the elbows never quite straight and everything arriving late.
-  classical: { open: 0.5, bend: 0.22, fold: 0.35, rate: 6, carry: 1, weight: 1 },
-  // The widest, and the two arms not quite agreeing.
-  contemporary: { open: 0.44, bend: 0.3, fold: 0.45, rate: 6.5, carry: 1.25, weight: 1 },
-  // Close to the line of travel, elbows driving.
-  athletic: { open: 0.2, bend: 0.55, fold: 0.75, rate: 10, carry: 0.6, weight: 0.8 },
-  // Big, and quick to the mark.
-  showman: { open: 0.55, bend: 0.18, fold: 0.3, rate: 8.5, carry: 1.1, weight: 1 },
+  // Grounded port-de-bras: low graceful front-to-back swing instead of wide perpendicular wings.
+  classical: { open: 0.24, bend: 0.28, fold: 0.42, rate: 6.5, carry: 1, weight: 1 },
+  // Fluid and slightly asymmetric, still kept inside the shoulders' line.
+  contemporary: { open: 0.26, bend: 0.34, fold: 0.48, rate: 6.8, carry: 1.2, weight: 1 },
+  // Compact, elbows driving along the line of travel.
+  athletic: { open: 0.14, bend: 0.58, fold: 0.78, rate: 10, carry: 0.65, weight: 0.85 },
+  // Expressive sweep without baby-bird side splay.
+  showman: { open: 0.28, bend: 0.24, fold: 0.38, rate: 8.5, carry: 1.1, weight: 1 },
 };
 
 /** How much each moment matters: a stronger one may cut in on a weaker. */
@@ -356,22 +356,30 @@ export class Carriage {
     };
   }
 
-  /** Opposite arm to opposite leg, on the swing that is loading the blade. */
+  /** Opposite arm to opposite leg on forward stroking; low, checked forward balance on reverse C-cuts. */
   private pumping(s: SkaterState, c: CarriageContext): LayerPose {
-    const way = WAYS[c.style], w = c.swing, lag = clamp(w.rate * 0.05, -0.3, 0.3), carry = 0.1 + 0.16 * w.energy;
-    const open = way.open * lerp(1, 0.82, saturate(c.boost)), late = c.style === "contemporary" ? 0.07 : 0;
+    const way = WAYS[c.style], w = c.swing, lag = clamp(w.rate * 0.05, -0.3, 0.3);
+    const speed = Math.hypot(s.vel.x, s.vel.y);
+    const along = speed > 0.2 ? (s.vel.x * s.heading.x + s.vel.y * s.heading.y) / speed : 1;
+    const rev = saturate((-along - 0.15) / 0.55);
+    const carry = lerp(0.14 + 0.18 * w.energy, 0.26, rev);
+    const open = lerp(way.open * lerp(1, 0.82, saturate(c.boost)), Math.min(way.open + 0.08, 0.34), rev);
+    const late = c.style === "contemporary" ? 0.07 : 0;
+    const swingAmp = lerp(1, 0.28, rev);
     const arm = (side: -1 | 1, forward: number, behind: number): [Vec3, Vec3] => {
-      const fold = way.bend + way.fold * Math.max(0, forward);
-      return [hang(side, forward, open), hang(side, forward + fold - behind, open * (1 - 0.55 * Math.max(0, forward)))];
+      const f = forward * swingAmp;
+      const fold = way.bend + way.fold * Math.max(0, f + carry);
+      return [hang(side, f + carry, open), hang(side, f + carry + fold - behind * swingAmp, open * (1 - 0.52 * Math.max(0, f + carry)))];
     };
-    const [upperArmL, forearmL] = arm(-1, w.angle + carry, lag), [upperArmR, forearmR] = arm(1, -w.angle + carry - late * w.rate, -lag);
-    // The weight goes down onto the blade that is pushing, and a little forward over the knee.
-    const over = (s.strokeFoot === FOOT.Right ? 1 : -1) * 0.09 * saturate(w.load / 0.1), ahead = 0.05 + 0.1 * w.energy;
+    const [upperArmL, forearmL] = arm(-1, w.angle, lag), [upperArmR, forearmR] = arm(1, -w.angle - late * w.rate, -lag);
+    // Forward: lean lightly over the loaded push knee. Reverse: deeper "chair sit" pitch with checked shoulders.
+    const over = (s.strokeFoot === FOOT.Right ? 1 : -1) * lerp(0.11, 0.06, rev) * saturate(w.load / 0.09);
+    const ahead = lerp(0.08 + 0.12 * w.energy, 0.18 + 0.06 * w.energy, rev);
     return {
-      weight: this.pumped * saturate(w.energy * 1.7) * way.weight * lerp(0.6, 1, saturate(c.boost)) * (1 - saturate(c.taken)),
+      weight: this.pumped * saturate(w.energy * 1.7) * way.weight * lerp(0.65, 1, saturate(c.boost)) * (1 - saturate(c.taken)),
       rate: way.rate * 1.7,
-      // The shoulders answer the hips: the arm that goes forward takes its shoulder with it.
-      twist: w.angle * 15,
+      // Checked shoulders while skating backward; crisp opposing shoulder drive going forward.
+      twist: w.angle * lerp(16, 6, rev),
       seg: { trunk: unit([over, 1, -ahead]), upperArmL, forearmL, upperArmR, forearmR },
     };
   }
