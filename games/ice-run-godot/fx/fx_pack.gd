@@ -559,7 +559,7 @@ func open_routine() -> void:
 	if stage == null:
 		return
 	open_panel(stage)
-	if not stage.open({"main":main,"file":routines()[0]}):
+	if not stage.open({"main":main,"files":routines()}):
 		close_panel()
 		main.notice.text = "That routine could not be read."
 

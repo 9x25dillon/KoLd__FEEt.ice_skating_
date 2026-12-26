@@ -12,6 +12,7 @@ const TINTS: Array[Color] = [Color(.30,.66,1.0),Color(.10,1.0,.42),Color(1.0,.50
 const BODY_TINT := Color(.30,.74,1.0)
 const LEG_GIVES := .30       # m the free leg goes to bring a held skate to the hand
 const FINGERS := .06          # m past the palm the fingers still have hold of it
+const BRISK := 60.0          # 1/s: how fast the blade finds the ice as she takes off and lands, when knees go quickest
 const PALM := .075           # m from the wrist to what the hand holds
 
 var her
@@ -22,6 +23,7 @@ var mesh_lines: ShaderMaterial
 var bars: Array[MeshInstance3D] = []
 var knots: Array[MeshInstance3D] = []
 var settled := 0.0           # how far the whole body is raised or lowered so that a blade is on the ice
+var height := 0.0            # and how far off it she has jumped
 var hands: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var ankles: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var blades: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
@@ -90,19 +92,21 @@ func piece(shape: PrimitiveMesh, tint: Color, power: float) -> MeshInstance3D:
 	add_child(node)
 	return node
 
-## `pose`: tools/ice-lab/game/motion/types.ts. `ride`: {vel, heading, side} on the ice, for the skirt. `grip`: how much
-## each hand has hold of each skate, 0 to 1: left on left, left on right, right on left, right on right.
-func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: Array, dt: float, jumped: bool) -> void:
+## `pose`: tools/ice-lab/game/motion/types.ts. `ride`: {vel, heading, side} on the ice, for the skirt, and springing:
+## near a jump. `grip`: how much each hand has hold of each skate, 0 to 1: left on left, left on right, right on left,
+## right on right.
+## `up`: m the lower blade is off the ice. `cut`: put down here, not come here from the last frame.
+func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: Array, up: float, dt: float, cut: bool) -> void:
 	her.state = {"vel":{"x":ride.vel.x,"y":-ride.vel.z},"heading":{"x":ride.heading.x,"y":-ride.heading.z},"latAccel":ride.side}
 	her.motion = {"layer":"full"}
 	her.motion_layer = "full"
 	her.motion_pose = pose
 	her.motion_weight = 1.0
-	if jumped:
+	if cut:
 		her.skirt_dirty = true
 	position = at
 	her.rotation.y = yaw          # hers, not this node's: swing_skirt() reads her own turn
-	her.position = Vector3(0,settled,0)
+	her.position = Vector3(0,settled+height,0)
 	var moved: Array = her.apply_motion(dt)
 	her.pose_shoulders(dt)
 	if moved.is_empty():
@@ -125,8 +129,9 @@ func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: A
 	for i in 2:
 		hands[i] = place("Hand"+["L","R"][i])
 	var low := minf(blades[0].y,blades[1].y)
-	settled = -low if jumped else lerpf(settled,-low,1.0-exp(-dt*14.0))
-	her.position.y = settled
+	settled = -low if cut else lerpf(settled,-low,1.0-exp(-dt*(BRISK if ride.springing else 14.0)))
+	height = up
+	her.position.y = settled+height
 	her.swing_skirt(clampf(dt,0.0,.05),moved[0],moved[1],legs())
 	if wire:
 		draw_lines()

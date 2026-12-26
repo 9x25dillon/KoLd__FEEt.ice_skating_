@@ -19,10 +19,16 @@ SHORT = .09   # m: an arm pointing at the camera has no angle to compare
 OFF = 25      # degrees
 
 
-def seen(p, el):
-    """Metres in the world -> metres across and down the picture of a camera looking down by `el`."""
-    p = np.asarray(p, float)
-    return np.stack([p[..., 0], -(p[..., 1] * np.cos(el) - p[..., 2] * np.sin(el))], -1)
+def seen(p, el, across=0.):
+    """Metres in the world -> metres across and down the picture of a camera looking down by `el` and round by `across`."""
+    p = np.asarray(p, float); c, s = np.cos(across), np.sin(across)
+    return np.stack([p[..., 0] * c + p[..., 2] * s, -(p[..., 1] * np.cos(el) - (p[..., 2] * c - p[..., 0] * s) * np.sin(el))], -1)
+
+
+def view(z):
+    """The camera's two angles in every frame of a fit: down, and round."""
+    n = len(z["s"])
+    return np.broadcast_to(z["el"], n), np.broadcast_to(z["across"] if "across" in z else 0., n)
 
 
 def angles(r, q):
@@ -32,8 +38,8 @@ def angles(r, q):
 
 
 def compare(rows, z, out=print):
-    el, s, uv, names = float(z["el"]), z["s"], z["uv"], list(z["NAMES"])
-    R = {k: seen([r[b] for r in rows], el) for k, b in BONE.items()}
+    s, uv, names = z["s"], z["uv"], list(z["NAMES"])
+    R = {k: seen([r[b] for r in rows], *view(z)) for k, b in BONE.items()}
     middle = (R["shL"] + R["shR"]) / 2
     centre = (uv[:, names.index("shL")] + uv[:, names.index("shR")]) / 2 / s[:, None]
     worst = {}
@@ -55,29 +61,29 @@ W, H, UP, DOWN, ACROSS, ROWS, VIEW = 116, 176, .86, 1.34, 6, 10, 2.4   # VIEW: r
 
 def cell(job):
     from PIL import Image, ImageDraw
-    f, photo, picture, rows, mid, c, s, el = job
+    f, photo, picture, rows, mid, c, s, eye = job
     g = H / (UP + DOWN); half = W / g / 2
     o = Image.new("RGB", (W * 3 + 4, H))
     v = Image.open(photo).convert("RGB").crop([int(x) for x in (c[0] - half * s, c[1] - UP * s, c[0] + half * s, c[1] + DOWN * s)]).resize((W, H))
     d, r = ImageDraw.Draw(v), rows["real"]
-    m = (seen(r["ArmL"], el) + seen(r["ArmR"], el)) / 2
-    at = lambda bone: tuple((seen(r[bone], el) - m + [half, UP]) * g)
+    m = (seen(r["ArmL"], *eye) + seen(r["ArmR"], *eye)) / 2
+    at = lambda bone: tuple((seen(r[bone], *eye) - m + [half, UP]) * g)
     for a, b, tint in (("ArmL", "ForearmL", "#3f9"), ("ForearmL", "HandL", "#3f9"), ("ArmR", "ForearmR", "#fa3"), ("ForearmR", "HandR", "#fa3")):
         d.line([at(a), at(b)], fill=tint, width=2)
     d.text((3, 2), str(f), fill="#f0f"); o.paste(v, (0, 0))
     im = Image.open(picture).convert("RGB"); k = im.height / VIEW
     for n, look in enumerate(("wire", "real")):
         r = rows[look]
-        m = ((seen(r["ArmL"], el) + seen(r["ArmR"], el)) / 2 - seen(mid, el)) * k + [im.width / 2, im.height / 2]
+        m = ((seen(r["ArmL"], *eye) + seen(r["ArmR"], *eye)) / 2 - seen(mid, *eye)) * k + [im.width / 2, im.height / 2]
         o.paste(im.crop([int(x) for x in (m[0] - half * k, m[1] - UP * k, m[0] + half * k, m[1] + DOWN * k)]).resize((W, H)), (W * (n + 1), 0))
     return o
 
 
 def sheets(bones, z, frames, pictures, prefix):
     from PIL import Image
-    photos = sorted(glob.glob(frames + "/*.jpg")); names = list(z["NAMES"])
+    photos = sorted(glob.glob(frames + "/*.jpg")); names = list(z["NAMES"]); down, across = view(z)
     c = (z["uv"][:, names.index("shL")] + z["uv"][:, names.index("shR")]) / 2
-    jobs = [(f, photos[f], f"{pictures}/{f:05d}.jpg", {k: bones[k][f] for k in ("wire", "real")}, bones["mid"][f], c[f], z["s"][f], float(z["el"])) for f in range(len(c))]
+    jobs = [(f, photos[f], f"{pictures}/{f:05d}.jpg", {k: bones[k][f] for k in ("wire", "real")}, bones["mid"][f], c[f], z["s"][f], (down[f], across[f])) for f in range(len(c))]
     with ProcessPoolExecutor(8) as pool:
         cells = list(pool.map(cell, jobs, chunksize=12))
     for k in range(0, len(cells), ACROSS * ROWS):

@@ -38,6 +38,22 @@ test('a routine names the video it came from: its author, its licence and where 
   }
 });
 
+test('a jump is off the ice for as long as falling that far takes, and starts and ends on it', () => {
+  for (const file of shelf) {
+    const r = JSON.parse(readFileSync(`${root}fx/routines/${file}`, 'utf8'));
+    if (r.lens.track) assert.ok(r.lens.track.length === r.frames.length && r.lens.track.flat().every(Number.isFinite), file);
+    if (!r.air) continue;
+    assert.equal(r.air.length, r.frames.length, file);
+    assert.ok(r.air.every(h => h >= 0) && r.air[0] === 0 && r.air.at(-1) === 0, file);
+    for (let i = 1, from = 0; i < r.air.length; i++) {
+      if (r.air[i] > 0 && r.air[i - 1] === 0) from = i - 1;
+      if (r.air[i] > 0 || r.air[i - 1] === 0) continue;
+      const long = (i - from) / r.fps, high = Math.max(...r.air.slice(from, i)), fall = 9.81 * long * long / 8;
+      assert.ok(high > fall * .6 && high < fall * 1.4, `${file} frames ${from} to ${i}: ${high} m up in ${long.toFixed(2)} s, where ${fall.toFixed(2)} is what falling gives`);
+    }
+  }
+});
+
 test('a held skate is never the one being stood on: the stage moves that leg to the hand', () => {
   for (const file of shelf) {
     const r = JSON.parse(readFileSync(`${root}fx/routines/${file}`, 'utf8'));
@@ -78,17 +94,29 @@ test('from a wireframe: a row a frame, where the body was, and a spin whose turn
   // Arms out stay arms out however far round: they are kept in the skater's own frame.
   assert.ok(r.frames.every(row => segment(row, 'upperArmR')[0] > .99 && segment(row, 'upperArmL')[0] < -.99));
   assert.deepEqual(JSON.parse(write(r)), r);
+  assert.ok(!('air' in r) && !('track' in r.lens), 'one that stays on the ice says nothing of air');
+  // A jump and a camera that followed it.
+  const up = toRoutine({...seq, frames: frames.map((f, i) => ({...f, ext: {cameraDeg: [10, i / 10], ...(i > 20 && i < 24 && {air: .2})}}))}, {credit: 'nobody'});
+  assert.deepEqual(up.air.flatMap((h, i) => h ? [[i, h]] : []), [[21, .2], [22, .2], [23, .2]]);
+  assert.deepEqual(up.lens.track[30], [10, 3]);
+  assert.deepEqual(up.frames, r.frames.map((row, i) => i === 7 ? [...row.slice(0, -1), 0] : row), 'the pose is the same in the air');
 });
 
 const godot = process.env.GODOT_BIN || 'godot4';
 const none = spawnSync(godot, ['--version'], {encoding: 'utf8'}).status !== 0 && `no Godot (${godot})`;
-test('the stage plays every frame in each look, a hand that held a skate has it, and the game gets everything back', {skip: none, timeout: 180000}, () => {
+test('the stage plays every routine through in each look: a held skate in the hand, blades on the ice or in the air, and the game gets everything back', {skip: none, timeout: 180000}, () => {
   const run = spawnSync(godot, ['--headless', '--path', root, '--script', 'tools/routine_check.gd', '--', '--capture', '--fx'], {encoding: 'utf8', timeout: 170000});
   const out = `${run.stdout}${run.stderr}`;
   assert.doesNotMatch(out, /SCRIPT ERROR|Parse Error|ROUTINE_FAIL/);
-  const [, frames, reach] = out.match(/ROUTINE frames (\d+) hand to skate ([\d.]+)/);
-  assert.equal(Number(frames), JSON.parse(readFileSync(`${root}fx/routines/${shelf[0]}`, 'utf8')).frames.length);
-  assert.ok(Number(reach) < .2, `the wrist is ${reach} m from the steel: further than a hand is long`);
+  const played = [...out.matchAll(/ROUTINE (\S+) frames (\d+) hand to skate ([\d.]+) off the ice ([\d.]+) into it ([\d.]+)/g)];
+  assert.deepEqual(played.map(p => `${p[1]}.json`), shelf.slice().sort());
+  for (const [, id, frames, reach, high, under] of played) {
+    const r = JSON.parse(readFileSync(`${root}fx/routines/${id}.json`, 'utf8'));
+    assert.equal(Number(frames), r.frames.length);
+    assert.ok(Number(reach) < .2, `${id}: the wrist is ${reach} m from the steel: further than a hand is long`);
+    assert.ok(Math.abs(Number(high) - Math.max(0, ...(r.air ?? []))) < .05, `${id}: ${high} m off the ice`);
+    assert.ok(Number(under) < .05, `${id}: a blade goes ${under} m into the ice`);
+  }
   assert.match(out, /ROUTINE left true/);
   assert.match(out, /ROUTINE given back true/);
 });
