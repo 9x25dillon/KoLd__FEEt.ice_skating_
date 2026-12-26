@@ -101,7 +101,8 @@ export class Swing {
       this.since = 0;
     }
     this.wasStroking = stroking;
-    this.energy *= Math.exp(-dt / (free ? DIES : 0.35));
+    // Plain arithmetic, not Math.exp: what a boost buys with this must be the same number in every engine.
+    this.energy *= Math.max(0, 1 - dt / (free ? DIES : 0.35));
     // A swing is one way per push. Past the end of it, with no push to answer, the arms come down to rest.
     const spent = saturate((this.since - HALF_SWING) / 0.5);
     const aim = free ? this.side * this.energy * lerp(REACH[0], REACH[1], saturate(boost)) * (1 - spent) : 0;

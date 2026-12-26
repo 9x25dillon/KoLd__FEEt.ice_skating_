@@ -19,7 +19,7 @@ import type { Clip, Ease, Key, Pose, Segment, Vec3 } from "./types.ts";
 
 /** What has just happened to her, that a pose can answer. */
 export type Moment = "push" | "glide" | "edge" | "turn" | "landing" | "exit" | "spiral" | "bauer" | "eagle" | "stop" | "finish";
-type StyleName = "classical" | "contemporary" | "athletic" | "showman";
+export type StyleName = "classical" | "contemporary" | "athletic" | "showman";
 
 export interface Heritage {
   id: string;
@@ -39,32 +39,33 @@ export interface Heritage {
   clip: Clip;
 }
 
-type Pair = readonly [number, number];
-type Arms = Partial<Record<Segment, Vec3>>;
+// The words a line is written in. Exported: a character's own gestures (game/characters.ts) are lines too.
+export type Pair = readonly [number, number];
+export type Arms = Partial<Record<Segment, Vec3>>;
 /** Upper arm then forearm, left then right, each [bearing, elevation]. */
-const arms = (uL: Pair, fL: Pair, uR: Pair, fR: Pair): Arms =>
+export const arms = (uL: Pair, fL: Pair, uR: Pair, fR: Pair): Arms =>
   ({ upperArmL: dir(...uL), forearmL: dir(...fL), upperArmR: dir(...uR), forearmR: dir(...fR) });
 /** The same on both sides, written for the right. */
-const even = (u: Pair, f: Pair): Arms => arms([-u[0], u[1]], [-f[0], f[1]], u, f);
+export const even = (u: Pair, f: Pair): Arms => arms([-u[0], u[1]], [-f[0], f[1]], u, f);
 /** The free (left) leg. */
-const leg = (thigh: Pair, shin: Pair, foot: Pair): Arms => ({ thighL: dir(...thigh), shinL: dir(...shin), footL: dir(...foot) });
-const LOW = leg([-172, -66], [-176, -56], [-170, -48]);
-const LONG = leg([-172, -44], [-176, -38], [-172, -34]);
-const HIGH = leg([-175, -12], [-178, -4], [-176, 6]);
+export const leg = (thigh: Pair, shin: Pair, foot: Pair): Arms => ({ thighL: dir(...thigh), shinL: dir(...shin), footL: dir(...foot) });
+export const LOW = leg([-172, -66], [-176, -56], [-170, -48]);
+export const LONG = leg([-172, -44], [-176, -38], [-172, -34]);
+export const HIGH = leg([-175, -12], [-178, -4], [-176, 6]);
 
-const pose = (trunk: Pair, head: Pair, a: Arms, twist = 0, free: Arms = {}): Pose =>
+export const pose = (trunk: Pair, head: Pair, a: Arms, twist = 0, free: Arms = {}): Pose =>
   ({ seg: { trunk: dir(...trunk), head: dir(...head), ...a, ...free }, ...(twist ? { twist } : {}) });
-const at = (t: number, p: Pose, ease: Ease = "inOut"): Key => ({ t, pose: p, ease });
+export const at = (t: number, p: Pose, ease: Ease = "inOut"): Key => ({ t, pose: p, ease });
 
-interface Entry { id: string; name: string; era: string; lead: Vec3; turn?: -1 | 0 | 1; on: Moment[]; style: [number, number, number, number]; hold: number; note: string; keys: Key[] }
+export interface Entry { id: string; name: string; era: string; lead: Vec3; turn?: -1 | 0 | 1; on: Moment[]; style: [number, number, number, number]; hold: number; note: string; keys: Key[] }
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-/** `style` is classical, contemporary, athletic, showman. The second key is the arrival. */
-function line(e: Entry): Heritage {
+/** `style` is classical, contemporary, athletic, showman. The second key is the arrival. `kind` names the shelf its clip goes on. */
+export function line(e: Entry, kind = "heritage"): Heritage {
   return {
     id: e.id, name: e.name, era: e.era, lead: unit(e.lead), turn: e.turn ?? 0, on: e.on,
     style: { classical: e.style[0], contemporary: e.style[1], athletic: e.style[2], showman: e.style[3] },
     arrive: e.keys[1].t, hold: e.hold,
-    clip: clip(`heritage.${e.id}`, e.name, "expression", e.keys, { tags: ["heritage", e.era, ...e.on], note: e.note }),
+    clip: clip(`${kind}.${e.id}`, e.name, "expression", e.keys, { tags: [kind, e.era, ...e.on], note: e.note }),
   };
 }
 
@@ -361,11 +362,19 @@ export const HERITAGE: readonly Heritage[] = [
   }),
 ];
 
+const MIRRORS = new WeakMap<Heritage, Clip>();
+/** A line's clip and its mirror, for a clip library. */
+export const bothWays = (h: Heritage): Clip[] => [h.clip, onLeft(h)];
 /** Every line as clips, both ways round: for game/motion/library.ts. */
-export const HERITAGE_CLIPS: readonly Clip[] = HERITAGE.flatMap(h => [h.clip, mirrorClip(h.clip, `${h.clip.id}.left`, `${h.clip.name} (left foot)`)]);
-const MIRRORED: ReadonlyMap<string, Clip> = new Map(HERITAGE_CLIPS.map(c => [c.id, c]));
+export const HERITAGE_CLIPS: readonly Clip[] = HERITAGE.flatMap(bothWays);
 
 /** The clip for the foot she is skating on: 0 left, 1 right. */
 export function heritageFor(h: Heritage, supportFoot: number): Clip {
-  return supportFoot === 0 ? MIRRORED.get(`${h.clip.id}.left`)! : h.clip;
+  return supportFoot === 0 ? onLeft(h) : h.clip;
+}
+
+function onLeft(h: Heritage): Clip {
+  let c = MIRRORS.get(h);
+  if (!c) MIRRORS.set(h, c = mirrorClip(h.clip, `${h.clip.id}.left`, `${h.clip.name} (left foot)`));
+  return c;
 }

@@ -104,9 +104,11 @@ export class RouteLadder {
   missed = 0;
   /** How far into this rung's combination she has landed. */
   landed = 0;
+  /** Jumps they asked for instead of the rung's, from the trick book. It moves no rungs either way. */
+  asked: readonly JumpWant[] | null = null;
   private lastTick = -1;
   constructor(rung = 0) { this.rung = clamp(Math.round(rung), 0, LADDER.length - 1); }
-  get jumps(): readonly JumpWant[] { return LADDER[this.rung]; }
+  get jumps(): readonly JumpWant[] { return this.asked ?? LADDER[this.rung]; }
 
   /** Reads the last landing once. True when the rung moved. */
   read(s: SkaterState): boolean {
@@ -120,13 +122,13 @@ export class RouteLadder {
       this.landed = 0; this.clean = 0;
       if (++this.missed < SLIP) return false;
       this.missed = 0;
-      if (this.rung === 0) return false;
+      if (this.rung === 0 || this.asked) return false;
       this.rung--;
       return true;
     }
     if (++this.landed < this.jumps.length) return false;
     this.landed = 0; this.missed = 0;
-    if (++this.clean < CLIMB || this.rung >= LADDER.length - 1) return false;
+    if (++this.clean < CLIMB || this.asked || this.rung >= LADDER.length - 1) return false;
     this.clean = 0;
     this.rung++;
     return true;
@@ -395,8 +397,18 @@ export class BladeRoute {
   private sent = -1;
   private since = 0;
   private noRoom = 0;
+  private asked: RouteWant | null = null;
 
   constructor(rung = 0) { this.ladder = new RouteLadder(rung); }
+
+  /** Lay the line for this and nothing else until asked again; null goes back to the ladder. A program's own element still comes first. */
+  ask(want: RouteWant | null): void {
+    this.asked = want;
+    this.ladder.asked = want?.do === "jump" ? want.jumps : null;
+    this.ladder.clean = this.ladder.missed = 0;
+    this.ladder.drop();
+    this.plan = null; this.want = null; this.noRoom = 0;
+  }
 
   reset(): void { this.plan = null; this.want = null; this.at = 0; this.lost = 0; this.sent = -1; this.noRoom = 0; this.ladder.drop(); }
 
@@ -425,6 +437,7 @@ export class BladeRoute {
   }
 
   private wanting(element: string | null): RouteWant | null {
+    if (element === null && this.asked) return this.asked;
     const jumps = this.ladder.jumps;
     switch (element) {
       case null: return { do: "jump", jumps };

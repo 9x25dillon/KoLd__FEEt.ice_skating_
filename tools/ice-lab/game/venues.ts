@@ -17,6 +17,7 @@
 // venue in use with every snapshot (snapshot().venue), and builds the room from it.
 
 import { CAREER_EVENTS } from "./career.ts";
+import { NATIONAL_VENUES } from "./venues-national.ts";
 
 export type Lighting = "dawn" | "club" | "arena" | "broadcast" | "night" | "gala" | "day" | "dusk";
 
@@ -56,6 +57,8 @@ export interface Stone {
 }
 
 export interface Venue {
+  /** Optional presentation builder; does not change the solver surface. */
+  pack?: string;
   id: string;
   name: string;
   /** One line, for a menu or a loading card. */
@@ -274,7 +277,7 @@ export const VENUES: readonly Venue[] = [
 
 export const DEFAULT_VENUE = "grand-prix";
 
-const BY_ID = new Map(VENUES.map(v => [v.id, v]));
+const BY_ID = new Map([...VENUES, ...NATIONAL_VENUES].map(v => [v.id, v]));
 export function venueById(id: string): Venue | undefined { return BY_ID.get(id); }
 
 /** Which venue each career event is skated in, by event id. AUTHORED. */

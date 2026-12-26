@@ -223,7 +223,7 @@ const hardEntries: Clip[] = [
   held("jump.from.spiral", "Out of a spiral", pose({
     trunk: dir(0, 22), head: dir(0, 40), ...OPEN, thighR: dir(180, 20), shinR: dir(180, 22), footR: dir(180, 28),
   }), ["entry", "feature", "salchow", "flip"], "The free leg comes down from above the hip straight into the setup."),
-  held("jump.from.besti-squat", "Out of a knee slide", pose({
+  held("jump.from.knee-slide", "Out of a knee slide", pose({
     trunk: dir(0, 78), head: dir(0, 86), upperArmL: dir(-120, 20), forearmL: dir(-130, 30), upperArmR: dir(120, 20), forearmR: dir(130, 30),
   }), ["entry", "feature", "low"], "Up from the ice into the knee bend: the lowest start to the highest thing in the program."),
   held("jump.from.steps", "Out of steps", pose({

@@ -142,7 +142,7 @@ test("read off the real solver: an easy forward glide out-breathes stroking, and
   };
   const glide = skate(false), stroke = skate(true);
   assert.ok(glide.got > stroke.got && stroke.got > 0, `glide +${glide.got.toFixed(3)}, stroking +${stroke.got.toFixed(3)} in 3 s`);
-  assert.ok(glide.worked < 0.1 && stroke.worked === 1);
+  assert.ok(glide.worked < 0.1 && stroke.worked > 0.9, "the drive of a push is close to flat out");
 });
 
 test("breathWork reads the state's own facts: the spin, the air, the fall and the way she faces", () => {

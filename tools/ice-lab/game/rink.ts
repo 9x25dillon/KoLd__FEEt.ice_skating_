@@ -72,7 +72,7 @@ function assistBoards(s: SkaterState, hit: RinkHit): void {
  * carving along the boards at 3 m/s put her down in 4.8 s). Whichever way along the blade leads away
  * from the boards is the way she goes: backward when she faces them, forward when she backs onto them.
  */
-function pushOffBoards(s: SkaterState, hit: RinkHit): void {
+export function pushOffBoards(s: SkaterState, hit: RinkHit): void {
   if (Math.hypot(s.vel.x, s.vel.y) >= BOARDS_PUSH_OFF) return;
   const facing = s.heading.x * hit.nx + s.heading.y * hit.ny;
   if (Math.abs(facing) < PARALLEL_BOARDS) return;   // square along them: her own push goes along

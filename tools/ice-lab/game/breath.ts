@@ -31,21 +31,23 @@ export const SPIN_GRACE_SECONDS = 4.687;
 /** Shares of the whole reserve per second, unless a line says otherwise. */
 export const BREATH = {
   /** m/s forward at which she is taking in all the air she can. */
-  fullIntakeSpeed: 6.5,
-  /** The best there is: a fast, easy forward glide. Empty to full in 9 s. */
-  glideRegen: 0.11,
-  /** The second best: a spin, for its first SPIN_GRACE_SECONDS. A seventh of the reserve in all. */
-  spinRegen: 0.03,
+  fullIntakeSpeed: 5.5,
+  /** The best there is: a fast, easy forward glide. Empty to full in about 6 s. */
+  glideRegen: 0.16,
+  /** The second best: a spin, for its first SPIN_GRACE_SECONDS. A sixth of the reserve in all. */
+  spinRegen: 0.036,
   /** A spin past its grace. The slowest anything costs. */
   spinDrain: 0.004,
   /** Gliding backward, as fast: the wind is at her back, not in her face. */
-  backRegen: 0.022,
+  backRegen: 0.03,
   /** Standing, or gliding too slowly to matter. */
-  restRegen: 0.012,
+  restRegen: 0.02,
   /** Down on the ice, winded. */
-  downRegen: 0.006,
-  /** Flat-out work: a push, a jump's load, the deepest edge. */
+  downRegen: 0.01,
+  /** Flat-out work: the start of a push, a jump's load, the deepest edge. */
   workDrain: 0.02,
+  /** What is left of a push's effort by the end of it, the leg only following through. */
+  pushEnds: 0.25,
   /** A held boost: a full reserve lasts five seconds. */
   boostDrain: 0.2,
   /** Run dry, and this much has to come back before the boost answers again. */
@@ -90,7 +92,10 @@ const MOVE_EFFORT: Record<number, number> = {
 export function breathWork(s: SkaterState, p: Params): BreathWork {
   // Past the lean the solver itself calls low effort (§12), an edge is held by the leg; the deepest is most of flat out.
   const deep = clamp01((Math.abs(s.tiltCmd) - p.staminaLowEffortTilt) / Math.max(1e-6, p.maxTilt - p.staminaLowEffortTilt));
-  const effort = s.strokeTime > 0 || s.jump.phase === JUMP_PHASE.Load ? 1 : Math.max(MOVE_EFFORT[s.move] ?? 0, 0.8 * deep);
+  // A push is work while the leg drives and rest while it follows through, so somebody who strokes without a
+  // break still breathes, at about a third of what the same speed gives them gliding.
+  const push = s.strokeTime > 0 ? BREATH.pushEnds + (1 - BREATH.pushEnds) * clamp01(s.strokeTime / Math.max(1e-6, p.strokeDuration)) : 0;
+  const effort = s.jump.phase === JUMP_PHASE.Load ? 1 : Math.max(push, MOVE_EFFORT[s.move] ?? 0, 0.8 * deep);
   return {
     forward: s.vel.x * s.heading.x + s.vel.y * s.heading.y,
     speed: Math.hypot(s.vel.x, s.vel.y),
@@ -165,6 +170,11 @@ export class Breath {
     else if (this.spent && this.reserve >= BREATH.restartAt) this.spent = false;
 
     this.breathe(boost, dt);
+  }
+
+  /** A share of the reserve gone at once: what a flourish costs (game/embellish.ts). Never the last of it, so decorating cannot wind them. */
+  spend(share: number): void {
+    if (share > 0) this.reserve = Math.max(Math.min(this.reserve, 0.02), this.reserve - share);
   }
 
   /** The breathing: slow and deep on a full reserve, quick and shallow on an empty one, one long breath out under a boost. */
