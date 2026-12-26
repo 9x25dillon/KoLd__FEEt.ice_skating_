@@ -23,7 +23,7 @@ signal finished(scene_id: String)
 signal skipped(scene_id: String)
 
 var reduced_motion := false
-var sound_enabled := true
+var sound_enabled := false
 var rumble_enabled := true
 
 var _book: Dictionary = {}
