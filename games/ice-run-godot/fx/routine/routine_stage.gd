@@ -14,6 +14,9 @@ const SPEEDS: Array[float] = [1.0,.5,.25]
 const APART := .95            # m each way, side by side
 const SPINNING := 5.5         # rad/s: faster than this she is in a spin, and the light winds round her
 const WOUND := .62            # m up a spin the light climbs
+const TURNS := 1.5            # full turns at that speed before it is a spin and not a three-turn
+const CLEAR := .02            # m: more than this off the ice is a jump
+const FOLLOWS := .3           # how much of a jump the camera goes up with: the rest is seen
 const FIRST := 4              # numbers in a frame before its directions: x, z, yaw, pelvis height
 
 signal done(result: Dictionary)
@@ -21,6 +24,9 @@ signal cancelled
 
 var main
 var message: Label
+var shelf: Array = []         # the files there are, and their names
+var names: Array[String] = []
+var shelf_at := 0
 var data: Dictionary = {}
 var frames: Array = []
 var fps := 30.0
@@ -40,6 +46,9 @@ var lens_new := true
 var kept: Dictionary = {}
 var curtains: Array = []
 var grips: Array = []         # for each frame, how much each hand has hold of each skate: LL, LR, RL, RR
+var air: Array = []           # m off the ice in each frame
+var flights: Array = []       # [frame she leaves the ice, frame she is back, m at the highest]
+var spins: Array[bool] = []   # frames that belong to a spin
 var last_frame := -1.0
 var wound := false
 
@@ -47,12 +56,14 @@ var wound := false
 
 func open(options: Dictionary) -> bool:
 	main = options.main
-	data = read(str(options.get("file","")))
-	if data.is_empty():
+	for file in options.get("files",[]):
+		var got := read(str(file))
+		if not got.is_empty():
+			shelf.append(str(file))
+			names.append(str(got.get("name","Skated from video")))
+	if shelf.is_empty():
 		return false
-	frames = data.frames
-	fps = float(data.fps)
-	find_grips()
+	take(read(shelf[0]))
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
@@ -78,6 +89,30 @@ func open(options: Dictionary) -> bool:
 	grab_focus.call_deferred()
 	put_look(0,true)
 	return true
+
+func take(got: Dictionary) -> void:
+	data = got
+	frames = data.frames
+	fps = float(data.fps)
+	air = data.get("air",[])
+	if air.size()!=frames.size():
+		air = []
+		air.resize(frames.size())
+		air.fill(0.0)
+	find_grips()
+	find_flights()
+	find_spins()
+
+## Another routine from the shelf, from its first frame.
+func choose(k: int) -> void:
+	shelf_at = posmod(k,shelf.size())
+	take(read(shelf[shelf_at]))
+	clock = 0.0
+	last_frame = -1.0
+	playing = true
+	lens_new = true
+	if ink != null:
+		ink.clear()
 
 func read(path: String) -> Dictionary:
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -173,6 +208,45 @@ func find_grips() -> void:
 			here[bit] = smoothstep(0.0,1.0,here[bit]/float(mini(frames.size()-1,i+3)-maxi(0,i-3)+1))
 		grips.append(here)
 
+func find_flights() -> void:
+	flights.clear()
+	for i in frames.size():
+		if air[i]<=0.0:
+			continue
+		if i==0 or air[i-1]<=0.0:
+			flights.append([i-1,i+1,0.0])
+		flights[-1][1] = i+1
+		flights[-1][2] = maxf(flights[-1][2],air[i])
+
+# Fast turning is a spin when it goes on, and never when there is a jump in it.
+func find_spins() -> void:
+	spins.clear()
+	spins.resize(frames.size())
+	spins.fill(false)
+	var from := 0
+	var turned := 0.0
+	var flew := false
+	for i in frames.size():
+		var by: float = absf(frames[mini(i+1,frames.size()-1)][2]-frames[i][2])
+		if by*fps>SPINNING:
+			turned += by
+			flew = flew or air[i]>0.0
+			if i<frames.size()-1:
+				continue
+		if turned>TURNS*TAU and not flew:
+			for k in range(from,i):
+				spins[k] = true
+		from = i+1
+		turned = 0.0
+		flew = false
+
+# About to leave the ice, off it, or only just back.
+func springing(i: int) -> bool:
+	for flight in flights:
+		if i>=flight[0]-4 and i<=flight[1]+6:
+			return true
+	return false
+
 func frame_now() -> float:
 	return clampf(clock*fps,0.0,float(frames.size()-1))
 
@@ -185,28 +259,28 @@ func strike(dt: float) -> void:
 	var pose := between(a,b,u)
 	var place := Vector3(lerpf(a[0],b[0],u),0.0,lerpf(a[1],b[1],u))
 	var yaw := lerp_angle(a[2],b[2],u)
-	var turning := angle_difference(a[2],b[2])*fps
+	var up := lerpf(air[i],air[i+1],u)
 	var ride := riding(i,yaw)
-	var jumped := last_frame<0.0 or absf(at-last_frame)>3.0
+	var cut := last_frame<0.0 or absf(at-last_frame)>3.0
 	last_frame = at
 	var side := Vector3.ZERO
 	if look==2:
 		side = Vector3(cos(turn_now()),0,-sin(turn_now()))*APART   # across the picture, so neither stands nearer
 	for made in [wire,real]:
 		if made.visible:
-			made.strike(pose,place+(side if made==real else -side),yaw,ride,grips[i] if u<.5 else grips[i+1],dt,jumped)
+			made.strike(pose,place+(side if made==real else -side),yaw,ride,grips[i] if u<.5 else grips[i+1],up,dt,cut)
 	var lead = real if real.visible and look!=0 else wire
 	# The rink lights the ice under main.skater, so the one who is not drawn goes along with her.
-	main.skater.position = lead.position
+	main.skater.position = lead.position+Vector3(0,up,0)
 	main.skater.rotation = Vector3(0,yaw,0)
 	if ink != null and dt>0.0:
-		if jumped:
+		if cut:
 			# The light does not draw the way between two places she was put down at.
 			for pen in ink.pens+ink.strands:
 				ink.lift(pen)
 			ink.place_was = main.skater.global_position
 			ink.yaw_was = yaw
-		draw_light(lead,dt,absf(turning)>SPINNING)
+		draw_light(lead,dt,up,spins[i])
 
 static func between(a: Array, b: Array, u: float) -> Dictionary:
 	var seg := {}
@@ -225,13 +299,13 @@ func riding(i: int, yaw: float) -> Dictionary:
 	var before: Array = frames[maxi(0,i-2)]
 	var after: Array = frames[mini(frames.size()-1,i+3)]
 	var span := float(mini(frames.size()-1,i+3)-maxi(0,i-2))/fps
-	return {"vel":Vector3(after[0]-before[0],0,after[1]-before[1])/span,"heading":Vector3(-sin(yaw),0,-cos(yaw)),"side":0.0}
+	return {"vel":Vector3(after[0]-before[0],0,after[1]-before[1])/span,"heading":Vector3(-sin(yaw),0,-cos(yaw)),"side":0.0,"springing":springing(i)}
 
-func draw_light(lead, dt: float, spinning: bool) -> void:
+func draw_light(lead, dt: float, up: float, spinning: bool) -> void:
 	ink.clock += dt
 	for foot in 2:
 		var p: Vector3 = lead.blade_world(foot)
-		if p.y>.06:
+		if p.y>.06 or up>CLEAR:
 			ink.lift(ink.pens[foot])
 			continue
 		ink.cut(ink.pens[foot],Vector3(p.x,.02,p.z),ink.clock,foot,.85,.30)
@@ -240,7 +314,8 @@ func draw_light(lead, dt: float, spinning: bool) -> void:
 		wound = false
 	elif ink.spinning and ink.spin_high>WOUND:
 		wound = true
-	ink.follow({"jump":{"phase":0},"move":ink.SPIN if spinning and not wound else 0,"fallen":false,"vel":{"x":0,"y":0}})
+	# In the air it winds round her once a turn, so the turns can be counted, and the landing sends a ring out.
+	ink.follow({"jump":{"phase":ink.AIR if up>CLEAR else 0},"move":ink.SPIN if spinning and not wound else 0,"fallen":false,"vel":{"x":0,"y":0}})
 
 # ── what is seen ────────────────────────────────────────────────────────────
 
@@ -259,19 +334,29 @@ func put_look(next: int, at_once: bool = false) -> void:
 	tween_to.call(real,1.0 if look!=0 else 0.0)
 	last_frame = -1.0
 
+# The video camera's own two angles, in degrees: down, and round. Measured in every frame, or one for the clip.
+func video_lens() -> Array:
+	var lens: Dictionary = data.get("lens",{})
+	var track: Array = lens.get("track",[])
+	if track.size()!=frames.size():
+		return [float(lens.get("down",9.0)),0.0]
+	var at := frame_now()
+	var i := mini(int(at),track.size()-2)
+	return [lerpf(track[i][0],track[i+1][0],at-i),lerpf(track[i][1],track[i+1][1],at-i)]
+
 func turn_now() -> float:
-	return 0.0 if video_eye else sin(lens_turn)*.55
+	return -deg_to_rad(video_lens()[1]) if video_eye else sin(lens_turn)*.55
 
 # From where the video's camera stood, round her a little and back; or held exactly there.
 func film(dt: float) -> void:
 	var lens: Camera3D = main.camera
-	var her: Vector3 = main.skater.position
+	var her: Vector3 = main.skater.position*Vector3(1,FOLLOWS,1)
 	if look==2 and wire.visible and real.visible:
-		her = (wire.position+real.position)*.5
+		her = (wire.position+real.position)*.5+Vector3(0,her.y,0)
 	lens_turn += dt*.16
 	var turn := turn_now()
 	var far := 5.2 if look==2 else 4.5
-	var tilt := float(data.get("lens",{}).get("down",9.0)) if video_eye else 7.0
+	var tilt: float = video_lens()[0] if video_eye else 7.0
 	var aim_at := her+Vector3(0,.98,0)
 	var back := Vector3(sin(turn)*cos(deg_to_rad(tilt)),sin(deg_to_rad(tilt)),cos(turn)*cos(deg_to_rad(tilt)))
 	var ease := 1.0 if lens_new or video_eye else 1.0-exp(-dt*3.2)
@@ -291,6 +376,12 @@ func _draw() -> void:
 	var words := str(data.get("name","Skated from video"))
 	Kit.text(self,Vector2(96,126),words,40,Kit.INK,HORIZONTAL_ALIGNMENT_LEFT,-1,true)
 	Kit.text(self,Vector2(96,164),str(data.get("credit","")),20,Kit.MUTED)
+	if names.size()>1:
+		for k in names.size():
+			var y := 126.0+34.0*k
+			Kit.text(self,Vector2(1424,y),names[k],24,Kit.ICE if k==shelf_at else Kit.FAINT,HORIZONTAL_ALIGNMENT_RIGHT,380)
+			if k==shelf_at:
+				draw_rect(Rect2(1818,y-19,4,24),Kit.ICE)
 	for k in LOOKS.size():
 		var on: bool = k==look
 		var x: float = 96.0+[0,176,336][k]
@@ -301,6 +392,12 @@ func _draw() -> void:
 	var bar := Rect2(96,972,1728,4)
 	draw_rect(bar,Color(Kit.LINE,.8))
 	draw_rect(Rect2(bar.position,Vector2(bar.size.x*frame_now()/float(frames.size()-1),4)),Kit.ICE)
+	for flight in flights:
+		var a: float = bar.size.x*float(flight[0])/float(frames.size()-1)
+		var b: float = bar.size.x*float(flight[1])/float(frames.size()-1)
+		draw_rect(Rect2(bar.position.x+a,960,b-a,3),Kit.INK)
+		if frame_now()>=flight[0]:
+			Kit.text(self,Vector2(bar.position.x+(a+b)*.5-200,940),"In the air  %.2f s,  %d cm" % [float(flight[1]-flight[0])/fps,int(round(flight[2]*100.0))],22,Kit.INK,HORIZONTAL_ALIGNMENT_CENTER,400)
 	for s in int(long())+1:
 		draw_rect(Rect2(bar.position.x+bar.size.x*float(s)/long()-1,966,2,16),Color(Kit.MUTED,.7))
 	Kit.text(self,Vector2(96,950),"Frame %d of %d" % [int(round(frame_now()))+1,frames.size()],24,Kit.INK)
@@ -311,7 +408,7 @@ func _draw() -> void:
 	if not playing:
 		pace = "paused"
 	Kit.text(self,Vector2(1424,950),pace,22,Kit.MUTED,HORIZONTAL_ALIGNMENT_RIGHT,400)
-	Kit.text(self,Vector2(96,1018),"Space  pause     Left / Right  one frame     Tab  look     S  speed     C  camera     Esc  back",20,Kit.MUTED)
+	Kit.text(self,Vector2(96,1018),("Up / Down  routine     " if names.size()>1 else "")+"Space  pause     Left / Right  one frame     Tab  look     S  speed     C  camera     Esc  back",20,Kit.MUTED)
 
 # ── keys and pads ───────────────────────────────────────────────────────────
 
@@ -330,6 +427,10 @@ func _input(event: InputEvent) -> void:
 		speed_at = (speed_at+1)%SPEEDS.size()
 	elif pressed(event,[KEY_C],[JOY_BUTTON_BACK]):
 		video_eye = not video_eye
+	elif event.is_action_pressed("ui_down"):
+		choose(shelf_at+1)
+	elif event.is_action_pressed("ui_up"):
+		choose(shelf_at-1)
 	elif event.is_action_pressed("ui_left",true):
 		playing = false
 		seek(maxf(0.0,roundf(frame_now())-1.0))

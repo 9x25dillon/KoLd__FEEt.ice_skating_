@@ -2,6 +2,8 @@
 
   python3 tools/video-pose/routine/lift3d.py POINTS.npz OUT.npz [--fps 29.97] [--el 9] [--spin] [--ccw | --cw]
       [--exchange legs:0-2,arms:40-44]   frames whose left and right the tracker had the wrong way round
+      [--trust legs,arms]                limbs whose left and right the tracker had right: never exchanged by the fit
+      [--tilt TILT.npz]                  the camera's tilt in every frame, from camera_tilt.py, in place of one --el
 
 A single camera cannot see depth, so what it cannot see is settled by what a body can do:
   * one set of bone lengths for the whole clip, the same left and right;
@@ -73,7 +75,7 @@ def body(D, L):
 def project(W, s, root, el):
     """World metres (x right, y up, z toward the camera) -> picture pixels, camera looking down by `el`."""
     u = W[..., 0]
-    v = W[..., 1] * math.cos(el) - W[..., 2] * math.sin(el)
+    v = W[..., 1] * torch.cos(el) - W[..., 2] * torch.sin(el)
     return torch.stack([root[..., 0] + s * u, root[..., 1] - s * v], -1)
 
 
@@ -153,8 +155,8 @@ def two_limbs(D, th, P, C, L, s, el, arms, cross):
     """Both arms or both legs at once: toward or away for all four bones, and whether the two were read for each
     other. Weighed over the whole clip by how smoothly they run in the skater's own frame and by how a body bends."""
     T = len(D)
-    ce, se = math.cos(el), math.sin(el)
-    up, near = np.array([0, ce, -se]), np.array([0, se, ce])
+    ce, se, none = np.cos(el), np.sin(el), np.zeros(T)
+    up, near = np.stack([none, ce, -se], -1), np.stack([none, se, ce], -1)
     c, sn = np.cos(th), np.sin(th)
     a, b, d, la, lb, one, two = ("sh", "el", "wr", "upper", "fore", "upperArm", "forearm") if arms else ("hip", "kn", "an", "thigh", "shin", "thigh", "shin")
     def local(W): return np.stack([W[:, 0] * c + W[:, 2] * sn, W[:, 1], -W[:, 0] * sn + W[:, 2] * c], -1)
@@ -167,8 +169,8 @@ def two_limbs(D, th, P, C, L, s, el, arms, cross):
             long = np.maximum(0, r - 1.12)
             v = v / np.maximum(1, r)[:, None]
             dep = np.sqrt(np.maximum(0, 1 - np.minimum(1, r) ** 2))
-            flat = np.outer(v[:, 0], [1, 0, 0]) + np.outer(-v[:, 1], up)
-            out.append(([local(flat + np.outer(dep, near) * g) for g in (1, -1)], long))
+            flat = np.outer(v[:, 0], [1, 0, 0]) - v[:, 1:2] * up
+            out.append(([local(flat + dep[:, None] * near * g) for g in (1, -1)], long))
         U = np.stack([np.stack([out[0][0][i], out[1][0][j]], 1) for i in (0, 1) for j in (0, 1)], 1)
         K, N = U[:, :, 0], U[:, :, 1]
         bend = N - K * (K * N).sum(-1, keepdims=True)
@@ -283,7 +285,10 @@ def main():
         for j in dict(legs=("hip", "kn", "an"), arms=("el", "wr"))[what]:
             ia, ib = KP[j + "L"], KP[j + "R"]
             P[q, ia], P[q, ib] = P[q, ib].copy(), P[q, ia].copy(); C[q, ia], C[q, ib] = C[q, ib].copy(), C[q, ia].copy()
-    el = math.radians(float(sys.argv[sys.argv.index("--el") + 1])) if "--el" in sys.argv else math.radians(9)
+    el = np.full(T, math.radians(float(sys.argv[sys.argv.index("--el") + 1]) if "--el" in sys.argv else 9.))
+    across = np.zeros(T)
+    if "--tilt" in sys.argv: tilt = np.load(sys.argv[sys.argv.index("--tilt") + 1]); el, across = tilt["down"], tilt["across"]
+    trust = sys.argv[sys.argv.index("--trust") + 1].split(",") if "--trust" in sys.argv else []
     idx = [KP[n] for n in NAMES]
     # the skater's size in the picture: the longest reading of their bones over a second or so
     def d(a, b): return np.hypot(*(P[:, KP[a]] - P[:, KP[b]]).T)
@@ -418,8 +423,8 @@ def main():
                 use[one & (eb > .10) & (eb > ea), ib] *= .05
         if rnd < 3:
             Pv = P.copy(); Cv = use.copy()
-            D, sa = two_limbs(D, th, Pv, Cv, Lnow, s, el, True, .5 if rnd == 0 else .9)
-            D, sw = two_limbs(D, th, Pv, Cv, Lnow, s, el, False, .22 if rnd == 0 else .4)
+            D, sa = two_limbs(D, th, Pv, Cv, Lnow, s, el, True, 40 if "arms" in trust else .5 if rnd == 0 else .9)
+            D, sw = two_limbs(D, th, Pv, Cv, Lnow, s, el, False, 40 if "legs" in trust else .22 if rnd == 0 else .4)
             for x, joints in ((sa, ("el", "wr")), (sw, ("kn", "an"))):   # the exchange is kept, the doubts travel with it
                 for j, y in zip(joints, x.T):
                     ia, ib = KP[j + "L"], KP[j + "R"]
@@ -435,7 +440,7 @@ def main():
                 use[lie & (fold > .56), KP["el" + hs]] *= .03
         obs = torch.tensor(P[:, idx], dtype=torch.float32, device=dev)
         rel = ((torch.tensor(use[:, idx], dtype=torch.float32, device=dev) - .12).clamp(min=0) / .5).clamp(max=1) ** 1.3 * wt
-        D, th, s, root, Lnow, data, uv, loss = refine(D, th, s, root, Lnow, el, (260, 260, 300, 560)[rnd], (.02, .02, .016, .01)[rnd], (.022, .022, .018, .016)[rnd], obs, rel, (160, 120, 80, 60)[rnd], torch.tensor(hold, dtype=torch.float32, device=dev))
+        D, th, s, root, Lnow, data, uv, loss = refine(D, th, s, root, Lnow, torch.tensor(el, dtype=torch.float32, device=dev), (260, 260, 300, 560)[rnd], (.02, .02, .016, .01)[rnd], (.022, .022, .018, .016)[rnd], obs, rel, (160, 120, 80, 60)[rnd], torch.tensor(hold, dtype=torch.float32, device=dev))
         print("round", rnd, "relabelled", moved, "exchanged", int(sa.sum()), int(sw.sum()), "data %.2f loss %.2f" % (data, loss), "%.0fs" % (time.time() - began), flush=True)
     moved = relabel(P, C, uv, s)
     for h in range(2):
@@ -448,7 +453,7 @@ def main():
         i = NAMES.index(n); g = cc[:, i] > .35
         print("  %-4s seen %3.0f%%  off by median %.1f cm, 90%% within %.1f cm" % (n, 100 * g.mean(), np.median(err[g, i]) if g.any() else -1, np.percentile(err[g, i], 90) if g.any() else -1))
     print("lengths", {k: round(v, 3) for k, v in Lnow.items()})
-    np.savez(sys.argv[2], hold=hold, use=use, D=D, th=th, s=s, root=root, el=el, uv=uv, P=P, C=C, swap=swap, fps=FPS, L=np.array([Lnow[k] for k in LK]), LK=np.array(LK), SEG=np.array(SEG), NAMES=np.array(NAMES))
+    np.savez(sys.argv[2], hold=hold, use=use, D=D, th=th, s=s, root=root, el=el, across=across, uv=uv, P=P, C=C, swap=swap, fps=FPS, L=np.array([Lnow[k] for k in LK]), LK=np.array(LK), SEG=np.array(SEG), NAMES=np.array(NAMES))
 
 
 main()

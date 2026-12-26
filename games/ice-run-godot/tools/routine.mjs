@@ -19,7 +19,11 @@ const HOLDS = { 'L>L': 1, 'L>R': 2, 'R>L': 4, 'R>R': 8 };
 
 const round = (x, places) => Number(x.toFixed(places)) + 0;
 
-/** A wireframe sequence -> { schema, id, name, credit, source, license, fps, lens, layout, frames }. */
+/**
+ * A wireframe sequence -> { schema, id, name, credit, source, license, fps, lens, air?, layout, frames }.
+ * `air`, where the skater jumps: metres from the ice to the lower skate in every frame, 0 on the ice.
+ * `lens.track`, where the camera's tilt was measured: [down, round] in degrees in every frame.
+ */
 export function toRoutine(seq, { id = seq.id, name = seq.name, credit = seq.meta.provenance, source, license } = {}) {
   const poses = translateWireframeFrames(seq, { minConfidence: 0 });
   let last = null, turned = 0, was = null;
@@ -38,8 +42,10 @@ export function toRoutine(seq, { id = seq.id, name = seq.name, credit = seq.meta
     row.push((seq.frames[i].ext?.holds ?? []).reduce((sum, h) => sum | (HOLDS[h] ?? 0), 0));
     return row;
   });
+  const air = seq.frames.map(f => round(f.ext?.air ?? 0, 3));
+  const track = seq.frames.map(f => f.ext?.cameraDeg);
   return { schema: ROUTINE_SCHEMA, id, name, credit, ...(source && { source }), ...(license && { license }), fps: seq.meta.fps,
-    lens: { down: seq.meta.ext?.cameraDownDeg ?? 9 }, layout: LAYOUT, frames };
+    lens: { down: seq.meta.ext?.cameraDownDeg ?? 9, ...(track.every(Boolean) && { track }) }, ...(air.some(h => h > 0) && { air }), layout: LAYOUT, frames };
 }
 
 export function write(routine) {
