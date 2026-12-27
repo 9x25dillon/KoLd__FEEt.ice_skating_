@@ -1896,10 +1896,18 @@ func _process(dt: float) -> void:
 		var tread := ankle-loose_up.normalized()*ankle_height
 		var bears := lerpf(clampf(share,0.0,1.0) if on_ice else 0.0,stride.share[i] if stride.at[i].y<=stride.ON_ICE else 0.0,leg_w)
 		treads[i] = Vector3(tread.x,tread.z,bears)
-		sprays[i].position = ankle-Vector3(0,.08,0)
 		var slip_spray := float(blade.latSlipAccel)>.24 and absf(float(blade.longSpeed))>.9
 		var carve_spray := not bool(state.fallen) and absf(float(state.get("lean",0.0)))>.26 and absf(float(blade.longSpeed))>2.4 and float(blade.normalLoad)>BODY_WEIGHT*.35
-		sprays[i].emitting = effects_active and on_ice and i!=stride.lifted() and (slip_spray or carve_spray)
+		# Pass 2 (#3435/#3437): blade-driven inside-edge shavings during active PUSH. Missing code defaults to 0xff (no edge).
+		var push_inside := ((int(blade.get("code",255))>>3)&3)==1
+		var push_w := bears*clampf(float(blade.normalLoad)/BODY_WEIGHT,0.0,1.0)*clampf(float(blade.latSlipAccel)/.24,0.0,1.0)
+		var push_spray := stride.live and not stride.going_home and i==stride.foot and stride.doing[i]==stride.PUSH and stride.t>.05 and not air and not bool(state.fallen) and bool(blade.inContact) and push_inside and bears>0.0 and float(blade.normalLoad)>0.0 and push_w>0.0
+		sprays[i].position = ankle-Vector3(0,.08,0)
+		sprays[i].direction = Vector3(0,.28,1)
+		sprays[i].spread = 30.0
+		sprays[i].initial_velocity_min = .60
+		sprays[i].initial_velocity_max = 2.15
+		sprays[i].emitting = effects_active and on_ice and i!=stride.lifted() and (slip_spray or carve_spray or push_spray)
 		# Harder the blade is loaded, harder it throws the frost plume; deep carves shave a crisp low fan.
 		if slip_spray:
 			sprays[i].spread = 34.0
@@ -1907,6 +1915,12 @@ func _process(dt: float) -> void:
 		elif carve_spray:
 			sprays[i].spread = 20.0
 			sprays[i].initial_velocity_max = .9+.9*clampf(absf(float(blade.longSpeed))/8.0,0,1.2)
+		elif push_spray:
+			sprays[i].position = Vector3(tread.x,.016,tread.z)
+			sprays[i].direction = Vector3(side*.55,.14,.82).normalized()
+			sprays[i].spread = 18.0
+			sprays[i].initial_velocity_min = .60*push_w
+			sprays[i].initial_velocity_max = 2.15*push_w
 		var shoulder := neck+shoulder_tilt*Vector3(side*shoulder_rest.x,-shoulder_rest.y,0).rotated(Vector3.UP,upper_turn)
 		var spread := .45 if not air else clampf(float(state.jump.inertia)/6,.12,.45)
 		if spinning:
@@ -2101,13 +2115,16 @@ func _process(dt: float) -> void:
 	for i in 2:
 		(contact_shadow.material_override as ShaderMaterial).set_shader_parameter(["left_blade","right_blade"][i],treads[i]-Vector3(shade.x,shade.y,0))
 	if sparkle_spray != null:
+		var lifted_i := stride.lifted()
 		var best_i := 0 if float(state.blade[0].normalLoad) >= float(state.blade[1].normalLoad) else 1
+		if best_i == lifted_i:
+			best_i = 1 - best_i
 		var b_main: Dictionary = state.blade[best_i]
 		var spd := absf(float(b_main.longSpeed))
 		var hard_slip := float(b_main.latSlipAccel) > .45 and spd > 1.4
 		var hard_carve := not bool(state.fallen) and absf(float(state.get("lean",0.0))) > .38 and spd > 4.2 and float(b_main.normalLoad) > BODY_WEIGHT * .55
 		sparkle_spray.position = sprays[best_i].position + Vector3(0,.02,0)
-		sparkle_spray.emitting = effects_active and not air and bool(b_main.inContact) and (hard_slip or hard_carve)
+		sparkle_spray.emitting = effects_active and not air and best_i != lifted_i and treads[best_i].z > 0.0 and bool(b_main.inContact) and (hard_slip or hard_carve)
 		sparkle_spray.initial_velocity_max = clampf(1.5 + spd * .38 + float(b_main.latSlipAccel) * .65, 1.6, 4.4)
 		sparkle_spray.spread = 34.0 if hard_slip else 16.0
 	if breath_vapor != null:
