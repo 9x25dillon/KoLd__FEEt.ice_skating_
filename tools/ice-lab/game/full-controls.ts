@@ -32,9 +32,11 @@ export const ACTIONS = [
   { id: "spiral", name: "Spiral", key: "o", button: 3, modified: true },
   { id: "low", name: "Cantilever", key: "u", button: 0, modified: true },
   { id: "choctaw", name: "Choctaw", key: "g", button: 15, modified: true },
+  // game/boost.ts. Both sticks clicked: the thumbs never leave them, and a click is a tap, which leaves it on.
+  { id: "boost", name: "Boost (hold, or tap on and off)", key: ".", button: 11, modified: true },
 ] as const;
 /** Actions added after profile version 1 shipped: a saved profile without one takes its default slot. */
-const LATER_ACTIONS: readonly string[] = ["choctaw"];
+const LATER_ACTIONS: readonly string[] = ["choctaw", "boost"];
 export type Action = typeof ACTIONS[number]["id"];
 export interface Binding { button: number; modified: boolean }
 /**
@@ -85,6 +87,7 @@ export const PADDLE_ACTIONS = [
   { id: "weightRight", name: "Weight right" },
   { id: "toeLeft", name: "Left toe pick" },
   { id: "toeRight", name: "Right toe pick" },
+  { id: "boost", name: "Boost" },
 ] as const;
 export type PaddleAction = typeof PADDLE_ACTIONS[number]["id"];
 export type PaddleLayer = Record<PaddleButton, PaddleAction>;
@@ -136,6 +139,18 @@ export function defaultControllerProfile(): ControllerProfile {
     triggerDeadzone: 0.05, modifier: 10,
     bindings: Object.fromEntries(ACTIONS.map(a => [a.id, { button: a.button, modified: a.modified }])) as Record<Action, Binding> };
 }
+/**
+ * Where a later action goes in a profile saved before it existed: its default.
+ * The boost is not worth refusing somebody's saved pad over, so it alone moves
+ * on: to the other stick click if the modifier is its own button, then to the
+ * first slot nothing uses.
+ */
+function laterDefault(a: typeof ACTIONS[number], modifier: number, seen: ReadonlySet<string>): Binding {
+  const own = { button: a.button, modified: a.modified };
+  if (a.id !== "boost") return own;
+  const free = (b: Binding) => b.button !== modifier && !seen.has(`${b.button}:${b.modified}`);
+  return [own, { button: 21 - a.button, modified: true }, ...[true, false].flatMap(modified => BINDABLE_BUTTONS.map(button => ({ button, modified })))].find(free) ?? own;
+}
 export function parseControllerProfile(value: unknown): ControllerProfile {
   if (!value || typeof value !== "object") throw Error("Expected a controller profile");
   const p = value as ControllerProfile;
@@ -147,7 +162,7 @@ export function parseControllerProfile(value: unknown): ControllerProfile {
   // Later actions come last in ACTIONS, so every older binding is already in
   // `seen` when a missing one falls back — a taken default is still an error.
   for (const a of ACTIONS) {
-    const b = p.bindings?.[a.id] ?? (LATER_ACTIONS.includes(a.id) ? { button: a.button, modified: a.modified } : undefined);
+    const b = p.bindings?.[a.id] ?? (LATER_ACTIONS.includes(a.id) ? laterDefault(a, p.modifier, seen) : undefined);
     if (!b || !BINDABLE_BUTTONS.includes(b.button) || b.button === p.modifier || typeof b.modified !== "boolean") throw Error(`Invalid binding for ${a.name}`);
     const key = `${b.button}:${b.modified}`;
     if (seen.has(key)) throw Error(`Two actions share ${b.modified ? "modifier + " : ""}${BUTTON_NAMES[b.button]}`);
@@ -438,11 +453,27 @@ const ARMS_SWING = 0.7, ARMS_RATE = 3;
  * X / B shift the weight and swing the arms (handled with the foot), and the
  * triggers and thumb strokes push, so A is not the push here.
  */
+/**
+ * Whether the boost button is down (game/boost.ts), read off the full scheme's
+ * raw hardware: the keyboard, the bound pad button, both sticks clicked, or a
+ * paddle in the setups that read them. Kept out of fullInput: it is not a
+ * skating move, and a held move stops the strokes.
+ */
+export function boostHeld(h: ControllerHardware | undefined, profile: ControllerProfile, setup?: string | null): boolean {
+  if (!h) return false;
+  if (h.keys.includes(".")) return true;
+  if (!h.connected) return false;
+  const down = (b: number) => (h.buttons[b] ?? 0) > 0.5, b = profile.bindings.boost;
+  if (down(10) && down(11)) return true;
+  if (b && down(b.button) && down(profile.modifier) === b.modified) return true;
+  const layer = (PADDLE_SETUPS as readonly string[]).includes(setup ?? "") ? paddleLayer(profile, setup as PaddleSetup) : null;
+  return layer !== null && PADDLE_BUTTONS.some(x => layer[x] === "boost" && down(x));
+}
 function experimentalPad(down: (b: number) => boolean): Set<Action> {
   const lb = down(4), rb = down(5), held = new Set<Action>();
   if (down(0)) held.add(lb && !rb ? "bracket" : rb && !lb ? "low" : "three");
   if (down(3)) held.add(lb && rb ? "ina" : lb ? "twizzle" : rb ? "spiral" : "spin");
-  if (down(10) || down(11)) held.add("toe");
+  if (down(10) !== down(11)) held.add("toe");   // both together are the boost (boostHeld)
   return held;
 }
 /** Full travel of a nudged foot axis, per second held. */
@@ -592,7 +623,7 @@ export function fullInput(c: Controls, s: SkaterState, st: GameControlState, p: 
     else if (!f.buttonBanks.has(b)) f.buttonBanks.set(b, modified);
   }
   const held = new Set<Action>(ACTIONS.filter(a => {
-    if (options.manual && !manualAction(a.id)) return false;
+    if (a.id === "boost" || (options.manual && !manualAction(a.id))) return false;   // boostHeld
     if (expPad) return key(a.key) || expPad.has(a.id);
     const b = profile.bindings[a.id];
     return key(a.key) || (f.buttonBanks.get(b.button) === b.modified && down(b.button));

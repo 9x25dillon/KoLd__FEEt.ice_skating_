@@ -6,9 +6,12 @@ import { TRANSITIONS, LEGS } from "./transitions.ts";
 import { FOOTWORK } from "./footwork.ts";
 import { CEREMONY, IDLES } from "./ceremony.ts";
 import { DANCE_STYLES } from "./dance.ts";
+import { JUMPS } from "./jumps.ts";
+import { HERITAGE_CLIPS } from "./heritage.ts";
+import { CHARACTER_CLIPS } from "../characters.ts";
 import type { Category, Clip } from "./types.ts";
 
-export const CLIPS: readonly Clip[] = [...FALLS, ...RECOVERIES, ...EXPRESSIONS, ...SPINS, ...TRANSITIONS, ...LEGS, ...FOOTWORK, ...CEREMONY, ...IDLES];
+export const CLIPS: readonly Clip[] = [...FALLS, ...RECOVERIES, ...EXPRESSIONS, ...SPINS, ...TRANSITIONS, ...LEGS, ...FOOTWORK, ...CEREMONY, ...IDLES, ...JUMPS, ...HERITAGE_CLIPS, ...CHARACTER_CLIPS];
 export const CLIP_BY_ID: ReadonlyMap<string, Clip> = new Map(CLIPS.map(c => [c.id, c]));
 export function clipsIn(category: Category): Clip[] { return CLIPS.filter(c => c.category === category); }
 

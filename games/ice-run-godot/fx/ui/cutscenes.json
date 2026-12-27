@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "speakers": {
+    "narrator": { "name": "", "role": "", "color": "#93a6b3", "pitch": 0.92 },
+    "mara": { "name": "Mara Ellison", "role": "Coach · Rideau Arena", "color": "#e3c98f", "pitch": 0.88 },
+    "katya": { "name": "Katya Vell", "role": "Rinkmate · 6 a.m. session", "color": "#8fd6ff", "pitch": 1.08 },
+    "lio": { "name": "Lio Tarrant", "role": "Club rival", "color": "#ffb27d", "pitch": 1.14 },
+    "ansa": { "name": "Ansa Merrow", "role": "District rival", "color": "#86e6bd", "pitch": 1.20 },
+    "noor": { "name": "Noor Ashdown", "role": "Regional rival", "color": "#c9a6ff", "pitch": 1.00 },
+    "remi": { "name": "Remi Castellan", "role": "Championship rival", "color": "#ff9fb2", "pitch": 0.96 },
+    "teodora": { "name": "Teodora Wynn", "role": "Two-time national champion", "color": "#f4e6c3", "pitch": 0.84 }
+  },
+  "scenes": {
+    "season1_open": {
+      "title": "Six in the Morning",
+      "location": "Rideau Arena · 06:00",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "The ice is newly cut. Hockey lines still show faintly through the white, and the vending machine by the lobby hums to itself." },
+        { "speaker": "katya", "text": "You're two minutes late. The far corner's already taken, so don't steal my figure-eight patch.", "stage": "Glides past without looking back, breath hanging in the cold air." },
+        { "speaker": "mara", "text": "Coffee's getting cold and my stopwatch isn't starting itself. Step on the ice.", "stage": "Taps the boards once with her gloved knuckles." },
+        { "speaker": "mara", "text": "Five competitions this season. We start where everyone starts: can you stand on it, trust an edge, and let the rink carry you?" },
+        { "speaker": "katya", "text": "And try not to rush the push. She hears a noisy blade from the parking lot.", "stage": "A quick half-smile over her shoulder." },
+        { "speaker": "mara", "text": "Edges before jumps, always. Give me one quiet lap." }
+      ]
+    },
+    "event_0_before": {
+      "title": "First Ice",
+      "location": "Community Rink · Panel of Three",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "Three judges in heavy coats sit behind a folding table. The bleachers hold a handful of early risers and the smell of hot chocolate." },
+        { "speaker": "mara", "text": "Glide, carve, finish. Nobody here is watching for jumps today.", "stage": "Checks your lace knot and nods." },
+        { "speaker": "mara", "text": "They're watching whether you trust your feet. Breathe out at the boards and let the first push be easy." }
+      ]
+    },
+    "event_0_gold": {
+      "title": "One Word in the Notebook",
+      "location": "Rideau Arena · Boards",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "narrator", "text": "Clean from the first push to the closing pose. Mara flips open a worn spiral notebook and writes a single word, angled away from you." },
+        { "speaker": "katya", "text": "Show-off.", "stage": "Leaning on the gate, grinning." },
+        { "speaker": "mara", "text": "Quiet feet. Good start. Keep your coat on — we're watching the next group." }
+      ]
+    },
+    "event_0_silver": {
+      "title": "Back Up",
+      "location": "Rideau Arena · Boards",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "mara", "text": "You went down, and you were standing again before the panel could even look down at their sheets." },
+        { "speaker": "mara", "text": "That's the skill. Everyone falls; getting back into the music is what makes a skater." }
+      ]
+    },
+    "event_0_bronze": {
+      "title": "The First Medal",
+      "location": "Rideau Arena · Boards",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "mara", "text": "Some of it was skating, some of it was getting up, and every second of it counted." },
+        { "speaker": "mara", "text": "Finishing is the first medal everyone wins. Now we earn the others." }
+      ]
+    },
+    "event_0_short": {
+      "title": "Same Time Tomorrow",
+      "location": "Parking Lot · After the Event",
+      "mood": "dusk",
+      "lines": [
+        { "speaker": "narrator", "text": "The music ran out before the program did. Mara says nothing during the walk out, letting the cold air clear the rink noise." },
+        { "speaker": "mara", "text": "Same time tomorrow. We'll leave earlier room for the finish.", "stage": "Unlocks the car door with a small nod." }
+      ]
+    },
+    "event_1_before": {
+      "title": "Cover the Ice",
+      "location": "Club Competition · Warm-up",
+      "mood": "arena",
+      "lines": [
+        { "speaker": "lio", "text": "Watch this! Wait — okay, maybe not that close to the boards.", "stage": "Pops an extra jump in warm-up and laughs as the bleachers cheer." },
+        { "speaker": "mara", "text": "Speed you make yourself. Let them watch her leave the ice; you show them how much rink you can cover on two good edges." }
+      ]
+    },
+    "event_1_gold": {
+      "title": "Feet",
+      "location": "Club Competition · Gate",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "lio", "text": "Wait — how were you that fast without jumping once?" },
+        { "speaker": "mara", "text": "Feet.", "stage": "Hands you the blade guards before Lio can ask a second question." }
+      ]
+    },
+    "event_2_before": {
+      "title": "Air Is Just Quiet Knees",
+      "location": "District Exhibition · Tunnel",
+      "mood": "arena",
+      "lines": [
+        { "speaker": "ansa", "text": "Are you throwing the jump early or right at the swell? I like the swell — makes the crowd jump too.", "stage": "Bouncing lightly on her toe picks." },
+        { "speaker": "mara", "text": "Load it, let it go, and land on the same quiet knees you glide on. That's all a jump is." }
+      ]
+    },
+    "event_2_gold": {
+      "title": "Teach Me the Landing",
+      "location": "District Exhibition · Boards",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "narrator", "text": "You left the ice turning and came back to it standing. The crowd lets out the noise it saves for the first clean jump of a season." },
+        { "speaker": "ansa", "text": "Okay, seriously. Teach me how you hold the landing knee that long?" }
+      ]
+    },
+    "event_3_before": {
+      "title": "Your Own Time",
+      "location": "Regional Spotlight · Rinkside",
+      "mood": "arena",
+      "lines": [
+        { "speaker": "narrator", "text": "Real seats. A real scoreboard. Noor Ashdown stands still at center ice during the six-minute break, counting silently to herself." },
+        { "speaker": "noor", "text": "Clean ice today. Good luck out there.", "stage": "Polite, measured, already focused on her own program." },
+        { "speaker": "mara", "text": "Noor skates like a metronome. You don't need to beat her clock — you need to skate your own time." }
+      ]
+    },
+    "event_3_gold": {
+      "title": "Above the Line",
+      "location": "Regional Spotlight · Scoreboard",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "noor", "text": "Well skated. Every exit held.", "stage": "Offers a firm handshake." },
+        { "speaker": "narrator", "text": "A quiet murmur travels through the second row: \"Castellan's going to hear about this.\"" }
+      ]
+    },
+    "event_4_before": {
+      "title": "Biggest Ice Yet",
+      "location": "Championship Arena · Gate",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "remi", "text": "Good morning, rookie. Big building, same cold ice.", "stage": "Calm as a lake before the warm-up buzzer." },
+        { "speaker": "mara", "text": "Two and a half minutes of everything you learned this year. You trust the ice now. Go show them." }
+      ]
+    },
+    "event_4_gold": {
+      "title": "Nothing Left to Say",
+      "location": "Championship Arena · Kiss & Cry",
+      "mood": "gala",
+      "lines": [
+        { "speaker": "narrator", "text": "The arena is on its feet before your closing pose settles. Remi Castellan reaches the boards first." },
+        { "speaker": "remi", "text": "Save a spot in the warm-up group next year. You earned it." },
+        { "speaker": "narrator", "text": "Beside you, Mara doesn't say a single word — which is how you know." }
+      ]
+    },
+    "event_4_silver": {
+      "title": "A Promise",
+      "location": "Championship Arena · Boards",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "mara", "text": "One fall in two and a half minutes on championship ice, and you stood straight up into the next element." },
+        { "speaker": "remi", "text": "See you next season.", "stage": "Said like a promise, not a goodbye." }
+      ]
+    },
+    "season1_finale_champion": {
+      "title": "Patient",
+      "location": "Drive Home · Night",
+      "mood": "dusk",
+      "lines": [
+        { "speaker": "narrator", "text": "Streetlights sweep across the dashboard. Mara finally turns her notebook toward you and points to the first morning's page." },
+        { "speaker": "narrator", "text": "One word, underlined once: Patient." },
+        { "speaker": "mara", "text": "Next season the ice gets bigger." }
+      ]
+    },
+    "season1_finale_podium": {
+      "title": "On the Board",
+      "location": "Championship Arena · Corridor",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "mara", "text": "A season podium in your first year. Remi knows your name now, and so does everyone in that building." },
+        { "speaker": "mara", "text": "Next season the ice gets bigger. So do we." }
+      ]
+    },
+    "season1_finale_field": {
+      "title": "Where Everyone Starts",
+      "location": "Rideau Arena · Empty Ice",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "mara", "text": "Every skater you watched this year started exactly where you did — cold hands, loud pushes, learning to trust the curve." },
+        { "speaker": "mara", "text": "A first season, finished. Next season we go further." }
+      ]
+    },
+    "season2_open": {
+      "title": "The Calendar",
+      "location": "Rideau Arena · 06:00",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "Same rink, same hour — but the ice no longer feels borrowed. Mara swaps the worn notebook for a printed calendar." },
+        { "speaker": "mara", "text": "Sectionals, two senior internationals, then Nationals at the Coliseum. Six thousand seats." },
+        { "speaker": "mara", "text": "And Teodora Wynn, who has won it twice. Last season you learned to trust the ice. This season it has to trust you back." }
+      ]
+    },
+    "event_8_before": {
+      "title": "A Bigger Morning",
+      "location": "Nationals Coliseum · Tunnel",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "narrator", "text": "Warm wood, broadcast lights, six thousand seats humming behind the curtain. Everyone you met over two seasons shares one warm-up group." },
+        { "speaker": "teodora", "text": "Enjoy the warm-up. The crowd's louder than it sounds from back here.", "stage": "Adjusts her cuff, serene as ever." },
+        { "speaker": "mara", "text": "You've skated this program a hundred times at six in the morning. This is just a bigger morning." }
+      ]
+    },
+    "event_8_gold": {
+      "title": "Bottom of the Stairs",
+      "location": "Nationals Coliseum · Ice Level",
+      "mood": "gala",
+      "lines": [
+        { "speaker": "narrator", "text": "The Coliseum stands before the closing pose ends. Teodora Wynn is waiting at the bottom of the stairs." },
+        { "speaker": "teodora", "text": "That was yours. Clean from the first push.", "stage": "Shakes your hand firmly." },
+        { "speaker": "narrator", "text": "Mara keeps both hands on the boards for a long time, just letting the noise wash over her." }
+      ]
+    },
+    "event_9_before": {
+      "title": "When Nobody's Watching",
+      "location": "Nationals Coliseum · Medallists' Gala",
+      "mood": "gala",
+      "lines": [
+        { "speaker": "narrator", "text": "No panel. No protocol that matters. Only a single follow spot sweeping across dark ice." },
+        { "speaker": "mara", "text": "Tonight nobody's judging. Skate the way you skate at six in the morning when you think nobody is watching." }
+      ]
+    },
+    "event_9_gold": {
+      "title": "Six Thousand Humming",
+      "location": "Nationals Coliseum · Center Ice",
+      "mood": "gala",
+      "lines": [
+        { "speaker": "narrator", "text": "Not a fall in it. The spotlight stays with you all the way round, and six thousand people hum the last phrase of your music." }
+      ]
+    },
+    "season2_finale_champion": {
+      "title": "Keep It",
+      "location": "Nationals Coliseum · Gala Exit",
+      "mood": "gala",
+      "lines": [
+        { "speaker": "teodora", "text": "Keep it. Next year they'll throw them at you.", "stage": "Places her own bouquet into your arms." },
+        { "speaker": "mara", "text": "The Grand Prix sends invitations in spring. Ours is coming." }
+      ]
+    },
+    "season2_finale_podium": {
+      "title": "Spring Invitations",
+      "location": "Nationals Coliseum · Boards",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "mara", "text": "A national medal in your second season, and a gala skated for the people who stayed in their seats." },
+        { "speaker": "mara", "text": "The federation is talking about you. The Grand Prix is next. We get ready." }
+      ]
+    },
+    "season2_finale_field": {
+      "title": "Look at the Ice",
+      "location": "Nationals Coliseum · After Lights Down",
+      "mood": "dusk",
+      "lines": [
+        { "speaker": "mara", "text": "Two seasons ago you couldn't stand on it. Look at the ice you skated this year." }
+      ]
+    }
+  }
+}

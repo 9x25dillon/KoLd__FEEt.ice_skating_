@@ -13,6 +13,7 @@ import type { SkaterState } from "../sim/types.ts";
 import { JUMP_PHASE } from "../sim/jump.ts";
 import type { ElementId } from "./career.ts";
 import { venueById } from "./venues.ts";
+import { NATIONAL_ACOUSTICS } from "./venues-national.ts";
 
 export type ArenaMood = "hush" | "building" | "roar" | "ovation" | "silence";
 
@@ -57,7 +58,7 @@ export const VENUE_ACOUSTICS: Readonly<Record<string, VenueAcoustics>> = {
 };
 
 export function acousticsForVenue(venueId: string): VenueAcoustics {
-  const direct = VENUE_ACOUSTICS[venueId];
+  const direct = VENUE_ACOUSTICS[venueId] ?? NATIONAL_ACOUSTICS[venueId];
   if (direct) return direct;
   const v = venueById(venueId);
   return {

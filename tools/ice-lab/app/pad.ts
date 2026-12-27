@@ -120,6 +120,12 @@ export interface Controls {
    */
   armsHold?: boolean;
   /**
+   * The boost, held (game/boost.ts): keyboard full stop, pad L3. Scheme C lends
+   * L3 to the arms, so there the caller keeps the keyboard's alone; the full
+   * scheme reads its own from `hardware` (game/full-controls.ts boostHeld).
+   */
+  boost?: boolean;
+  /**
    * One-shot toe-pick strike: pad B, keyboard F. The bible puts the pick on an
    * LT tap, but LT is this rig's brake, and a tap/hold split on one trigger is
    * a second experiment nobody asked for.
@@ -184,7 +190,7 @@ export interface Controls {
 const NOTHING: Controls = {
   lx: 0, ly: 0, rx: 0, ry: 0, lean: 0, pitch: 0,
   kx: 0, ky: 0, kPrimaryX: 0, kAltX: 0,
-  knee: 0.35, weight: 0.5, push: false, brake: false, carriage: 0, windup: 0, armsHold: false, toe: false, turn: false, bracket: false, twizzle: false, spin: false, inaBauer: false,
+  knee: 0.35, weight: 0.5, push: false, brake: false, carriage: 0, windup: 0, armsHold: false, boost: false, toe: false, turn: false, bracket: false, twizzle: false, spin: false, inaBauer: false,
   reset: false, pause: false, cyclePreset: false, cycleScheme: false, cycleJump: false,
   cycleView: false, zoom: 0, tilt: 0, toggleGame: false, cycleGhost: false, pickJump: -1, dpadStep: 0, cycleProfile: false,
   cycleMoves: false, cycleRink: false,
@@ -321,6 +327,7 @@ export class Pad {
       // and with the moves on the game reclaims it for bracket — it has no
       // course or ghost to read cycleGhost, so both readings coexist.
       out.armsHold = gp.buttons[L3]?.pressed ?? false;
+      out.boost = out.armsHold;
       if (!moves) out.cycleGhost = (gp.buttons[R3]?.pressed ?? false) && !this.prevButtons.has(R3);
       this.prevButtons = new Set(gp.buttons.flatMap((b, i) => (b.pressed ? [i] : [])));
     }
@@ -346,6 +353,7 @@ export class Pad {
     if (this.pressed("t")) out.cyclePreset = true;
     if (this.pressed("m")) out.cycleScheme = true;
     if (this.held("c")) out.carriage = 1;
+    if (this.held(".")) out.boost = true;
     if (this.held(windupKey)) out.windup = 1;
     if (this.pressed("f")) out.toe = true;
     if (this.held("b")) out.turn = true;

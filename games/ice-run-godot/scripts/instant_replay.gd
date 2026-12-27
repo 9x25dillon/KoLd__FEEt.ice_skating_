@@ -122,6 +122,10 @@ func record(frame: Dictionary, skater_pos: Vector3) -> void:
 	var mot = frame.get("motion")
 	if mot is Dictionary:
 		snap["motion"] = mot.duplicate(true)
+	for key in ["boost","pack","pairEvent","pairPartner","choreo"]:
+		var extra: Variant = frame.get(key)
+		if extra is Dictionary:
+			snap[key] = extra.duplicate(true)
 	ring.append(snap)
 	if ring.size() > RING_MAX:
 		ring.remove_at(0)
