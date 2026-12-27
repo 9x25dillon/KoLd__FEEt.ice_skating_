@@ -14,8 +14,11 @@ void vertex() {
 
 void fragment() {
 	float edge = shown*2.3;
-	float on = 1.0-smoothstep(edge-.04,edge,high);
-	float front = exp(-pow((high-edge)/.07,2.0))*step(.001,shown)*step(shown,.999);
+	float band = (high-edge)/.07;
+	float reveal = 1.0-smoothstep(edge-.04,edge,high);
+	float front = exp(-band*band)*step(.001,shown)*step(shown,.999);
 	float facing = clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0);
-	ALBEDO = tint*power*(on*(.045+.34*pow(1.0-facing,1.8))+front*1.8);
+	// Keep the dense edges of the face and hands below the coloured arm guides.
+	float rim = pow(1.0-facing,2.2);
+	ALBEDO = tint*power*(reveal*(.047+.28*rim)+front*.85);
 }

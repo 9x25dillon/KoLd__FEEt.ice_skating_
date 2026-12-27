@@ -11,7 +11,7 @@ void fragment() {
  float ndv=clamp(abs(dot(n,v)),0.0,1.0);
  float fresnel=.04+.96*pow(1.0-ndv,4.2);
  // Polished top lip catches overhead arena fixtures as a crisp fine highlight (UV.y = 0 at top of QuadMesh).
- float top_bevel=smoothstep(.045,.005,UV.y);
+ float top_bevel=1.0-smoothstep(.005,.045,UV.y);
  vec3 up=normalize((VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz);
  float glint=pow(max(dot(reflect(-v,n),up),0.0),24.0)*sheen;
  ALBEDO=mix(tint,vec3(.92,.97,1.0),clamp(fresnel+top_bevel*.6,0.0,1.0));

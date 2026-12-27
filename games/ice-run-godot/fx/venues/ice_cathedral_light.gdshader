@@ -79,18 +79,18 @@ void fragment() {
 		// The same bars as the window, thrown a long way and gone soft.
 		float spoke = smoothstep(0.0, 0.055, r * sin(max(TAU / 24.0 - abs(off), 0.0)));
 		float rings = smoothstep(0.0, 0.05, abs(r - 0.59)) * smoothstep(0.0, 0.04, abs(r - 0.15));
-		float roundel = smoothstep(0.21, 0.11, length(vec2(r * cos(off) - 0.775, r * sin(off))));
+		float roundel = 1.0 - smoothstep(0.11, 0.21, length(vec2(r * cos(off) - 0.775, r * sin(off))));
 		float field = r < 0.59 ? mix(1.0, spoke, smoothstep(0.10, 0.18, r)) : 0.22 + 0.78 * roundel;
-		amount = field * mix(0.45, 1.0, rings) * smoothstep(1.0, 0.72, r);
+		amount = field * mix(0.45, 1.0, rings) * (1.0 - smoothstep(0.72, 1.0, r));
 		amount *= 0.72 + 0.28 * mist2(p * 3.0 + vec2(TIME * 0.012, 0.0));
 	} else {
 		float x = abs(UV.x * 2.0 - 1.0);
 		float head = clamp((UV.y - 0.66) / 0.32, 0.0, 1.0);
 		float half_wide = sqrt(max(1.0 - head * head * (1.6 - 0.6 * head), 0.0));
-		amount = smoothstep(half_wide, half_wide - 0.55, x) * smoothstep(0.0, 0.22, UV.y) * smoothstep(1.0, 0.86, UV.y);
+		amount = (1.0 - smoothstep(half_wide - 0.55, half_wide, x)) * smoothstep(0.0, 0.22, UV.y) * (1.0 - smoothstep(0.86, 1.0, UV.y));
 		vec2 g = vec2(UV.x * 2.6 + UV.y * 5.0, UV.x * 2.6 - UV.y * 5.0);
 		vec2 f = abs(fract(g) - 0.5);
-		amount *= 0.72 + 0.28 * smoothstep(0.5, 0.36, max(f.x, f.y));
+		amount *= 0.72 + 0.28 * (1.0 - smoothstep(0.36, 0.5, max(f.x, f.y)));
 	}
 	ALBEDO = tint;
 	ALPHA = clamp(amount * power * COLOR.a, 0.0, 1.0);

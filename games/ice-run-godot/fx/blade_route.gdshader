@@ -58,7 +58,7 @@ void fragment() {
 	float light = flying ? dots * 0.5 : groove * 0.9 + lips + chevron * (0.34 + 0.22 * beat);
 	if (loading) {
 		// The knee's window: a solid bar that fills as she reaches it.
-		float fill = smoothstep(0.95, 0.75, abs(across)) * (0.30 + 0.35 * smoothstep(1.2, 0.0, gone));
+		float fill = (1.0 - smoothstep(0.75, 0.95, abs(across))) * (0.30 + 0.35 * (1.0 - smoothstep(0.0, 1.2, gone)));
 		light = max(light, fill);
 	}
 	// The nearest stretch is brightest; off the line the whole thing asks to be found.

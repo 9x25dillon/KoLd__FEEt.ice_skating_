@@ -19,7 +19,9 @@ float fold(vec2 p) {
 // `blur` is the mip whose texels are as wide as the gap between two sheets: the sheets then run into one
 // another, where sharp ones left a dotted hatch.
 float curtain(vec2 p, float blur) {
-	vec2 bend = vec2(fold(p * 0.013 + vec2(night * 0.0011, 0.0)), fold(p * 0.013 + vec2(0.37, 0.61 - night * 0.0009))) - 0.5;
+	// Filter the warp at the same scale as the band it bends, especially in the reflection.
+	vec2 bend = vec2(textureLod(folds, p * .013 + vec2(night * .0011, .0), blur).r,
+		textureLod(folds, p * .013 + vec2(.37, .61 - night * .0009), blur).r) - .5;
 	vec2 q = p * 0.019 + bend * 0.34;
 	float ridge = 1.0 - abs(2.0 * textureLod(folds, q + vec2(0.0, night * 0.0014), blur).r - 1.0);
 	float band = smoothstep(0.80, 1.0, ridge);
@@ -38,7 +40,7 @@ vec3 aurora(vec3 d, int sheets, float jitter) {
 		+ 0.45 * fold(vec2(round_her * 17.0, 0.67 - night * 0.0034));
 	// 9.0 * 0.75 is how far the sheets spread, 0.019 * 512 the texels in a metre of them.
 	float gap = length(d.xz) / (d.y + 0.10) * 9.0 * 0.75 / n * 0.019 * 512.0;
-	float blur = clamp(log2(max(gap, 1.0)), 0.0, 3.5);
+	float blur = clamp(log2(max(gap, 1.0)) + .25, 0.0, 3.75);
 	for (int i = 0; i < sheets; i++) {
 		float f = (float(i) + jitter) / n;
 		vec2 p = d.xz / (d.y + 0.10) * (1.0 + f * 0.75) * 9.0;

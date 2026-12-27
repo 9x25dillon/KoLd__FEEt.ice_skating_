@@ -47,7 +47,9 @@ var kept: Dictionary = {}
 var curtains: Array = []
 var grips: Array = []         # for each frame, how much each hand has hold of each skate: LL, LR, RL, RR
 var air: Array = []           # m off the ice in each frame
-var flights: Array = []       # [frame she leaves the ice, frame she is back, m at the highest]
+var flights: Array[Dictionary] = []  # frame numbers of takeoff, first highest sample and landing
+var pad_hints := false
+var look_tween: Tween
 var spins: Array[bool] = []   # frames that belong to a spin
 var last_frame := -1.0
 var wound := false
@@ -107,7 +109,11 @@ func take(got: Dictionary) -> void:
 func choose(k: int) -> void:
 	shelf_at = posmod(k,shelf.size())
 	take(read(shelf[shelf_at]))
+	restart()
+
+func restart() -> void:
 	clock = 0.0
+	wound = false
 	last_frame = -1.0
 	playing = true
 	lens_new = true
@@ -174,15 +180,13 @@ func _process(dt: float) -> void:
 		clock += step*SPEEDS[speed_at]
 		if clock>=long():
 			start_over()
+		lens_turn += step*.16
 	strike(step*SPEEDS[speed_at] if playing else 0.0)
 	film(step)
 	queue_redraw()
 
 func start_over() -> void:
-	clock = 0.0
-	last_frame = -1.0
-	if ink != null:
-		ink.clear()
+	restart()
 	if not toured:
 		toured = true
 		put_look(1)
@@ -214,9 +218,11 @@ func find_flights() -> void:
 		if air[i]<=0.0:
 			continue
 		if i==0 or air[i-1]<=0.0:
-			flights.append([i-1,i+1,0.0])
-		flights[-1][1] = i+1
-		flights[-1][2] = maxf(flights[-1][2],air[i])
+			flights.append({"takeoff":maxi(0,i-1),"peak":i,"landing":i})
+		var flight := flights[-1]
+		flight.landing = mini(i+1,frames.size()-1)
+		if air[i]>air[flight.peak]:
+			flight.peak = i
 
 # Fast turning is a spin when it goes on, and never when there is a jump in it.
 func find_spins() -> void:
@@ -243,7 +249,7 @@ func find_spins() -> void:
 # About to leave the ice, off it, or only just back.
 func springing(i: int) -> bool:
 	for flight in flights:
-		if i>=flight[0]-4 and i<=flight[1]+6:
+		if i>=flight.takeoff-4 and i<=flight.landing+6:
 			return true
 	return false
 
@@ -269,6 +275,7 @@ func strike(dt: float) -> void:
 	for made in [wire,real]:
 		if made.visible:
 			made.strike(pose,place+(side if made==real else -side),yaw,ride,grips[i] if u<.5 else grips[i+1],up,dt,cut)
+			place_shadow(made,up)
 	var lead = real if real.visible and look!=0 else wire
 	# The rink lights the ice under main.skater, so the one who is not drawn goes along with her.
 	main.skater.position = lead.position+Vector3(0,up,0)
@@ -281,6 +288,18 @@ func strike(dt: float) -> void:
 			ink.place_was = main.skater.global_position
 			ink.yaw_was = yaw
 		draw_light(lead,dt,up,spins[i])
+
+# The routine poses the body directly, so the normal skater update never lowers its shadow.
+# Here we have blade heights from the recording, but no force readings.
+func place_shadow(made, up: float) -> void:
+	var shade_plane: MeshInstance3D = made.her.contact_shadow
+	shade_plane.position.y = .022-made.her.position.y
+	shade_plane.scale = Vector3.ONE*(1.0+up*.3)
+	var surface: ShaderMaterial = shade_plane.material_override
+	for i in 2:
+		var blade: Vector3 = made.blades[i]
+		var strength := 1.0-smoothstep(.0,.05,blade.y+made.her.position.y)
+		surface.set_shader_parameter("left_blade" if i==0 else "right_blade",Vector3(blade.x,blade.z,strength))
 
 static func between(a: Array, b: Array, u: float) -> Dictionary:
 	var seg := {}
@@ -321,17 +340,22 @@ func draw_light(lead, dt: float, up: float, spinning: bool) -> void:
 
 func put_look(next: int, at_once: bool = false) -> void:
 	look = next
-	var tween_to := func(made, there: float):
-		if at_once:
-			made.appear(there)
-			return
+	# A second Tab can arrive before the first reveal has finished.
+	if look_tween != null:
+		look_tween.kill()
+		look_tween = null
+	var bodies := [wire,real]
+	for k in bodies.size():
+		var made = bodies[k]
+		var there := 1.0 if look==2 or look==k else 0.0
 		var from: float = made.shown if made.visible else 0.0
-		if is_equal_approx(from,there):
-			return
+		if at_once or is_equal_approx(from,there):
+			made.appear(there)
+			continue
+		if look_tween == null:
+			look_tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 		made.visible = true
-		create_tween().tween_method(made.appear,from,there,.9)
-	tween_to.call(wire,1.0 if look!=1 else 0.0)
-	tween_to.call(real,1.0 if look!=0 else 0.0)
+		look_tween.tween_method(made.appear,from,there,.9)
 	last_frame = -1.0
 
 # The video camera's own two angles, in degrees: down, and round. Measured in every frame, or one for the clip.
@@ -353,11 +377,11 @@ func film(dt: float) -> void:
 	var her: Vector3 = main.skater.position*Vector3(1,FOLLOWS,1)
 	if look==2 and wire.visible and real.visible:
 		her = (wire.position+real.position)*.5+Vector3(0,her.y,0)
-	lens_turn += dt*.16
 	var turn := turn_now()
-	var far := 5.2 if look==2 else 4.5
+	var far := 5.2 if look==2 else 4.7
 	var tilt: float = video_lens()[0] if video_eye else 7.0
-	var aim_at := her+Vector3(0,.98,0)
+	# Keep the blades above the timeline even in the single-skater view.
+	var aim_at := her+Vector3(0,.98 if look==2 else .92,0)
 	var back := Vector3(sin(turn)*cos(deg_to_rad(tilt)),sin(deg_to_rad(tilt)),cos(turn)*cos(deg_to_rad(tilt)))
 	var ease := 1.0 if lens_new or video_eye else 1.0-exp(-dt*3.2)
 	lens_new = false
@@ -373,42 +397,76 @@ func _draw() -> void:
 	if frames.is_empty():
 		return
 	Kit.fit(self)
-	var words := str(data.get("name","Skated from video"))
-	Kit.text(self,Vector2(96,126),words,40,Kit.INK,HORIZONTAL_ALIGNMENT_LEFT,-1,true)
-	Kit.text(self,Vector2(96,164),str(data.get("credit","")),20,Kit.MUTED)
+	# Leave the skater clear. The sky and the reflected light can both pass behind the type.
+	shade(0,.76,280,0.0)
+	shade(858,0.0,950,0.85)
+	shade(950,0.85,1080,0.98)
+	Kit.text(self,Vector2(96,110),str(data.get("name","Skated from video")),50,Kit.INK,HORIZONTAL_ALIGNMENT_LEFT,1280,true)
+	Kit.text(self,Vector2(96,148),str(data.get("credit","")),20,Kit.INK,HORIZONTAL_ALIGNMENT_LEFT,1280)
 	if names.size()>1:
-		for k in names.size():
-			var y := 126.0+34.0*k
-			Kit.text(self,Vector2(1424,y),names[k],24,Kit.ICE if k==shelf_at else Kit.FAINT,HORIZONTAL_ALIGNMENT_RIGHT,380)
+		Kit.text(self,Vector2(1424,86),"%02d / %02d" % [shelf_at+1,names.size()],20,Kit.GOLD,HORIZONTAL_ALIGNMENT_RIGHT,380)
+		var first := clampi(shelf_at-1,0,maxi(0,names.size()-3))
+		for k in range(first,mini(first+3,names.size())):
+			var y := 124.0+35.0*(k-first)
+			Kit.text(self,Vector2(1424,y),names[k],24,Kit.INK if k==shelf_at else Kit.MUTED,HORIZONTAL_ALIGNMENT_RIGHT,380)
 			if k==shelf_at:
-				draw_rect(Rect2(1818,y-19,4,24),Kit.ICE)
+				draw_rect(Rect2(1820,y-20,4,24),Kit.ICE)
+	var x := 96.0
 	for k in LOOKS.size():
-		var on: bool = k==look
-		var x: float = 96.0+[0,176,336][k]
-		Kit.text(self,Vector2(x,214),LOOKS[k],24,Kit.ICE if on else Kit.FAINT)
-		if on:
-			draw_rect(Rect2(x,224,[118,100,140][k],3),Kit.ICE)
-	# Where in the recording: one tick mark a second, and the frame the pose came from.
-	var bar := Rect2(96,972,1728,4)
-	draw_rect(bar,Color(Kit.LINE,.8))
-	draw_rect(Rect2(bar.position,Vector2(bar.size.x*frame_now()/float(frames.size()-1),4)),Kit.ICE)
-	for flight in flights:
-		var a: float = bar.size.x*float(flight[0])/float(frames.size()-1)
-		var b: float = bar.size.x*float(flight[1])/float(frames.size()-1)
-		draw_rect(Rect2(bar.position.x+a,960,b-a,3),Kit.INK)
-		if frame_now()>=flight[0]:
-			Kit.text(self,Vector2(bar.position.x+(a+b)*.5-200,940),"In the air  %.2f s,  %d cm" % [float(flight[1]-flight[0])/fps,int(round(flight[2]*100.0))],22,Kit.INK,HORIZONTAL_ALIGNMENT_CENTER,400)
+		var width := Kit.width_of(LOOKS[k],24)
+		Kit.text(self,Vector2(x,198),LOOKS[k],24,Kit.ICE if k==look else Kit.INK)
+		if k==look:
+			draw_rect(Rect2(x,208,width,3),Kit.ICE)
+		x += width+42.0
+	draw_timeline()
+	var toggle := "Pause" if playing else "Resume"
+	if pad_hints:
+		Kit.hints(self,Vector2(96,1007),[["dpad","Routine / frame" if names.size()>1 else "Frame"],["a",toggle],["lb","Restart"],["y","Look"],["x","Speed"],["view","Camera"],["b","Back"]])
+	else:
+		var keys := [["Space",toggle],["← →","Frame"],["R","Restart"],["Tab","Look"],["S","Speed"],["C","Camera"],["Esc","Back"]]
+		if names.size()>1:
+			keys.push_front(["↑ ↓","Routine"])
+		Kit.hints(self,Vector2(96,1007),keys)
+
+func shade(top: float, a: float, bottom: float, b: float) -> void:
+	var c := Color(Kit.NIGHT,a)
+	var d := Color(Kit.NIGHT,b)
+	draw_polygon(PackedVector2Array([Vector2(0,top),Vector2(1920,top),Vector2(1920,bottom),Vector2(0,bottom)]),
+		PackedColorArray([c,c,d,d]))
+
+func draw_timeline() -> void:
+	var at := frame_now()
+	var bar := Rect2(96,962,1728,4)
+	var dx := bar.size.x/float(frames.size()-1)
+	var head := Vector2(bar.position.x+at*dx,bar.get_center().y)
+	draw_rect(bar,Kit.LINE)
+	draw_rect(Rect2(bar.position,Vector2(at*dx,bar.size.y)),Kit.ICE)
 	for s in int(long())+1:
-		draw_rect(Rect2(bar.position.x+bar.size.x*float(s)/long()-1,966,2,16),Color(Kit.MUTED,.7))
-	Kit.text(self,Vector2(96,950),"Frame %d of %d" % [int(round(frame_now()))+1,frames.size()],24,Kit.INK)
-	if wire.visible and look!=1:
-		Kit.text(self,Vector2(360,950),"Left arm",22,Body.TINTS[1])
-		Kit.text(self,Vector2(470,950),"Right arm",22,Body.TINTS[2])
-	var pace: String = ["","half speed","quarter speed"][speed_at]
-	if not playing:
-		pace = "paused"
-	Kit.text(self,Vector2(1424,950),pace,22,Kit.MUTED,HORIZONTAL_ALIGNMENT_RIGHT,400)
-	Kit.text(self,Vector2(96,1018),("Up / Down  routine     " if names.size()>1 else "")+"Space  pause     Left / Right  one frame     Tab  look     S  speed     C  camera     Esc  back",20,Kit.MUTED)
+		draw_rect(Rect2(bar.position.x+dx*fps*s-1,957,2,14),Color(Kit.INK,.65))
+	# Draw the measured height samples. A jump need not be symmetric around its highest frame.
+	var stats := ""
+	for flight in flights:
+		var peak: float = air[flight.peak]
+		var arc := PackedVector2Array()
+		for i in range(flight.takeoff,flight.landing+1):
+			arc.append(Vector2(bar.position.x+i*dx,956.0-24.0*air[i]/peak))
+		draw_polyline(arc,Kit.GOLD,2.5,true)
+		var apex := arc[flight.peak-flight.takeoff]
+		draw_rect(Rect2(apex-Vector2(2,5),Vector2(4,10)),Kit.GOLD)
+		if at>=flight.takeoff and at<=flight.landing:
+			stats = "Air time  %.2f s     Peak  %d cm" % [float(flight.landing-flight.takeoff)/fps,roundi(peak*100.0)]
+	draw_circle(head,9,Kit.NIGHT)
+	draw_circle(head,6,Kit.INK)
+	Kit.text(self,Vector2(96,916),"Frame %d of %d" % [roundi(at)+1,frames.size()],24,Kit.INK)
+	if look!=1:
+		for i in 2:
+			var x := 362.0+142.0*i
+			draw_circle(Vector2(x,908),6,Body.TINTS[i+1])
+			Kit.text(self,Vector2(x+16,916),["Left arm","Right arm"][i],22,Kit.INK)
+	Kit.text(self,Vector2(705,916),stats,22,Kit.GOLD,HORIZONTAL_ALIGNMENT_CENTER,510)
+	var pace: String = ["1×","½×","¼×"][speed_at] if playing else "Paused"
+	var readout := "%s      %.2f / %.2f s" % [pace,clock,long()]
+	Kit.text(self,Vector2(1314,916),readout,22,Kit.INK,HORIZONTAL_ALIGNMENT_RIGHT,510)
 
 # ── keys and pads ───────────────────────────────────────────────────────────
 
@@ -425,6 +483,8 @@ func _input(event: InputEvent) -> void:
 		playing = not playing
 	elif pressed(event,[KEY_S],[JOY_BUTTON_X]):
 		speed_at = (speed_at+1)%SPEEDS.size()
+	elif pressed(event,[KEY_R],[JOY_BUTTON_LEFT_SHOULDER]):
+		restart()
 	elif pressed(event,[KEY_C],[JOY_BUTTON_BACK]):
 		video_eye = not video_eye
 	elif event.is_action_pressed("ui_down"):
@@ -440,6 +500,8 @@ func _input(event: InputEvent) -> void:
 	else:
 		used = event is InputEventKey or event is InputEventJoypadButton   # nothing falls through to the menu behind
 	if used and is_inside_tree():
+		if event is InputEventKey or event is InputEventJoypadButton:
+			pad_hints = event is InputEventJoypadButton
 		get_viewport().set_input_as_handled()
 
 func pressed(event: InputEvent, keys: Array, buttons: Array) -> bool:

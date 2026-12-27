@@ -58,7 +58,11 @@ uniform float circus_mode = 0.0;
 uniform float ai_mode = 0.0;
 varying vec3 world;
 void vertex() { world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
-float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
 float noise(vec2 p) {
  vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
@@ -157,7 +161,7 @@ void fragment() {
  // Skated ice is not clean: older blade work and worn patches softly frost the sheen.
  float worn=noise(p*.55+11.0)*.6+noise(p*2.3)*.4;
  float scuff=smoothstep(.40,.84,worn);
- float center_zone=smoothstep(27.0,5.5,length(p));
+ float center_zone=1.0-smoothstep(5.5,27.0,length(p));
  base=mix(base,mix(sheet_tint,vec3(.88,.93,.97),.55),scuff*(.065+.055*center_zone));
  base*=1.0-scuff*.024;
  // Multi-scale skate scratch arcs matching real competition ice: delicate, irregular hairlines
@@ -228,7 +232,7 @@ void fragment() {
  // Soft vertically-stretched anisotropic LED perimeter board bounce onto peripheral ice.
  float led_az=atan(p.x,p.y)/6.2831853+.5;
  float led_band_a=abs(fract(led_az*14.0-TIME*.05)-.5);
- float led_wave=.58+.42*smoothstep(.42,.08,led_band_a);
+ float led_wave=.58+.42*(1.0-smoothstep(.08,.42,led_band_a));
  float scratch_break=1.0-fine_scratches*.22;
  vec3 board_led_mix=mix(board_led_color,board_led_alt,smoothstep(.15,.85,.5+.5*sin(led_az*12.566+TIME*.18)));
  vec3 board_bounce=board_led_mix*led_wave*exp(-dist_boards*.092)*(.18+.82*fresnel)*board_led_strength*.46*scratch_break;
@@ -243,18 +247,24 @@ void fragment() {
  vec2 g_ctr=vec2(hash(g_cell+3.7),hash(g_cell+9.2))*.68+.16;
  float g_dot=1.0-smoothstep(.02,.13,length(fract(g_uv)-g_ctr));
  float micro=g_dot*step(.935,g_h)*glint_fade*(fresnel*(.36*roof_strength+.40*string_light_strength+.22*wash_strength)+spot_lit*.48);
- // The skater's and boards' planar mirror reflection: crisp near blade contact, softly diffused outward.
- vec2 uv=vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+(vec2(noise(p*17.0),noise(p*17.0+3.0))-.5)*.0028;
- float spread=.0036*(1.0+scuff*.55+fine_scratches*.35);
- vec4 held=texture(mirror,uv)*.38;
+ // The live view follows the skater. Keep the blade and its reflection joined on smooth ice.
+ // A worn patch widens the vertical blur, even directly underfoot.
+ float underfoot=1.0-smoothstep(.35,2.6,spot_d);
+ float polish=underfoot*(1.0-.65*scuff)*(1.0-.6*fine_scratches);
+ vec2 texel=1.0/max(vec2(textureSize(mirror,0)),vec2(320.0,180.0));
+ vec2 ripple=vec2(noise(p*17.0),noise(p*17.0+3.0))-.5;
+ vec2 uv=vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+ripple*texel*mix(2.4,.42,polish);
+ float spread=texel.y*mix(2.6,.65,polish)*(1.0+scuff*.55+fine_scratches*.35);
+ vec4 held=texture(mirror,uv)*.44;
  held+=(texture(mirror,uv+vec2(0.0,spread))+texture(mirror,uv-vec2(0.0,spread)))*.20;
- held+=(texture(mirror,uv+vec2(0.0,spread*2.2))+texture(mirror,uv-vec2(0.0,spread*2.2)))*.11;
+ held+=(texture(mirror,uv+vec2(0.0,spread*2.2))+texture(mirror,uv-vec2(0.0,spread*2.2)))*.08;
  // Real-time skated frost wear accumulation map: heavy carves, spins and landings chew fresh ice into matte snow.
  vec2 wear_uv=clamp((p+vec2(28.0))/56.0,vec2(0.0),vec2(1.0));
  float skate_wear=texture(wear_map,wear_uv).r*wear_strength;
  float frost_sparkle=g_dot*step(.84,g_h)*glint_fade*(skate_wear*.28+fine_scratches*.18*(.30+spot_lit*.75));
  float total_scuff=clamp(scuff+skate_wear*.95+fine_scratches*.55,0.0,1.0);
- float mirrored=clamp(fresnel*(1.12-total_scuff*.36)+.055,0.0,.56)*mirror_strength*held.a*(1.0-skate_wear*.52);
+ float mirror_gain=clamp(fresnel*(1.12-total_scuff*.36)+.055,0.0,.56);
+ float mirrored=mirror_gain*mirror_strength*held.a*(1.0-skate_wear*.52);
  // Where the live mirror holds nothing (it shows only the skater and the boards), the ice still
  // mirrors the dark stands and roof at a glance: the darker band toward the boards in every photo.
  vec3 surround=mix(surround_tint,vec3(.05,.08,.16),outdoor_mode);
@@ -264,8 +274,14 @@ void fragment() {
  vec3 worn_albedo=mix(clean_albedo,frost_white,skate_wear*.48)+vec3(frost_sparkle);
  // Gala overhead follow-spot pool illuminates scratched frost brightly over deep sapphire ice.
  vec3 spot_glow=spot_pool_color*spot_lit*(.26+.58*fine_scratches+.42*skate_wear+.22*frost_sparkle);
- ALBEDO=worn_albedo*(1.0-mirrored)*(1.0-glance);
- EMISSION=roof_reflect*(1.0-skate_wear*.35)+wash_reflect+board_bounce+rim_lights+night_sky+spot_glow+vec3(micro*.78)+held.rgb*mirrored+surround*glance;
+ // At rink level the skater occludes the reflected lamps. Adding both washes out the boots.
+ // Keep the overhead view and the special venue mirrors on their own lighting curves.
+ float low_view=smoothstep(.05,.26,fresnel);
+ float clear_gain=mix(mirror_gain,.67,polish*low_view*.68);
+ float reflected=clear_gain*mirror_strength*held.a*(1.0-skate_wear*.65);
+ vec3 room=roof_reflect*(1.0-skate_wear*.35)+wash_reflect+board_bounce+rim_lights+night_sky+surround*glance;
+ ALBEDO=worn_albedo*(1.0-reflected)*(1.0-glance);
+ EMISSION=mix(room+spot_glow,held.rgb,reflected)+vec3(micro*.78);
  METALLIC=0.0;
  ROUGHNESS=clamp(.085+(1.0-wet_band)*.042+cloud*.045+scratches*.09+scuff*.075+skate_wear*.36+fine_scratches*.30,0.05,.78);
  SPECULAR=.42*(1.0-skate_wear*.42);
