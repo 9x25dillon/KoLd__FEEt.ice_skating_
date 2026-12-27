@@ -23,9 +23,9 @@ void fragment() {
 	float u = u_raw * u_repeat - TIME * speed * 1.4;
 	// Bold wide sweeping broadcast chevrons and framed diamond bands inspired by championship LED dashers.
 	float chev = abs(fract(u + abs(UV.y - 0.5) * 1.15) - 0.5);
-	float stripe = smoothstep(0.24, 0.05, chev);
-	float inner_echo = smoothstep(0.10, 0.02, abs(fract(u * 1.5 + 0.30) - 0.5)) * 0.42;
-	float diamond = smoothstep(0.32, 0.07, abs(fract(u * 0.5) - 0.5) + abs(UV.y - 0.5) * 0.85) * 0.42;
+	float stripe = (1.0 - smoothstep(0.05, 0.24, chev));
+	float inner_echo = (1.0 - smoothstep(0.02, 0.10, abs(fract(u * 1.5 + 0.30) - 0.5))) * 0.42;
+	float diamond = (1.0 - smoothstep(0.07, 0.32, abs(fract(u * 0.5) - 0.5) + abs(UV.y - 0.5) * 0.85)) * 0.42;
 	// Celebration wave racing around the arena on clean landings and combos.
 	float wave = 0.5 + 0.5 * sin(u_raw * 25.1327 - TIME * 8.5);
 	float gold_mix = clamp(celebrate * (0.65 + 0.35 * wave) + hype * 0.34, 0.0, 1.0);
@@ -33,9 +33,9 @@ void fragment() {
 	vec3 band = mix(motif, gold_color, gold_mix);
 	// Physical micro-LED dot matrix: crisp dark gaps between diodes.
 	vec2 px = fract(vec2(u_raw * led_cols, UV.y * 16.0));
-	float diode = smoothstep(0.08, 0.22, px.x) * smoothstep(0.92, 0.78, px.x)
-		* smoothstep(0.10, 0.26, px.y) * smoothstep(0.90, 0.74, px.y);
-	float edge_trim = smoothstep(0.12, 0.02, UV.y) + smoothstep(0.88, 0.98, UV.y);
+	float diode = smoothstep(0.08, 0.22, px.x) * (1.0 - smoothstep(0.78, 0.92, px.x))
+		* smoothstep(0.10, 0.26, px.y) * (1.0 - smoothstep(0.74, 0.90, px.y));
+	float edge_trim = (1.0 - smoothstep(0.02, 0.12, UV.y)) + smoothstep(0.88, 0.98, UV.y);
 	// Clean dark top/bottom bezel framing around rinkside LED panels.
 	float bezel = world_mapping > 0.5 ? (1.0 - smoothstep(0.04, 0.075, UV.y)) + smoothstep(0.925, 0.96, UV.y) : 0.0;
 	vec3 lit = mix(base_color, band, clamp(stripe * 0.85 + inner_echo + diamond + edge_trim * 0.36, 0.0, 1.0));

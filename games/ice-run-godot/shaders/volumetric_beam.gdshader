@@ -13,7 +13,7 @@ void fragment() {
 	float edge = pow(clamp(abs(dot(n, v)), 0.0, 1.0), 2.35);
 	// UV.y = 0 near luminaire fixture, 1 near ice surface: crisp scatter near top, gentle ice haze.
 	float top_fade = smoothstep(0.0, 0.14, UV.y);
-	float bottom_fade = smoothstep(1.0, 0.12, UV.y);
+	float bottom_fade = 1.0 - smoothstep(0.12, 1.0, UV.y);
 	// Drifting haze wisps catching the overhead light shaft.
 	float mote_a = 0.5 + 0.5 * sin(UV.y * 18.0 - TIME * 0.75 + UV.x * 12.566);
 	float mote_b = 0.5 + 0.5 * sin(UV.y * 31.0 + TIME * 0.45 - UV.x * 18.85);

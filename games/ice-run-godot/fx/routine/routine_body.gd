@@ -110,6 +110,7 @@ func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: A
 	her.motion_weight = 1.0
 	if cut:
 		her.skirt_dirty = true
+		her.skirt_clock = 0.0
 	position = at
 	her.rotation.y = yaw          # hers, not this node's: swing_skirt() reads her own turn
 	her.position = Vector3(0,settled+height,0)
@@ -138,13 +139,48 @@ func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: A
 	settled = -low if cut else lerpf(settled,-low,1.0-exp(-dt*(BRISK if ride.springing else 14.0)))
 	height = up
 	her.position.y = settled+height
-	her.swing_skirt(clampf(dt,0.0,.05),moved[0],moved[1],legs())
+	# A seek resets all the panels at once, sometimes inside a bent knee.
+	# Give the existing solver its full step budget on that one paused frame.
+	var seeking := cut and dt<=0.0
+	var cloth_dt := .05 if seeking else clampf(dt,0.0,.05)
+	var joints := legs()
+	var waist := fit_waist(moved[0],moved[1],joints)
+	her.swing_skirt(cloth_dt,moved[0],waist,joints)
+	if seeking:
+		# Settling the skirt must not give it a kick on resume.
+		her.skirt_last = her.skirt_tips.duplicate()
+		her.skirt_clock = 0.0
 	if cut and dt>0.0:
 		hair.reset()             # but a still is the same moment, held
 	hair.swing(maxf(dt,stepped))
 	stepped = 0.0
 	if wire:
 		draw_lines()
+
+# The recording gives the chest tilt and the line between the hips separately.
+# Folding the pelvis as far as the chest can put the waistband inside a thigh.
+# Let the hips take part of that bend only where the waist needs clearance.
+func fit_waist(hip: Vector3, spine: Vector3, joints: Array[Vector3]) -> Vector3:
+	var trunk := (spine-hip).normalized()
+	var hang := Basis(Quaternion(Vector3.UP,trunk))
+	var overlap := 0.0
+	for pivot in her.skirt_pivots:
+		var rim: Vector3 = hip+hang*pivot
+		for i in [0,3]:
+			var push: Vector3 = her.push_off(rim,joints[i],joints[i+1],Skater.THIGH_RADIUS+Skater.SKIRT_LEG_CLEAR)
+			overlap = maxf(overlap,push.length())
+	if overlap<=0.0:
+		return spine
+	var across := (joints[3]-joints[0]).normalized()
+	var upright := (trunk+Vector3.UP).slide(across).normalized()
+	if upright.is_zero_approx():
+		return spine
+	var bend := smoothstep(0.0,Skater.SKIRT_LEG_CLEAR,overlap)
+	var waist := hip+trunk.slerp(upright,bend)*hip.distance_to(spine)
+	# The belt follows Hips. Swing the panels from that same ring. The spine and
+	# limbs keep the recorded global targets already set by apply_motion().
+	her.aim_bone("Hips",hip,waist)
+	return waist
 
 # Her back is one straight piece where a skater's bends, and her limbs are her own length, so a hand that held the skate
 # in the video can stop short of it here. The arms were what was measured best, so they stay where they were: the free

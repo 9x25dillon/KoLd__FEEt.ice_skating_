@@ -17,7 +17,9 @@ void fragment() {
 	vec3 v = normalize(VIEW);
 	vec3 t = normalize(BINORMAL);
 	// Each card's strands lean a little differently, so the sheen breaks into strands, not a stripe.
-	float strand_shift = (fract(sin(floor(UV.x * 260.0) * 127.1) * 43758.5453) - 0.5) * 0.14;
+	float sh = fract(floor(UV.x * 260.0) * 0.1031);
+	sh *= sh + 33.33;
+	float strand_shift = (fract(sh * (sh + sh)) - 0.5) * 0.14;
 	strand_t1 = normalize(t + n * (0.12 + strand_shift));
 	strand_t2 = normalize(t + n * (-0.18 + strand_shift));
 	// A faint backlit halo only at the silhouette.

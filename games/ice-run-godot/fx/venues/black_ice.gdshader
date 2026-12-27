@@ -45,7 +45,10 @@ void fragment() {
 	float glance = pow(1.0 - clamp(to_eye.y, 0.0, 1.0), 3.2);
 	float gives_back = mix(0.20, 0.92, glance);
 	float jitter = hash21(FRAGCOORD.xy);
-	vec3 above = deep_night(up_ray) * 0.8 + aurora(up_ray, 16, jitter);
+	// Keep the brightest curtains from drowning out blade trails and the skater's reflection.
+	vec3 lights = aurora(up_ray, 16, mix(.5, jitter, .65));
+	float peak = max(lights.r, max(lights.g, lights.b));
+	vec3 above = deep_night(up_ray) * .8 + lights * (.83 / (1.0 + .48 * peak));
 
 	// Down into it. The ray bends at the surface, so depth slides less than it would in air.
 	vec2 sink = -to_eye.xz / sqrt(max(1.0 - dot(to_eye.xz, to_eye.xz) / 1.7161, 0.05)) / 1.31;
@@ -58,13 +61,13 @@ void fragment() {
 		// Most are hairlines; a few, here and there, run wide.
 		float soft = 0.004 + away * 0.0009;
 		float bold = smoothstep(0.46, 0.68, fold(p * 0.043 + 0.17));
-		float top = smoothstep(mix(0.006, 0.017, bold) + soft, 0.0, texture(cracks, p * 0.043).r);
-		float fine = smoothstep(0.009 + soft, 0.0, texture(cracks, p.yx * 0.127 + 0.31).r);
+		float top = 1.0 - smoothstep(0.0, mix(0.006, 0.017, bold) + soft, texture(cracks, p * 0.043).r);
+		float fine = 1.0 - smoothstep(0.0, 0.009 + soft, texture(cracks, p.yx * 0.127 + 0.31).r);
 		sheets = top * mix(0.42, 1.25, bold) + fine * 0.22;
 		for (int k = 0; k < 9; k++) {
 			float deep = (float(k) + jitter) * 0.075;
 			vec2 q = p + sink * deep;
-			float wall = smoothstep(0.030, 0.0, textureLod(cracks, q * 0.043 + deep * 0.010, 0.0).r);
+			float wall = 1.0 - smoothstep(0.0, 0.030, textureLod(cracks, q * 0.043 + deep * 0.010, 0.0).r);
 			sheets += wall * exp(-deep * 3.4) * mix(0.05, 0.22, bold) * smoothstep(0.30, 0.75, fold(q * 0.55 + deep));
 		}
 		for (int k = 0; k < 3; k++) {
@@ -74,7 +77,7 @@ void fragment() {
 			if (luck > 0.90) {
 				vec2 mid = (vec2(hash21(cell + 9.7), hash21(cell + 5.3)) * 0.5 + 0.25) * 0.85;
 				float r = length(q - cell * 0.85 - mid) / (0.045 + 0.10 * fract(luck * 37.0) * (1.0 - 0.22 * float(k)));
-				lit += (smoothstep(1.0, 0.86, r) * (0.25 + 0.75 * smoothstep(0.45, 0.95, r))) * (0.55 - 0.13 * float(k));
+				lit += ((1.0 - smoothstep(0.86, 1.0, r)) * (0.25 + 0.75 * smoothstep(0.45, 0.95, r))) * (0.55 - 0.13 * float(k));
 			}
 		}
 	}
@@ -87,9 +90,11 @@ void fragment() {
 	vec3 within = inside_tint * (sheets * 0.42 + lit * 0.20) * near * (0.35 + 2.4 * wide + 1.2 * pool) * (1.0 - glance * 0.8);
 
 	// The live mirror: her, upside down, a little softer the further she is from the ice.
-	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + (face.xz) * 0.10;
+	float softening = smoothstep(.15, 2.8, reach + her_place.y);
+	vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + face.xz * mix(.025, .10, softening);
+	vec2 blur = vec2(0.0, mix(.0008, .0024, softening));
 	vec4 held = texture(mirror, uv) * 0.5;
-	held += (texture(mirror, uv + vec2(0.0, 0.0024)) + texture(mirror, uv - vec2(0.0, 0.0024))) * 0.25;
+	held += (texture(mirror, uv + blur) + texture(mirror, uv - blur)) * 0.25;
 	held *= mirror_on;
 
 	// The edge of the sheet: one drawn line of light, and what it spills inward.

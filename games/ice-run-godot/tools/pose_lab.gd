@@ -7,6 +7,8 @@ extends SceneTree
 # the way scripts before sim_space.gd did, so an old one can be compared fairly.
 # With a display, --shots=<dir> adds the real arena and a chase camera and saves
 # the marked ticks in --ticks=60,300,...; --write-movie records the whole passage.
+# --view=front, side or rear tracks the same sim position, including space below the blade.
+# --shots=<empty dir> --sequence saves all 60 Hz pictures for tools/compare_poses.mjs.
 const DT := 1.0/60.0
 const ARRIVALS := [2,0,4,2,1,3,2,2]
 const LIMITS := {"roll_deg":1.0,"foot_off_line_m":.03,"hip_m":.02,"lean_deg":6.0,"crossed_frames":0,"wrong_way_frames":0,"skirt_reach_m":1.6,"skirt_pierce_m":.01}
@@ -15,6 +17,7 @@ const Shot = preload("res://scripts/shot.gd")
 var args := {}
 var clip: Dictionary
 var skater: Node3D
+var hair
 var skeleton: Skeleton3D
 var render := 0
 var delivered := -1
@@ -57,6 +60,16 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=",true,1)
 		args[parts[0]] = parts[1] if parts.size()>1 else true
+	if args.has("sequence"):
+		if not args.has("shots") or args.has("gpu-time") or args.has("ticks"):
+			push_error("--sequence needs --shots=<empty dir> without --ticks or --gpu-time")
+			quit(1)
+			return
+		var folder := ProjectSettings.globalize_path(str(args.shots))
+		if DirAccess.make_dir_recursive_absolute(folder)!=OK or not DirAccess.get_files_at(folder).is_empty():
+			push_error("Choose an empty, writable directory for --sequence")
+			quit(1)
+			return
 	clip = JSON.parse_string(FileAccess.get_file_as_string(args.clip))
 	skater = Node3D.new()
 	skater.set_script(load(args.get("skater","res://scripts/skater.gd")))
@@ -131,6 +144,11 @@ func _process(_delta: float) -> bool:
 		# pose_clip.mjs --skates=<id>: the clip's skates (game/skates.ts), cosmetic only.
 		if clip.has("skates") and not args.has("no-skates"): skater.apply_skates(clip.skates)
 		skater.apply_frame(clip.frames[0],true)
+		# Older builds have no hair attachment. The lab drives it on the same clock as the body.
+		if camera and not args.has("no-hair") and ResourceLoader.exists("res://fx/hair.gd"):
+			hair = load("res://fx/hair.gd").new()
+			hair.by_hand = true
+			skater.add_child(hair)
 	var ideal := render*2
 	if ideal >= clip.frames.size():
 		report()
@@ -143,7 +161,10 @@ func _process(_delta: float) -> bool:
 		skater.apply_frame(shown)
 	# --steps=4 stands in for a display four times as fast: 240 Hz.
 	var steps := int(args.get("steps",1))
-	for _i in steps: skater._process(DT/steps)
+	for _i in steps:
+		skater._process(DT/steps)
+		if hair != null:
+			hair.swing(DT/steps)
 	if skater.blinks>blink_frames.size(): blink_frames.append(render)
 	# --gaze=x,y (rad, x toward positive head_turn, y up) and --lid=0..1 hold the face still.
 	if args.has("gaze") or args.has("lid"):
@@ -158,7 +179,7 @@ func _process(_delta: float) -> bool:
 		if render>60:
 			gpu_total += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
 			gpu_frames += 1
-	if ideal in shots:
+	if args.has("sequence") or ideal in shots:
 		shoot(ideal)
 	return false
 
@@ -190,11 +211,18 @@ func frame_camera(s: Dictionary) -> void:
 		camera.cull_mask = 1
 		camera.look_at(Vector3.ZERO)
 	elif view == "body":
-		# Square on and close, at the skater's own level: for judging her, not the shot.
 		var ahead := direction(float(s.heading.x),float(s.heading.y)).rotated(Vector3.UP,float(args.get("around",.5)))
 		camera.position = skater.position+ahead*2.1+Vector3(0,1.0,0)
 		camera.fov = 40
 		camera.look_at(skater.position+Vector3(0,.88,0))
+	elif view in ["front","side","rear"]:
+		# A changed stride must not move the camera. Anchor to the recorded ice position and heading.
+		var angle: float = {"front":0.0,"side":PI*.5,"rear":PI}[view]
+		var ahead := direction(float(s.heading.x),float(s.heading.y)).normalized().rotated(Vector3.UP,angle)
+		var anchor := point(s.pos)
+		camera.position = anchor+ahead*float(args.get("near",3.65))+Vector3(0,1.10,0)
+		camera.fov = 40
+		camera.look_at(anchor+Vector3(0,float(args.get("aim",.77)),0))
 	elif view == "torso":
 		var ahead := direction(float(s.heading.x),float(s.heading.y)).rotated(Vector3.UP,float(args.get("around",.5)))
 		camera.position = skater.position+ahead*float(args.get("near",1.05))+Vector3(0,1.32,0)
@@ -233,6 +261,9 @@ func frame_camera(s: Dictionary) -> void:
 		var pad_idx := int(args.get("pad",0))
 		arena.update_course({"mode":"circuit","state":s,"rookie":{"index":0},"run":{"collected":0},"circuit":{"index":pad_idx,"charge":charge_val}})
 	if "trace_lifted" in arena and skater.has_method("lifted_blade"): arena.trace_lifted = skater.lifted_blade()
+	if "trace_borne" in arena and skater.has_method("borne_blade"): arena.trace_borne = skater.borne_blade()
+	# Match main.gd when the drawn blades move away from the solver's fixed tracks.
+	if "trace_shift" in arena and "trace_shift" in skater: arena.trace_shift = skater.trace_shift
 	var pieces := []
 	while last_trace+4<=delivered:
 		last_trace += 4
@@ -245,7 +276,10 @@ func frame_camera(s: Dictionary) -> void:
 
 func shoot(tick: int) -> void:
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%05d.png" % [args.shots,tick])
+	var path := "%s/%05d.png" % [args.shots,tick]
+	if root.get_texture().get_image().save_png(path)!=OK:
+		push_error("Could not save "+path)
+		quit(1)
 
 # `now` is where the sim is at this instant, for where the body and blades are
 # on the ice; `s` is the frame the skater was last given, for how it is posed.
@@ -264,11 +298,15 @@ func measure(now: Dictionary, s: Dictionary) -> void:
 	last_heading = heading
 	var hips := (joint("ThighL")+joint("ThighR"))*.5
 	var grounded: bool = int(s.jump.phase)!=2 and not bool(s.fallen) and int(s.move)!=3 and int(s.move)!=5
+	# Record the stride's deliberate offsets separately, for each joint it controls.
+	# Apply the fixed-stance limits again as soon as it hands that joint back.
+	var stride = skater.stride if "stride" in skater else null
 	if grounded:
-		add("hip_m",hips.y-(float(s.comZ)-float(skater.get("com_above_hip") if "com_above_hip" in skater else .06)))
+		var torso := "stride_" if stride != null and float(stride.weight)>0.0 else ""
+		add(torso+"hip_m",hips.y-(float(s.comZ)-float(skater.get("com_above_hip") if "com_above_hip" in skater else .06)))
 		var left := direction(-float(s.heading.y),float(s.heading.x))
 		var axis := joint("Head")-hips
-		add("lean_deg",rad_to_deg(atan2(axis.dot(left),axis.y)-float(s.lean)))
+		add(torso+"lean_deg",rad_to_deg(atan2(axis.dot(left),axis.y)-float(s.lean)))
 	var ankles: Array[Vector3] = []
 	for i in 2:
 		var suffix := "L" if i==0 else "R"
@@ -278,18 +316,19 @@ func measure(now: Dictionary, s: Dictionary) -> void:
 		var blade: Dictionary = s.blade[i]
 		var settled: bool = "foot_on_ice" not in skater or float(skater.foot_on_ice[i])>=1.0
 		if blade.inContact and grounded and settled:
+			var leg := "stride_" if stride != null and float(stride.legs[i])>0.0 else ""
 			var rest := skeleton.get_bone_global_rest(bone)
 			var turned := skeleton.global_basis*(skeleton.get_bone_global_pose(bone).basis.orthonormalized()*rest.basis.orthonormalized().inverse())
 			var up := turned*Vector3.UP
 			var blade_left := direction(-float(blade.tangent.y),float(blade.tangent.x))
-			add("roll_deg",rad_to_deg(atan2(up.dot(blade_left),up.dot(Vector3.UP))-float(blade.tilt)))
+			add(leg+"roll_deg",rad_to_deg(atan2(up.dot(blade_left),up.dot(Vector3.UP))-float(blade.tilt)))
 			var c := point(now.blade[i].contact)
 			var lift := float(skater.ankle_height) if "ankle_height" in skater else .105
 			var horizontal := Vector2(ankle.x-up.x*lift,ankle.z-up.z*lift)
 			var track := direction(float(blade.tangent.x),float(blade.tangent.y))
 			var off := Vector3(horizontal.x-c.x,0,horizontal.y-c.z)
-			add("foot_along_line_m",off.dot(track))
-			add("foot_off_line_m",off.dot(blade_left))
+			add(leg+"foot_along_line_m",off.dot(track))
+			add(leg+"foot_off_line_m",off.dot(blade_left))
 	if grounded and int(s.supportMode)==2:
 		two_foot += 1
 		var a := skater.to_local(joint("FootL"))
@@ -368,6 +407,16 @@ func report() -> void:
 	var result := {"frames":render,"samples":samples.get("roll_deg",[]).size(),"two_foot_frames":two_foot,"crossed_frames":crossed,"sim_crossed_frames":sim_crossed,"wrong_way_frames":wrong_way,"max_foot_step_m":snappedf(pop,.001),"skirt_leg_push_m":snappedf(skirt_worst,.001),"skirt_reach_m":snappedf(skirt_reach,.01)}
 	for name in ["skirt_sag_m","roll_deg","foot_off_line_m","foot_along_line_m","hip_m","lean_deg","lag_m","jerk"]:
 		result[name] = snappedf(rms(name),.001)
+	var offsets := {}
+	for name in ["hip_m","lean_deg","roll_deg","foot_off_line_m","foot_along_line_m"]:
+		if samples.has("stride_"+name):
+			offsets[name] = snappedf(rms("stride_"+name),.001)
+			# An all-stride clip has no fixed-stance reading. Zero would imply a perfect match.
+			if not samples.has(name): result[name] = null
+	if not offsets.is_empty():
+		result["stride_solver_offsets"] = offsets
+		result["stride_body_frames"] = samples.get("stride_hip_m",[]).size()
+		result["stride_blade_samples"] = samples.get("stride_roll_deg",[]).size()
 	if arena: result["trace_steps"] = arena.trace_steps
 	result["skirt_pierce_m"] = snappedf(skater.skirt_pierce_peak,.001)
 	for name in ["hand_below_shoulder_m","upper_arm_below_level_deg","gaze_off_blade_deg","gaze_down_deg"]:
@@ -399,6 +448,9 @@ func report() -> void:
 	print("POSE_LAB ",JSON.stringify(result))
 	if args.has("check"):
 		for name in LIMITS:
+			if offsets.has(name) and result[name] == null:
+				print("POSE_LAB_SKIP ",name," (stride controls every eligible sample)")
+				continue
 			if name=="crossed_frames" and sim_crossed>0:
 				if crossed!=sim_crossed:
 					printerr("POSE_LAB_FAIL crossed_frames ",crossed," != sim_crossed_frames ",sim_crossed)

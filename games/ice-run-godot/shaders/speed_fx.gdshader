@@ -23,10 +23,10 @@ void fragment() {
 	// Champagne-gold anamorphic horizontal lens flare + soft cool secondary ghost on clean landings.
 	float rim = smoothstep(0.40, 0.92, r);
 	float anamorphic_y = exp(-pow(centered.y * 11.5, 2.0));
-	float anamorphic_x = smoothstep(0.55, 0.05, abs(centered.x)) * (0.45 + 0.55 * rim);
+	float anamorphic_x = (1.0 - smoothstep(0.05, 0.55, abs(centered.x))) * (0.45 + 0.55 * rim);
 	float flare = anamorphic_y * anamorphic_x * celebrate * 0.26;
 	float ghost_y = exp(-pow((centered.y + 0.045) * 18.0, 2.0));
-	float ghost_x = smoothstep(0.42, 0.02, abs(centered.x - 0.14)) * rim;
+	float ghost_x = (1.0 - smoothstep(0.02, 0.42, abs(centered.x - 0.14))) * rim;
 	float cool_ghost = ghost_y * ghost_x * celebrate * 0.12;
 	vec3 gold_flash = vec3(1.0, 0.86, 0.48) * (celebrate * rim * 0.30 + flare) + vec3(0.58, 0.84, 1.0) * cool_ghost;
 	// Subtle outer-edge chromatic split tint under peak speed or impact (center stays optically neutral).
@@ -35,8 +35,10 @@ void fragment() {
 	vec3 speed_tint = mix(vec3(0.76, 0.92, 1.0), vec3(0.58, 0.78, 1.0), edge_tint * 0.45) * streaks;
 	// Subtle warm broadcast film sheen along outer optics during slow-motion instant replay.
 	vec3 replay_sheen = vec3(0.14, 0.20, 0.28) * replay_mode * rim * 0.16;
-	// Fine anti-banding film dither strictly in the outer vignette so dark gradients never band.
-	float grain = (fract(sin(dot(FRAGCOORD.xy + vec2(TIME * 7.1, -TIME * 5.3), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.016 * smoothstep(0.32, 0.90, r);
+	// Fine trig-free anti-banding film dither strictly in the outer vignette so dark gradients never band.
+	vec3 gp = fract(vec3((FRAGCOORD.xy + vec2(TIME * 7.1, -TIME * 5.3)).xyx) * 0.1031);
+	gp += dot(gp, gp.yzx + 33.33);
+	float grain = (fract((gp.x + gp.y) * gp.z) - 0.5) * 0.016 * smoothstep(0.32, 0.90, r);
 	vec3 add_col = gold_flash + fall_flash + speed_tint + replay_sheen;
 	float add_a = clamp(celebrate * rim * 0.28 + (flare + cool_ghost) * 0.7 + impact * rim * 0.32 + streaks + replay_mode * rim * 0.06, 0.0, 0.50);
 	// Combine dark vignette and bright accent pulses cleanly in premultiplied-like alpha blend.
