@@ -3,7 +3,7 @@ extends Node
 # bridge's frame, and adds their menu entries. scripts/main.gd makes one and calls these:
 #
 #   setup(main)                   after the engine link is made
-#   page_built(page)              deferred from show_page(): entries on home, settings, exhibition, result
+#   page_built(page)              deferred from show_page(): entries on books, play, settings, exhibition, result
 #   add_controls(c)               before each frame is sent: the pairs event's three pads
 #   start_options(mode, extra)    so restarting a pairs event keeps its programme and rink
 #   screen_open()                 while one of the pack's screens is up, the game's own input waits
@@ -434,18 +434,20 @@ func page_built(page: String) -> void:
 		if child.has_meta("fx_entry"):
 			return
 	match page:
-		"home":
-			var before := "Controls, music"
+		# Home is five doors (main.gd): what the pack adds sits behind the door it belongs to.
+		"books":
+			var before := "← Back"
 			if part(main.catalog,"fx").get("here",false) == true:
 				entry("Trick book   /   Every figure, and how yours are going →",ask_book.bind("tricks"),index_of(before))
 				entry("A way of moving   /   Skate like one of the cast →",ask_book.bind("cast"),index_of(before))
 			if not routines().is_empty():
 				entry("Skated from video   /   A real routine, in wireframe and then for real →",open_routine,index_of(before))
+		"play":
 			if pads != null and part(main.catalog,"pairEvent").get("available",false) == true:
-				entry("Pairs event   /   Lifts, throws and ice dance for two, a third to coach →",ask_pairs,index_of(before))
-			if pads != null:
-				entry("Controller workshop   /   Sticks, triggers and vibration →",open_pad_lab,index_of(before))
+				entry("Pairs event   /   Lifts, throws and ice dance for two, a third to coach →",ask_pairs,index_of("Rookie course"))
 		"settings":
+			if pads != null:
+				entry("Controller workshop   /   Sticks, triggers and vibration →",open_pad_lab,index_of("Save settings"))
 			if quality != null:
 				entry("Picture and effects →",open_video,index_of("Save settings"))
 			entry("Soft boards and body contact (free skate, pairs): %s" % ("On" if soft_contact else "Off"),toggle_contact,index_of("Save settings"))
@@ -629,6 +631,14 @@ func apply_video(result: Dictionary) -> void:
 	quality.save_to(config)
 	config.save(SETTINGS)
 	count_mirror()
+
+# main.gd's Graphics button has the picture back: today's tier first, so nothing of the old one is left over.
+func release_picture() -> void:
+	quality.apply(quality.STANDARD,main.get_viewport(),main.arena.arena_environment)
+	quality.saved = false
+	if config.has_section(quality.SECTION):
+		config.erase_section(quality.SECTION)
+	config.save(SETTINGS)
 
 func apply_quality() -> void:
 	quality.apply(quality.tier_name,main.get_viewport(),main.arena.arena_environment)

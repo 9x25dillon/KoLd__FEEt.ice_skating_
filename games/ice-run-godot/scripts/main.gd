@@ -20,6 +20,8 @@ var graphics_choice := "auto"
 var graphics_auto_level := ""
 var playtest := Playtest.new()
 var playtest_saved := ""
+const Cutscene = preload("res://fx/ui/cutscene.gd")
+const MenuFeel = preload("res://fx/ui/menu_feel.gd")
 # Purely a local presentation choice: skater.gd poses whichever glb this
 # points at by bone name, so any entry here just needs to answer to the same
 # eleven bones (see tools/build_skater.py and tools/build_berserker.py).
@@ -32,6 +34,16 @@ const CHARACTERS: Array[Dictionary] = [
 var link: Node
 ## fx/fx_pack.gd: the breath, boost, route and pairs presentation. Null when left out.
 var fx_pack: Node
+var menu_feel
+var cutscene
+var title_open := false
+var title_layer: Control
+var title_prompt: Label
+var title_clock := 0.0
+var preview_eyebrow: Label
+var preview_title: Label
+var preview_body: Label
+var menu_footer: Label
 var arena: Node3D
 # The floating rink (game/floating.ts): the arena and the skaters ride this node, which tilts with the sim's
 # rinkTilt while the camera and sky stay level. Identity in every other mode, so nothing else moves.
@@ -348,6 +360,8 @@ func _ready() -> void:
 			pause_game())
 	apply_flash_policy()
 	show_page("home")
+	if not boot_test and not screenshot_test and title_layer != null:
+		open_title_screen()
 
 # Pre-load one local sans FontFile carrying UI arrows/bullets/symbols (→ · ● ♪ ✓)
 # onto ThemeDB.fallback_font so Linux TextServer resolves them from RAM instead of
@@ -444,6 +458,11 @@ func button(text: String, action: Callable, primary: bool = false) -> Button:
 	apply_focus_box(b,primary)
 	b.text = text
 	b.pressed.connect(action)
+	if menu_feel != null:
+		menu_feel.sound_enabled = false
+		menu_feel.rumble_enabled = rumble_enabled
+		menu_feel.reduced_motion = not flashes_enabled
+		menu_feel.attach_button(b,primary)
 	return b
 
 func apply_focus_box(control: Control, primary: bool = false) -> void:
@@ -621,19 +640,61 @@ func build_ui() -> void:
 	identity.add_child(spacer)
 	identity.add_child(label("N O R T H L I G H T   A R E N A",13,Color("d5c29a")))
 	identity.add_child(paragraph("A season on the edge of possibility.\nChoose your discipline. Compose your signature.",14))
+	var preview_card := PanelContainer.new()
+	var preview_style := StyleBoxFlat.new()
+	preview_style.bg_color = Color(0.032,0.056,0.092,0.78)
+	preview_style.set_border_width_all(1)
+	preview_style.border_width_left = 4
+	preview_style.border_color = Color("d5bd96")
+	preview_style.set_corner_radius_all(8)
+	preview_style.content_margin_left = 18
+	preview_style.content_margin_right = 18
+	preview_style.content_margin_top = 14
+	preview_style.content_margin_bottom = 14
+	preview_card.add_theme_stylebox_override("panel",preview_style)
+	var preview_box := VBoxContainer.new()
+	preview_box.add_theme_constant_override("separation",6)
+	preview_eyebrow = label("EDGEWORK · HUB",11,Color("c6b293"))
+	preview_title = label("Your time on the ice",18,Color("eaf1f4"))
+	preview_body = paragraph("Choose a door to begin. Move focus to preview each mode.",13)
+	preview_box.add_child(preview_eyebrow)
+	preview_box.add_child(preview_title)
+	preview_box.add_child(preview_body)
+	preview_card.add_child(preview_box)
+	identity.add_child(preview_card)
 	controller_status = paragraph("",12)
 	identity.add_child(controller_status)
 	update_controller_status()
+	var right_col := VBoxContainer.new()
+	right_col.custom_minimum_size.x = 450
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.add_theme_constant_override("separation",10)
+	columns.add_child(right_col)
 	menu_scroll = ScrollContainer.new()
 	menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	menu_scroll.follow_focus = true
 	menu_scroll.custom_minimum_size.x = 450
 	menu_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(menu_scroll)
+	menu_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_child(menu_scroll)
 	menu = VBoxContainer.new()
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_theme_constant_override("separation",12)
 	menu_scroll.add_child(menu)
+	menu_footer = label("A  Select    ·    B  Back    ·    F11  Fullscreen",12,Color("93a6b3"))
+	menu_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right_col.add_child(menu_footer)
+	menu_feel = MenuFeel.new()
+	menu_feel.sound_enabled = false
+	menu_feel.rumble_enabled = rumble_enabled
+	add_child(menu_feel)
+	cutscene = Cutscene.new()
+	cutscene.sound_enabled = false
+	cutscene.rumble_enabled = rumble_enabled
+	cutscene.finished.connect(func(_id): focus_menu.call_deferred())
+	cutscene.skipped.connect(func(_id): focus_menu.call_deferred())
+	root.add_child(cutscene)
+	_build_title_layer()
 
 func primary_joypad() -> int:
 	var devices := Input.get_connected_joypads()
@@ -875,9 +936,12 @@ func show_page(page: String) -> void:
 		menu_scroll.set_deferred("scroll_vertical",0)
 	if page == "home":
 		clear_menu("Your time on the ice", "One rink. Every edge. A season to make your own.")
+		set_preview("EDGEWORK · HUB","The Season","Two full seasons, rivals who grow alongside you, and written story scenes.")
 		var resumable := can_resume()
 		if resumable:
-			menu.add_child(button("Continue skating →",resume_game,true))
+			var resume_btn := button("Continue skating →",resume_game,true)
+			_bind_preview(resume_btn,"ON THE ICE","Continue skating","Pick up right where you paused on the live sheet.")
+			menu.add_child(resume_btn)
 			var running_setup := str(frame.get("setup","")) if frame.get("setup") != null else ""
 			if not skating_setup.is_empty() and running_setup != skating_setup:
 				menu.add_child(button("Restart with %s →" % setup_title(skating_setup),func():start_game(active_mode,event_index)))
@@ -886,9 +950,6 @@ func show_page(page: String) -> void:
 				var can_ghost := true if active_mode == "lesson" else ghost_setup_supported(running_setup)
 				if can_ghost:
 					menu.add_child(keyed(button("AI Ghost: " + ("On" if ghost_enabled else "Off"), func(): toggle_ghost(true)), "home-ghost"))
-				else:
-					var why := str(gs.get("reason", "")) if gs is Dictionary and not str(gs.get("reason", "")).is_empty() else "AI Ghost is unavailable on this setup (switch to Experimental, Simulation, or Dig Gate)."
-					menu.add_child(paragraph(why, 12))
 			if frame.get("tutorial") != null:
 				menu.add_child(button("Skip this step   /   earns no XP",func():link.send("skipStep")))
 			if frame.get("warmup") != null:
@@ -898,31 +959,54 @@ func show_page(page: String) -> void:
 		var newcomer := not frame.is_empty() and not catalog.is_empty() and not resumable and int(frame.career.xp) == 0
 		if newcomer:
 			menu.add_child(button("New here? Learn to skate   /   Balance first, jumps last →",func():start_lesson("trust",skating_setup)))
-		# game/modes.ts MODES: the career first, as the main game; then Arcade, Exhibition and Creation.
-		for m in catalog.get("modes",[{"id":"career","title":"The Season   /   Career","tagline":""}]):
-			var id := str(m.id)
-			var target := "career" if id == "career" else id
-			var mode_button := button("%s   /   %s →" % [str(m.title),str(m.get("tagline",""))],func():show_page(target),id == "career" and not resumable)
-			menu.add_child(mode_button)
-			if newcomer and id == "career": preferred_focus = mode_button
-		# Easy mode just under the modes: the first focus stays Continue, or the career on a fresh launch (pad acceptance).
+		var season_btn := button("The Season   /   Career & story →",func():show_page("career"),not resumable)
+		_bind_preview(season_btn,"CAREER · SEASONS 1 & 2","The Season","Ten events, Mara Ellison's coaching, rival progression, and playable Watch scene story moments.")
+		menu.add_child(season_btn)
+		if newcomer: preferred_focus = season_btn
+		var play_btn := button("Play   /   Free skate, pairs, arcade & courses →",func():show_page("play"))
+		_bind_preview(play_btn,"MODES & VENUES","Play","Skate any venue, pairs event, arcade ladder, Silicon Bus, Floating Rink, or Ice Run.")
+		menu.add_child(play_btn)
+		var books_btn := button("Learn & Books   /   Lessons, trick book & demos →",func():show_page("books"))
+		_bind_preview(books_btn,"CRAFT & REFERENCE","Learn & Books","Guided control lessons, Easy mode, carving feel drill, and live demonstrations.")
+		menu.add_child(books_btn)
+		var cast_btn := button("Skaters & Cast   /   Rivals & origins →",func():show_page("cast"))
+		_bind_preview(cast_btn,"THE FIELD","Skaters & Cast","Meet Katya, Lio, Ansa, Noor, Remi, and Teodora — their origins and season arcs.")
+		menu.add_child(cast_btn)
 		add_easy_line()
-		menu.add_child(button("Watch a demonstration   /   the computer skates, the controls on screen",func():start_game("showcase",0,false,{"character":"career","program":["glide","crossover","edge","jump","spin","pose"]})))
-		menu.add_child(button("Learn your controls   /   A course for each setup",func():show_page("learn")))
-		menu.add_child(button("The skaters   /   Where they come from",func():show_page("cast")))
+		var settings_btn := button("Controls, graphics, music & assists",func():show_page("settings"))
+		_bind_preview(settings_btn,"PREFERENCES","Controls, graphics, music & assists","Setups, assist tiers, graphics level, audio, display, rumble, and accessibility.")
+		menu.add_child(settings_btn)
+		var feedback_btn := button("Playtest feedback   /   Tell us how it went",func():show_page("feedback"))
+		_bind_preview(feedback_btn,"PLAYTEST","Playtest feedback","Saves one file with your answers, how smoothly it ran and your last skate. Nothing is sent.")
+		menu.add_child(feedback_btn)
+		menu.add_child(button("Quit",func():get_tree().quit()))
+		menu.add_child(label(playtest.title(),12,Color("9eafb9")))
+		if menu_feel != null: menu_feel.stagger_in(menu)
+	elif page == "feedback":
+		show_feedback_page()
+	elif page == "play":
+		clear_menu("Play", "Pick a rink, skate with a partner, or run a course.")
+		set_preview("MODES & VENUES","Play","Free skate, pairs, competitive arcade rounds, and specialty ice courses.")
+		for m in catalog.get("modes",[]):
+			var id := str(m.id)
+			if id == "career": continue
+			menu.add_child(button("%s   /   %s →" % [str(m.title),str(m.get("tagline",""))],func():show_page(id),id == "exhibition"))
 		menu.add_child(button("Pairs   /   Skate with a partner",func():start_game("pairs")))
 		menu.add_child(button("Pairs challenge   /   90 seconds",func():start_game("pairs",0,true)))
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
-		menu.add_child(button("The Silicon Bus   /   Skate as an electrical charge across a circuit board",func():start_game("circuit")))
-		menu.add_child(button("Floating rink   /   The sheet tilts and turns under you: read the slope, reach the beacons",func():start_game("floating")))
-		menu.add_child(button("Carving feel   /   A 30 s figure eight: trace the circles, and it reads which tier suits you",func():start_game("carvefeel")))
+		menu.add_child(button("The Silicon Bus   /   Circuit board run",func():start_game("circuit")))
+		menu.add_child(button("Floating rink   /   Tilting ice & beacons",func():start_game("floating")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
-		menu.add_child(button("Controls, graphics, music & assists",func():show_page("settings")))
-		menu.add_child(button("Playtest feedback   /   Tell us how it went",func():show_page("feedback")))
-		menu.add_child(button("Quit",func():get_tree().quit()))
-		menu.add_child(label(playtest.title(),12,Color("9eafb9")))
-	elif page == "feedback":
-		show_feedback_page()
+		menu.add_child(button("← Back",func():show_page("home")))
+		if menu_feel != null: menu_feel.stagger_in(menu)
+	elif page == "books":
+		clear_menu("Learn & Books", "Control courses, carving calibration, and demonstrations.")
+		set_preview("CRAFT & REFERENCE","Learn & Books","Build confidence edge by edge or watch the computer skate a demo.")
+		menu.add_child(button("Learn your controls   /   A course for each setup →",func():show_page("learn"),true))
+		menu.add_child(button("Carving feel   /   30 s figure eight",func():start_game("carvefeel")))
+		menu.add_child(button("Watch a demonstration   /   computer skates, controls on screen",func():start_game("showcase",0,false,{"character":"career","program":["glide","crossover","edge","jump","spin","pose"]})))
+		menu.add_child(button("← Back",func():show_page("home")))
+		if menu_feel != null: menu_feel.stagger_in(menu)
 	elif page == "career":
 		clear_menu("The Season", "Finish the program to advance. Gold: no falls. Silver: at most two. Bronze: finish. Each improved medal tier earns 150 XP and 2 training weeks.")
 		if frame.is_empty():
@@ -949,6 +1033,8 @@ func show_page(page: String) -> void:
 				menu.add_child(paragraph("%s: %s" % [str(story.get("coach",{}).get("name","Your coach")),str(line)],13))
 			# game/history.ts + game/lore.ts: the story that remembers (owner, 2026-12-16).
 			menu.add_child(button("The story so far   /   Mara, the field, your record",func():show_page("story")))
+			if cutscene != null and cutscene.has_scene("season%d_open" % season_now):
+				menu.add_child(button("Watch scene   /   Season %d opening" % season_now,func():watch_scene("season%d_open" % season_now)))
 			menu.add_child(button("Learn your controls   /   each new step +%d XP" % int(catalog.lessonXp),func():show_page("learn")))
 			for i in catalog.events.size():
 				var event: Dictionary = catalog.events[i]
@@ -1080,6 +1166,8 @@ func show_page(page: String) -> void:
 		var skate := button("Skate this program →",func():start_game("career",focus_event),true)
 		skate.disabled = not lock.is_empty()
 		menu.add_child(skate)
+		if cutscene != null and cutscene.has_scene("event_%d_before" % focus_event):
+			menu.add_child(button("Watch scene   /   Before you skate",func():watch_scene("event_%d_before" % focus_event)))
 		menu.add_child(HSeparator.new())
 		menu.add_child(label("The field",21))
 		menu.add_child(paragraph("They don't decide your medal. They are who you're measured against.",12))
@@ -1251,7 +1339,8 @@ func show_page(page: String) -> void:
 		menu.add_child(keyed(button("Elite paddles: "+["Controller's own profile","Footwork · LB / RB / A / R3","Moves · X / B / A / Y","Game layer · feet, free leg or weight"][paddle_layout],func():paddle_layout=(paddle_layout+1)%4;save_preferences();show_page("settings")),"settings-paddles"))
 		menu.add_child(paragraph("Presets and the game layer need the Elite on its default profile, profile LEDs off: a stored profile sends the paddles as ordinary buttons, which Controller's own profile uses as they are. View changes camera; Menu pauses.",12))
 		menu.add_child(keyed(button("Display: "+("Fullscreen" if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else "Windowed")+" · F11",func():toggle_fullscreen();show_page("settings")),"settings-display"))
-		menu.add_child(keyed(button("Graphics: "+quality.title(),func():
+		menu.add_child(keyed(button("Graphics: "+("your Picture and effects tier" if pack_picture() else quality.title()),func():
+			if pack_picture(): fx_pack.release_picture()
 			graphics_choice = GraphicsQuality.CHOICES[(GraphicsQuality.CHOICES.find(graphics_choice)+1)%GraphicsQuality.CHOICES.size()]
 			graphics_auto_level = ""
 			quality.choose(graphics_choice)
@@ -1421,11 +1510,20 @@ func show_page(page: String) -> void:
 					var cid := str(c.get("id",""))
 					var rec := bool(c.get("recommended",false))
 					menu.add_child(button(("Skate as %s (recommended)" if rec else "%s") % str(c.get("name",cid)),func():choose_offered_tier(cid),rec))
+		if active_mode == "career" and cutscene != null:
+			var post_scene := _result_scene_id()
+			if not post_scene.is_empty():
+				menu.add_child(button("Watch scene   /   After the skate",func():watch_scene(post_scene)))
 		if active_mode != "carvefeel":
 			menu.add_child(button("Continue your career →",func():show_page("career"),not frame.result.get("lesson",false)))
 		menu.add_child(button("Skate again",func():start_game(active_mode,event_index)))
 		menu.add_child(button("Save performance replay",func():link.send("export")))
 		menu.add_child(button("Return to the rink menu",func():show_page("home")))
+
+## Two hands on one picture: this file's graphics level, and the tier chosen under Picture and effects
+## (fx/quality.gd). The one the player chose last has it; Auto never lowers a tier they picked.
+func pack_picture() -> bool:
+	return fx_pack != null and fx_pack.quality != null and fx_pack.quality.saved
 
 ## scripts/playtest.gd: the questions, then one file the player can send. Written by the bridge, sent by nobody.
 func show_feedback_page() -> void:
@@ -3039,6 +3137,8 @@ func pad(joy: int, code: JoyButton) -> bool:
 func navigate_back() -> void:
 	if current_page == "home":
 		if can_resume(): resume_game()
+	elif current_page in ["play","books"]:
+		show_page("home")
 	elif current_page == "music":
 		timeline_edit({"action":"close"})
 	elif current_page == "design":
@@ -3062,6 +3162,23 @@ func navigate_back() -> void:
 		show_page("home")
 
 func _input(event: InputEvent) -> void:
+	if cutscene != null and cutscene.visible:
+		return
+	if title_open:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var kc := (event as InputEventKey).physical_keycode
+			if kc == KEY_F11:
+				toggle_fullscreen()
+			else:
+				dismiss_title_screen()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton and event.pressed:
+			dismiss_title_screen()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			dismiss_title_screen()
+			get_viewport().set_input_as_handled()
+		return
 	# The same for the pad: B and Menu belong to the screen that is up.
 	if fx_pack != null and fx_pack.screen_open():
 		return
@@ -3183,6 +3300,9 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if probe_on: probe_tick()
 	presentation_clock += dt
+	if title_open and title_prompt != null:
+		title_clock += dt
+		title_prompt.modulate.a = 0.9 if not flashes_enabled else 0.58 + 0.42 * (0.5 + 0.5 * sin(title_clock * 2.1))
 	# The kiss-and-cry has run its sequence: off the bench, onto the podium.
 	if kiss_cry.finished:
 		if result_reveal.visible:
@@ -3208,7 +3328,7 @@ func _process(dt: float) -> void:
 	skater.effects_active = playing
 	if playing and not overlay.visible and not boot_test and not screenshot_test:
 		playtest.sample(dt)
-		if quality.watch(dt):
+		if not pack_picture() and quality.watch(dt):
 			quality.apply(get_viewport(),arena)
 			graphics_auto_level = quality.level
 			notice.text = "Graphics lowered to %s to keep the skating smooth. Change it in settings." % GraphicsQuality.NAMES[quality.level]
@@ -3795,3 +3915,102 @@ func save_preferences() -> void:
 		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"easy":easy_mode,"graphics":graphics_choice,"graphicsAuto":graphics_auto_level,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
+
+# ── Cold Open title screen, preview card & story cutscene hooks ─────────────
+
+func _build_title_layer() -> void:
+	title_layer = Control.new()
+	title_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	title_layer.visible = false
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.015,0.030,0.056,0.42)
+	title_layer.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_layer.add_child(center)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation",14)
+	center.add_child(stack)
+	var eyebrow := label("THE GRAND PRIX COLLECTION    /    01",14,Color("d5c29a"))
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(eyebrow)
+	var wordmark := label("EDGEWORK",88,Color("f3f6f8"))
+	wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wordmark.add_theme_font_override("font",load("res://assets/fonts/title.ttf"))
+	stack.add_child(wordmark)
+	var sub := label("FIGURE SKATING",22,Color("d5bd96"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(sub)
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(260,2)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rule.color = Color("d5bd96")
+	stack.add_child(rule)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0,48)
+	stack.add_child(gap)
+	title_prompt = label("Press A, Enter, or Click to step onto the ice",18,Color("eaf1f4"))
+	title_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(title_prompt)
+	root.add_child(title_layer)
+
+func open_title_screen() -> void:
+	if title_layer == null:
+		return
+	title_open = true
+	title_clock = 0.0
+	title_layer.modulate.a = 1.0
+	title_layer.visible = true
+	overlay.hide()
+
+func dismiss_title_screen() -> void:
+	if not title_open:
+		return
+	title_open = false
+	overlay.show()
+	if not flashes_enabled or title_layer == null:
+		if title_layer != null:
+			title_layer.visible = false
+		focus_menu.call_deferred()
+		return
+	var tw := title_layer.create_tween()
+	tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(title_layer,"modulate:a",0.0,0.28)
+	tw.tween_callback(func():
+		title_layer.visible = false
+		focus_menu.call_deferred())
+
+func set_preview(eyebrow: String, title: String, body: String) -> void:
+	if preview_eyebrow != null: preview_eyebrow.text = eyebrow
+	if preview_title != null: preview_title.text = title
+	if preview_body != null: preview_body.text = body
+
+func _bind_preview(btn: Button, eyebrow: String, title: String, body: String) -> void:
+	btn.focus_entered.connect(func(): set_preview(eyebrow,title,body))
+	btn.mouse_entered.connect(func(): set_preview(eyebrow,title,body))
+
+func watch_scene(scene_id: String) -> void:
+	if cutscene == null or scene_id.is_empty():
+		return
+	cutscene.sound_enabled = false
+	cutscene.rumble_enabled = rumble_enabled
+	cutscene.reduced_motion = not flashes_enabled
+	cutscene.play(scene_id)
+
+func _result_scene_id() -> String:
+	if cutscene == null or frame.is_empty():
+		return ""
+	var medal := int(frame.result.get("medal",0))
+	var complete := bool(frame.result.get("complete",true))
+	var suffix := "short" if not complete else ("gold" if medal >= 3 else ("silver" if medal == 2 else "bronze"))
+	var candidate := "event_%d_%s" % [event_index,suffix]
+	if cutscene.has_scene(candidate):
+		return candidate
+	var season_now := int(frame.career.get("seasonNumber",1)) if frame.has("career") else 1
+	var finale_id := "season%d_finale_%s" % [season_now,"champion" if medal >= 3 else ("podium" if medal == 2 else "field")]
+	if cutscene.has_scene(finale_id):
+		return finale_id
+	return ""

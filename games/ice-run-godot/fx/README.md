@@ -46,8 +46,8 @@ single `fx pack:` warning lists which. On the engine side `bridge/pack.mjs` does
 
 ## Menus it adds
 
-Home: Trick book, A way of moving, Skated from video, Pairs event, Controller workshop. Settings: Picture and effects, Soft boards
-and body contact. Free-skate buttons for the national venues are on the exhibition page.
+Learn & Books: Trick book, A way of moving, Skated from video. Play: Pairs event. Settings: Controller workshop, Picture and
+effects, Soft boards and body contact. Free-skate buttons for the national venues are on the exhibition page.
 
 The breath is one cloud a breath: clear when she is fresh, then opaque, then white, then a dim grey-white when
 she is spent (`breath_plume.gd`). `breath_scarf.gdshader` is the streaming look it replaced and is not used.

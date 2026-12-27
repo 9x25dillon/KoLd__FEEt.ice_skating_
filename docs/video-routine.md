@@ -1,6 +1,6 @@
 # A routine skated from video
 
-Home → **Skated from video**. A real skater's routine, measured from every frame of a video, skated on the black ice:
+Learn & Books → **Skated from video**. A real skater's routine, measured from every frame of a video, skated on the black ice:
 first by the character in wireframe, with both arms marked, then by the rendered skater, or by both side by side.
 
 | Key | Pad | |
