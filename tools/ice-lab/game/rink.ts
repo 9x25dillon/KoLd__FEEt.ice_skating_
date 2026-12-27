@@ -121,6 +121,28 @@ export function stoneHit(x: number, y: number, stone: Stone): RinkHit | null {
   return { nx: -dx / d, ny: -dy / d, penetration: reach - d };
 }
 
+/** m/s below which nothing ahead needs a warning: she can step off it. AUTHORED. */
+export const WARN_SPEED = 1.5;
+/** s ahead a warning looks: long enough to start a stop or a turn. AUTHORED. */
+export const WARN_AHEAD = 1.1;
+
+/**
+ * What she reaches within WARN_AHEAD if she keeps her speed and direction: the boards, a stone, or null.
+ * Skating along the boards is not heading for them. Reads the state only; a warning, never a collision.
+ */
+export function collisionAhead(s: Pick<SkaterState, "pos" | "vel" | "fallen" | "jump">,
+  stones: readonly Stone[] = []): "boards" | "stone" | null {
+  if (s.fallen || s.jump.z > 0.02 || Math.hypot(s.vel.x, s.vel.y) < WARN_SPEED) return null;
+  // Every 0.05 s: at most 0.5 m apart at 10 m/s, well inside any stone's reach.
+  for (let i = 1; i <= Math.round(WARN_AHEAD / 0.05); i++) {
+    const x = s.pos.x + s.vel.x * 0.05 * i, y = s.pos.y + s.vel.y * 0.05 * i;
+    const hit = rinkHit(x, y);
+    if (hit && s.vel.x * hit.nx + s.vel.y * hit.ny > WARN_SPEED / 2) return "boards";
+    if (stones.some(stone => stoneHit(x, y, stone))) return "stone";
+  }
+  return null;
+}
+
 function answerHit(s: SkaterState, events: EdgeEvent[], hit: RinkHit,
   options: Partial<Pick<Params, "boardsSnapInbound" | "boardsAssistMode" | "boardsUnstickMode">>): void {
   if (options.boardsAssistMode === 1) return assistBoards(s, hit);

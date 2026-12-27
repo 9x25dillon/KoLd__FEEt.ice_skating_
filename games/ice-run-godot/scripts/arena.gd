@@ -791,7 +791,7 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	targets.clear()
 	target_materials.clear()
 	target_is_jump.clear()
-	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("floatingBeacons",[]) if mode == "floating" else catalog.get("carveCircles",[]) if mode == "carvefeel" else []
+	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("glacierGates",[]) if mode == "glacier" else catalog.get("floatingBeacons",[]) if mode == "floating" else catalog.get("carveCircles",[]) if mode == "carvefeel" else []
 	for p in points:
 		var node := MeshInstance3D.new()
 		var torus := TorusMesh.new()
@@ -813,6 +813,52 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 		targets.append(node)
 		target_materials.append(target_material)
 		target_is_jump.append(is_jump)
+	if mode == "glacier":
+		add_glacier_course(points,catalog.get("glacierHazards",[]),catalog.get("glacierZones",[]))
+
+# game/glacier.ts: the painted half of the course. The patches, cracks and crevasses change nothing under
+# her; the iceberg on the route is the venue's own (add_fjord), so it is not drawn again here. Flat shapes
+# lie a few mm apart, so none of them flickers through another. Colours and heights are AUTHORED.
+func add_glacier_course(gates: Array, hazards: Array, zones: Array) -> void:
+	var tints := {"hard":Color(.86,.96,1.0,.16),"soft":Color(.62,.80,.90,.34),"electric":Color(.10,.86,1.0,.30)}
+	for zone in zones:
+		var tint: Color = tints.get(str(zone.kind),tints["hard"])
+		var patch := cylinder(float(zone.radius),.004,SimSpace.point(zone.x,zone.y,.008),glacier_paint(tint,1.1 if str(zone.kind) == "electric" else .15),markers)
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var deep := glacier_paint(Color(.01,.06,.16,.94),0.0)
+	var lip := mat(Color("54eaff"),.05,.3,1.6)
+	var shelf := mat(Color("bfe9f7"),.02,.35,.25)
+	for hazard in hazards:
+		var kind := str(hazard.kind)
+		if kind == "boulder": continue
+		var node := Node3D.new()
+		node.position = SimSpace.point(hazard.x,hazard.y)
+		# Anticlockwise from +x in the sim is anticlockwise from +x here too (sim_space.gd).
+		node.rotation.y = float(hazard.angle)
+		markers.add_child(node)
+		var length := float(hazard.length)
+		var width := float(hazard.width)
+		if kind == "crack":
+			# Four straight pieces, each turned a little from the last.
+			for k in 4:
+				var piece := box(Vector3(length*.27,.006,width*.6),Vector3((float(k)-1.5)*length*.25,.014,.16 if k%2 == 0 else -.16),deep,node)
+				piece.rotation.y = .32 if k%2 == 0 else -.32
+		else:
+			box(Vector3(length,.006,width),Vector3(0,.014,0),shelf if kind == "ledge" else deep,node)
+			for side in [-1.0,1.0]:
+				box(Vector3(length,.03,.07),Vector3(0,.018,side*width*.5),lip,node)
+	# Snow markers either side of each gate, where game/glacier.ts judges them: 2.4 m from its middle.
+	var snow := mat(Color("eef7ff"),0,.8)
+	for gate in gates:
+		var across := Vector2(-sin(float(gate.angle)),cos(float(gate.angle)))*2.4
+		for side in [-1.0,1.0]:
+			cylinder(.24,.5,SimSpace.point(float(gate.x)+across.x*side,float(gate.y)+across.y*side,.25),snow,markers)
+
+func glacier_paint(color: Color, glow: float) -> StandardMaterial3D:
+	var paint := mat(color,.0,.25,glow)
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_color = color
+	return paint
 
 # A lesson's travel targets (game/tutorial.ts TutorialTarget): a ring at each reach, a cone to round;
 # the next one glows. Rebuilt only when the step's targets change.
@@ -953,7 +999,10 @@ func update_course(frame: Dictionary) -> void:
 			material.emission_energy_multiplier = 2.1 if active else (.75 if cleared else .25)
 			material.emission_enabled = true
 		return
-	if frame.mode != "rookie":
+	if frame.mode == "glacier":
+		var gl = frame.get("glacier")
+		index = int(gl.get("index",0)) if gl is Dictionary else 0
+	elif frame.mode != "rookie":
 		for i in targets.size():
 			var active := i == index
 			targets[i].visible = active

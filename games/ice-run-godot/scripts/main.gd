@@ -995,6 +995,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Pairs challenge   /   90 seconds",func():start_game("pairs",0,true)))
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
 		menu.add_child(button("The Silicon Bus   /   Circuit board run",func():start_game("circuit")))
+		menu.add_child(button("Glacier crossing   /   Ten gates & three jumps",func():start_game("glacier")))
 		menu.add_child(button("Floating rink   /   Tilting ice & beacons",func():start_game("floating")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("← Back",func():show_page("home")))
@@ -2856,6 +2857,12 @@ func update_hud() -> void:
 		hud_move.text += "   ·   FOOT CHANGE!"
 	if str(frame.get("combo","")) != "":
 		hud_move.text += "   ·   COMBINATION %s" % str(frame.combo)
+	# game/rink.ts collisionAhead: about a second's warning. Outdoors the sheet ends with no boards to see.
+	var ahead := str(frame.get("ahead","")) if frame.get("ahead") != null else ""
+	if ahead == "stone":
+		hud_move.text += "   ·   LOOK OUT AHEAD!"
+	elif ahead == "boards":
+		hud_move.text += "   ·   BOARDS AHEAD!" if arena.boards.visible else "   ·   EDGE OF THE ICE AHEAD!"
 	var spin_level := int(frame.get("spinLevel",-1))
 	hud_technical.text = "Jump TES %.2f" % float(frame.get("technical",0.0))
 	if spin_level >= 0:
@@ -2930,6 +2937,15 @@ func update_hud() -> void:
 			coach_progress.text = "Pads %d / %d   ·   %.1f V   ·   %d mA   ·   Charge %d%%%s" % [int(ci.get("cleared",0)),int(ci.get("total",6)),float(ci.get("voltageV",3.3)),int(ci.get("currentMa",0)),int(ci.get("charge",0)),"\n"+msg if msg != "" else ""]
 			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
 			hud_technical.text = "BUS %.1f V  ·  %d pts" % [float(ci.get("voltageV",3.3)),int(ci.get("score",0))]
+	elif frame.mode == "glacier":
+		var gl = frame.get("glacier")
+		if gl is Dictionary:
+			coach_title.text = str(gl.get("title","Glacier crossing"))
+			coach_tip.text = str(gl.get("hint",""))
+			var gl_msg := str(gl.get("message",""))
+			coach_progress.text = "Gates %d / %d   ·   %d clean   ·   %s%s" % [int(gl.get("index",0)),int(gl.get("total",10)),int(gl.get("cleared",0)),str(gl.get("surfaceLabel","")),"\n"+gl_msg if gl_msg != "" else ""]
+			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
+			hud_technical.text = "GLACIER  ·  %d pts" % int(gl.get("score",0))
 	elif frame.mode == "carvefeel":
 		var cv = frame.get("carve")
 		if cv is Dictionary:

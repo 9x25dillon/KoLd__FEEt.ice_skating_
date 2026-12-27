@@ -26,6 +26,8 @@ import { AURORA_GATES } from "./aurora.ts";
 import type { AuroraCourse } from "./aurora.ts";
 import { CIRCUIT_NODES } from "./circuit.ts";
 import type { CircuitCourse } from "./circuit.ts";
+import { GLACIER_GATES, GLACIER_HAZARDS, GLACIER_ZONES } from "./glacier.ts";
+import type { GlacierCourse } from "./glacier.ts";
 import { CARVE_CENTRES, CARVE_RADIUS } from "./carvefeel.ts";
 import type { DrillSnapshot } from "./carvefeel-drill.ts";
 
@@ -34,6 +36,47 @@ import type { DrillSnapshot } from "./carvefeel-drill.ts";
  *  colour strings, so a palette outside the wardrobe is cast into it. */
 const GHOST_SKIN = { ...SKINS[0], bodice: "#cfeaff", highlight: "#ffffff", trim: "#8fd0ff", sleeve: "#dff2ff",
   sleeveShade: "#b4d6ea", skirt: "#e8f7ff", skirtShade: "#bcdcee", tights: "#a9c8de", tightsShade: "#8fb0c8", skin: "#f1f9ff", hair: "#cde4f3" } as unknown as Skin;
+
+/** game/glacier.ts on the ice, in metres: patches, cracks, crevasses, the line and its gates. Its iceberg is the venue's. */
+function drawGlacier(ctx: CanvasRenderingContext2D, glacier: GlacierCourse): void {
+  ctx.save();
+  for (const zone of GLACIER_ZONES) {
+    const electric = zone.kind === "electric";
+    ctx.beginPath(); ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+    ctx.fillStyle = electric ? "#20eaff48" : zone.kind === "soft" ? "#8fbcd855" : "#ffffff3a"; ctx.fill();
+    ctx.strokeStyle = electric ? "#12c9e8" : zone.kind === "soft" ? "#6aa9c8" : "#ffffffaa"; ctx.lineWidth = electric ? .12 : .06; ctx.stroke();
+  }
+  for (const hazard of GLACIER_HAZARDS) {
+    if (hazard.kind === "boulder") continue;
+    const l = hazard.length, w = hazard.width;
+    ctx.save(); ctx.translate(hazard.x, hazard.y); ctx.rotate(hazard.angle);
+    if (hazard.kind === "crack") {
+      ctx.strokeStyle = "#285076"; ctx.lineWidth = w; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-l / 2, 0); ctx.lineTo(-l * .22, -.35); ctx.lineTo(l * .02, .26); ctx.lineTo(l * .25, -.3); ctx.lineTo(l / 2, .08); ctx.stroke();
+    } else {
+      ctx.fillStyle = hazard.kind === "ledge" ? "#bfe9f7" : "#071a3cdd"; ctx.fillRect(-l / 2, -w / 2, l, w);
+      ctx.strokeStyle = "#1fb8e0"; ctx.lineWidth = .1;
+      ctx.beginPath(); ctx.moveTo(-l / 2, -w / 2); ctx.lineTo(l / 2, -w / 2); ctx.moveTo(-l / 2, w / 2); ctx.lineTo(l / 2, w / 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.setLineDash([.45, .7]); ctx.lineWidth = .11; ctx.strokeStyle = "#1c7fc4aa";
+  ctx.beginPath(); ctx.moveTo(0, 0); for (const gate of GLACIER_GATES) ctx.lineTo(gate.x, gate.y); ctx.stroke();
+  ctx.setLineDash([]);
+  GLACIER_GATES.forEach((gate, i) => {
+    const passed = i < glacier.index, active = i === glacier.index;
+    ctx.strokeStyle = passed ? "#4fae85" : gate.jump ? "#a56fd0" : "#1c7fc4"; ctx.lineWidth = active ? .18 : .09;
+    ctx.beginPath(); ctx.arc(gate.x, gate.y, active ? 2 : 1.5, 0, Math.PI * 2);
+    if (active) { ctx.fillStyle = gate.jump ? "#e8c4ff66" : "#9df4ff66"; ctx.fill(); }
+    ctx.stroke();
+    // The snow markers she must not clip, 2.4 m either side.
+    ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#5c8aa6"; ctx.lineWidth = .05;
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.arc(gate.x - Math.sin(gate.angle) * 2.4 * side, gate.y + Math.cos(gate.angle) * 2.4 * side, .24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  });
+  ctx.restore();
+}
 
 export class SkateScene {
   stepMotion: MotionFrame | null = null;
@@ -58,7 +101,7 @@ export class SkateScene {
     trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null,
     ghost: Ghost | null = null, lesson: { targets: TutorialTarget[]; next: TutorialTarget | null } | null = null,
     venue: { tarn?: boolean; circuit?: boolean; stones?: readonly Stone[] } | null = null,
-    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null, carve: DrillSnapshot | null = null, floating: FloatingCourse | null = null) {
+    aurora: AuroraCourse | null = null, circuit: CircuitCourse | null = null, carve: DrillSnapshot | null = null, floating: FloatingCourse | null = null, glacier: GlacierCourse | null = null) {
     const isTarn = Boolean(venue?.tarn);
     const isCircuit = Boolean(venue?.circuit || circuit);
     const isAurora = Boolean(aurora);
@@ -77,6 +120,8 @@ export class SkateScene {
       ice.addColorStop(0, "#050b19"); ice.addColorStop(0.45, "#0d2438"); ice.addColorStop(1, "#0b1a2d");
     } else if (isCircuit) {
       ice.addColorStop(0, "#030d0b"); ice.addColorStop(0.55, "#092720"); ice.addColorStop(1, "#041411");
+    } else if (glacier) {
+      ice.addColorStop(0, "#071a3a"); ice.addColorStop(0.48, "#477da9"); ice.addColorStop(1, "#b9def0");
     } else if (isTarn) {
       ice.addColorStop(0, "#1c3152"); ice.addColorStop(0.55, "#c58d60"); ice.addColorStop(1, "#2a3b4c");
     } else {
@@ -247,6 +292,7 @@ export class SkateScene {
         ctx.beginPath();ctx.arc(g.x,g.y,pulse+1.1,0,Math.PI*2);ctx.strokeStyle=jump?"#e7c8ff55":"#b8f0ce44";ctx.lineWidth=.035;ctx.stroke();
       }
     }
+    if (glacier) drawGlacier(ctx, glacier);
     if(playground) for(const goal of TARGETS){
       ctx.beginPath();ctx.arc(goal.x,goal.y,2.4,0,Math.PI*2);ctx.fillStyle="#f4c45c25";ctx.fill();ctx.strokeStyle="#b78735";ctx.lineWidth=.1;ctx.stroke();
       ctx.beginPath();ctx.arc(goal.x,goal.y,1.8,0,Math.PI*2);ctx.lineWidth=.025;ctx.stroke();
@@ -273,7 +319,9 @@ export class SkateScene {
         ctx.beginPath(); ctx.arc(st.x + st.r * .08, st.y - st.r * .08, st.r * 1.03, 0, Math.PI * 2);
         ctx.fillStyle = "#08131d55"; ctx.fill();
         const rockGrad = ctx.createRadialGradient(st.x - st.r * .28, st.y + st.r * .26, st.r * .1, st.x, st.y, st.r);
-        rockGrad.addColorStop(0, "#6d747c"); rockGrad.addColorStop(.72, "#3f464e"); rockGrad.addColorStop(1, "#232a33");
+        // The fjord's stones are icebergs.
+        if (glacier) { rockGrad.addColorStop(0, "#d3f1fb"); rockGrad.addColorStop(.72, "#62b4dc"); rockGrad.addColorStop(1, "#2b78b8"); }
+        else { rockGrad.addColorStop(0, "#6d747c"); rockGrad.addColorStop(.72, "#3f464e"); rockGrad.addColorStop(1, "#232a33"); }
         ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
         ctx.fillStyle = rockGrad; ctx.fill();
         ctx.strokeStyle = "#d8e5eeaa"; ctx.lineWidth = 0.09; ctx.stroke();
@@ -621,8 +669,8 @@ export class SkateScene {
     }
     ctx.restore();
     const lessonDest = carve && !carve.done ? carve.guide : lesson?.next && lesson.next.kind !== "cone" ? lesson.next : null;
-    if (target !== null || (rookie && !rookie.done) || (aurora && !aurora.done) || (circuit && !circuit.done) || lessonDest) {
-      const dest=lessonDest ?? (aurora && !aurora.done ? aurora.target : circuit && !circuit.done ? circuit.target : rookie && !rookie.done ? rookie.target : LIGHTS[target!]), [tx,ty]=project({...dest,z:.4});
+    if (target !== null || (rookie && !rookie.done) || (aurora && !aurora.done) || (circuit && !circuit.done) || (glacier && !glacier.done) || lessonDest) {
+      const dest=lessonDest ?? (aurora && !aurora.done ? aurora.target : circuit && !circuit.done ? circuit.target : glacier && !glacier.done ? glacier.target : rookie && !rookie.done ? rookie.target : LIGHTS[target!]), [tx,ty]=project({...dest,z:.4});
       const ax=Math.max(35,Math.min(w-35,tx)), ay=Math.max(140,Math.min(h-160,ty));
       ctx.fillStyle="#95601b";ctx.textAlign="center";ctx.font="700 13px system-ui";
       ctx.fillText(`◆ ${Math.round(Math.hypot(dest.x-s.pos.x,dest.y-s.pos.y))} m`,ax,ay);
@@ -687,6 +735,7 @@ export class SkateScene {
       if(playground){for(let i=0;i<SNOWFLAKES.length;i++){if(playground.flakes[i]>0)continue;const t=SNOWFLAKES[i];ctx.fillStyle="#a8edfa";ctx.fillRect(mx+t.x*2-1,my-(t.y-18)*2-1,3,3);}}
       if(rookie){ROOKIE_GATES.forEach((g,i)=>{ctx.fillStyle=i<rookie.index?"#7bccaa":g.jump?"#d9a5f3":"#9cadc4";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
       if(aurora){AURORA_GATES.forEach((g,i)=>{ctx.fillStyle=i<aurora.index?"#8effdc":"#c4b5ff";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
+      if(glacier){GLACIER_GATES.forEach((g,i)=>{ctx.fillStyle=i<glacier.index?"#86d6b0":g.jump?"#e8c4ff":"#9df4ff";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
       if(circuit){CIRCUIT_NODES.forEach((n,i)=>{ctx.fillStyle=i<circuit.index?"#f0c250":"#44f5ff";ctx.beginPath();ctx.arc(mx+n.x*2,my-(n.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
       if(target!==null){const t=LIGHTS[target];ctx.fillStyle="#ffd082";ctx.beginPath();ctx.arc(mx+t.x*2,my-(t.y-18)*2,4,0,Math.PI*2);ctx.fill();}
       if(ghost&&ghost.alpha>.02){ctx.fillStyle="#dff4ffaa";ctx.beginPath();ctx.arc(mx+Math.max(-65,Math.min(65,ghost.s.pos.x*2)),my-Math.max(-53,Math.min(53,(ghost.s.pos.y-18)*2)),3.5,0,Math.PI*2);ctx.fill();}
