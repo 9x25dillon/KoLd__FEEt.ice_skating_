@@ -18,6 +18,8 @@ var foot_prep: Array = []
 var stride := Stride.new()
 # frame.beat: ticks to the next push the engine will ask for by itself, or null for none.
 var beat: Variant = null
+# frame.kept: the one foot she is kept on, by the player or by a long deep edge. -1 for none.
+var kept := Stride.UNSAID
 # m, in the world: how far each blade is drawn from where the solver has it. The tracings go with it (arena.gd).
 var trace_shift: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var hips_turn := 0.0
@@ -176,8 +178,6 @@ var head_turn := 0.0
 var head_down := 0.0
 var head_tilt := 0.0
 var backing := 0.0
-# 1 while she pushes backward, gone a second after her last such push.
-var back_push := 0.0
 # Radians: how far the shoulders will hold against the hips, the sim's own twistMax.
 const SHOULDER_HOLD := .8
 const SHOULDERS_LEVEL := .62
@@ -1060,6 +1060,8 @@ func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 	var prep = frame.get("footPrep")
 	foot_prep = prep if prep is Array and prep.size()==2 else []
 	beat = frame.get("beat")
+	var kept_on = frame.get("kept",Stride.UNSAID)
+	kept = -1 if kept_on==null else int(kept_on)
 	pose_low = frame.low
 	var next_motion = frame.get("motion")
 	motion = next_motion if next_motion is Dictionary else {}
@@ -1504,8 +1506,11 @@ func _process(dt: float) -> void:
 	# Forward stroking (scripts/stride.gd): only on her feet and going forward, with no jump, spin, shape, finish or
 	# clip about. Its body stands on the solver's lean itself; the pressure above steps from foot to foot in a push.
 	var her_velocity: Vector3 = to_body*velocity
-	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (motion_weight>.01 and motion_layer in ["full","body"])
-	stride.follow(dt,state,maxf(0.0,frame_age-dt),beat,grounded and not busy and her_velocity.z<.2,contacts,her_velocity,to_body*drawn_velocity,drawn_turn)
+	var raised = state.get("freeRaise")
+	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"])
+	# Going forward is going the way she faces: thrown sideways, as off the boards, she does not stroke.
+	var forward := her_velocity.z<.2 and absf(her_velocity.x)<.4-her_velocity.z*.8
+	stride.follow(dt,state,maxf(0.0,frame_age-dt),beat,kept,grounded and not busy and forward,contacts,her_velocity,to_body*drawn_velocity,drawn_turn)
 	var stroke_w := smoothstep(0.0,1.0,stride.weight)
 	hips_turn = stride.hips_turn*stroke_w
 	if stroke_w>0.0: body_axis = body_axis.lerp(stride.axis,stroke_w).normalized()
@@ -1674,7 +1679,6 @@ func _process(dt: float) -> void:
 	# The trunk leans with the edge; the shoulders stay nearer level than it does.
 	var shoulder_tilt := Basis(Quaternion(Vector3.UP,body_axis.lerp(Vector3.UP,SHOULDERS_LEVEL).normalized()))
 	backing = lerpf(backing,1.0 if grounded and not spinning and float(skating_blade.longSpeed)<-.8 else 0.0,1.0-exp(-5.0*dt))
-	back_push = 1.0 if backing>.5 and float(state.strokeTime)>0.0 else move_toward(back_push,0.0,dt)
 	var speed_flow := smoothstep(1.0,5.2,speed_now)
 	var edge_depth := clampf(absf(float(state.lean))*2.2,0.0,1.0)
 	var glide_line := clampf(speed_flow*.65+edge_depth*.45,0.0,1.0)
@@ -1699,11 +1703,9 @@ func _process(dt: float) -> void:
 		var free := Vector3(side*.04,.25,.04 if i == 0 else -.03)
 		if not air or coming_down:
 			# Trailing behind the skating foot and clear of it, lengthening smoothly with speed and edge depth:
-			# a back glide, a landing, the end of a spin. Going forward the stride carries both legs (stride.gd).
-			var trailing := Vector3(side*(.11+extension*.16+glide_line*.05),.21+ext_reach*.10,.38+ext_reach*.17)
-			# Pushing backward: an outward-forward C-cut sweep instead of dragging behind like forward skating.
-			var rev_free := Vector3(side*(.12+extension*.24+glide_line*.03),.15+stroking*.05,-.24-extension*.18)
-			free = trailing.lerp(rev_free,backing*smoothstep(0.0,.5,back_push))
+			# a held edge, a back glide, a landing, the end of a spin. In a forward stroke the stride carries both legs
+			# (stride.gd).
+			free = Vector3(side*(.11+extension*.16+glide_line*.05),.21+ext_reach*.10,.38+ext_reach*.17)
 			if grounded: free.x += base.x/support
 			if camel: free = Vector3(side*.08,.94,.68)
 			elif sit: free = Vector3(side*.1,.20,-.60)

@@ -29,7 +29,7 @@ const lab = async (scene, ...display) => {
 };
 /** @type {Promise<Record<string, any>>} */
 const drawn = none ? Promise.resolve({}) : (async () => {
-  const scenes = ['slow', 'fast', 'left', 'right', 'cross', 'coast', 'stand'];
+  const scenes = ['slow', 'fast', 'left', 'right', 'cross', 'coast', 'stand', 'edge', 'oneleg', 'fall', 'swerve'];
   await Promise.all([...scenes.map(scene => run(process.execPath, [join(root, 'tools/stride_clip.mjs'), scene, join(dir, `${scene}.json`)])), run(process.execPath, [join(root, 'tools/pose_clip.mjs'), join(dir, 'tricks.json')])]);
   const [fast144, ragged, tricks, ...rest] = await Promise.all([lab('fast', '--hz=144'), lab('fast', '--uneven'), lab('tricks'), ...scenes.map(scene => lab(scene))]);
   return {...Object.fromEntries(scenes.map((scene, i) => [scene, rest[i]])), fast144, ragged, tricks};
@@ -66,6 +66,43 @@ test('the engine tells the drawing when her next push is due, and changes nothin
     assert.ok(pushes.length > 10, `${pushes.length} pushes`);
     for (const p of pushes.slice(1)) for (let early = 2; early <= 30; early++) assert.ok(Math.abs(said[p-early]-early) <= 2, `held ${held}: ${early} ticks before the push at ${p} it says ${said[p-early]}`);
   }
+});
+
+test('the engine says which foot she is kept on: a chosen one at once, one lifted by steering only when it lasts', () => {
+  // Held on the left foot from tick 400 to 1000. The feet push in turn, and one off the ice moves nothing.
+  const e = new IceEngine(), plain = new IceEngine(), said = [], pushes = [];
+  for (const it of [e, plain]) it.start({mode: 'free'});
+  plain.beat = plain.kept = () => null;
+  for (let i = 0, was = 0; i < 1100; i++) {
+    const hands = {pushHeld: true, weight: i < 400 || i >= 1000 ? .5 : 0}, f = e.advance(hands, 1);
+    plain.advance(hands, 1);
+    said.push({beat: f.beat ?? Infinity, kept: f.kept});
+    if (f.state.strokeTime > was) pushes.push({at: i, foot: f.state.strokeFoot});
+    was = f.state.strokeTime;
+    const [left, right] = f.state.blade;
+    assert.equal(f.kept, left.inContact && !right.inContact ? 0 : null, `tick ${i}: kept on ${f.kept}`);
+  }
+  assert.deepEqual(e.state, plain.state);
+  const held = pushes.filter(p => p.at > 440 && p.at < 1000);
+  assert.ok(held.some(p => p.foot === 0) && held.some(p => p.foot === 1), `${held.map(p => p.foot)}`);
+  for (const p of held) for (let early = 2; early <= 30; early++) {
+    const beat = said[p.at-early].beat;
+    if (p.foot === 0) assert.ok(Math.abs(beat-early) <= 2, `${early} ticks before the push at ${p.at} it says ${beat}`);
+    else assert.ok(beat > 60, `${early} ticks before the idle push at ${p.at} it says ${beat}`);
+  }
+  // Default play with the stick thrown over: the steering itself puts her on one foot, as a rule for less than .3 s.
+  const d = new IceEngine();
+  d.start({mode: 'free'});
+  let alone = 0, over = null, told = 0;
+  for (let i = 0; i < 700; i++) {
+    if (i === 400) over = {lx: -d.state.heading.y, ly: d.state.heading.x};
+    const f = d.advance(over ?? {}, 1), [left, right] = f.state.blade;
+    alone = left.inContact === right.inContact ? 0 : alone+1;
+    if (alone < 50) assert.equal(f.kept, null, `tick ${i}: kept on ${f.kept} after ${alone} ticks`);
+    if (alone > 60) assert.equal(f.kept, left.inContact ? 0 : 1, `tick ${i}: kept on ${f.kept} after ${alone} ticks`);
+    told += f.kept !== null;
+  }
+  assert.ok(told > 20, `${told} ticks`);
 });
 
 test('LOAD: the feet are together and both knees deeply bent, left and right in turn', every, async () => {
@@ -145,6 +182,9 @@ test('no blade on the ice slips sideways, whatever the display and however ragge
   for (const [scene, film] of Object.entries(await drawn)) for (const r of film.rows) for (const foot of r.feet) {
     if (scene === 'tricks') continue; // Turns, jumps and spins, where a blade does pivot.
     if (r.t < .2) continue; // The clip starts from a standing pose at full speed; the game never does.
+    // Held on one foot, or down, she is drawn as the solver has her, and there a blade can really skid. The stride has
+    // put an end to it within a tenth of a second of taking over.
+    if (r.fallen || ['edge', 'fall'].includes(scene) && r.stride.weight < .3) continue;
     assert.ok(!(foot.skid > .15), `${scene} ${r.t} s: a blade goes ${foot.skid} m/s across itself (it was up to .35)`);
     if (foot.low < .004) assert.ok(foot.knee > 24, `${scene} ${r.t} s: a knee over a blade is nearly straight, ${foot.knee} degrees`);
   }
@@ -198,6 +238,65 @@ test('all of her leans into the curve as the sim does, the head is up and the ar
     for (const arm of r.arms) assert.ok(Math.abs(arm.hand[0]) < .32 && arm.hand[1] < -.25, `standing, a hand is ${Math.abs(arm.hand[0])} m out and ${-arm.hand[1]} m down`);
     for (const foot of r.feet) assert.ok(Math.abs(foot.edge) < 1, `standing still, a blade rocks to ${foot.edge} degrees`);
   }
+});
+
+/** Where each foot is in the world, m, so that a jump of her own body counts too. */
+const steps = film => film.rows.slice(1).flatMap((r, i) => r.t < .3 ? [] : [0, 1].map(foot => ({t: r.t, foot, by: Math.hypot(...[0, 1, 2].map(k => r.feet[foot].ankle[k]-film.rows[i].feet[foot].ankle[k]))})));
+const furthest = film => steps(film).reduce((a, b) => b.by > a.by ? b : a);
+
+test('kept on one foot she is drawn on that foot alone: an edge, not a stroke', every, async () => {
+  const {edge} = await drawn, {frames} = JSON.parse(readFileSync(join(dir, 'edge.json'), 'utf8'));
+  let on = null, since = 0;
+  const seen = [0, 0];
+  for (const r of edge.rows) {
+    const kept = frames[Math.min(r.tick, frames.length-1)].kept;
+    since = kept === on ? since+1/60 : 0;
+    on = kept;
+    if (kept === null || since < .9) continue;
+    seen[kept]++;
+    assert.ok(r.feet[kept].low < .002, `${r.t} s: the blade she is on is ${r.feet[kept].low} m up`);
+    assert.ok(r.feet[1-kept].sole[1] > .12 && r.feet[1-kept].sole[2] > .12, `${r.t} s: the other foot is ${r.feet[1-kept].sole[1]} m up and ${r.feet[1-kept].sole[2]} behind`);
+  }
+  assert.ok(seen[0] > 60 && seen[1] > 60, `${seen} frames`);
+});
+
+test('kept on one foot and pushing, the free leg makes the pushes that move her and no others', every, async () => {
+  const {oneleg} = await drawn;
+  const during = (p, from, to) => oneleg.rows.filter(r => r.t > p.tick/120+from && r.t < p.tick/120+to);
+  const seen = {moved: 0, idle: 0};
+  for (const p of oneleg.pushes.filter(p => p.tick > 300 && p.tick < 780)) {
+    const all = during(p, 0, .32), moved = all.at(-1).speed-all[0].speed > .05;
+    seen[moved ? 'moved' : 'idle']++;
+    for (const r of during(p, .1, .27)) {
+      assert.ok(r.feet[0].low < .002, `${r.t} s: the foot she is on is ${r.feet[0].low} m up`);
+      if (moved) assert.ok(r.feet[1].low < .006, `${r.t} s: she is driven, and the free blade is ${r.feet[1].low} m up`);
+      else assert.ok(r.feet[1].low > .05, `${r.t} s: nothing drives her, and the free blade is ${r.feet[1].low} m up`);
+    }
+    if (moved) assert.ok(during(p, .26, .30)[0].feet[1].sole[0]-during(p, .26, .30)[0].feet[0].sole[0] > .33, `${p.tick/120} s: the leg does not push out`);
+  }
+  assert.ok(seen.moved >= 2 && seen.idle >= 2, JSON.stringify(seen));
+});
+
+test('a fall in the middle of a stroke does not throw her feet, and she strokes again when she is up', every, async () => {
+  const {fall} = await drawn;
+  assert.ok(fall.rows.some(r => r.fallen));
+  const far = furthest(fall);
+  assert.ok(far.by < .19, `${far.t} s: a foot goes ${far.by} m in one frame (it was .16)`);
+  const up = fall.rows.findLast(r => r.fallen).t, later = fall.rows.filter(r => r.t > up+1);
+  assert.ok(Math.max(...later.map(r => Math.abs(r.feet[0].sole[0]-r.feet[1].sole[0]))) > .3, 'no stroke after the fall');
+});
+
+test('steered hard one way and then the other she always has a blade under her, and no foot jumps, sinks or meets the other', every, async () => {
+  const {swerve} = await drawn;
+  for (const r of swerve.rows.filter(r => r.t > .3)) {
+    const [a, b] = r.feet;
+    assert.ok(Math.min(a.low, b.low) < .004, `${r.t} s: no blade is on the ice`);
+    assert.ok(Math.min(a.low, b.low) > -.004, `${r.t} s: a blade is ${-Math.min(a.low, b.low)} m through the ice (it was .017)`);
+    const apart = Math.hypot(...[0, 1, 2].map(k => a.sole[k]-b.sole[k]));
+    assert.ok(apart > .085, `${r.t} s: the feet are ${apart} m apart`);
+  }
+  const far = furthest(swerve);
+  assert.ok(far.by < .115, `${far.t} s: a foot goes ${far.by} m in one frame (it was .12)`);
 });
 
 test('only the strokes are new: gliding backward out of a jump or a spin, the free leg is still held long behind her', every, async () => {

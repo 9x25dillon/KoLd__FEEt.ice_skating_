@@ -35,6 +35,15 @@ const SCENES={
  onefoot:{about:'Simulation setup, A tapped in time',start:{x:-26,y:18,speed:3.6},seconds:9,setup:'simulation',hands:i=>pad(i,84)},
  // The boost takes a push for her every half second (game/boost.ts), and drives the arms.
  boost:{about:'the boost held, then let go',start:{x:-26,y:18,speed:4},seconds:7,hands:i=>({boost:i>150&&i<560})},
+ // The stick thrown over: assisted steering lifts a foot by itself for as long as it asks for a deep edge.
+ swerve:{about:'default play, hard to the right, then hard to the left',start:{x:-22,y:11,speed:4.6},seconds:7,hands:(i,s,m)=>{if(i===120||i===450)m.to=rotate(s.heading,i===120?-1.7:2.3);return m.to?{lx:m.to.x,ly:m.to.y}:{};}},
+ // Kept on one foot (Q or E, LB or RB) with nothing pushing her: an edge, and no stroke.
+ edge:{about:'strokes, then held on the left foot, then on the right, then strokes',start:{x:-20,y:12,speed:4.6},seconds:10,hands:(i,s)=>({pushHeld:i<300||i>920,weight:i<330||i>880?.5:i<610?0:1,...steer(s,i<330||i>880?0:i<610?.5:-.5)}),engine:{cruise:false}},
+ // Kept on one foot and pushing: the solver moves her only by the foot that is down, every other time it is asked.
+ oneleg:{about:'push held, on the left foot alone from 2 s to 7 s',start:{x:-26,y:18,speed:3.4},seconds:9,hands:i=>({pushHeld:true,weight:i<240||i>840?.5:0})},
+ // Down in the middle of a stroke, and up again: the lean is put past the limit, and the solver calls the fall. One
+ // fresh push gets her up, and then she strokes away.
+ fall:{about:'a fall in a stroke, and getting up',start:{x:-26,y:18,speed:4.6},seconds:9,hands:(i,s)=>{if(i===405)s.lean=1.2;return {push:i===560,pushHeld:i<405||i>620};}},
  // Out of time: pushes as a thumb gives them, early, late and left out.
  uneven:{about:'pushes out of time',start:{x:-26,y:18,speed:3.4},seconds:9,hands:i=>({push:[20,74,190,236,400,452,498,700,900].includes(i)}),engine:{cruise:false}},
  // In and out of everything the stride must give way to.
@@ -56,16 +65,16 @@ e.state.pos={x:plan.start.x,y:plan.start.y};
 for(const b of e.state.blade)b.contact={...e.state.pos};
 
 const blade=b=>({contact:b.contact,tangent:b.tangent,tilt:b.tilt,weight:b.weight,normalLoad:b.normalLoad,inContact:b.inContact,latSlipAccel:b.latSlipAccel,longSpeed:b.longSpeed,demandRatio:b.demandRatio});
-const frames=[],pushes=[];
+const frames=[],pushes=[],memory={};
 let was=0;
 for(let i=0;i<plan.seconds*TICKS;i++){
- const f=e.advance(plan.hands(i,e.state),1),s=f.state;
+ const f=e.advance(plan.hands(i,e.state,memory),1),s=f.state;
  const speed=Math.hypot(s.vel.x,s.vel.y);
  if(s.strokeTime>was)pushes.push({tick:i,foot:s.strokeFoot,speed:+speed.toFixed(3),crossover:s.crossover});
  was=s.strokeTime;
  // What the bridge sends that a skater is drawn from; the rest of a frame is menus and scores.
  frames.push(JSON.parse(JSON.stringify({low:f.low,motion:f.motion,armStyle:f.armStyle,support:f.support,footPrep:f.footPrep,style:f.style,
-  beat:f.beat??null,pack:f.pack?{pose:f.pack.pose??null,line:f.pack.line??null}:null,
+  beat:f.beat??null,...('kept' in f?{kept:f.kept}:{}),pack:f.pack?{pose:f.pack.pose??null,line:f.pack.line??null}:null,
   boost:f.boost?{level:f.boost.level,breath:f.boost.breath}:null,
   state:{tick:s.tick,pos:s.pos,vel:s.vel,heading:s.heading,yawRate:s.yawRate,lean:s.lean,comZ:s.comZ,knee:s.knee,intAccel:s.intAccel,balanceError:s.balanceError,latAccel:s.latAccel,armsL:s.armsL,strokeTime:s.strokeTime,strokeFoot:s.strokeFoot,strokeScale:s.strokeScale,crossover:s.crossover,crossSide:s.crossSide,twist:s.twist,freeSwing:s.freeSwing,freeRaise:s.freeRaise,freeKnee:s.freeKnee,fallen:s.fallen,wind:s.wind,move:s.move,supportMode:s.supportMode,supportFoot:s.supportFoot,
    landed:s.landed?{tick:s.landed.tick,fall:s.landed.fall,stepOut:s.landed.stepOut,twoFoot:s.landed.twoFoot,revolutions:s.landed.revolutions,landingQuality:s.landed.landingQuality,direction:s.landed.direction,shortBy:s.landed.shortBy,height:s.landed.height}:null,

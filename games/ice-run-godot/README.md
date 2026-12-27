@@ -252,8 +252,10 @@ Plain forward skating is the exception. The solver holds both blades a fixed 24 
 and pushes her from there, so `scripts/stride.gd` draws the stroke itself: load, push,
 glide on one bent leg, recover. The sim's own push starts and drives every stroke, its
 speed sets how long and deep, and without a push there is no stroke. The bridge sends
-one extra number, `beat`: the ticks until her next automatic push, so she gathers in
-time for it. Nothing in the physics changes.
+two extra numbers. `beat` is the ticks until her next automatic push, so she gathers in
+time for it. `kept` is the one foot she is held on, by the player or by a long deep edge:
+with no push coming the game draws that as an edge, as before. Nothing in the physics
+changes.
 
 `tools/stride_clip.mjs <scene>` records default play from the real engine, and
 `tools/stride_lab.gd` draws it through the real skater script, to measure or to film:
