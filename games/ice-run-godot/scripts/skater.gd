@@ -1201,6 +1201,10 @@ func exit_amount() -> float:
 func lifted_blade() -> int:
 	return 1-spin_foot if exit_amount()>.01 else stride.lifted()
 
+# And the one a stroke sets down, crossing her feet, while the sim has her on the other alone.
+func borne_blade() -> int:
+	return -1 if exit_amount()>.01 else stride.borne()
+
 func follow_spin(dt: float, upright: bool, air: bool) -> void:
 	if upright:
 		spin_rate = absf(float(state.yawRate))
@@ -1836,8 +1840,9 @@ func _process(dt: float) -> void:
 			stroke_up = Vector3.UP*cos(stride.edge[i])+Vector3.UP.cross(stroke_toe)*sin(stride.edge[i])
 			var stroke_at: Vector3 = stride.stand+stride.at[i]
 			ankle = ankle.lerp(stroke_at+Vector3.UP.lerp(stroke_up,down).normalized()*ankle_height,leg_w)
-			# The knee over the toes of a foot with weight on it; turned out from the hip on the leg behind her.
-			var stroke_pole := Vector3(side*.90,.10,-.42).lerp(Vector3.FORWARD.lerp(stroke_toe,.7),down)
+			# The knee over the toes of a foot with weight on it, or a little out from there while the legs are crossed;
+			# turned out from the hip on the leg behind her.
+			var stroke_pole := Vector3(side*lerpf(.20,.90,stride.turnout[i]),.10,-lerpf(.95,.42,stride.turnout[i])).lerp(Vector3.FORWARD.lerp(stroke_toe,.7)+Vector3(side*.20*stride.crossed(),0,0),down)
 			pole = pole.lerp(stroke_pole,leg_w)
 			trace_shift[i] = Basis(Vector3.UP,rotation.y)*(Vector3(stroke_at.x,0,stroke_at.z)-contacts[i])*leg_w
 		var knee_at := plant_leg(suffix,h,ankle,pole)
@@ -1860,8 +1865,10 @@ func _process(dt: float) -> void:
 			loose_toe = free_toe.lerp(toe,flat).normalized()
 			loose_up = free_up.lerp(blade_up,flat).normalized()
 		if leg_w>0.0:
-			var turned_out := Vector3(side*.93,.04,-.36).normalized()
-			var hung := natural_point(turned_out,(ankle-knee_at).normalized(),Vector3.FORWARD,lerpf(FREE_POINT_SOFT,FREE_POINT_FULL,stride.reach_back),1.0,side)
+			var turned_out := Vector3(side*lerpf(.15,.93,stride.turnout[i]),.04,-lerpf(.98,.36,stride.turnout[i])).normalized()
+			# (Not turned out, it is pointed less, or its toe would be back past straight down.)
+			var pointed := lerpf(FREE_POINT_SOFT,FREE_POINT_FULL,stride.reach_back)*lerpf(.5,1.0,stride.turnout[i])
+			var hung := natural_point(turned_out,(ankle-knee_at).normalized(),Vector3.FORWARD,pointed,stride.turnout[i],side)
 			# From one to the other by the shortest turn, at an even pace.
 			var boot := Basis.looking_at(hung[0],hung[1]).get_rotation_quaternion().slerp(Basis.looking_at(stroke_toe,stroke_up).get_rotation_quaternion(),down)
 			stroke_toe = boot*Vector3.FORWARD

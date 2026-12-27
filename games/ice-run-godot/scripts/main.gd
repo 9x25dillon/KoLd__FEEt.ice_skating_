@@ -2364,6 +2364,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 			if DisplayServer.get_name() != "headless":
 				music.play()
 	arena.trace_lifted = skater.lifted_blade()
+	arena.trace_borne = skater.borne_blade()
 	arena.trace_shift = skater.trace_shift
 	arena.add_traces(frame.trace)
 	arena.update_course(frame)

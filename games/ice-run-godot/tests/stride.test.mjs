@@ -27,11 +27,13 @@ const lab = async (scene, ...display) => {
   await run(godot, ['--headless', '--path', root, '--script', 'res://tools/stride_lab.gd', '--', `--clip=${join(dir, scene)}.json`, `--out=${out}`, ...display]);
   return JSON.parse(readFileSync(out, 'utf8'));
 };
+/** Curves deep enough that the solver calls the pushes crossovers: under assisted steering, and in the setups people play, Blade Explorer (which the game opens in) and Simulation. */
+const crossing = ['cross', 'crossright', 'eight', 'snake', 'hard', 'explorer', 'over', 'simulation'];
 /** @type {Promise<Record<string, any>>} */
 const drawn = none ? Promise.resolve({}) : (async () => {
-  const scenes = ['slow', 'fast', 'left', 'right', 'cross', 'coast', 'stand', 'edge', 'oneleg', 'fall', 'swerve'];
+  const scenes = ['slow', 'fast', 'left', 'right', ...crossing, 'held', 'coast', 'stand', 'edge', 'oneleg', 'fall', 'swerve'];
   await Promise.all([...scenes.map(scene => run(process.execPath, [join(root, 'tools/stride_clip.mjs'), scene, join(dir, `${scene}.json`)])), run(process.execPath, [join(root, 'tools/pose_clip.mjs'), join(dir, 'tricks.json')])]);
-  const [fast144, ragged, tricks, ...rest] = await Promise.all([lab('fast', '--hz=144'), lab('fast', '--uneven'), lab('tricks'), ...scenes.map(scene => lab(scene))]);
+  const [fast144, ragged, tricks, ...rest] = await Promise.all([lab('fast', '--hz=144'), lab('fast', '--uneven'), lab('tricks'), ...scenes.map(scene => scene === 'hard' ? lab(scene, '--marks') : lab(scene))]);
   return {...Object.fromEntries(scenes.map((scene, i) => [scene, rest[i]])), fast144, ragged, tricks};
 })();
 drawn.catch(() => {});
@@ -48,6 +50,20 @@ const stroking = async () => {const d = await drawn; return ['slow', 'fast', 'le
 const mean = list => list.reduce((a, b) => a+b, 0)/list.length;
 /** m from the skating foot to the pushing foot, out to the side, as the push ends. */
 const width = s => s.side*(s.at(.31).pushing.sole[0]-s.at(.31).skating.sole[0]);
+/** m the right foot is to the right of the left one: less than nothing with her feet crossed. */
+const apart = r => r.feet[1].sole[0]-r.feet[0].sole[0];
+/** Each time her feet cross, until they are uncrossed: `over` has gone over the other, and `down` is while both are on the ice. */
+const crossings = film => {
+  const all = [];
+  film.rows.forEach((r, i) => {
+    if (r.t > .3 && apart(r) < 0) apart(film.rows[i-1]) < 0 && all.length ? all.at(-1).push(r) : all.push([r]);
+  });
+  return all.filter(rows => rows.at(-1) !== film.rows.at(-1)).map(rows => {
+    const over = rows[0].feet[0].sole[2] < rows[0].feet[1].sole[2] ? 0 : 1, under = 1-over;
+    return {over, under, rows, down: rows.filter(r => r.feet.every(foot => foot.low < .003)), ahead: r => r.feet[under].sole[2]-r.feet[over].sole[2],
+      name: `${film.scene} ${rows[0].t.toFixed(2)} s, ${over ? 'right' : 'left'} foot over`};
+  });
+};
 
 test('the engine tells the drawing when her next push is due, and changes nothing by it', () => {
   for (const held of [false, true]) {
@@ -90,19 +106,26 @@ test('the engine says which foot she is kept on: a chosen one at once, one lifte
     if (p.foot === 0) assert.ok(Math.abs(beat-early) <= 2, `${early} ticks before the push at ${p.at} it says ${beat}`);
     else assert.ok(beat > 60, `${early} ticks before the idle push at ${p.at} it says ${beat}`);
   }
-  // Default play with the stick thrown over: the steering itself puts her on one foot, as a rule for less than .3 s.
-  const d = new IceEngine();
-  d.start({mode: 'free'});
-  let alone = 0, over = null, told = 0;
-  for (let i = 0; i < 700; i++) {
-    if (i === 400) over = {lx: -d.state.heading.y, ly: d.state.heading.x};
-    const f = d.advance(over ?? {}, 1), [left, right] = f.state.blade;
-    alone = left.inContact === right.inContact ? 0 : alone+1;
-    if (alone < 50) assert.equal(f.kept, null, `tick ${i}: kept on ${f.kept} after ${alone} ticks`);
-    if (alone > 60) assert.equal(f.kept, left.inContact ? 0 : 1, `tick ${i}: kept on ${f.kept} after ${alone} ticks`);
-    told += f.kept !== null;
+  // Assisted steering with the stick held square to her: the steering itself puts her on one foot, as a rule for less than .3 s.
+  // When it lasts she is kept on it, unless she is pushing her way round on crossovers, which take both feet.
+  for (const pushing of [false, true]) {
+    const d = new IceEngine();
+    d.start({mode: 'free'});
+    let alone = 0, told = 0, crossing = 0;
+    for (let i = 0; i < 1400; i++) {
+      if (i === 400) d.cruise = pushing;
+      const {x, y} = d.state.heading, f = d.advance(i < 400 ? {} : {lx: -y, ly: x}, 1), [left, right] = f.state.blade;
+      alone = left.inContact === right.inContact ? 0 : alone+1;
+      if (alone < 50) assert.equal(f.kept, null, `tick ${i}: kept on ${f.kept} after ${alone} ticks`);
+      if (alone > 60) {
+        const crosses = f.state.crossover && f.beat !== null;
+        assert.equal(f.kept, crosses ? null : left.inContact ? 0 : 1, `tick ${i}: kept on ${f.kept} after ${alone} ticks, crossover ${f.state.crossover}, next push in ${f.beat}`);
+        crossing += crosses;
+      }
+      told += f.kept !== null;
+    }
+    assert.ok(pushing ? crossing > 200 : told > 200 && !crossing, `pushing ${pushing}: kept for ${told} ticks, crossing for ${crossing}`);
   }
-  assert.ok(told > 20, `${told} ticks`);
 });
 
 test('LOAD: the feet are together and both knees deeply bent, left and right in turn', every, async () => {
@@ -156,6 +179,58 @@ test('RECOVER: the skating knee rises softly as the free foot comes in, and bend
   }
 });
 
+test('CROSSOVER, over: in a deep curve to either side the outside foot passes over the toe of the other and is set down across it', every, async () => {
+  const d = await drawn;
+  for (const scene of crossing) {
+    const all = crossings(d[scene]);
+    assert.ok(all.length >= (scene === 'snake' ? 3 : 4), `${scene}: her feet cross ${all.length} times (they never did)`);
+    if (['eight', 'snake', 'hard', 'explorer'].includes(scene)) assert.equal(new Set(all.map(c => c.over)).size, 2, `${scene}: only the ${all[0].over ? 'right' : 'left'} foot ever goes over`);
+    for (const c of all) {
+      const first = c.rows[0], lands = c.down[0];
+      assert.ok(Math.abs(first.lean) > 7 && c.over === (first.lean > 0 ? 1 : 0), `${c.name}, leaning ${first.lean} to the left`);
+      assert.ok(first.feet[c.over].low > .06 && c.ahead(first) > .2, `${c.name}: it passes the other ${first.feet[c.over].low} m up and ${c.ahead(first)} m ahead`);
+      assert.ok(lands && -apart(lands) > .08 && c.ahead(lands) > .17, `${c.name}: it is set down ${lands && -apart(lands)} m across and ${lands && c.ahead(lands)} m ahead`);
+      assert.ok(d[scene].pushes.some(p => Math.abs(lands.t-p.tick/120) < .05), `${c.name}: it comes down at ${lands.t} s, and no push begins`);
+      for (const r of c.rows) if (r.feet[c.over].low < .002) assert.ok(r.feet[c.over].knee > 50, `${c.name}: at ${r.t} s she is on a knee bent ${r.feet[c.over].knee} degrees`);
+    }
+  }
+  for (const scene of ['slow', 'fast', 'left', 'right', 'coast', 'stand']) assert.equal(crossings(d[scene]).length, 0, `${scene}: her feet cross`);
+});
+
+test('CROSSOVER, under: the inside foot pushes out beneath her off its outside edge, if the push moves her, and comes back behind the other', every, async () => {
+  const d = await drawn, seen = {moved: 0, idle: 0};
+  for (const scene of crossing) for (const c of crossings(d[scene])) {
+    const [from, to] = [c.down[0], c.down.at(-1)], last = c.rows.at(-1), moved = to.speed > from.speed;
+    const out = apart(from)-apart(to), back = to.feet[c.under].sole[2]-from.feet[c.under].sole[2];
+    seen[moved ? 'moved' : 'idle']++;
+    if (moved) {
+      const [bent, long] = [from, to].map(r => r.feet[c.under].knee);
+      assert.ok(out > .06 && back > .12, `${c.name}: the foot beneath goes ${out} m out and ${back} m back`);
+      assert.ok(bent > 48 && bent-long > 8, `${c.name}: the leg beneath straightens from ${bent} degrees to ${long}`);
+    }
+    // Steered so hard that the solver has this foot in the air, its turn gives her nothing: it only steps out from there.
+    else assert.ok(Math.abs(out) < .04 && Math.abs(back) < .04, `${c.name}: nothing drives her, and the foot beneath goes ${out} m out and ${back} m back`);
+    for (const r of c.down) {
+      const foot = r.feet[c.under];
+      if (moved && r.t > from.t+.05) assert.ok(foot.edge < -12, `${c.name}: at ${r.t} s it is ${-foot.edge} degrees on its outside edge`);
+      assert.ok(foot.pick > foot.heel-.003, `${c.name}: at ${r.t} s it is on its pick`);
+    }
+    assert.ok(last.feet[c.under].low > .02 && -c.ahead(last) < -.4, `${c.name}: it comes back ${last.feet[c.under].low} m up and ${c.ahead(last)} m behind the other`);
+    const next = d[scene].pushes.find(p => p.tick/120 > last.t), then = next && d[scene].rows.find(r => r.t >= next.tick/120);
+    if (then) assert.ok(apart(then) > .09, `${c.name}: her feet are ${apart(then)} m apart as the next push begins`);
+  }
+  assert.ok(seen.moved >= 24 && seen.idle >= 3, JSON.stringify(seen));
+});
+
+test('held on one foot in a deep curve she does not cross them, and does again when she is let go', every, async () => {
+  const {held} = await drawn, all = crossings(held);
+  for (const r of held.rows.filter(r => r.t > 4 && r.t < 6.6)) {
+    assert.ok(Math.abs(r.lean) > 20 && r.feet[1].low < .003, `${r.t} s: leaning ${r.lean}, the blade she is held on is ${r.feet[1].low} m up`);
+    assert.ok(apart(r) > .08, `${r.t} s: the other foot is ${apart(r)} m to its own side`);
+  }
+  assert.ok(all.filter(c => c.rows.at(-1).t < 4).length > 1 && all.some(c => c.rows[0].t > 6.6), `her feet cross at ${all.map(c => c.rows[0].t)} s`);
+});
+
 test('the push drives the speed: it rises only while a leg is pushing, and with no push there is no stroke', every, async () => {
   for (const s of await stroking()) {
     const gained = (from, to) => s.rows.slice(1).reduce((sum, r, i) => sum+(r.since > from && r.since <= to ? Math.max(0, r.speed-s.rows[i].speed) : 0), 0);
@@ -207,7 +282,8 @@ test('faster is longer and deeper on the same beat, and no two strokes are quite
 
 test('all of her leans into the curve as the sim does, the head is up and the arms hang easy, a little behind the shoulders', every, async () => {
   const d = await drawn;
-  for (const [scene, to] of [['left', 1], ['right', -1], ['cross', 1]]) {
+  // (Crossing her feet, she has her shoulders turned in to the middle of the curve, and bends that way a little too.)
+  for (const [scene, to, off] of [['left', 1, 2], ['right', -1, 2], ['cross', 1, 3], ['crossright', -1, 3]]) {
     const all = strokes(d[scene]);
     // Not only on the whole: the inside foot's push neither stands her up nor goes wider than the outside foot's.
     for (const s of all) for (const r of s.rows) assert.ok(r.trunk_left*to > .8*r.lean*to-5.5, `${s.name}, ${r.since.toFixed(2)} s in: she stands up to ${r.trunk_left*to} degrees where the sim leans ${r.lean*to}`);
@@ -215,7 +291,7 @@ test('all of her leans into the curve as the sim does, the head is up and the ar
     assert.ok(inside < outside+.08, `${scene}: the inside foot goes ${inside} m out and the outside one ${outside}`);
     for (let i = 1; i+1 < all.length; i += 2) {
       const pair = [...all[i].rows, ...all[i+1].rows], lean = mean(pair.map(r => r.lean)), trunk = mean(pair.map(r => r.trunk_left));
-      assert.ok(lean*to > 3 && Math.abs(trunk-lean) < 2, `${all[i].name}: she leans ${trunk} degrees and the sim ${lean}`);
+      assert.ok(lean*to > 3 && Math.abs(trunk-lean) < off, `${all[i].name}: she leans ${trunk} degrees and the sim ${lean}`);
     }
   }
   for (const s of await stroking()) for (const r of s.rows) {
@@ -286,29 +362,64 @@ test('a fall in the middle of a stroke does not throw her feet, and she strokes 
   assert.ok(Math.max(...later.map(r => Math.abs(r.feet[0].sole[0]-r.feet[1].sole[0]))) > .3, 'no stroke after the fall');
 });
 
-test('steered hard one way and then the other she always has a blade under her, and no foot jumps, sinks or meets the other', every, async () => {
-  const {swerve} = await drawn;
-  for (const r of swerve.rows.filter(r => r.t > .3)) {
-    const [a, b] = r.feet;
-    assert.ok(Math.min(a.low, b.low) < .004, `${r.t} s: no blade is on the ice`);
-    assert.ok(Math.min(a.low, b.low) > -.004, `${r.t} s: a blade is ${-Math.min(a.low, b.low)} m through the ice (it was .017)`);
-    const apart = Math.hypot(...[0, 1, 2].map(k => a.sole[k]-b.sole[k]));
-    assert.ok(apart > .085, `${r.t} s: the feet are ${apart} m apart`);
+/** m between two straight pieces, each from one point to another. */
+const between = ([a, b], [c, d]) => {
+  const less = (p, q) => p.map((v, k) => v-q[k]), dot = (p, q) => p.reduce((sum, v, k) => sum+v*q[k], 0), clip = v => Math.min(1, Math.max(0, v));
+  const [u, v, w] = [less(b, a), less(d, c), less(a, c)], [uu, vv, uv] = [dot(u, u), dot(v, v), dot(u, v)];
+  let s = clip((uv*dot(v, w)-dot(u, w)*vv)/(uu*vv-uv*uv || 1));
+  const t = clip((uv*s+dot(v, w))/vv);
+  s = clip((uv*t-dot(u, w))/uu);
+  return Math.hypot(...w.map((x, k) => x+u[k]*s-v[k]*t));
+};
+/** m between the middles of her shins, and of her thighs from half way down. On the skater's own mesh the legs touch from .08 and .13. */
+const legs = r => {
+  const [a, b] = r.feet, low = foot => [foot.hip.map((v, k) => (v+foot.knee_at[k])/2), foot.knee_at];
+  return {shins: between([a.knee_at, a.ankle], [b.knee_at, b.ankle]), thighs: between(low(a), low(b))};
+};
+
+test('steered hard one way and then the other, and crossing her feet, she always has a blade under her, and no foot jumps, sinks or meets the other', every, async () => {
+  const d = await drawn;
+  for (const scene of ['swerve', ...crossing]) {
+    for (const r of d[scene].rows.filter(r => r.t > .3)) {
+      const [a, b] = r.feet, {shins, thighs} = legs(r), at = `${scene} ${r.t} s`;
+      assert.ok(Math.min(a.low, b.low) < .004, `${at}: no blade is on the ice`);
+      assert.ok(Math.min(a.low, b.low) > -.004, `${at}: a blade is ${-Math.min(a.low, b.low)} m through the ice (it was .017)`);
+      const gap = Math.hypot(...[0, 1, 2].map(k => a.sole[k]-b.sole[k]));
+      assert.ok(gap > .085, `${at}: the feet are ${gap} m apart`);
+      assert.ok(shins > .080 && thighs > .13, `${at}: her shins are ${shins} m apart and her thighs ${thighs} (it was .078 and .124)`);
+    }
+    const far = furthest(d[scene]);
+    assert.ok(far.by < .115, `${scene} ${far.t} s: a foot goes ${far.by} m in one frame (it was .12)`);
   }
-  const far = furthest(swerve);
-  assert.ok(far.by < .115, `${far.t} s: a foot goes ${far.by} m in one frame (it was .12)`);
 });
 
-test('only the strokes are new: gliding backward out of a jump or a spin, the free leg is still held long behind her', every, async () => {
+test('a blade she is drawn on leaves its line on the ice and one in the air none, whichever foot the solver has her on', every, async () => {
+  const {hard} = await drawn, {frames} = JSON.parse(readFileSync(join(dir, 'hard.json'), 'utf8'));
+  let other = 0;
+  for (const foot of [0, 1]) {
+    let wrong = 0;
+    for (const r of hard.rows.filter(r => r.t > .3)) {
+      const on = r.feet[foot].low < .002;
+      // The ice hears of it every fourth tick, and a line starts from its second point.
+      wrong = on === r.marks[foot] ? 0 : wrong+1;
+      assert.ok(wrong < 5, `${r.t} s: the ${foot ? 'right' : 'left'} blade is ${r.feet[foot].low} m up and ${r.marks[foot] ? 'leaves a line' : 'leaves none'}`);
+      other += on && !frames[Math.min(r.tick, frames.length-1)].state.blade[foot].inContact;
+    }
+  }
+  assert.ok(other > 100, `she is on a foot the solver has in the air for ${other} frames`);
+});
+
+test('only the strokes are new: gliding backward out of a spin, the free leg is still held long behind her', every, async () => {
   const {tricks} = await drawn, {frames} = JSON.parse(readFileSync(join(dir, 'tricks.json'), 'utf8'));
   let since = 0, seen = 0;
   for (const r of tricks.rows) {
     const s = frames[Math.min(r.tick, frames.length-1)].state;
-    since = r.move === 0 && r.jump !== 2 && s.blade[s.supportFoot].longSpeed < -.8 ? since+1/60 : 0;
+    // (Loading a jump, the free leg is the take-off's, which goes by the edge she is on.)
+    since = r.move === 0 && r.jump === 0 && s.blade[s.supportFoot].longSpeed < -.8 ? since+1/60 : 0;
     if (since < .5) continue;
     seen++;
     const free = r.feet[1-s.supportFoot].ankle[2];
     assert.ok(free > .35, `${r.t.toFixed(2)} s: the free foot is ${free} m behind her (it was .41 to .68)`);
   }
-  assert.ok(seen > 150, `${seen} frames`);
+  assert.ok(seen > 80, `${seen} frames`);
 });

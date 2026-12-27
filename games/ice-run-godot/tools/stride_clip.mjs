@@ -12,16 +12,19 @@ import {SKINS} from '../runtime/game/appearance.js';
 const TICKS=120;
 /** The stick held `off` radians to the left of where they face: steering's own way to hold one curve. */
 const steer=(s,off)=>{const d=rotate(s.heading,off);return {lx:d.x,ly:d.y};};
-/** A pad on a named setup: A tapped for four ticks every `every`, the stick's lean on the left stick. */
-const pad=(tick,every,lean=0)=>{const buttons=new Array(16).fill(0);if(tick%every<4)buttons[0]=1;return {hardware:{axes:[lean,0,0,0],buttons,keys:[],connected:true}};};
+/** A pad on a named setup: A tapped for four ticks every `every`, and how far over the left stick and the right are. */
+const pad=(tick,every,lean=0,right=0)=>{const buttons=new Array(16).fill(0);if(tick%every<4)buttons[0]=1;return {hardware:{axes:[lean,0,right,0],buttons,keys:[],connected:true}};};
+/** The keyboard on one: the keys that are down, by the names scripts/main.gd gives them. */
+const keys=(...down)=>({hardware:{axes:[0,0,0,0],buttons:new Array(16).fill(0),keys:down,connected:false}});
 
-// start: where on the sheet and how fast. hands: what the player does on a tick.
+// start: where on the sheet and how fast. hands: what the player does on a tick. setup: which one they play, if not
+// assisted steering, which is what the engine starts in (Beginner, cruise on). The game itself opens in Blade Explorer.
 const SCENES={
- // The game as it opens (assisted steering, Beginner, cruise on) with nobody touching it.
- cruise:{about:'default play, hands off',start:{x:-26,y:18,speed:1.2},seconds:11,hands:()=>({})},
+ // Nobody touching it.
+ cruise:{about:'assisted steering, hands off',start:{x:-26,y:18,speed:1.2},seconds:11,hands:()=>({})},
  // Push held: a stroke on every beat whatever the speed.
- fast:{about:'default play, push held, already quick',start:{x:-26,y:18,speed:5.2},seconds:8,hands:()=>({pushHeld:true})},
- slow:{about:'default play from almost a standstill',start:{x:-20,y:18,speed:.15},seconds:5,hands:()=>({pushHeld:true})},
+ fast:{about:'assisted steering, push held, already quick',start:{x:-26,y:18,speed:5.2},seconds:8,hands:()=>({pushHeld:true})},
+ slow:{about:'assisted steering from almost a standstill',start:{x:-20,y:18,speed:.15},seconds:5,hands:()=>({pushHeld:true})},
  // Standing still first, as a run begins.
  stand:{about:'standing still, then away',start:{x:-20,y:18,speed:0},seconds:7,hands:i=>({pushHeld:i>300}),engine:{cruise:false}},
  // One push and then nothing: what is left must not look like stroking.
@@ -31,12 +34,24 @@ const SCENES={
  right:{about:'a wide curve to the right',start:{x:-6,y:34,speed:4.2},seconds:9,hands:(i,s)=>({pushHeld:true,...steer(s,-.42)})},
  // Deep enough that the solver calls the pushes crossovers.
  cross:{about:'crossovers to the left',start:{x:-4,y:8,speed:4.6},seconds:8,hands:(i,s)=>({pushHeld:true,...steer(s,1.1)})},
+ crossright:{about:'crossovers to the right',start:{x:-4,y:28,speed:4.6},seconds:8,hands:(i,s)=>({pushHeld:true,...steer(s,-1.1)})},
+ // Into them and out of them, and from one side straight to the other.
+ eight:{about:'straight, crossovers to the left, straight, crossovers to the right, straight',start:{x:-20,y:14,speed:4.6},seconds:13,hands:(i,s)=>({pushHeld:true,...(i<150?{}:i<620?steer(s,1.1):i<800?{}:i<1330?steer(s,-1.1):{})})},
+ snake:{about:'crossovers to the left, to the right, and so on',start:{x:-18,y:12,speed:4.6},seconds:12,hands:(i,s)=>({pushHeld:true,...steer(s,Math.floor(i/300)%2?-1.1:1.1)})},
+ // Hard over all the time: assisted steering has her on one foot, and still pushes her round on crossovers.
+ hard:{about:'assisted steering, a stick held square to her, to the left and then to the right',start:{x:-4,y:10,speed:5},seconds:12,hands:(i,s)=>i>60?steer(s,i<750?1.57:-1.57):{}},
+ // The setups lean her by hand and have no cruise. In Blade Explorer a push that is held comes again and again; in the
+ // others each is asked for.
+ explorer:{about:'Blade Explorer on the keyboard: Space held, A as well, and then D',start:{x:-8,y:18,speed:4.6},seconds:12,setup:'explorer',engine:{cruise:false},hands:i=>keys(' ',...(i>60&&i<560?['a']:i>680&&i<1240?['d']:[]))},
+ over:{about:'Blade Explorer on a pad: A held, the stick all the way over',start:{x:-4,y:18,speed:4.6},seconds:8,setup:'explorer',engine:{cruise:false},hands:i=>pad(0,1,i>60?1:0)},
+ held:{about:'Blade Explorer on the keyboard: Space and A held, and E too for a while, to stay on her right foot',start:{x:-4,y:18,speed:4.6},seconds:9,setup:'explorer',engine:{cruise:false},hands:i=>keys(' ',...(i>60?['a']:[]),...(i>400&&i<760?['e']:[]))},
+ simulation:{about:'Simulation setup: both sticks leaned in, A tapped in time',start:{x:-4,y:18,speed:4.6},seconds:9,setup:'simulation',hands:i=>pad(i,96,i>60?.6:0,i>60?.6:0)},
  // The Simulation setup, played on a pad: it glides on one foot in the solver too.
  onefoot:{about:'Simulation setup, A tapped in time',start:{x:-26,y:18,speed:3.6},seconds:9,setup:'simulation',hands:i=>pad(i,84)},
  // The boost takes a push for her every half second (game/boost.ts), and drives the arms.
  boost:{about:'the boost held, then let go',start:{x:-26,y:18,speed:4},seconds:7,hands:i=>({boost:i>150&&i<560})},
  // The stick thrown over: assisted steering lifts a foot by itself for as long as it asks for a deep edge.
- swerve:{about:'default play, hard to the right, then hard to the left',start:{x:-22,y:11,speed:4.6},seconds:7,hands:(i,s,m)=>{if(i===120||i===450)m.to=rotate(s.heading,i===120?-1.7:2.3);return m.to?{lx:m.to.x,ly:m.to.y}:{};}},
+ swerve:{about:'assisted steering, hard to the right, then hard to the left',start:{x:-22,y:11,speed:4.6},seconds:7,hands:(i,s,m)=>{if(i===120||i===450)m.to=rotate(s.heading,i===120?-1.7:2.3);return m.to?{lx:m.to.x,ly:m.to.y}:{};}},
  // Kept on one foot (Q or E, LB or RB) with nothing pushing her: an edge, and no stroke.
  edge:{about:'strokes, then held on the left foot, then on the right, then strokes',start:{x:-20,y:12,speed:4.6},seconds:10,hands:(i,s)=>({pushHeld:i<300||i>920,weight:i<330||i>880?.5:i<610?0:1,...steer(s,i<330||i>880?0:i<610?.5:-.5)}),engine:{cruise:false}},
  // Kept on one foot and pushing: the solver moves her only by the foot that is down, every other time it is asked.
