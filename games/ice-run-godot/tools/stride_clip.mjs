@@ -79,7 +79,7 @@ e.state=createState(e.params,plan.start.speed);
 e.state.pos={x:plan.start.x,y:plan.start.y};
 for(const b of e.state.blade)b.contact={...e.state.pos};
 
-const blade=b=>({contact:b.contact,tangent:b.tangent,tilt:b.tilt,weight:b.weight,normalLoad:b.normalLoad,inContact:b.inContact,latSlipAccel:b.latSlipAccel,longSpeed:b.longSpeed,demandRatio:b.demandRatio});
+const blade=b=>({contact:b.contact,tangent:b.tangent,tilt:b.tilt,weight:b.weight,normalLoad:b.normalLoad,inContact:b.inContact,latSlipAccel:b.latSlipAccel,longSpeed:b.longSpeed,demandRatio:b.demandRatio,code:b.code});
 const frames=[],pushes=[],memory={};
 let was=0;
 for(let i=0;i<plan.seconds*TICKS;i++){

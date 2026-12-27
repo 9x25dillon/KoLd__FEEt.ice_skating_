@@ -210,6 +210,8 @@ const WRIST_DRAG := .085 # how far a moving hand trails its forearm
 const WRIST_DROOP_FUNCTION := .12
 const WRIST_DROOP_EXPRESSION := .34
 const WRIST_RATE := 10.0
+const BREATH_LIFE := 1.15 # s a puff of breath hangs in still air
+const BREATH_REACH := .8 # m behind her lips at most, however fast she skates
 var arm_energy := 0.0
 var breath_clock := 0.0
 var edge_flow := 0.0
@@ -431,7 +433,7 @@ func _ready() -> void:
 	# Cold-air breath mist drifting gently from the skater's face when exerted in the chilled arena.
 	breath_vapor = CPUParticles3D.new()
 	breath_vapor.amount = 14
-	breath_vapor.lifetime = 1.15
+	breath_vapor.lifetime = BREATH_LIFE
 	breath_vapor.emitting = false
 	# The same puffs every run, so stills and replays match.
 	breath_vapor.use_fixed_seed = true
@@ -443,9 +445,10 @@ func _ready() -> void:
 	breath_vapor.initial_velocity_min = .18
 	breath_vapor.initial_velocity_max = .42
 	# Each puff is a soft round sprite facing the camera, not a 6-sided sphere: those drew as
-	# hard-edged pale polygons trailing behind her. A puff spreads as it drifts, fading in and out.
-	breath_vapor.scale_amount_min = .09
-	breath_vapor.scale_amount_max = .16
+	# hard-edged pale polygons trailing behind her. A puff spreads as it drifts, fading in and out,
+	# wide and faint enough that neighbours melt into one small plume instead of a string of discs.
+	breath_vapor.scale_amount_min = .16
+	breath_vapor.scale_amount_max = .30
 	var spread_curve := Curve.new()
 	spread_curve.add_point(Vector2(0,.35))
 	spread_curve.add_point(Vector2(1,1))
@@ -461,8 +464,9 @@ func _ready() -> void:
 	puff.width = 64
 	puff.height = 64
 	var falloff := Gradient.new()
-	falloff.offsets = PackedFloat32Array([0,.45,1])
-	falloff.colors = PackedColorArray([Color(1,1,1,1),Color(1,1,1,.45),Color(1,1,1,0)])
+	# A bell, flat in the middle and at the edge: any kink in it shows as the rim of a disc.
+	falloff.offsets = PackedFloat32Array([0,.2,.4,.6,.8,1])
+	falloff.colors = PackedColorArray([Color(1,1,1,1),Color(1,1,1,.835),Color(1,1,1,.487),Color(1,1,1,.198),Color(1,1,1,.056),Color(1,1,1,0)])
 	puff.gradient = falloff
 	var mist_mesh := QuadMesh.new()
 	mist_mesh.size = Vector2(1,1)
@@ -474,7 +478,11 @@ func _ready() -> void:
 	mist_mat.billboard_keep_scale = true
 	mist_mat.vertex_color_use_as_albedo = true
 	mist_mat.albedo_texture = puff
-	mist_mat.albedo_color = Color(.88,.94,1.0,.12)
+	mist_mat.albedo_color = Color(.88,.94,1.0,.07)
+	# A puff that drifts up to the camera would fill the picture with a pale orb: gone by .6 m.
+	mist_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mist_mat.distance_fade_min_distance = .6
+	mist_mat.distance_fade_max_distance = 2.0
 	mist_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mist_mesh.material = mist_mat
 	breath_vapor.mesh = mist_mesh
@@ -2133,6 +2141,11 @@ func _process(dt: float) -> void:
 		# or a still at a given tick breathes the same way every run. One breath about every 4.3 s.
 		var exhale := sin(float(state.get("tick",0)) / 120.0 * 1.45) > .35
 		breath_vapor.position = neck + Vector3(0,.14,-.14)
+		# The puffs stay where she breathed them. The faster she skates, the sooner they are gone, or
+		# they would trail metres behind her and hang in front of the chase camera. They follow each
+		# other closer then, so each is fainter.
+		breath_vapor.lifetime = clampf(BREATH_REACH/maxf(velocity.length(),.01),.08,BREATH_LIFE)
+		breath_vapor.color.a = sqrt(breath_vapor.lifetime/BREATH_LIFE)
 		breath_vapor.emitting = effects_active and not ghost_mode and not air and not bool(state.fallen) and (wind_now < .92 or exhale)
 	if hero_rim != null:
 		hero_rim.visible = not ghost_mode
