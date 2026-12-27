@@ -79,7 +79,7 @@ void fragment() {
 		}
 	} else if (kind == 3) {
 		// The landing: an open curve like the edge she should be on, and a soft place to come down.
-		light += stroke(length(p - vec2(-0.62, 0.0)) - 0.62, 0.035) * step(p.x, 0.22) * smoothstep(1.0, 0.3, abs(p.y));
+		light += stroke(length(p - vec2(-0.62, 0.0)) - 0.62, 0.035) * step(p.x, 0.22) * (1.0 - smoothstep(0.3, 1.0, abs(p.y)));
 		light += (1.0 - smoothstep(0.0, 0.85, r)) * 0.20;
 		light += stroke(r - mix(0.85, 0.35, near), 0.025) * 0.7;
 	} else if (kind == 4) {

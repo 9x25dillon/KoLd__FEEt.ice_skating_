@@ -22,7 +22,11 @@ uniform int fabric = 0;
 // 0..1 of the cells that carry a crystal. Presets have none.
 uniform float crystals = 0.0;
 uniform vec4 crystal_tint : source_color = vec4(.91,.8,.63,1.0);
-float hash3(vec3 p) { return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
+float hash3(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
 void fragment() {
  // The weave fades out before it is finer than a pixel, or it shimmers into stripes.
  float footprint=fwidth(fabric_pos.x)+fwidth(fabric_pos.y);
