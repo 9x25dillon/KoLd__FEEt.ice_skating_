@@ -21,7 +21,9 @@ The driver launches Godot (headless by default, --window for a visible run that 
 screenshots) with the acceptance script (default res://tests/pad_acceptance.gd) and:
   - sets XDG_DATA_HOME to <save-dir>/xdg, a fresh folder kept for the relaunch phase, so the
     owner's preferences and career are never touched;
-  - sets SDL_GAMECONTROLLER_IGNORE_DEVICES (virtual runs) and SDL_GAMECONTROLLERCONFIG: the same
+  - in virtual runs, sets SDL_GAMECONTROLLER_IGNORE_DEVICES and, to hide every pad without the
+    virtual one's vendor and product id, SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT;
+  - sets SDL_GAMECONTROLLERCONFIG: the same
     mapping scripts/pad_map.gd would apply (its ELITE_MAPPING, read from the file) for this pad's
     SDL GUID, so the paddles are exposed separately as JOY_BUTTON_PADDLE1..4;
   - reads Godot's stdout line by line. A line "PAD <command>" is run on the pad at once (in order,
@@ -571,6 +573,9 @@ def main(argv):
     env["XDG_DATA_HOME"] = xdg
     if ignore_hint:
         env["SDL_GAMECONTROLLER_IGNORE_DEVICES"] = ignore_hint
+    if virtual:
+        # Any other pad on the desk could be the game's primary one: every D-pad wait would time out.
+        env["SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT"] = "0x%04x/0x%04x" % (identity["vid"], identity["pid"])
     if not args.no_paddle_config:
         env["SDL_GAMECONTROLLERCONFIG"] = config
     env.update(PAD_PILOT_MODE="virtual" if virtual else "real", PAD_PILOT_FF_LOG=ff_path,

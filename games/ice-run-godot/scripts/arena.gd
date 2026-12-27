@@ -35,6 +35,10 @@ var trace_heading: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var trace_steps := 0
 # A blade the presentation has lifted off the ice leaves no line (skater.gd lifted_blade).
 var trace_lifted := -1
+# One it has set down while the solver has her on the other alone leaves that one's line (skater.gd borne_blade).
+var trace_borne := -1
+# Metres from where the solver has each blade to where a stroke draws it (skater.gd trace_shift): its line goes with it.
+var trace_shift: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 # Metres sideways off a blade's own line, between two trace samples, that no edge can carve.
 const TRACE_STEP := .05
 var markers: Node3D
@@ -755,8 +759,9 @@ func add_traces(frames: Array) -> void:
 	for pair in frames:
 		for i in range(2):
 			var b: Dictionary = pair[i]
-			var point := SimSpace.point(b.x,b.y,.016)
-			var cutting: bool = b.contact and i != trace_lifted
+			var point := SimSpace.point(b.x,b.y,.016)+trace_shift[i]
+			var by := 1-i if i == trace_borne and not b.contact else i
+			var cutting: bool = pair[by].contact and i != trace_lifted
 			if cutting and previous[i] != null:
 				var delta: Vector3 = point-previous[i]
 				var length := delta.length()
@@ -771,11 +776,11 @@ func add_traces(frames: Array) -> void:
 					var slot := trace_count % CAPACITY
 					var transform := Transform3D(Basis(Vector3.UP,atan2(delta.x,delta.z))*Basis.from_scale(Vector3(1,1,length)),(point+previous[i])*.5)
 					trace_mesh.set_instance_transform(slot,transform)
-					trace_mesh.set_instance_custom_data(slot,Color(blade_loads[i],blade_skids[i],blade_edges[i],1.0))
+					trace_mesh.set_instance_custom_data(slot,Color(blade_loads[by],blade_skids[by],blade_edges[by],1.0))
 					trace_count += 1
 					trace_mesh.visible_instance_count = mini(trace_count,CAPACITY)
 					trace_heading[i] = delta/length
-					stamp_wear(point,.035 + blade_skids[i]*.055)
+					stamp_wear(point,.035 + blade_skids[by]*.055)
 			if not cutting:
 				trace_heading[i] = Vector3.ZERO
 			previous[i] = point if cutting else null
