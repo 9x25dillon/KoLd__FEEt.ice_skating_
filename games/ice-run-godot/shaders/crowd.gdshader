@@ -24,6 +24,8 @@ varying float seat_own;
 varying float seat_roused;
 varying float seat_hand;
 varying float collar;
+varying float seat_world_y;
+varying vec3 seat_coat_var;
 mat3 turn_y(float a) { float c=cos(a),s=sin(a); return mat3(vec3(c,0.,-s),vec3(0.,1.,0.),vec3(s,0.,c)); }
 mat3 turn_x(float a) { float c=cos(a),s=sin(a); return mat3(vec3(1.,0.,0.),vec3(0.,c,s),vec3(0.,-s,c)); }
 void vertex() {
@@ -44,6 +46,10 @@ void vertex() {
  float high_neck=step(.66,fract(own*21.7));
  collar=(1.0-step(.5,UV.x))*smoothstep(.89,.96,VERTEX.y)
        *(1.0-smoothstep(.98,1.025,VERTEX.y))*high_neck;
+ seat_world_y=MODEL_MATRIX[3].y;
+ // Mostly dark winter coats, with some lighter and warmer knitwear among them.
+ float own_ward=fract(own*53.1);
+ seat_coat_var=own_ward<.10?vec3(.52,.14,.18):own_ward<.20?vec3(.16,.32,.52):own_ward<.28?vec3(.62,.58,.52):own_ward<.36?vec3(.34,.42,.38):COLOR.rgb;
  vec3 p=VERTEX;
  // Not everyone is on their feet for the same landing, or at the same moment.
  float joins=step(fract(own*7.3),.82);
@@ -86,15 +92,21 @@ void vertex() {
  VERTEX=p;
 }
 void fragment() {
- vec3 worn=mix(COLOR.rgb,leg_colour,legs);
+ vec3 worn=mix(mix(COLOR.rgb,seat_coat_var,.55),leg_colour,legs);
  worn=mix(worn,vec3(.02),shoes);
- // Mute the stalls under the overhang so the skater stays in the key light.
+ // Mute the stalls under the overhang so the skater stays in the key light. The upper rows fall
+ // further into shadow than the ones by the boards; the average stays where it was.
  vec3 scarf=mix(vec3(.48,.11,.065),vec3(.08,.29,.38),step(.5,fract(seat_own*32.1)));
  vec3 cloth=mix(worn,scarf,collar);
- float house=mix(.35,.58,fract(seat_own*23.7))+.09*seat_roused;
+ float lower_row=1.0-smoothstep(.4,6.4,seat_world_y);
+ float house=(mix(.35,.58,fract(seat_own*23.7))+.09*seat_roused)*mix(.84,1.14,lower_row);
  ALBEDO=mix(mix(cloth,skin,clamp(bare-collar,0.,1.)),hair_colour,hair)*house;
  ROUGHNESS=.82;
  SPECULAR=.25;
+ // Here and there a phone screen glows in somebody's hand.
+ float phone_pick=step(.986,fract(seat_own*113.7));
+ float phone_pulse=.65+.35*sin(TIME*1.1+seat_own*41.0);
+ vec3 emit=vec3(.78,.86,1.0)*phone_pick*step(.45,seat_hand)*phone_pulse*.55*(1.0-lower_row*.35);
  // Deterministic stadium camera flashbulbs in competition venues, flaring on cheers.
  if(flash_strength>.01) {
   float clock=TIME*1.8+seat_own*97.0;
@@ -105,6 +117,7 @@ void fragment() {
   float rate=.0015+seat_roused*.014;
   float decay=pow(max(0.0,1.0-fract(clock)*6.5),2.0);
   float flash=step(1.0-rate,trigger)*decay*step(.35,seat_hand);
-  EMISSION=vec3(.92,.96,1.0)*flash*flash_strength*4.0;
+  emit+=vec3(.92,.96,1.0)*flash*flash_strength*4.0;
  }
+ EMISSION=emit;
 }

@@ -921,7 +921,8 @@ func show_page(page: String) -> void:
 	if hud_edition: hud_edition.hide()
 	if ghost_skater: ghost_skater.visible = false
 	if ghost_label: ghost_label.visible = false
-	overlay.show()
+	# The engine's first answer redraws this page while the title is still up: it waits behind it.
+	overlay.visible = not title_open
 	playing = false
 	music.stream_paused = true
 	broadcast.hide()

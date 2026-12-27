@@ -20,12 +20,24 @@ YOU NEED
   triggers are analog, and they are your knees. Keyboard works.
 
 YOUR FIRST 15 MINUTES
-  1. "New here? Learn to skate" at the top of the menu. Balance first, jumps last.
-     Falling is normal.
-  2. Free skate (Exhibition), or First ice, the first event in the Career.
-  3. Anything else that looks interesting.
+  1. Press A, Enter or click on the title screen, then "New here? Learn to skate"
+     at the top of the menu. Balance first, jumps last. Falling is normal.
+  2. Play > Exhibition & Free skate > Free skate, or The Season > First ice.
+  3. Anything from the list below that looks interesting.
   4. "Playtest feedback" in the menu, then send the file it saves
      to the person who asked you to test.
+
+NEW IN THIS BUILD, AND WORTH TRYING TO BREAK
+  Forward strokes   Free skate, push on a straight. Each push should load, open
+                    out to the side and recover under her.
+  Crossovers        Free skate, hold a deep curve and keep pushing. Try both
+                    ways, and going straight from one side to the other.
+  Glacier crossing  Play > Glacier crossing. Ten gates, three jumps, and icebergs
+                    that are solid. The cracks are paint: they cost points, not speed.
+  Warnings          "BOARDS AHEAD!" beside the move name, about a second early.
+                    Tell us if it nags, or comes too late to help.
+  Rinks             Play > Exhibition & Free skate lists ten kinds of ice.
+  Picture           Controls, graphics, music & assists > Picture and effects.
 
 CONTROLS (Blade Explorer, the setup you start in)
   Gamepad    Left stick   lean, which is how you steer

@@ -25,13 +25,15 @@ void fragment() {
 	// A faint backlit halo only at the silhouette.
 	float rim = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 3.4);
 	ALBEDO = base;
-	EMISSION = (base + vec3(0.10, 0.08, 0.07)) * rim * 0.10;
+	EMISSION = (base + vec3(0.10, 0.08, 0.07)) * rim * 0.09;
+	// Subtle warm subsurface backlit glow through thinner ponytail ends against dark stands.
+	BACKLIGHT = base * 0.42 + vec3(0.06, 0.035, 0.02);
 	// Broad and weak: the default point highlight from the close hero rim light drew a hot
 	// white glint on the crown. The strand sheen below does the hair's highlights.
 	ROUGHNESS = 0.62;
 	METALLIC = 0.0;
-	SPECULAR = 0.18;
-	ALPHA = alpha;
+	SPECULAR = 0.16;
+	ALPHA = smoothstep(0.08, 0.24, alpha) * alpha;
 }
 
 // Kajiya-Kay per light: the sheen used to be emission, lit from a fixed overhead direction, so it
