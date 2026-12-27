@@ -29,7 +29,7 @@ const lab = async (scene, ...display) => {
 };
 /** @type {Promise<Record<string, any>>} */
 const drawn = none ? Promise.resolve({}) : (async () => {
-  const scenes = ['slow', 'fast', 'left', 'right', 'coast', 'stand'];
+  const scenes = ['slow', 'fast', 'left', 'right', 'cross', 'coast', 'stand'];
   await Promise.all([...scenes.map(scene => run(process.execPath, [join(root, 'tools/stride_clip.mjs'), scene, join(dir, `${scene}.json`)])), run(process.execPath, [join(root, 'tools/pose_clip.mjs'), join(dir, 'tricks.json')])]);
   const [fast144, ragged, tricks, ...rest] = await Promise.all([lab('fast', '--hz=144'), lab('fast', '--uneven'), lab('tricks'), ...scenes.map(scene => lab(scene))]);
   return {...Object.fromEntries(scenes.map((scene, i) => [scene, rest[i]])), fast144, ragged, tricks};
@@ -167,8 +167,12 @@ test('faster is longer and deeper on the same beat, and no two strokes are quite
 
 test('all of her leans into the curve as the sim does, the head is up and the arms hang easy, a little behind the shoulders', every, async () => {
   const d = await drawn;
-  for (const [scene, to] of [['left', 1], ['right', -1]]) {
+  for (const [scene, to] of [['left', 1], ['right', -1], ['cross', 1]]) {
     const all = strokes(d[scene]);
+    // Not only on the whole: the inside foot's push neither stands her up nor goes wider than the outside foot's.
+    for (const s of all) for (const r of s.rows) assert.ok(r.trunk_left*to > .8*r.lean*to-5.5, `${s.name}, ${r.since.toFixed(2)} s in: she stands up to ${r.trunk_left*to} degrees where the sim leans ${r.lean*to}`);
+    const [inside, outside] = [-1, 1].map(at => mean(all.filter(s => s.side*to === at).map(width)));
+    assert.ok(inside < outside+.08, `${scene}: the inside foot goes ${inside} m out and the outside one ${outside}`);
     for (let i = 1; i+1 < all.length; i += 2) {
       const pair = [...all[i].rows, ...all[i+1].rows], lean = mean(pair.map(r => r.lean)), trunk = mean(pair.map(r => r.trunk_left));
       assert.ok(lean*to > 3 && Math.abs(trunk-lean) < 2, `${all[i].name}: she leans ${trunk} degrees and the sim ${lean}`);

@@ -267,7 +267,12 @@ func push(from: int, tick: int, left: float) -> void:
 	if at[1-from].y<=ON_ICE: doing[1-from] = CARRY
 	elif doing[1-from]!=RETURN: bring_in(1-from,.20,.20)
 	doing[from] = PUSH
-	length = (1.0+.07*odd(1))*lerpf(.62,1.0,smoothstep(.42,.72,period))
+	length = (1.0+.07*odd(1))*lerpf(.62,1.0,smoothstep(.42,.72,period))*lerpf(1.0,.42,inner(from))
+
+# 0..1: how much this is the inside foot of a curve, by how far she leans to its side. Its push is short, for there is
+# nowhere to go on that side but in under her.
+func inner(i: int) -> float:
+	return smoothstep(.02,.20,lean_was if i==0 else -lean_was)
 
 # How far off the last push is, and the next.
 func clock(dt: float, tick: int, age: float, beat: Variant) -> void:
@@ -316,8 +321,9 @@ func carry_hips(dt: float, quick: float, moving: float, hip: Vector3) -> void:
 	var over := home_to.x if doing[g]==RETURN else clampf(at[g].x,-.14,.14)
 	if doing[foot]==RETURN and not going_home: over = lerpf(over,home_to.x,smoothstep(.07,-.02,due))
 	if going_home: over = 0.0
-	# A little past it while the pushing leg is out there on the other side, for that has weight too.
-	else: over += clampf((over-at[foot].x)*.05,-.03,.03)
+	# A little past it while the pushing leg is out there on the other side, for that has weight too; and further on a
+	# curve, where the shoulders do not go to balance it.
+	else: over += clampf((over-at[foot].x)*(.05+.05*inner(foot)),-.05,.05)
 	var x := damped(hips.x,hips_rate.x,over,12.0,dt)
 	# Deepest as the push comes and through it; up a little as the free foot passes; down again to load.
 	var low := maxf(smoothstep(.24,.05,due),1.0-smoothstep(.20,.44,t))
@@ -331,8 +337,9 @@ func carry_hips(dt: float, quick: float, moving: float, hip: Vector3) -> void:
 	hips = Vector3(x.x,y.x,z.x)
 	hips_rate = Vector3(x.y,y.y,z.y)
 	# The shoulders go over with the hips, and past them for as long as the other leg is out to its side: that is what
-	# balances it, and what makes one long line of her from the pushing foot to the head.
-	var past := 0.0 if going_home else (hips.x-at[foot].x)*(.13+.02*odd(6))
+	# balances it, and what makes one long line of her from the pushing foot to the head. On a curve they stay in over
+	# it, and hardly answer the inside foot: that would stand her up.
+	var past := 0.0 if going_home else (hips.x-at[foot].x)*(.13+.02*odd(6))*lerpf(1.0,.35,smoothstep(0.0,.35,inner(foot)))
 	var after := damped(chest_x,chest_rate,past,25.0,dt)
 	chest_x = after.x
 	chest_rate = after.y
@@ -411,20 +418,27 @@ func longest(i: int, hip: Vector3) -> float:
 func trail(i: int, dt: float, hip: Vector3, quick: float, two: bool) -> void:
 	var held := t-LETS_GO
 	var side := -1.0 if i==0 else 1.0
-	# Round the hip at the leg's own length, so it stays long on its way behind her.
+	# Round the hip at the leg's own length, so it stays long on its way behind her. Below the hip is along the line she
+	# leans on: on a curve the free leg leans in with the rest of her.
 	var joint := hip_joint(i,hip)
 	var leg := at[i]+Vector3.UP*ankle-joint
-	var flat_leg := maxf(.05,Vector2(leg.x,leg.z).length())
-	var round_rate := (rate[i].x*side*leg.z-rate[i].z*leg.x*side)/(flat_leg*flat_leg)
-	var long := damped(leg.length(),rate[i].dot(leg.normalized()),(thigh+shin)*lerpf(.88,REACH,reach_back),20.0,dt)
-	var round_ := damped(atan2(leg.x*side,leg.z),round_rate,lerpf(.50,.20,smoothstep(0.0,.60,held))+.05*odd(4),13.0,dt)
+	var tip := -axis.x/axis.y
+	var aside := leg.x+leg.y*tip
+	var flat_leg := maxf(.05,Vector2(aside,leg.z).length())
+	var round_rate := (rate[i].x*side*leg.z-rate[i].z*aside*side)/(flat_leg*flat_leg)
+	# The inside foot of a curve has only been under her: it goes round behind first, and lengthens as it gets there.
+	var under := inner(i)
+	var long := damped(leg.length(),rate[i].dot(leg.normalized()),(thigh+shin)*lerpf(.88,REACH,reach_back),lerpf(20.0,9.0,under),dt)
+	var round_ := damped(atan2(aside*side,leg.z),round_rate,lerpf(.50,.20,smoothstep(0.0,.60,held))+.05*odd(4)-.35*under,lerpf(13.0,19.0,under),dt)
 	# Off the ice cleanly, blade level, and in one frame however short: from here on it no longer goes the way it points.
 	var lift := maxf(rate[i].y,.55) if at[i].y<=ON_ICE else rate[i].y
 	var high := (lerpf(.10,.155,quick)+.045*smoothstep(0.0,.9,held))*(1.0+.10*odd(2))*lerpf(.45,1.0,reach_back)
 	var y := maxf(ON_ICE+.001,damped(at[i].y,lift,high,17.0,dt).x)
 	var drop := joint.y-y-ankle
-	var out := sqrt(maxf(.0025,pow(minf(long.x,(thigh+shin)*REACH),2)-drop*drop))
-	at[i] = Vector3(joint.x+side*sin(round_.x)*out,y,joint.z+cos(round_.x)*out)
+	var over := drop*tip
+	var askew := over*side*sin(round_.x)
+	var out := sqrt(maxf(.0025,askew*askew+pow(minf(long.x,(thigh+shin)*REACH),2)-drop*drop-over*over))-askew
+	at[i] = Vector3(joint.x+over+side*sin(round_.x)*out,y,joint.z+cos(round_.x)*out)
 	var alone := due==INF
 	if due<=BACK_IN*lerpf(.72,1.0,smoothstep(.45,.75,period)) or alone and two and (held>HOLD-LETS_GO or slowing>1.3 and held>.2):
 		going_home = alone
