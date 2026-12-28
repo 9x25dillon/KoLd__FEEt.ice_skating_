@@ -93,6 +93,16 @@ Pairs and dance elements are separate (`game/pair-elements.ts`, `docs/pairs-even
 - **History lines** are one sentence each, written from general knowledge. Check them before shipping.
 - **Rungs and the "learn first" graph** are authored.
 
+### The trick button
+
+*Added 2026-12-28, tested and rendered.* `game/motion/showtricks.ts` plays the library's whole-body tricks on a
+press (M; pads differ by setup, `trickButton` in `game/full-controls.ts`). Three sets: skating at 2.5 m/s or
+more, slower than that, and in the air, where the clip is fitted to the flight she has left and is over before
+she lands. Each press takes the next in its set. A fall, a jump's load, a spin or a formal move ends one. It
+reads the state and writes nothing, so it earns no points and costs no breath: the owner,
+2026-12-28, "Just for show".
+Pairs, showcases and replays take none.
+
 ## 5. How the body moves
 
 - **The pump and the lines** (`game/carriage.ts`). While stroking, the arms swing against the legs on the same

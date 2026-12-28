@@ -18,7 +18,7 @@ import {loadSegmentRules} from '../runtime/sim/pcs.js';
 import {newSchemeState} from '../runtime/app/schemes.js';
 import {SETUPS,isSetup,setupParams,setupInput} from '../runtime/game/setups.js';
 import {gameInput,GAME_PARAMS} from '../runtime/game/controls.js';
-import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel,boostHeld} from '../runtime/game/full-controls.js';
+import {defaultControllerProfile,parseControllerProfile,validHardware,ACTIONS,BUTTON_NAMES,TUNING,bindingLabel,boostHeld,trickHeld} from '../runtime/game/full-controls.js';
 import {BeginnerCoach,BEGINNER_PARAMS} from '../runtime/game/beginner.js';
 import {CareerState,Choreography,CAREER_EVENTS,ELEMENTS,MEDALS,EVENT_FLOORS,LESSON_XP,PLAN_EXTRA,SEASONS,seasonOf,seasonEnds,eventCompetition,promotionAt} from '../runtime/game/career.js';
 import {loadCompetitionFormats} from '../runtime/game/competition.js';
@@ -37,6 +37,7 @@ import {libraryIndex,CLIP_BY_ID} from '../runtime/game/motion/library.js';
 import {styleById,choreograph,suggestStyles} from '../runtime/game/motion/dance.js';
 import {MotionPlayer} from '../runtime/game/motion/player.js';
 import {bakeTrack,TRACK_FPS} from '../runtime/game/motion/track.js';
+import {ShowTricks} from '../runtime/game/motion/showtricks.js';
 import {ProgramIntro} from '../runtime/game/motion/intro.js';
 import {kissAndCry} from '../runtime/game/kisscry.js';
 import {PracticeWatch} from '../runtime/game/practicenote.js';
@@ -106,7 +107,7 @@ function keyValueStore(json){
  return {getItem:k=>m.get(k)??null,setItem:(k,v)=>void m.set(k,String(v)),serialize:()=>JSON.stringify(Object.fromEntries(m))};
 }
 const PILOT_PROFILE=defaultControllerProfile();
-export const emptyControls=()=>({lx:0,ly:0,rx:0,ry:0,lean:0,pitch:0,kx:0,ky:0,kPrimaryX:0,kAltX:0,knee:.35,weight:.5,carriage:0,windup:0,boost:false,push:false,brake:false,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,reset:false,pause:false,cyclePreset:false,cycleScheme:false,cycleJump:false,cycleView:false,zoom:0,dpadStep:0,tilt:0,toggleGame:false,cycleGhost:false,pickJump:-1,cycleProfile:false,cycleMoves:false,cycleRink:false});
+export const emptyControls=()=>({lx:0,ly:0,rx:0,ry:0,lean:0,pitch:0,kx:0,ky:0,kPrimaryX:0,kAltX:0,knee:.35,weight:.5,carriage:0,windup:0,boost:false,trick:false,push:false,brake:false,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,reset:false,pause:false,cyclePreset:false,cycleScheme:false,cycleJump:false,cycleView:false,zoom:0,dpadStep:0,tilt:0,toggleGame:false,cycleGhost:false,pickJump:-1,cycleProfile:false,cycleMoves:false,cycleRink:false});
 export class IceEngine {
  constructor(save=null,wardrobe=null,studio=null,board=null,router=null,pack=null) {
   this.fx=new PackRun(pack);
@@ -252,6 +253,8 @@ export class IceEngine {
   const danceStyle=dance?dance.style:eventDance?eventDance:who&&!this.danceStyle?who.dance||null:this.danceStyle??null;
   this.runDance=danceStyle;
   this.motion=new MotionPlayer(danceStyle,runTrack?{bpm:runTrack.bpm,beatsPerBar:runTrack.beatsPerBar,offset:runTrack.offset}:null,this.routine?.event.seconds??180,dance?dance.seed:index+1);
+  // game/motion/showtricks.ts: the player's trick button. Drawn only: the solver, score and replay never hear of it.
+  this.tricks=new ShowTricks();
   this.warmup=null;
   if(mode==='career'&&options.warmup){
    const field=standings(index,null).map(r=>r.name);
@@ -558,13 +561,15 @@ export class IceEngine {
     this.tick(this.rusty?this.rusty.apply(partnered,s):partnered,(c.pairHold?1:0)|(c.pairLift?2:0),skated);
     this.boost.after(this.state,skated);
     this.fx.tick(this,skated);
+    this.tricks.tick(this.state,c.trick||(this.scheme===3&&trickHeld(c.hardware,this.controllerProfile,this.setup)),SIM_DT,!this.pilot&&!this.pairs&&!this.partnerEvent&&!this.finished);
    }
    const [l,r]=this.state.blade,foot=l.inContact===r.inContact?null:l.inContact?0:1;
    if(foot!==this.lone.foot||this.state.tick<this.lone.since)this.lone={foot,since:this.state.tick};
    this.elapsed+=SIM_DT;
    if(this.practiceWatch&&!this.player)this.practiceWatch.observe(this.state);
    if(this.warmup){this.warmup.tick();if(this.warmup.done){this.endWarmup();break;}}
-   if(this.state.tick%4===0)this.trace.push(this.state.blade.map(b=>({x:b.contact.x,y:b.contact.y,contact:b.inContact&&this.state.jump.phase!==JUMP_PHASE.Air&&!this.state.fallen})));
+   const lifted=this.tricks.frame()?.off===true;
+   if(this.state.tick%4===0)this.trace.push(this.state.blade.map(b=>({x:b.contact.x,y:b.contact.y,contact:b.inContact&&!lifted&&this.state.jump.phase!==JUMP_PHASE.Air&&!this.state.fallen})));
    if(this.pairs&&this.state.tick%4===0)this.partnerTrace.push(this.pairs.partner.blade.map(b=>({x:b.contact.x,y:b.contact.y,contact:b.inContact&&this.pairs.partner.jump.phase!==JUMP_PHASE.Air&&!this.pairs.partner.fallen&&this.pairs.liftPhase==='none'})));
   }
   return this.snapshot();
@@ -884,9 +889,10 @@ export class IceEngine {
    :s.turn.kind===TURN_KIND.Mohawk?'Mohawk':s.turn.kind===TURN_KIND.Choctaw?'Choctaw'
    :s.turn.kind===TURN_KIND.Loop?'Loop':s.turn.kind===TURN_KIND.Rocker?'Rocker'
    :'Three-turn';
-  const move=s.fallen?`Recover · ${recoverHow(words)}`:s.jump.phase===JUMP_PHASE.Air?'Jump · in flight':s.jump.phase===JUMP_PHASE.Load?'Gather · release to take off':s.move===MOVE.Spin?'Spin':s.move===MOVE.Twizzle?'Twizzle':s.move===MOVE.InaBauer?'Ina Bauer':s.move===MOVE.Spiral?'Spiral':s.move===MOVE.Turn?turnLabel:this.low?'Cantilever':s.crossover&&s.strokeTime>0?'Crossover':'Glide';
+  const trick=this.finished?null:this.tricks?.frame()??null;
+  const move=trick?trick.name:s.fallen?`Recover · ${recoverHow(words)}`:s.jump.phase===JUMP_PHASE.Air?'Jump · in flight':s.jump.phase===JUMP_PHASE.Load?'Gather · release to take off':s.move===MOVE.Spin?'Spin':s.move===MOVE.Twizzle?'Twizzle':s.move===MOVE.InaBauer?'Ina Bauer':s.move===MOVE.Spiral?'Spiral':s.move===MOVE.Turn?turnLabel:this.low?'Cantilever':s.crossover&&s.strokeTime>0?'Crossover':'Glide';
   const baseMotion=this.motion?this.motion.frame(s,this.elapsed):null;
-  const motion=this.partnerEvent?.view().bodies.lead??(this.intro?this.intro.frame():stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion);
+  const motion=this.partnerEvent?.view().bodies.lead??(this.intro?this.intro.frame():trick??stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion);
   return {pairEvent:this.partnerEvent?.view()??null,pairPartner:this.partnerEvent?.partner()??null,recordable:!this.unrecorded,contact:this.contactHits?.length?this.contactHits:null,pack:this.fx.view(motion),choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
    arcade:this.arcade?{character:this.arcade.character,round:this.arcade.round,rounds:this.arcade.rounds.map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title})),lives:this.arcade.lives,points:this.arcade.points,over:this.arcade.over,cleared:this.arcade.cleared}:null,board:this.board.entries,
    showcase:this.showcase,pilotPad:this.pilot?this.pilotShown:null,who:this.who?{id:this.who.id,name:this.who.name,costume:this.who.costume,model:this.who.model??null}:null,

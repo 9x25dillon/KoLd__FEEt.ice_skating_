@@ -304,6 +304,8 @@ var motion: Dictionary = {}
 var motion_pose: Dictionary = {}
 var motion_layer := ""
 var motion_weight := 0.0
+# The clip, still while she eases out of it, is a trick (game/motion/showtricks.ts).
+var trick_stands := false
 const MOTION_RATE := 2.8
 var fall_clock := -1.0
 var fall_side := 1.0
@@ -2231,11 +2233,32 @@ func pose_shoulders(dt: float) -> void:
 		aim_bone("Forearm"+suffix,elbow+shift,hand+shift)
 		aim_bone("Hand"+suffix,hand+shift,hand+shift+hand_dir*.1)
 
+# A trick's pose is written for a skater in her socks: a boot and blade under the ankle would go through the ice.
+# So a leg she stands on, its shin pointing down, folds at the knee until the ankle is a boot's height up.
+# A shin lying along the ice (a knee slide's back leg, a Superman's two) is left where it lies.
+func stand_on_ice(hip_at: Vector3, d1: Vector3, d2: Vector3) -> Array:
+	var knee := hip_at+d1*thigh
+	var ankle := knee+d2*shin
+	if d2.y>-.3 or ankle.y>=ankle_height:
+		return [d1,d2]
+	ankle.y = ankle_height
+	var reach := ankle-hip_at
+	var far := clampf(reach.length(),absf(thigh-shin)+.01,thigh+shin-.001)
+	var along := reach.normalized()
+	var out := (knee-hip_at)-along*(knee-hip_at).dot(along)
+	if out.length()<.001: # a straight leg: its knee gives the way she faces
+		out = Vector3.FORWARD-along*Vector3.FORWARD.dot(along)
+	var up_share := clampf((thigh*thigh+far*far-shin*shin)/(2*thigh*far),-1,1)
+	var bent := hip_at+(along*up_share+out.normalized()*sqrt(1-up_share*up_share))*thigh
+	return [(bent-hip_at).normalized(),(hip_at+along*far-bent).normalized()]
+
 # game/motion: a pose is the pelvis and a direction per segment in this frame (x her right, y up,
 # z behind her); joints are placed with this model's own lengths (measure_rig), each eased from
 # where the sim's pose put it by motion_weight, and the bones aimed between them.
 func apply_motion(dt: float) -> Array:
-	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*MOTION_RATE)
+	# A trick's own key poses are quick (game/motion/showtricks.ts), so it says how fast to ease into it.
+	if not motion.is_empty(): trick_stands = motion.has("rate")
+	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*float(motion.get("rate",MOTION_RATE)))
 	if motion_weight <= 0.0 or motion_pose.is_empty():
 		return []
 	var w := smoothstep(0.0,1.0,motion_weight)
@@ -2273,7 +2296,9 @@ func apply_motion(dt: float) -> Array:
 		for side in [["L",-1.0],["R",1.0]]:
 			var s: String = side[0]
 			var hip_at: Vector3 = pelvis+right*hip_half_width*float(side[1])
-			var leg: Array = limb.call("Thigh"+s,"Shin"+s,"Foot"+s,hip_at,seg_dir("thigh"+s,Vector3.DOWN),thigh,seg_dir("shin"+s,Vector3.DOWN),shin)
+			var bend := [seg_dir("thigh"+s,Vector3.DOWN),seg_dir("shin"+s,Vector3.DOWN)]
+			if trick_stands: bend = stand_on_ice(hip_at,bend[0],bend[1])
+			var leg: Array = limb.call("Thigh"+s,"Shin"+s,"Foot"+s,hip_at,bend[0],thigh,bend[1],shin)
 			aim_bone("Foot"+s,leg[1],leg[1]+seg_dir("foot"+s,Vector3(0,-.34,-.94))*.2)
 			var across := (right-trunk*right.dot(trunk)).normalized().rotated(trunk,-twist)
 			var shoulder: Vector3 = neck-trunk*shoulder_rest.y+across*shoulder_rest.x*float(side[1])

@@ -116,6 +116,7 @@ R3 is toe pick/foot change, and J/D-pad up requests a loop turn.
 | Assisted jump (Beginner only) | J | D-pad up |
 | Spin / turn / twizzle | Y / B / Z | Y / B / X |
 | Low pose | U | D-pad down |
+| Trick (see below) | M | D-pad right |
 | Wind-up before jump release | Comma (,) | Right stick flick (schemes A/B) |
 | Foot selection | Q / E | Left / right shoulder |
 | Brake | X | Hold left trigger |
@@ -124,6 +125,15 @@ R3 is toe pick/foot change, and J/D-pad up requests a loop turn.
 | Bracket | N | Right stick click |
 | Pause / restart | Esc / R | Menu / restart through menu |
 | Camera | V | View |
+
+**The trick button** sets off a whole-body trick, by what she is doing. At speed: cartwheel, knee slide,
+shoot the duck, Superman slide, Charlotte, hydroblade, Besti squat, Russian lunge. Slow or standing: Cossack
+drop, heel-toe strut, kick, grapevine, toe pivot, glide wave. In the air: split, stag, backflip, Russian split,
+butterfly twist, tour jeté, mazurka. Each press takes the next; hold it to hold a pose, press again to link one
+into another, and press it as the knee bends to have one in the jump. On a pad it is modifier (L3) + B in
+Simulation and Blade Explorer, D-pad down in Experimental and Dig Gate, modifier + D-pad down in Full
+Repertoire, and D-pad right in the original schemes. It is drawn only: speed, edges, score and replays are what
+they would have been, and a saved replay does not show it.
 
 The lower-left HUD carries a running jump TES total and, once you finish one,
 the ISU level your last spin actually reached ("Last spin: level 2", or
