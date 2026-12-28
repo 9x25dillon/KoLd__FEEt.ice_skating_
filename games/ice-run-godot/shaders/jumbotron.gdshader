@@ -14,8 +14,6 @@ void fragment() {
 	float dist_c = length((uv - vec2(0.5, 0.5)) * vec2(1.18, 1.42));
 	float radial = 1.0 - clamp(dist_c, 0.0, 1.0);
 	float vignette = 1.0 - smoothstep(0.55, 1.08, dist_c) * 0.35;
-	// Subtle broadcast radial backdrop gradient + horizontal header/footer rules.
-	float radial = 1.0 - clamp(length((uv - vec2(0.5, 0.5)) * vec2(1.15, 1.4)), 0.0, 1.0);
 	float header = (1.0 - smoothstep(0.14, 0.17, uv.y)) * smoothstep(0.02, 0.05, uv.y);
 	float footer = smoothstep(0.83, 0.86, uv.y) * (1.0 - smoothstep(0.95, 0.98, uv.y));
 	float border_x = (1.0 - smoothstep(0.008, 0.035, uv.x)) + smoothstep(0.965, 0.992, uv.x);

@@ -100,10 +100,6 @@ void fragment() {
  vec3 cloth=mix(worn,scarf,collar);
  float lower_row=1.0-smoothstep(.4,6.4,seat_world_y);
  float house=(mix(.35,.58,fract(seat_own*23.7))+.09*seat_roused)*mix(.84,1.14,lower_row);
- // Mute the stalls under the overhang so the skater stays in the key light.
- vec3 scarf=mix(vec3(.48,.11,.065),vec3(.08,.29,.38),step(.5,fract(seat_own*32.1)));
- vec3 cloth=mix(worn,scarf,collar);
- float house=mix(.35,.58,fract(seat_own*23.7))+.09*seat_roused;
  ALBEDO=mix(mix(cloth,skin,clamp(bare-collar,0.,1.)),hair_colour,hair)*house;
  ROUGHNESS=.82;
  SPECULAR=.25;

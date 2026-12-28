@@ -6,7 +6,12 @@
 **Where things stand:** Everything recent is on one branch, **`feat/alpha-playtest`**, open as **draft PR #276**. It holds
 drafts #272, #273, #275 and #267, the finished `phase17-assurance` work (Glacier crossing, "BOARDS AHEAD!", turn and
 replay tests) and the realism shaders. Alpha packages for Linux and Windows were built from `cf4b16f`; only the Linux
-one has been run. Nothing is merged.
+one has been run.
+
+**Since then (17:16 PST): the owner merged #272 to #277 into `main`.** Resolving the conflicts on GitHub kept both sides in
+six files, so the Godot game on `main` did not start (`main.gd` parse error, four shaders with a name declared twice). The
+branch `fix/main-after-merges` restores the tested files. GitHub's checks have no Godot, so they could not see it. The
+packages above are not affected. Below, "draft" and "In flight" describe the time before those merges.
 
 **Corrects the last hand-off:** it called #273 and #275 green. Their GitHub checks had failed (runs `52103983313`,
 `52103124152`) on three Unreal parity tests. #276 fixes those three. #267's photo-mode label is already restored.
@@ -14,7 +19,7 @@ one has been run. Nothing is merged.
 **Decision needed:** how many members does the owner's Discord server have? Under 25, an unverified Activity can run there.
 
 **Start with** (from the worktree `.claude/worktrees/playtest-build`):
-1. `gh pr checks 276`: the first run failed, `6494716` is the fix. It must be green before anything else.
+1. `gh pr list --state open`: the `fix/main-after-merges` PR has to land before any work on `main`.
 2. Play it: `games/ice-run-godot/exports/playtest/2026.12.28-cf4b16f-002025/EDGEWORK-playtest-linux/EDGEWORK.x86_64`
 3. Read `docs/discord-activity-plan.md` and start the route the owner picks.
 
@@ -58,13 +63,13 @@ one has been run. Nothing is merged.
 - **`pad-acceptance` beside a running game:** its virtual pad presses that game's buttons too. Run it alone.
 - **`--script` with a packaged build:** ignored. Use the game's own `--capture` options.
 - **Trusting this computer for GitHub's result:** Godot is installed here, so different tests run. Use a clean clone with
-  `GODOT_BIN=/nonexistent` and Godot off the `PATH`.
+  `GODOT_BIN=/nonexistent` and Godot, `glslc` and `wine` off the `PATH`: each one changes how many tests are skipped.
 - **`polish_bench.gd` without `-- --no-relaunch`**, or timing inside `gamescope` or while saving PNGs: wrong numbers.
 - **Boot-collar seam by shader:** it is split across two materials (`build_athlete.py`, `skater.gd`).
 
 ## Open questions (settle first)
 1. **Discord:** the server's member count, and route A, B or both.
-2. **Merge order:** #272 → #273 → #275 → #267 one at a time, then #276; or #276 for all of them.
+2. (Settled: all merged on 27 December.)
 3. **How hard is Glacier crossing?** Only a test bot has finished it. A gate missed wide has to be skated back to.
 4. **Does "BOARDS AHEAD!" nag in tight curves?** It looks 1.1 s ahead in a straight line. A playtest settles it.
 5. **Boot-collar seam:** match the tints, or rebuild the model? **Push shavings:** still evenly spaced dots?
@@ -85,10 +90,10 @@ one has been run. Nothing is merged.
 - Ignore the older package folder `…-2a00cb3-000136`: it has the paused-leg and menu bugs.
 
 ## Next steps, in order
-1. Get #276's checks green.
-2. Owner playtests; fix what they report **on this branch**. Rebuild: `node games/ice-run-godot/tools/playtest.mjs`.
+1. Land `fix/main-after-merges`. Then have GitHub's checks open the game in Godot, so a broken script or shader fails them.
+2. Owner playtests; fix what they report on a new branch from `main`. Rebuild: `node games/ice-run-godot/tools/playtest.mjs`.
 3. Discord, by `docs/discord-activity-plan.md`. Either route: run the Windows package first, or get a tester to.
-4. Owner settles the merge order and closes #274.
+4. (Done: the merge order was settled by the merges.)
 5. Port the breath plume and per-blade shadow to Unreal, with someone looking at the result.
 6. Backlog: push shavings, boot collar, one `mode` value in `main.ts`, pairs lifts, jumping body.
 
