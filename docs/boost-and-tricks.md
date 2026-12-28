@@ -99,7 +99,8 @@ Pairs and dance elements are separate (`game/pair-elements.ts`, `docs/pairs-even
 press (M; pads differ by setup, `trickButton` in `game/full-controls.ts`). Three sets: skating at 2.5 m/s or
 more, slower than that, and in the air, where the clip is fitted to the flight she has left and is over before
 she lands. Each press takes the next in its set. A fall, a jump's load, a spin or a formal move ends one. It
-reads the state and writes nothing, so it earns no points and costs no breath: both are the owner's to decide.
+reads the state and writes nothing, so it earns no points and costs no breath: the owner,
+2026-12-28, "Just for show".
 Pairs, showcases and replays take none.
 
 ## 5. How the body moves
