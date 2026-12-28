@@ -2,6 +2,16 @@
 
 ## Play Ice Run
 
+From the repository root, **`npm run start:browser`** builds and serves the game at
+**http://localhost:8123/game/** with no install step. Xbox-style controllers can
+navigate the opening, pause, career, outfit and controls menus: D-pad / left stick
+to focus, A to select, B to return, Menu to pause/resume. Left/right adjusts a
+focused setting. A disconnected controller pauses the run. The opening screen's
+**Controls / Elite 2 setup** explains paddle profiles and links to the signal monitor.
+
+See the [root quick start](../../README.md#xbox-elite-series-2)
+for the current default setup and controller bindings.
+
 The game's sports-anime presentation pairs an original illustrated opening screen
 with procedural cel-shaded skaters: ink outlines, angular hair, directional faces,
 geometric costume panels, two-tone fabric shadows, and restrained action strokes
@@ -1789,10 +1799,17 @@ at tick 121. PR checks run the tests, browser build and fixture verifier under
 Node 24 and 26. The fixture uses mapped inputs; it does not validate hardware
 mapping, which has its own scheme/pad tests.
 
-Local measurement on Node 24.19 (36,000 ticks, after warmup): about 29 µs per
-tick for solver plus capture and 5.3 MB of JSON for five minutes of a scripted
-run. This measures the headless JS instrument, not browser rendering or the
-future C++ performance gate; recording allocates outside the solver.
+Run the repeatable solver-only probe with:
+
+```sh
+node tools/ice-lab/bench.mjs
+```
+
+It warms the solver for 12,000 ticks, measures 36,000 more, and reports elapsed
+time, microseconds per tick, and real-time multiple at 120 Hz. This measures the
+headless JS solver, not browser/Godot rendering, bridge I/O, or the future C++
+performance gate. It intentionally does not record a replay, so allocation from
+capture is not hidden inside the solver number.
 
 ## Layout
 

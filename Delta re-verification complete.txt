@@ -1,0 +1,53 @@
+Delta re-verification complete.
+
+   Freeze status: No formal r2 freeze was posted, but /tmp/edgework-phase1-diff.patch sat static for 64+ minutes (b7a717ed…) while the primary's worktree moved on to Milestone D — so I recorded it as
+   r2-phase1.patch and re-verified in a fresh worktree ~/work/edgework-review-qwen-r2 (diff hash matches exactly; primary worktree untouched). I adapted the harness to r2's new session_active semantics so the
+   lifecycle tests simulate a started session faithfully.
+
+   Which reds turned green
+   - D2 (intro/warmup resume trap) — GREEN. The session_active flag works: tick-0 intro sessions resume, and a stale frame without a live session is correctly blocked.
+   - D5 (diggate cruise parity) — GREEN.
+   - D0/D1 confirmed fixed in code; all previously verified fixes stayed green (no regressions). Controller suite: 10 pass / 2 red (was 8/4).
+
+   Still red (4 items, messaged to the primary)
+   - D3 — scroll-reset deferred order unchanged; my verified 2-line swap patch still applies cleanly to r2.
+   - D4 (narrowed) — visibility guards work, but unfocus_disabled promotes every enabled button to FOCUS_ALL before the new guard checks it, defeating the FOCUS_NONE protection. One-line demote-only fix
+   proposed.
+   - D6 (residual) — exports/linux/ is now cleaned (verified), but runtime/ never is: a planted stale module was copied into the package and checksummed.
+   - D7 (new, low–med) — the clean-first rmSync(out) runs before the build, so a failed export destroys the previous good package entirely (proved with GODOT_BIN=/bin/false). Staging recommended.
+
+   Distribution suite: 2 pass / 2 red; the r2 exported binary smoked clean (exit 0) with player saves untouched. Delta report + TAPs are in ~/work/edgework-review-snapshot/ and docs/reports/ in the r2 worktree;
+    Porter checkout done with the four closing steps for the primary. Hardware acceptance and real-display popup routing remain pending as before.
+  5. Remaining Open Acceptance Items (Honest Status)
+
+  1. Physical Xbox Elite Series 2 hardware feel: Software input simulation verified routing, focus, popups, disconnect/reconnect, and saving, but real stick feel, deadzone tuning, paddle responsiveness, and
+  vibration comfort still require your hands-on run through ~/work/edgework-vertical-slice/docs/controller-acceptance-checklist.md.
+  2. Peer review delta re-test: qwen-code-baf9 can now run its final delta verification against the frozen snapshot /tmp/edgework-vertical-slice-r3-final.patch.
+  3. Cold-start Vulkan shader compilation: First launch on a cold shader cache still shows a ~3.3 s compilation pause before opening menus settle.
+  4. Fidelity Gate (not met) & Milestone F (physical double-loop /39): Intentionally kept separate from this vertical-slice deliverable.
+  ──────
+  6. Proposed Hand_off.md Update Snippet (Not Written Directly)
+
+    ### 2026-11-22 — Vertical Slice Milestones A–E (worktree `/home/kill/work/edgework-vertical-slice`, branch `feat/edgework-vertical-slice`, base `e120f21`, uncommitted)
+    - **Milestone B (Controller & UX) + Peer Review (`qwen-code-baf9` D0–D4, D6):** Fixed Godot 4.7 popup casts, HUD `FOCUS_NONE`, `active_joy` disconnect handling (with keyboard-play guard), explicit
+    `session_active` liveness across `ProgramIntro`, deferred `focus_menu` before scroll restore, focus visibility guards, `diggate` `cruise = false`, immediate Settings save, and non-destructive controller
+    tuning save. Checklist: `docs/controller-acceptance-checklist.md`.
+    - **Milestone C (RTX 2080 SUPER 1080p Visual & Perf):** 5-minute benchmark (29,994 frames across 5 blocks & 4 cameras) measured P99 `10.73 ms` (GPU P99 `5.51 ms`, 0 recurring stalls, 0 tick debt).
+    Eliminated `347 ms → 33.6 ms` menu transition stalls via cached `FontFile` fallback for Unicode UI symbols + shared button styles; fixed HUD `coach_tip`/`coach_progress` overlap, menu brand bleed, and
+    clock contrast. Report: `docs/performance-visual-review.md`.
+    - **Milestone D (Native AI Ghost):** Ported shared `game/ghost.ts` + `tutorialGhost` through `bridge/engine.mjs`, `host.mjs`, `skater.gd`, `broadcast.gd`, and `main.gd` with explicit unsupported
+    setup/mode handling, zero-coupling determinism proof (`tests/ghost.test.mjs` 5/5 pass), and live 1920×1080 Vulkan flow verification (`GODOT_GHOST_FLOW_PASS`). Contract: `docs/ghost-parity.md`.
+    - **Milestone E (Linux Packaging):** Hardened `engine_link.gd` startup checks and `tools/export.mjs` (cleans `exports/linux` + `runtime/`, aborts on Godot script errors, checks `runtime/tracks.json`,
+    writes `package-manifest.json` + `SHA256SUMS` 218/218 OK). Guide: `docs/distribution-linux.md`.
+    - **Validation (12/12 PASS):** Ice Lab `1147 pass / 0 fail / 1 todo`, Replay `240 ticks`, Fidelity `11 pass / 0 fail / 25 unsourced / 2 unmodelled` (gate `not met`), Godot bridge `83/83` (`README.md`
+    status block regenerated), Unreal `9 pass / 2 skip`, source smoke + fresh Linux export + `SHA256SUMS` + exported smoke all PASS.
+    - **Open before merge/release:** Owner hands-on Elite 2 checklist run, `qwen-code-baf9` final delta check on `/tmp/edgework-vertical-slice-r3-final.patch` (`sha256: 17a2fab7...`), explicit commit/PR
+    authorization, and separate Milestone F / Fidelity Gate work.
+  ──────
+  Vocabulary for Your Ledger
+
+  • P99 frame time (99th-percentile frame time): The duration that 99% of frames finish faster than — unlike average FPS, it reveals micro-stutters a player actually feels (for example, steady gameplay
+  averaged 100 FPS with a 10.73 ms P99, while menus averaged 83 FPS yet hid 347 ms P99 freezes).
+  • Font fallback scan: When the active font lacks a character (like → or ●), the operating system's font lookup (fontconfig) searches installed system fonts to find a replacement — caching one local font
+  containing those glyphs in RAM turned a 347 ms menu hitch into ~33 ms.
+

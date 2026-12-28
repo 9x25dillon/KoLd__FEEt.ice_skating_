@@ -13,6 +13,10 @@ import { SNOWFLAKES, TARGETS } from "./playground.ts";
 import type { Playground } from "./playground.ts";
 import { ROOKIE_GATES } from "./rookie.ts";
 import type { RookieCourse } from "./rookie.ts";
+import { GLACIER_GATES, GLACIER_HAZARDS, GLACIER_ZONES } from "./glacier.ts";
+import type { GlacierCourse } from "./glacier.ts";
+import { AURORA_GATES } from "./aurora.ts";
+import type { AuroraCourse } from "./aurora.ts";
 import { Camera, VIEW } from "../app/camera.ts";
 
 export class SkateScene {
@@ -31,7 +35,7 @@ export class SkateScene {
     return { x: x * Math.sin(yaw) + y * Math.cos(yaw), y: -x * Math.cos(yaw) + y * Math.sin(yaw) };
   }
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, s: SkaterState, p: Params,
-    trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null) {
+    trail: Array<Array<{x:number; y:number; contact:boolean}>>, low: boolean, target: number | null, playground: Playground | null = null, rookie: RookieCourse | null = null, glacier: GlacierCourse | null = null, aurora: AuroraCourse | null = null) {
     const scale = this.overview ? Math.max(5, Math.min(w / 67, h / 45)) : Math.min(94, Math.max(48, h / 9)) * this.zoom;
     const cam = this.overview ? this.map : this.camera;
     if(this.overview) { cam.cx=0; cam.cy=18; }
@@ -40,8 +44,51 @@ export class SkateScene {
     const cx = cam.cx, cy = cam.cy;
     const project = (v: V3): [number, number] => cam.project(v.x,v.y,v.z);
     const ice = ctx.createLinearGradient(0, 0, 0, h);
-    ice.addColorStop(0, "#536c99"); ice.addColorStop(0.6, "#bedfee"); ice.addColorStop(1, "#7cbacc");
-    ctx.fillStyle = ice; ctx.fillRect(0, 0, w, h);
+    if (aurora) {
+      ice.addColorStop(0, "#070b2c"); ice.addColorStop(0.42, "#182d5b"); ice.addColorStop(1, "#79a5bd");
+      ctx.fillStyle = ice; ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      const galaxy = ctx.createLinearGradient(0, h * .08, w, h * .58);
+      galaxy.addColorStop(0, "#ffffff00"); galaxy.addColorStop(.45, "#b9b7ff24"); galaxy.addColorStop(.58, "#e9e7ff16"); galaxy.addColorStop(1, "#ffffff00");
+      ctx.translate(w * .06, h * .08); ctx.rotate(-.18); ctx.fillStyle = galaxy; ctx.fillRect(-w * .1, 0, w * 1.2, h * .33);
+      ctx.restore();
+      ctx.save(); ctx.fillStyle = "#f3f0ff";
+      for (let i = 0; i < 180; i++) {
+        const x = (i * 83.17 + 19) % w;
+        const y = (i * 47.31 + (i % 7) * 13) % (h * .58);
+        const r = i % 17 === 0 ? 1.35 : i % 5 === 0 ? .9 : .45;
+        ctx.globalAlpha = .35 + (i % 6) * .08; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = .16; ctx.fillStyle = "#8effdc"; ctx.beginPath(); ctx.moveTo(0, h * .48); ctx.lineTo(w * .15, h * .28); ctx.lineTo(w * .29, h * .46); ctx.lineTo(w * .45, h * .25); ctx.lineTo(w * .63, h * .46); ctx.lineTo(w * .8, h * .3); ctx.lineTo(w, h * .45); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = this.effects.reducedMotion ? .12 : .3;
+      for (let i = 0; i < 5; i++) {
+        ctx.strokeStyle = i % 2 ? "#6affdc" : "#a985ff"; ctx.lineWidth = 2 + i * .6;
+        ctx.beginPath(); ctx.moveTo(-w * .04, h * (.2 + i * .07));
+        ctx.bezierCurveTo(w * .2, h * (.04 + i * .06), w * .5, h * (.36 - i * .025), w * 1.04, h * (.16 + i * .065)); ctx.stroke();
+      }
+      ctx.globalAlpha = .9; ctx.fillStyle = "#09152f"; ctx.beginPath(); ctx.moveTo(0, h * .58); ctx.lineTo(w * .12, h * .42); ctx.lineTo(w * .25, h * .55); ctx.lineTo(w * .4, h * .37); ctx.lineTo(w * .54, h * .56); ctx.lineTo(w * .7, h * .4); ctx.lineTo(w * .84, h * .56); ctx.lineTo(w, h * .44); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (glacier) {
+      ice.addColorStop(0, "#071a3a"); ice.addColorStop(0.48, "#477da9"); ice.addColorStop(1, "#d9f4ff");
+      ctx.fillStyle = ice; ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalAlpha = this.effects.reducedMotion ? 0.12 : 0.22;
+      ctx.strokeStyle = "#9df4ff"; ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath(); ctx.moveTo(0, h * (0.18 + i * 0.08));
+        ctx.bezierCurveTo(w * 0.27, h * (0.08 + i * 0.04), w * 0.62, h * (0.28 - i * 0.035), w, h * (0.13 + i * 0.06)); ctx.stroke();
+      }
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = "#0b2447";
+      ctx.beginPath(); ctx.moveTo(0, h * 0.45); ctx.lineTo(w * 0.13, h * 0.19); ctx.lineTo(w * 0.23, h * 0.4); ctx.lineTo(w * 0.36, h * 0.12); ctx.lineTo(w * 0.51, h * 0.44); ctx.lineTo(w * 0.67, h * 0.18); ctx.lineTo(w * 0.82, h * 0.42); ctx.lineTo(w, h * 0.22); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#c8f1ff"; ctx.globalAlpha = 0.7;
+      ctx.beginPath(); ctx.moveTo(w * 0.13, h * 0.19); ctx.lineTo(w * 0.17, h * 0.28); ctx.lineTo(w * 0.23, h * 0.4); ctx.lineTo(w * 0.19, h * 0.31); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(w * 0.36, h * 0.12); ctx.lineTo(w * 0.42, h * 0.28); ctx.lineTo(w * 0.51, h * 0.44); ctx.lineTo(w * 0.45, h * 0.31); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else {
+      ice.addColorStop(0, "#536c99"); ice.addColorStop(0.6, "#bedfee"); ice.addColorStop(1, "#7cbacc");
+      ctx.fillStyle = ice; ctx.fillRect(0, 0, w, h);
+    }
     ctx.save(); ctx.transform(...matrix);
     // A dark apron frames a luminous sheet; all surface details stay in world space.
     ctx.beginPath(); ctx.roundRect(-32, -14, 64, 64, 12);
@@ -60,6 +107,17 @@ export class SkateScene {
       ctx.save(); ctx.translate(x, 18); ctx.rotate(-.22);
       ctx.fillStyle = "#ffffff28"; ctx.fillRect(-.3, -26, .6, 52);
       ctx.fillStyle = "#ffffff14"; ctx.fillRect(-1.2, -26, 2.4, 52); ctx.restore();
+    }
+    if (aurora) {
+      ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = this.effects.reducedMotion ? .18 : .34;
+      for (const point of [s.pos, aurora.companion]) {
+        const glow = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, 5.5);
+        glow.addColorStop(0, "#8fffea55"); glow.addColorStop(.5, "#9c9cff20"); glow.addColorStop(1, "#ffffff00");
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.ellipse(point.x, point.y, 4.8, 2.1, -.15, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#8dffe4a8"; ctx.lineWidth = .06; ctx.beginPath();
+        for (let i = 0; i < 12; i++) { const t = i / 11; const x = point.x - 2.6 + t * 5.2; const y = point.y + Math.sin(t * 8 + aurora.companion.phase) * .32; if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke();
+      }
+      ctx.restore();
     }
     // Fixed resurfacing arcs avoid random shimmer as the camera moves.
     ctx.lineWidth = .018; ctx.strokeStyle = "#527f9720";
@@ -93,6 +151,98 @@ export class SkateScene {
       ctx.beginPath();ctx.arc(0,18,18,-Math.PI/2,Math.PI/6);ctx.strokeStyle="#9f7acc20";ctx.lineWidth=7.2;ctx.stroke();
       ctx.setLineDash([.4,.6]);ctx.strokeStyle="#85659a88";ctx.lineWidth=.045;ctx.stroke();ctx.setLineDash([]);
       if(!rookie.done){const g=rookie.target;ctx.beginPath();ctx.arc(g.x,g.y,3.3,0,Math.PI*2);ctx.fillStyle="#62bf8b28";ctx.fill();ctx.strokeStyle="#4a987b";ctx.lineWidth=.06;ctx.stroke();}
+    }
+    if (glacier) {
+      ctx.save();
+      // Glacier surfaces are deliberately bold: players should learn the ice
+      // language at a glance while the route remains easy to follow.
+      for (const zone of GLACIER_ZONES) {
+        ctx.save(); ctx.translate(zone.x, zone.y);
+        ctx.globalAlpha = zone.kind === "electric" ? 0.28 : 0.2;
+        ctx.fillStyle = zone.kind === "soft" ? "#c7e8ff" : zone.kind === "electric" ? "#20eaff" : "#d9f4ff";
+        ctx.beginPath(); ctx.ellipse(0, 0, zone.radius, zone.radius * 0.72, -0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = zone.kind === "electric" ? 0.9 : 0.55;
+        ctx.strokeStyle = zone.kind === "soft" ? "#78b8d4" : zone.kind === "electric" ? "#4df6ff" : "#ffffff";
+        ctx.lineWidth = zone.kind === "electric" ? 0.12 : 0.06;
+        ctx.beginPath(); ctx.ellipse(0, 0, zone.radius, zone.radius * 0.72, -0.2, 0, Math.PI * 2); ctx.stroke();
+        if (zone.kind === "electric") {
+          ctx.lineWidth = 0.045; ctx.globalAlpha = 0.75;
+          for (let line = -1; line <= 1; line++) {
+            ctx.beginPath(); ctx.moveTo(-zone.radius * 0.72, line * 0.6);
+            ctx.lineTo(-zone.radius * 0.28, line * 0.35 + 0.25);
+            ctx.lineTo(zone.radius * 0.05, line * 0.6 - 0.2);
+            ctx.lineTo(zone.radius * 0.7, line * 0.25); ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 0.82; ctx.fillStyle = "#17456b"; ctx.font = "700 .42px system-ui";
+        ctx.textAlign = "center"; ctx.fillText(zone.label, 0, zone.radius * 0.92);
+        ctx.restore();
+      }
+      for (const hazard of GLACIER_HAZARDS) {
+        ctx.save(); ctx.translate(hazard.x, hazard.y); ctx.rotate(hazard.angle);
+        if (hazard.kind === "crack") {
+          ctx.strokeStyle = "#285076"; ctx.lineWidth = 0.18; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(-hazard.length / 2, 0); ctx.lineTo(-hazard.length * .22, -.45); ctx.lineTo(hazard.length * .02, .26); ctx.lineTo(hazard.length * .25, -.3); ctx.lineTo(hazard.length / 2, .08); ctx.stroke();
+          ctx.strokeStyle = "#bff5ff"; ctx.lineWidth = 0.045;
+          for (const branch of [-.55, .1, .68]) {
+            ctx.beginPath(); ctx.moveTo(branch * hazard.length, 0); ctx.lineTo((branch - .1) * hazard.length, branch < 0 ? -.75 : .68); ctx.stroke();
+          }
+        } else if (hazard.kind === "crevasse") {
+          ctx.fillStyle = "#071a3cdd"; ctx.beginPath();
+          ctx.moveTo(-hazard.length / 2, -hazard.width / 2); ctx.lineTo(-hazard.length * .2, -hazard.width * .72);
+          ctx.lineTo(hazard.length * .18, -hazard.width * .45); ctx.lineTo(hazard.length / 2, -hazard.width / 2);
+          ctx.lineTo(hazard.length * .43, hazard.width / 2); ctx.lineTo(hazard.length * .08, hazard.width * .72);
+          ctx.lineTo(-hazard.length * .24, hazard.width * .42); ctx.lineTo(-hazard.length / 2, hazard.width / 2); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = "#54eaff"; ctx.lineWidth = 0.09; ctx.stroke();
+          ctx.strokeStyle = "#b9f8ff"; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(-hazard.length / 2, -hazard.width / 2); ctx.lineTo(-hazard.length * .2, -.95); ctx.moveTo(hazard.length / 2, hazard.width / 2); ctx.lineTo(hazard.length * .25, .9); ctx.stroke();
+        } else if (hazard.kind === "ledge") {
+          ctx.fillStyle = "#6ba7c5"; ctx.fillRect(-hazard.length / 2, -hazard.width / 2, hazard.length, hazard.width);
+          ctx.fillStyle = "#d7f8ff"; ctx.fillRect(-hazard.length / 2, -hazard.width / 2, hazard.length, .22);
+          ctx.fillStyle = "#27577b"; ctx.fillRect(-hazard.length / 2, hazard.width / 2 - .16, hazard.length, .16);
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = .06; ctx.strokeRect(-hazard.length / 2, -hazard.width / 2, hazard.length, hazard.width);
+        } else {
+          ctx.fillStyle = "#35556d88"; ctx.beginPath(); ctx.ellipse(.2, .3, hazard.radius * 1.15, hazard.radius * .7, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#526f82"; ctx.beginPath(); ctx.arc(0, 0, hazard.radius, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#b8e4ef"; ctx.beginPath(); ctx.arc(-hazard.radius * .28, -hazard.radius * .32, hazard.radius * .34, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#24445d"; ctx.lineWidth = .07; ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.setLineDash([0.45, 0.7]); ctx.lineWidth = 0.11; ctx.strokeStyle = "#9df4ffb8";
+      ctx.beginPath(); GLACIER_GATES.forEach((gate, i) => i ? ctx.lineTo(gate.x, gate.y) : ctx.moveTo(gate.x, gate.y)); ctx.stroke();
+      ctx.setLineDash([]);
+      GLACIER_GATES.forEach((gate, i) => {
+        const span = gate.jump ? 2.8 : 2.2;
+        ctx.save(); ctx.translate(gate.x, gate.y); ctx.rotate(gate.angle);
+        ctx.strokeStyle = i < glacier.index ? "#86d6b0" : gate.jump ? "#e8c4ff" : "#9df4ff";
+        ctx.lineWidth = 0.14; ctx.beginPath(); ctx.moveTo(-span, 0); ctx.lineTo(-span, 1.6); ctx.lineTo(span, 1.6); ctx.lineTo(span, 0); ctx.stroke();
+        ctx.fillStyle = i < glacier.index ? "#86d6b088" : gate.jump ? "#e8c4ff55" : "#9df4ff55";
+        ctx.beginPath(); ctx.arc(0, 0, gate.jump ? 2.3 : 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      });
+      if (!glacier.done) {
+        ctx.beginPath(); ctx.arc(glacier.target.x, glacier.target.y, 3.4, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 0.08; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (aurora) {
+      ctx.save();
+      ctx.setLineDash([0.32, 0.66]); ctx.lineWidth = 0.08; ctx.strokeStyle = "#b7a8ff9e";
+      ctx.beginPath(); AURORA_GATES.forEach((gate, i) => i ? ctx.lineTo(gate.x, gate.y) : ctx.moveTo(gate.x, gate.y)); ctx.stroke();
+      ctx.setLineDash([]);
+      AURORA_GATES.forEach((gate, i) => {
+        ctx.save(); ctx.translate(gate.x, gate.y); ctx.rotate(gate.angle);
+        ctx.strokeStyle = i < aurora.index ? "#9affdf" : "#c4b5ff"; ctx.lineWidth = .11;
+        ctx.beginPath(); ctx.moveTo(-2.1, 0); ctx.lineTo(-2.1, 1.35); ctx.lineTo(2.1, 1.35); ctx.lineTo(2.1, 0); ctx.stroke();
+        ctx.fillStyle = i < aurora.index ? "#8effdc55" : "#c4b5ff40"; ctx.beginPath(); ctx.arc(0, .55, 1.45, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      });
+      if (!aurora.done) {
+        ctx.beginPath(); ctx.arc(aurora.target.x, aurora.target.y, 3, 0, Math.PI * 2);
+        ctx.strokeStyle = "#e8e0ff"; ctx.lineWidth = .08; ctx.stroke();
+      }
+      ctx.restore();
     }
     if(playground) for(const goal of TARGETS){
       ctx.beginPath();ctx.arc(goal.x,goal.y,2.4,0,Math.PI*2);ctx.fillStyle="#f4c45c25";ctx.fill();ctx.strokeStyle="#b78735";ctx.lineWidth=.1;ctx.stroke();
@@ -287,6 +437,31 @@ export class SkateScene {
     const facing = -(s.heading.x * Math.cos(cam.yaw) + s.heading.y * Math.sin(cam.yaw));
     const turn = s.heading.x * Math.sin(cam.yaw) - s.heading.y * Math.cos(cam.yaw);
     animeHead(ctx, hx, hy, scale, skin, facing, turn);
+    if (aurora) {
+      const c = aurora.companion;
+      const dir = { x: Math.cos(c.heading), y: Math.sin(c.heading) };
+      const side = { x: -dir.y, y: dir.x };
+      const point = (x: number, y: number, z: number): [number, number] => project({ x, y, z: z + c.z });
+      const leanOffset = Math.max(-1.2, Math.min(1.2, c.lean)) * .22;
+      const head = point(c.x + side.x * leanOffset, c.y + side.y * leanOffset, 1.55), chest = point(c.x + side.x * leanOffset * .45, c.y + side.y * leanOffset * .45, .98), hips = point(c.x, c.y, .62);
+      const leftFoot = point(c.x + side.x * .23 + dir.x * .28, c.y + side.y * .23 + dir.y * .28, .08);
+      const rightFoot = point(c.x - side.x * .23 - dir.x * .16, c.y - side.y * .23 - dir.y * .16, .08);
+      const armReach = .35 + Math.max(0, Math.min(1.2, c.arms)) * .38;
+      const leftHand = point(c.x + side.x * armReach + dir.x * .08 - dir.x * c.lean * .22, c.y + side.y * armReach + dir.y * .08 - dir.y * c.lean * .22, 1.06);
+      const rightHand = point(c.x - side.x * armReach + dir.x * .08 - dir.x * c.lean * .22, c.y - side.y * armReach + dir.y * .08 - dir.y * c.lean * .22, 1.06);
+      ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = .62;
+      const aura = ctx.createRadialGradient(head[0], head[1], 0, head[0], head[1], scale * .55);
+      aura.addColorStop(0, "#d9ffffaa"); aura.addColorStop(1, "#80ffe000"); ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(head[0], head[1], scale * .55, 0, Math.PI * 2); ctx.fill();
+      const stroke = (from: [number, number], to: [number, number], color: string, width: number) => { ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, width * scale); ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(from[0], from[1]); ctx.lineTo(to[0], to[1]); ctx.stroke(); };
+      stroke(chest, hips, "#a9fff0", .12); stroke(chest, leftHand, "#b5eaff", .08); stroke(chest, rightHand, "#b5eaff", .08); stroke(hips, leftFoot, "#8fffe4", .1); stroke(hips, rightFoot, "#8fffe4", .1);
+      ctx.fillStyle = "#d8ffff"; ctx.beginPath(); ctx.arc(head[0], head[1], Math.max(2, scale * .12), 0, Math.PI * 2); ctx.fill();
+      stroke(leftFoot, point(c.x + side.x * .23 - dir.x * .2, c.y + side.y * .23 - dir.y * .2, .03), "#9dfff0", .045); stroke(rightFoot, point(c.x - side.x * .23 - dir.x * .45, c.y - side.y * .23 - dir.y * .45, .03), "#9dfff0", .045);
+      if (!this.effects.reducedMotion) {
+        ctx.globalAlpha = .3; ctx.strokeStyle = "#b3a4ff"; ctx.lineWidth = 1;
+        for (let i = 0; i < 4; i++) { const y = head[1] - scale * (.4 - i * .16); ctx.beginPath(); ctx.moveTo(head[0] - scale * .22, y); ctx.lineTo(head[0] + scale * .22, y); ctx.stroke(); }
+      }
+      ctx.restore();
+    }
     ctx.save();
     for (const particle of this.effects.particles) {
       const [x, y] = project(particle);
@@ -302,8 +477,8 @@ export class SkateScene {
       ctx.lineTo(x, y + radius); ctx.lineTo(x - radius * .5, y); ctx.closePath(); ctx.fill();
     }
     ctx.restore();
-    if (target !== null || (rookie && !rookie.done)) {
-      const dest=rookie && !rookie.done ? rookie.target : LIGHTS[target!], [tx,ty]=project({...dest,z:.4});
+    if (target !== null || (rookie && !rookie.done) || (glacier && !glacier.done) || (aurora && !aurora.done)) {
+      const dest=aurora && !aurora.done ? aurora.target : glacier && !glacier.done ? glacier.target : rookie && !rookie.done ? rookie.target : LIGHTS[target!], [tx,ty]=project({...dest,z:.4});
       const ax=Math.max(35,Math.min(w-35,tx)), ay=Math.max(140,Math.min(h-160,ty));
       ctx.fillStyle="#95601b";ctx.textAlign="center";ctx.font="700 13px system-ui";
       ctx.fillText(`◆ ${Math.round(Math.hypot(dest.x-s.pos.x,dest.y-s.pos.y))} m`,ax,ay);
@@ -367,6 +542,8 @@ export class SkateScene {
       ctx.strokeStyle="#91b4c266";ctx.lineWidth=1;ctx.beginPath();ctx.arc(mx,my,42,0,Math.PI*2);ctx.stroke();
       if(playground){for(let i=0;i<SNOWFLAKES.length;i++){if(playground.flakes[i]>0)continue;const t=SNOWFLAKES[i];ctx.fillStyle="#a8edfa";ctx.fillRect(mx+t.x*2-1,my-(t.y-18)*2-1,3,3);}}
       if(rookie){ROOKIE_GATES.forEach((g,i)=>{ctx.fillStyle=i<rookie.index?"#7bccaa":g.jump?"#d9a5f3":"#9cadc4";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
+      if(glacier){GLACIER_GATES.forEach((g,i)=>{ctx.fillStyle=i<glacier.index?"#86d6b0":g.jump?"#e8c4ff":"#9df4ff";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
+      if(aurora){AURORA_GATES.forEach((g,i)=>{ctx.fillStyle=i<aurora.index?"#8effdc":"#c4b5ff";ctx.beginPath();ctx.arc(mx+g.x*2,my-(g.y-18)*2,3,0,Math.PI*2);ctx.fill();});}
       if(target!==null){const t=LIGHTS[target];ctx.fillStyle="#ffd082";ctx.beginPath();ctx.arc(mx+t.x*2,my-(t.y-18)*2,4,0,Math.PI*2);ctx.fill();}
       ctx.fillStyle="#d4c3ff";ctx.beginPath();ctx.arc(mx+Math.max(-65,Math.min(65,s.pos.x*2)),my-Math.max(-53,Math.min(53,(s.pos.y-18)*2)),4,0,Math.PI*2);ctx.fill();
     }
