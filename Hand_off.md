@@ -1,107 +1,83 @@
 # Hand-off — EDGEWORK (`KoLd__FEEt.ice_skating_`)
 
 ## Resume here
-**Newest close:** 27 December 2026, ~17:05 PST · Claude Code, Opus 5.6 · session `6a75fbd8`
+**Newest close:** 28 December 2026 · Claude Code, Opus 5.6 (orchestrating; Porter `claude-code-2923`)
 
-**Where things stand:** Everything recent is on one branch, **`feat/alpha-playtest`**, open as **draft PR #276**. It holds
-drafts #272, #273, #275 and #267, the finished `phase17-assurance` work (Glacier crossing, "BOARDS AHEAD!", turn and
-replay tests) and the realism shaders. Alpha packages for Linux and Windows were built from `cf4b16f`; only the Linux
-one has been run.
+**Where things stand:** `main` is `d091a6d` and the Godot game on it starts (#278 landed). Three draft PRs wait for the
+owner, each independent of the others: **#279** GitHub opens the Godot game, **#280** one activity value in the browser
+game, **#281** 86 new trick clips and nine new styles.
 
-**Since then (17:16 PST): the owner merged #272 to #277 into `main`.** Resolving the conflicts on GitHub kept both sides in
-six files, so the Godot game on `main` did not start (`main.gd` parse error, four shaders with a name declared twice). The
-branch `fix/main-after-merges` restores the tested files. GitHub's checks have no Godot, so they could not see it. The
-packages above are not affected. Below, "draft" and "In flight" describe the time before those merges.
+**The owner's call today:** keep adding features. A freeze on one finished slice was offered and declined; don't re-offer it.
 
-**Corrects the last hand-off:** it called #273 and #275 green. Their GitHub checks had failed (runs `52103983313`,
-`52103124152`) on three Unreal parity tests. #276 fixes those three. #267's photo-mode label is already restored.
+**Decision needed:** merge #279, #280 and #281? Each needs the owner's word by number. Merge #279 first: it then guards the rest.
 
-**Decision needed:** how many members does the owner's Discord server have? Under 25, an unverified Activity can run there.
-
-**Start with** (from the worktree `.claude/worktrees/playtest-build`):
-1. `gh pr list --state open`: the `fix/main-after-merges` PR has to land before any work on `main`.
-2. Play it: `games/ice-run-godot/exports/playtest/2026.12.28-cf4b16f-002025/EDGEWORK-playtest-linux/EDGEWORK.x86_64`
-3. Read `docs/discord-activity-plan.md` and start the route the owner picks.
+**Start with:**
+1. `gh pr list --state open`
+2. Play the new tricks: `games/ice-run-godot/exports/playtest/2026.12.28-448cf61-145434/EDGEWORK-playtest-linux/EDGEWORK.x86_64`
+   in the worktree `ew-more-tricks-styles`. New moves are in the figure book, new styles with the other skating styles.
+3. See whether Codex has checked in and started the push shavings (below).
 
 ## Progress track (newest first)
 | Date (PST) | Session | Shipped (hash / PR) | State after |
 |---|---|---|---|
-| 2026-12-27 16:55–17:05 | Claude `6a75fbd8` | `6494716` on #276 | Playtest report tests no longer hang up before their replies; README counts current |
-| 2026-12-27 15:39–16:52 | Claude `6a75fbd8` | draft **#276** `22c5585` `4a6d0c5` `0ce693d` `2a00cb3` `cf4b16f` `ed08479` | One branch and one build with everything; leg-growing-while-paused bug fixed; Discord plan written |
-| 2026-12-27 | `agy` `8831` + Codex `d1c9` | draft **#275** `3be1ed0` | Graphics polish ported onto `c2a4b1f`; supersedes #274. Two parity tests red until #276 |
-| 2026-12-27 | `agy` `8831` + Claude `6e52`/`cfa0` | draft **#273** `f472f9f` | Soft breath plume, virtual pad isolation. One parity test red until #276 |
-| 2026-12-26 | Claude `28550`, `agy` `8831` | draft **#273** `1abc579` `eb62894` | Deep-curve crossovers; blade-driven push shavings |
-| 2026-12-26 | Claude `a7eb` | draft **#272** `ccce590..f5bb683` | Forward stroking, `scripts/stride.gd` |
-| 2026-12-26 | Codex | draft #274 `8c57ede` | Superseded by #275 |
-| 2026-12-25 | Claude `79022d2e` | **#271** `c2a4b1f` (merged) | Hair on the podium. Last merge to `main` |
-| earlier | | | `docs/handoff-before-alpha-playtest-2026-12-27.md` and older archives |
+| 2026-12-28 | `agy` `4c9b` + Claude `2923` | draft **#281** `448cf61` | 668 clips, 27 styles; low poses and the cartwheel corrected after drawing every new pose |
+| 2026-12-28 | Claude `2923` | draft **#280** `9e4bcd9` | Ten mode flags in the browser game's `main.ts` are one `activity` value |
+| 2026-12-28 | Claude `2923` | draft **#279** `7c011ab` | A GitHub check that opens the Godot game and fails on any script or shader error |
+| 2026-12-27 17:16 | owner | #272 to #278 merged | `main` starts again |
+| earlier | | | `docs/handoff-before-tricks-and-styles-2026-12-28.md` and older archives |
 
 ## In flight
-- **Alpha playtest** on `feat/alpha-playtest` (pushed, draft #276). Left: green checks, the owner's playtest, a Windows run.
-  Verify: One-shot check.
-- **EDGEWORK on Discord**: plan only, `docs/discord-activity-plan.md`. Route A is a download link for the 3D game; route B
-  is the browser game as an Activity. Its hosting already exists: GitHub Pages publishes `main`, so Glacier crossing shows
-  there only after a merge.
-- **`phase17-assurance`, the outer checkout**: 715 commits behind `main`, 21 changed files, the owner's saves and replays
-  untracked. All worth keeping is on #276, except three notes left there: the agent brief, the mobile checklist and an
-  older hand-off. **Read only; never tidy it.**
-- **Pairs lifts** (not started) and **jumping body** (5 of 4,024 frames snap): carried over.
+- **Push shavings, Codex** (not started when this was written). Brief: Porter #3593 task 1, changes in #3613. Branch
+  `fix/push-shavings`, worktree `ew-codex` under `~/Work(EdgeWork)`. Only the blade spray emitters in `skater.gd`.
+- **agy** has checked out and holds nothing. Next for it: the Windows package under Wine (#3593 task 2).
+- **EDGEWORK on Discord:** plan only, `docs/discord-activity-plan.md`.
+- **`phase17-assurance`, the outer checkout:** the owner's saves live there. **Read only; never tidy it.**
 
 ## Decisions (why)
-- 2026-12-27 **One integration branch for playtesting** (owner asked for everything in one build). Rejected: working on
-  `phase17-assurance`, because most of it was already on `main` in newer forms.
-- 2026-12-27 **A pause holds the stroke**: `skater.gd` skips `stride.follow` once no frame has come for 0.05 s. Its clock is
-  the solver's, so a push kept growing without it. Rejected: slowing the push by the clock, which changes live play.
-- 2026-12-27 **Unreal's parity tests record where Godot is ahead** (breath plume, blade shadow). Rejected: porting the
-  numbers unseen, because no one could look at the result.
-- 2026-12-27 **Realism shaders came over without `contact`**: this branch's per-blade shadow is newer.
-- 2026-12-26 **Sim physics is the only source for constants**; reference clips are look-only. **Openly licensed video motion
-  only** in this public repo.
+- **The shavings moved from agy to Codex:** the owner had asked agy for tricks directly, and it finished them.
+- **#279 is its own workflow,** so a slow or failed Godot download never hides the other checks.
+- **#280 keeps every behaviour,** including that a drill is skated once and that Start after a replay returns to a course.
 
 ## Dead ends (don't retry without new information)
-- **Smoke test with a short limit:** it skates a whole 75 s routine. Use `--headless -- --smoke-test` and allow 280 s.
-- **`pad-acceptance` beside a running game:** its virtual pad presses that game's buttons too. Run it alone.
-- **`--script` with a packaged build:** ignored. Use the game's own `--capture` options.
-- **Trusting this computer for GitHub's result:** Godot is installed here, so different tests run. Use a clean clone with
-  `GODOT_BIN=/nonexistent` and Godot, `glslc` and `wine` off the `PATH`: each one changes how many tests are skipped.
-- **`polish_bench.gd` without `-- --no-relaunch`**, or timing inside `gamescope` or while saving PNGs: wrong numbers.
-- **Boot-collar seam by shader:** it is split across two materials (`build_athlete.py`, `skater.gd`).
+- **Loading a shader to test it:** `load()` does not compile it. Ask for its uniforms (`get_shader_uniform_list()`).
+- **Codex silent, or "Global policy changed":** `codex-harness` blocks every message once `~/.codex/hooks.json` or its own
+  settings change. The owner reviews, then runs `codex-harness init --global`.
+- **Starting Codex in `~/Work(EdgeWork)` itself:** the harness scans every worktree first (over 60 s). Start it in `ew-codex`.
+- **Two test suites at once:** the bridge's career test has a 15 s limit and timed out. Alone it takes 5 s.
+- **"The landing leg stays up" in jump clips:** not a bug. Jump clips leave the skating leg to the simulation.
+- **Comparing two browser builds before the page has finished loading:** false differences. Wait for its files first.
 
 ## Open questions (settle first)
 1. **Discord:** the server's member count, and route A, B or both.
-2. (Settled: all merged on 27 December.)
-3. **How hard is Glacier crossing?** Only a test bot has finished it. A gate missed wide has to be skated back to.
-4. **Does "BOARDS AHEAD!" nag in tight curves?** It looks 1.1 s ahead in a straight line. A playtest settles it.
-5. **Boot-collar seam:** match the tints, or rebuild the model? **Push shavings:** still evenly spaced dots?
+2. **How hard is Glacier crossing,** and does "BOARDS AHEAD!" nag? Only a playtest settles these.
+3. **Do the new moves look right in motion?** Only still poses were checked.
+4. **Boot-collar seam:** match the tints, or rebuild the model?
 
-## State (verified 15:57–17:00 PST)
-- `feat/alpha-playtest`: 0 behind `origin/main` (`c2a4b1f`), pushed, clean. No protected physics or track file is touched.
-- **Here, with Godot:** bridge 188 pass, strokes and routines 26, controller acceptance pass, Unreal parity 47 pass and
-  3 skipped. Linux package: smoke test exit 0 from a fresh unpack.
-- **Clean clone, as GitHub runs it:** Ice Lab 1599 pass and 1 todo, bridge 173 pass and 42 skipped, libm guard, fidelity
-  report and both Python lanes pass.
-- Fidelity gate: 17 pass, 0 fail, 25 unsourced; **not met**, as before. First launch: about 10 s here.
+## State (verified 28 December)
+- **#279 and #280:** all GitHub checks green. **#281:** GitHub's result not read yet when this was written.
+- **#281 in a clean clone without Godot:** Ice Lab 1600 pass and 1 todo; bridge 173 pass and 42 skipped; Unreal 41 pass and
+  9 skipped. The Godot game opens with no script or shader errors.
+- **Linux playtest build of #281:** its smoke test skated a whole routine and exited 0.
+- **#280:** 198 mode changes gave the same picture, text, poster and recorded run in the old and new builds.
+- #281 merges without conflicts with #279 and with #280.
+- Fidelity gate: 17 pass, 0 fail, 25 unsourced; **not met**, as before.
 
 ## Project health
-- **Not checked:** types (`tsc` isn't installed here), the Windows package, any phone.
-- **Fragile:** `bridge/host.mjs:96` exits as its input closes, which can cut off a reply still being sent. Harmless in play.
-- **Fragile:** each browser mode button in `tools/ice-lab/game/main.ts` resets eight flags by hand; one forgotten flag was
-  today's carried-over-course bug. One `mode` value would end that kind of bug.
-- Ignore the older package folder `…-2a00cb3-000136`: it has the paused-leg and menu bugs.
+- **Not checked:** the Windows package, any phone, a gamepad on #280.
+- **Types:** `tsc` finds two old errors in `tools/ice-lab/game/soundscape.ts`. `game/main.ts` has none.
+- **README counts drift:** its clip count was 418 when `main` had 582. No test guards that sentence.
 
 ## Next steps, in order
-1. Land `fix/main-after-merges`. Then have GitHub's checks open the game in Godot, so a broken script or shader fails them.
-2. Owner playtests; fix what they report on a new branch from `main`. Rebuild: `node games/ice-run-godot/tools/playtest.mjs`.
-3. Discord, by `docs/discord-activity-plan.md`. Either route: run the Windows package first, or get a tester to.
-4. (Done: the merge order was settled by the merges.)
-5. Port the breath plume and per-blade shadow to Unreal, with someone looking at the result.
-6. Backlog: push shavings, boot collar, one `mode` value in `main.ts`, pairs lifts, jumping body.
+1. The owner's word on #279, #280 and #281.
+2. Review Codex's shavings when they arrive.
+3. Windows package under Wine, then with a real tester.
+4. Discord, once the route is chosen.
+5. Backlog: breath plume and per-blade shadow in Unreal, boot collar, pairs lifts, jumping body.
 
 ## One-shot check
-    gh pr checks 276 --repo 9x25dillon/KoLd__FEEt.ice_skating_
-    git -C .claude/worktrees/playtest-build status -sb
-    bash ~/.claude/skills/hanoffed/scripts/scan.sh --root .
-    cd .claude/worktrees/playtest-build && GODOT_BIN=godot4 node --test games/ice-run-godot/tests/stride.test.mjs
+    gh pr list --repo 9x25dillon/KoLd__FEEt.ice_skating_ --state open
+    gh pr checks 281 --repo 9x25dillon/KoLd__FEEt.ice_skating_
+    node games/ice-run-godot/tools/prepare.mjs --engine-only && node games/ice-run-godot/tools/starts_check.mjs   # with #279
 
 ## Rules that still apply
 - Delete nothing (`rm -r`, `reset --hard`, force push); never overwrite an unarchived `Hand_off.md`.
@@ -110,10 +86,6 @@ packages above are not affected. Below, "draft" and "In flight" describe the tim
 - Run the game for tests with a throwaway `XDG_DATA_HOME`, so the owner's save is untouched.
 - Porter check-in and claim before editing; one session writes the hand-off.
 
-## Vocabulary so far
-… distance fade · device isolation · **integration branch · buffer (27 Dec)**. Ledger: `~/.claude/skills/hanoffed/vocabulary.md`.
-
 ## Opening prompt for next session (edit the brackets)
-> Read `Hand_off.md` in `.claude/worktrees/playtest-build` and run its one-shot check. Then [fix what I found playtesting:
-> … | start Discord route A / B, my server has N members]. Work on `feat/alpha-playtest`; draft PRs only. Done means
-> [what I should be able to do]. When we wrap up: /hanoffed.
+> Read `Hand_off.md` and run its one-shot check. [Merge #279, #280, #281.] Then [fix what I found playtesting: … | review
+> Codex's shavings | add …]. Draft PRs only. When we wrap up: /hanoffed.
