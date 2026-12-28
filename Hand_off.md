@@ -3,13 +3,13 @@
 ## Resume here
 **Newest close:** 28 December 2026 · Claude Code, Opus 5.6 (orchestrating; Porter `claude-code-2923`)
 
-**Where things stand:** `main` is `4d3121f` and the Godot game on it starts. **#281** (86 new trick clips, nine new styles) is
-merged, on the owner's word. Two draft PRs wait for the owner, independent of each other: **#279** GitHub opens the Godot
-game, **#280** one activity value in the browser game.
+**Where things stand:** `main` is `f32c3f7` and the Godot game on it starts. **#281** (86 new trick clips, nine new styles) and
+**#279** (GitHub opens the Godot game) are merged, each on the owner's word. One draft PR waits for the owner: **#280**, one
+activity value in the browser game.
 
 **The owner's call today:** keep adding features. A freeze on one finished slice was offered and declined; don't re-offer it.
 
-**Decision needed:** merge #279 and #280? Each needs the owner's word by number. Merge #279 first: it then guards the rest.
+**Decision needed:** merge #280? It needs the owner's word by number.
 
 **Start with:**
 1. `gh pr list --state open`
@@ -22,7 +22,7 @@ game, **#280** one activity value in the browser game.
 |---|---|---|---|
 | 2026-12-28 | `agy` `4c9b` + Claude `2923` | **#281** `448cf61` (merged as `4d3121f`) | 668 clips, 27 styles; low poses and the cartwheel corrected after drawing every new pose |
 | 2026-12-28 | Claude `2923` | draft **#280** `9e4bcd9` | Ten mode flags in the browser game's `main.ts` are one `activity` value |
-| 2026-12-28 | Claude `2923` | draft **#279** `7c011ab` | A GitHub check that opens the Godot game and fails on any script or shader error |
+| 2026-12-28 | Claude `2923` | **#279** `7c011ab` (merged as `f32c3f7`) | A GitHub check that opens the Godot game and fails on any script or shader error |
 | 2026-12-27 17:16 | owner | #272 to #278 merged | `main` starts again |
 | earlier | | | `docs/handoff-before-tricks-and-styles-2026-12-28.md` and older archives |
 
@@ -54,12 +54,12 @@ game, **#280** one activity value in the browser game.
 4. **Boot-collar seam:** match the tints, or rebuild the model?
 
 ## State (verified 28 December)
-- **#279 and #280:** all GitHub checks green, and so was #281 before its merge. `main` is identical to the commit tested below.
+- **#279, #280 and #281:** all GitHub checks green before merging. `main` is the #281 commit tested below plus #279's four files.
 - **#281 in a clean clone without Godot:** Ice Lab 1600 pass and 1 todo; bridge 173 pass and 42 skipped; Unreal 41 pass and
   9 skipped. The Godot game opens with no script or shader errors.
 - **Linux playtest build of #281:** its smoke test skated a whole routine and exited 0.
 - **#280:** 198 mode changes gave the same picture, text, poster and recorded run in the old and new builds.
-- #281 merges without conflicts with #279 and with #280.
+- #280 merges into `main` without conflicts.
 - Fidelity gate: 17 pass, 0 fail, 25 unsourced; **not met**, as before.
 
 ## Project health
@@ -68,7 +68,7 @@ game, **#280** one activity value in the browser game.
 - **README counts drift:** its clip count was 418 when `main` had 582. No test guards that sentence.
 
 ## Next steps, in order
-1. The owner's word on #279 and #280.
+1. The owner's word on #280.
 2. Review Codex's shavings when they arrive.
 3. Windows package under Wine, then with a real tester.
 4. Discord, once the route is chosen.
@@ -76,8 +76,8 @@ game, **#280** one activity value in the browser game.
 
 ## One-shot check
     gh pr list --repo 9x25dillon/KoLd__FEEt.ice_skating_ --state open
-    gh pr checks 279 --repo 9x25dillon/KoLd__FEEt.ice_skating_
-    node games/ice-run-godot/tools/prepare.mjs --engine-only && node games/ice-run-godot/tools/starts_check.mjs   # with #279
+    gh pr checks 280 --repo 9x25dillon/KoLd__FEEt.ice_skating_
+    node games/ice-run-godot/tools/prepare.mjs --engine-only && node games/ice-run-godot/tools/starts_check.mjs
 
 ## Rules that still apply
 - Delete nothing (`rm -r`, `reset --hard`, force push); never overwrite an unarchived `Hand_off.md`.
@@ -87,5 +87,5 @@ game, **#280** one activity value in the browser game.
 - Porter check-in and claim before editing; one session writes the hand-off.
 
 ## Opening prompt for next session (edit the brackets)
-> Read `Hand_off.md` and run its one-shot check. [Merge #279, #280.] Then [fix what I found playtesting: … | review
+> Read `Hand_off.md` and run its one-shot check. [Merge #280.] Then [fix what I found playtesting: … | review
 > Codex's shavings | add …]. Draft PRs only. When we wrap up: /hanoffed.
