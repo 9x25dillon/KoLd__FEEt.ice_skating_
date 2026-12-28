@@ -54,7 +54,7 @@ activity value in the browser game.
 4. **Boot-collar seam:** match the tints, or rebuild the model?
 
 ## State (verified 28 December)
-- **#279, #280 and #281:** all GitHub checks green before merging. `main` is the #281 commit tested below plus #279's four files.
+- **#279, #280 and #281:** all GitHub checks green (#280 is still a draft). `main` is the #281 commit tested below plus #279's four files.
 - **#281 in a clean clone without Godot:** Ice Lab 1600 pass and 1 todo; bridge 173 pass and 42 skipped; Unreal 41 pass and
   9 skipped. The Godot game opens with no script or shader errors.
 - **Linux playtest build of #281:** its smoke test skated a whole routine and exited 0.
