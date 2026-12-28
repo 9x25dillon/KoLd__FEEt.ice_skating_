@@ -120,6 +120,21 @@ The least certain in `triple-loop`, by the tracker's own word, are the left arm 
 76 and the right in 5, 30, 49, 64, 65, 72 and 80, mostly behind the body. In `two-spins`, the right arm near frames 230 (across the skirt), 269 to 271, 282 and 283
 (behind the body) and 317 to 326 (hidden on the way into the Biellmann). There an arm is placed by the frames around it.
 
+## The hair against the video
+
+The ponytail is not measured: it swings by itself, from the way the head moves (`fx/hair.gd`). It is a chain of six
+links with weight, a little spring at the tie, and air that turns with a spinning head. The strength of the air and
+the springs were chosen by comparing it with the skater's own ponytail in `triple-loop`, read by eye in 18 frames.
+
+In 11 of those 18 frames the game's ponytail points within 30° of the video's in the picture (median 19°). A tail
+hanging straight down would manage 2. In the air the two agree best: seven of the eight frames read. The settings were chosen
+on these same frames, so this says how well it can be made to fit, not how well it would do on another clip.
+
+Where it does not agree: frames 20, 38 and 62, where hers flies higher; 56, where she dips her head and it stands straight
+up; and 78, 81 and 82, where it is on the other side, as her head is turned further there than the 17 joints show.
+
+`tools/routine_check.gd --dir` writes the tie and the tip of each frame under `hair` in `bones.json`.
+
 ## What is estimated
 
 - **Depth.** One camera. An arm's angle in the picture is measured; how far it reaches toward the camera is inferred.

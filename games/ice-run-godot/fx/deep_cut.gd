@@ -298,7 +298,7 @@ func drive(frame: Dictionary, skater: Node3D, camera: Camera3D, dt: float) -> vo
 	clock += passed
 	var s := part(frame,"state")
 	read_cut(part(part(frame,"pack"),"cut"),passed)
-	read_blades(s)
+	read_blades(s,skater)
 	var vel := part(s,"vel")
 	pace = Vector2(number(vel,"x"),number(vel,"y")).length()
 	for side in 2:
@@ -336,11 +336,14 @@ func read_cut(cut: Dictionary, passed: float) -> void:
 	# Eased, so the groove widens along its length and never in a step.
 	depth = lerpf(depth,maxf(deep,0.0),1.0-exp(-16.0*passed))
 
-func read_blades(s: Dictionary) -> void:
+func read_blades(s: Dictionary, skater: Node3D) -> void:
 	touching[0] = false
 	touching[1] = false
 	if bool(s.get("fallen",false)) or int(number(part(s,"jump"),"phase"))==2:
 		return
+	# A stroke draws her blades where a skater's are, not where the solver stands them (skater.gd trace_shift): the cut
+	# goes with them, and stops with one she has lifted.
+	var lifted: int = skater.lifted_blade() if skater!=null else -1
 	var blades: Variant = s.get("blade")
 	if not (blades is Array):
 		return
@@ -349,13 +352,14 @@ func read_blades(s: Dictionary) -> void:
 		if not (pair[side] is Dictionary):
 			continue
 		var blade: Dictionary = pair[side]
-		if not bool(blade.get("inContact",false)):
+		if side==lifted or not bool(blade.get("inContact",false)):
 			continue
 		var contact := part(blade,"contact")
 		if contact.is_empty():
 			continue
 		touching[side] = true
 		touch_at[side] = SimSpace.point(number(contact,"x"),number(contact,"y"),0.0)
+		if skater!=null: touch_at[side] += skater.trace_shift[side]
 
 # ── the groove ──────────────────────────────────────────────────────────────
 

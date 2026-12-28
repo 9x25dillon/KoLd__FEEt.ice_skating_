@@ -163,11 +163,12 @@ func start(velocity: Vector3, _spin: float) -> void:
 		aim_was[part] = dir[part]
 		rate[part] = Vector3.ZERO
 
-# A free leg may swing; the one she stands on may not, nor one being readied for the ice.
+# A free leg may swing; the one she stands on may not, nor one being readied for the ice, nor either in a stroke
+# (scripts/stride.gd), which has a blade down that the solver has up, and the other way about.
 func leg_share(s: Dictionary, side: int, air: bool) -> float:
 	if air:
 		return .35
-	if bool(s.blade[side].inContact):
+	if bool(s.blade[side].inContact) or float(skater.stride.legs[side])>.01:
 		return 0.0
 	return 1.0-clampf(float(skater.prep_amount[side]),0.0,1.0)
 

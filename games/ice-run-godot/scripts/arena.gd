@@ -35,6 +35,8 @@ var trace_heading: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var trace_steps := 0
 # A blade the presentation has lifted off the ice leaves no line (skater.gd lifted_blade).
 var trace_lifted := -1
+# Metres from where the solver has each blade to where a stroke draws it (skater.gd trace_shift): its line goes with it.
+var trace_shift: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 # Metres sideways off a blade's own line, between two trace samples, that no edge can carve.
 const TRACE_STEP := .05
 var markers: Node3D
@@ -745,7 +747,7 @@ func add_traces(frames: Array) -> void:
 	for pair in frames:
 		for i in range(2):
 			var b: Dictionary = pair[i]
-			var point := SimSpace.point(b.x,b.y,.016)
+			var point := SimSpace.point(b.x,b.y,.016)+trace_shift[i]
 			var cutting: bool = b.contact and i != trace_lifted
 			if cutting and previous[i] != null:
 				var delta: Vector3 = point-previous[i]
