@@ -150,6 +150,7 @@ func strike(pose: Dictionary, at: Vector3, yaw: float, ride: Dictionary, grip: A
 		# Settling the skirt must not give it a kick on resume.
 		her.skirt_last = her.skirt_tips.duplicate()
 		her.skirt_clock = 0.0
+	her.swing_skirt(clampf(dt,0.0,.05),moved[0],moved[1],legs())
 	if cut and dt>0.0:
 		hair.reset()             # but a still is the same moment, held
 	hair.swing(maxf(dt,stepped))
