@@ -12,5 +12,7 @@ void vertex() {
 void fragment() {
 	if (high>shown*2.3) discard;
 	float facing = clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0);
-	ALBEDO = vec3(.004,.009,.016)+tint*.10*pow(1.0-facing,3.0);
+	// Shade the silhouette once on the solid pass, irrespective of the mesh density.
+	float rim = 1.0-facing;
+	ALBEDO = vec3(.002,.005,.012)+tint*(.022+.21*rim*rim*rim);
 }

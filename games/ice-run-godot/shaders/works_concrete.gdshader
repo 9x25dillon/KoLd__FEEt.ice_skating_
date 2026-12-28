@@ -14,11 +14,13 @@ varying vec3 wnorm;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wnorm = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -32,21 +34,26 @@ float tri(vec3 p, vec3 w) {
 	return noise(p.yz) * w.x + noise(p.xz) * w.y + noise(p.xy) * w.z;
 }
 
-float surface_h(vec3 p, vec3 w) {
-	return tri(p * 1.4 * grain_scale, w) * .52
-		+ tri(p * 5.8 * grain_scale, w) * .30
-		+ tri(p * 19.0 * grain_scale, w) * .18;
+// Fade the fine pores back to their average before one pixel spans a whole cell.
+float grain(vec3 p, vec3 w, float scale, float footprint) {
+	float amount = 1.0 - smoothstep(.35, 1.1, footprint * scale);
+	return mix(.5, tri(p * scale, w), amount);
 }
 
 void fragment() {
 	vec3 w = pow(abs(wnorm), vec3(4.0));
 	w /= max(w.x + w.y + w.z, 1e-4);
 
-	float h = surface_h(wpos, w);
-	float grit = tri(wpos * 34.0 * grain_scale, w);
+	vec3 sample_pos = wpos * grain_scale;
+	float footprint = max(length(dFdx(sample_pos)), length(dFdy(sample_pos)));
+	float coarse = grain(sample_pos, w, 1.4, footprint);
+	float pores = grain(sample_pos, w, 5.8, footprint);
+	float fines = grain(sample_pos, w, 19.0, footprint);
+	float grit = grain(sample_pos, w, 34.0, footprint);
+	float h = .52 * coarse + .30 * pores + .18 * fines;
 	vec3 col = base_tint * (.86 + .24 * h + .07 * (grit - .5));
 
-	// Vertical poured-concrete panel seams, tie-rod dimples, and rain streaks.
+	// Vertical poured-concrete panel seams and rain streaks.
 	float vertical = 1.0 - smoothstep(.35, .75, abs(wnorm.y));
 	float horiz_u = (w.x > w.z) ? wpos.z : wpos.x;
 	float seam_x = 1.0 - smoothstep(.015, .05, abs(fract(horiz_u / 3.2 + .5) - .5) * 3.2);
@@ -59,10 +66,10 @@ void fragment() {
 	col *= 1.0 - streak * vertical * formwork * .14;
 
 	// Damp darkened splash zone just above the frozen basin ice + faint efflorescence salt rim.
-	float ice_line = wpos.y + (tri(wpos * 4.2, w) - .5) * .09;
+	float ice_line = wpos.y + (pores - .5) * .09;
 	float wet = (1.0 - smoothstep(.0, .38, ice_line)) * vertical * damp_band;
 	float salt = smoothstep(.26, .42, ice_line) * (1.0 - smoothstep(.45, .72, ice_line)) * vertical * damp_band;
-	salt *= smoothstep(.42, .75, tri(wpos * 3.6 + 7.2, w));
+	salt *= smoothstep(.38, .72, .70 * pores + .30 * grit);
 	col *= 1.0 - wet * .32;
 	col = mix(col, vec3(.84, .87, .89), salt * .26);
 
@@ -71,15 +78,16 @@ void fragment() {
 	float puddle = smoothstep(.66, .84, noise(wpos.xz * .09 + 4.3)) * flat_top * (1.0 - formwork);
 	col *= 1.0 - puddle * .28;
 
-	// World-space procedural bump transformed cleanly to view space for camera-stable highlights.
-	float e = .045;
-	vec3 grad = vec3(
-		surface_h(wpos + vec3(e, 0.0, 0.0), w) - h,
-		surface_h(wpos + vec3(0.0, e, 0.0), w) - h,
-		surface_h(wpos + vec3(0.0, 0.0, e), w) - h
-	);
-	vec3 grad_view = mat3(VIEW_MATRIX) * grad;
-	NORMAL = normalize(NORMAL - grad_view * .018 / e);
+	// Recover slope from the same height used for colour. Solve along both screen axes in
+	// view space so the relief follows the wall even on faces without texture coordinates.
+	vec3 dx = dFdx(VERTEX);
+	vec3 dy = dFdy(VERTEX);
+	vec3 along_x = cross(dy, NORMAL);
+	vec3 along_y = cross(NORMAL, dx);
+	float area = dot(dx, along_x);
+	float relief = .013 * h - .002 * seams;
+	vec3 slope = dFdx(relief) * along_x + dFdy(relief) * along_y;
+	NORMAL = normalize(NORMAL - sign(area) * slope / max(abs(area), 1e-8));
 
 	ALBEDO = col;
 	float rough = mix(base_roughness + .06 * (h - .5), .42, wet * .85);

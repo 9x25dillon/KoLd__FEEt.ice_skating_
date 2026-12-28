@@ -1,12 +1,29 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
-// Dual-lobe cool ice-blue contact shadow: grounded core under the boots with a soft
-// wide penumbra that blends naturally over bright illuminated ice.
+// The skater keeps this plane on the ice and scales it up as she rises.
+// Blade inputs, when present, are body-local x,z in metres and the fraction of load.
+uniform vec3 left_blade = vec3(0.0);
+uniform vec3 right_blade = vec3(0.0);
+varying vec2 plane;
+varying float grounded;
+
+void vertex() {
+	plane = VERTEX.xz;
+	float scale = length(MODEL_MATRIX[0].xyz);
+	grounded = 1.0 - smoothstep(1.0,1.08,scale);
+}
+
+float blade_shadow(vec3 blade) {
+	vec2 d = (plane-blade.xy)/vec2(.038,.135);
+	return clamp(blade.z,0.0,1.0)*exp(-dot(d,d));
+}
+
 void fragment() {
- vec2 delta=(UV-vec2(.5))*vec2(2.0,2.6);
- float d=length(delta);
- float core=(1.0-smoothstep(.0,.42,d))*.46;
- float penumbra=(1.0-smoothstep(.15,.85,d))*.28;
- ALBEDO=vec3(.05,.14,.23);
- ALPHA=clamp(core+penumbra,0.0,.68);
+	// Broad ambient shade remains through a jump. Only loaded steel leaves a tight shadow.
+	vec2 d = plane/vec2(.25,.22);
+	float shade = exp(-dot(d,d))*mix(.07,.24,grounded);
+	float contact = blade_shadow(left_blade)+blade_shadow(right_blade);
+	float edge = 1.0-smoothstep(.32,.40,max(abs(plane.x),abs(plane.y)));
+	ALBEDO = vec3(.018,.046,.080);
+	ALPHA = min(.67,shade+contact*.54*grounded)*edge;
 }
