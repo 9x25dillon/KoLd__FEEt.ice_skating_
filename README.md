@@ -114,8 +114,8 @@ is no motion capture.
   glacier wall, granite cliffs and blue icebergs) and **Alaskan Aurora Borealis Night Lake** (animated 3D aurora
   sky curtains, snow-capped Alaskan peaks and boreal spruce shoreline). The venue changes the room (and obstacle
   layouts where enabled), never the carving physics.
-- **Motion library**: 668 clips (199 expressions, 158 jumps, turns and field moves, 108 falls, 84 spins, 33 ceremony clips such as
-  bows and the podium, 29 footwork steps, 28 leg lines, 20 idles, 9 recoveries) and 27 dance styles, played over the
+- **Motion library**: 747 clips (221 expressions, 188 jumps, turns and field moves, 108 falls, 100 spins, 40 footwork steps, 33 ceremony clips such as
+  bows and the podium, 28 leg lines, 20 idles, 9 recoveries) and 36 dance styles, played over the
   solver's body.
 - **Broadcast, cameras and audio**: Tracking, Broadcast, Rink, Blade and a board-safe Director camera (in both
   Godot and Unreal); peak-ramped bullet-time Instant Replay; frosted-glass broadcast HUD; Olympic Kiss & Cry and
