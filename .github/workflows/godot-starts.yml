@@ -1,0 +1,48 @@
+name: Godot game opens
+
+# On 2026-12-27 a merge left main.gd unparsable and four shaders that did not compile, and no
+# check here could name the cause: none of them had Godot. This one opens the game.
+#
+# A workflow of its own, because Godot must stay off the PATH of "Ice Lab checks": more tests run
+# when it is there, and the README's counts are stamped from runs without it.
+on:
+  pull_request:
+    paths:
+      - "games/ice-run-godot/**"
+      - "tools/ice-lab/**"
+      - ".github/workflows/godot-starts.yml"
+  push:
+    branches: [main]
+    paths:
+      - "games/ice-run-godot/**"
+      - "tools/ice-lab/**"
+      - ".github/workflows/godot-starts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+  # From SHA512-SUMS.txt of the official release; change it together with the version.
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+
+jobs:
+  opens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install Godot
+        run: |
+          name="Godot_v${GODOT_VERSION}_linux.x86_64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${name}.zip"
+          echo "${GODOT_SHA512}  $RUNNER_TEMP/godot.zip" | sha512sum --check
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT_BIN=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"
+      - run: node games/ice-run-godot/tools/prepare.mjs --engine-only
+      - name: Open the game
+        run: node games/ice-run-godot/tools/starts_check.mjs
