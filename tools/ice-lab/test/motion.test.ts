@@ -199,3 +199,24 @@ test("the upright spin's free blade is drawn in to the skating knee, off the ice
   assert.ok(j.ankleR[1] > j.kneeL[1] - 0.15, `free ankle ${j.ankleR[1].toFixed(2)} m, skating knee ${j.kneeL[1].toFixed(2)} m`);
   assert.ok(Math.hypot(j.ankleR[0] - j.kneeL[0], j.ankleR[2] - j.kneeL[2]) < 0.2, "beside the skating knee");
 });
+
+test("expanded trick animations and skating styles are present and mirrored", () => {
+  assert.ok(DANCE_STYLES.length >= 27, `${DANCE_STYLES.length} dance styles`);
+  for (const id of [
+    "spin.fan", "spin.scorpion", "spin.sit.sideways", "spin.sit.catch-foot", "spin.camel.arabesque-high",
+    "spin.entry.hop-camel", "spin.combo.sit-to-camel", "spin.exit.hydroblade",
+    "jump.mazurka", "jump.half-flip", "jump.tour-jete", "jump.saut-de-basque", "jump.butterfly-twist", "jump.one-foot-axel",
+    "move.spiral.fan", "move.spiral.penche", "move.besti-squat", "move.toe-pivot", "move.outside-pivot",
+    "move.russian-lunge", "move.superman-slide", "move.double-three", "move.twizzle.sit", "move.twizzle.attitude", "move.cartwheel",
+    "step.grapevine", "step.moonwalk", "step.heel-toe-strut", "step.cossack-drop", "step.running-edge", "step.edge-flick", "step.glide-wave",
+    "leg.free.fan", "leg.free.penche",
+  ]) {
+    assert.ok(CLIP_BY_ID.has(id), id);
+  }
+  for (const id of ["spin.fan.cw", "jump.tour-jete.cw", "move.cartwheel.mirror", "move.double-three.mirror", "step.grapevine.mirror", "leg.free.fan.mirror"]) {
+    assert.ok(CLIP_BY_ID.has(id), id);
+  }
+  for (const id of ["wushu", "electroswing", "freestyle", "noir", "afrobeats", "cirque", "carve", "kabuki", "capoeira"]) {
+    assert.ok(DANCE_STYLES.some(s => s.id === id), `style ${id}`);
+  }
+});

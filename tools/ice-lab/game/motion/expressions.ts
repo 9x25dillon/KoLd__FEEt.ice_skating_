@@ -47,6 +47,11 @@ export const POSITIONS = {
   reachUpOne: both([-10, 80], [-10, 85], [150, -80], [100, -80]),
   crossChest: sym([30, -20], [-90, 10]),
   sweepBack: sym([140, 10], [150, 15]),
+  martialGuard: both([-48, 22], [-18, 42], [116, -24], [64, -12]),
+  capeSweep: both([-118, 36], [-132, 48], [62, -26], [34, -18]),
+  openCrown: sym([58, 66], [-18, 82]),
+  lowGlide: both([-104, -36], [-96, -42], [108, -18], [116, -12]),
+  bowDraw: both([-88, 12], [-88, 16], [112, 16], [-24, 18]),
 } as const satisfies Record<string, Arms>;
 
 const HOLD_NAMES: Record<keyof typeof POSITIONS, string> = {
@@ -56,6 +61,7 @@ const HOLD_NAMES: Record<keyof typeof POSITIONS, string> = {
   attitudeArms: "Attitude arms", vArms: "Open V", tArms: "T line", lowV: "Low V", wingsBack: "Wings back",
   hugSelf: "Self-embrace", prayer: "Prayer hands", handsOnHips: "Hands on hips", oneHandHip: "One hand on hip",
   headCradle: "Cradled head", reachUpOne: "Reach to the roof", crossChest: "Crossed at the chest", sweepBack: "Swept back",
+  martialGuard: "Martial guard", capeSweep: "Cape sweep", openCrown: "Open crown", lowGlide: "Low carving glide", bowDraw: "Drawn bow",
 };
 
 const holds: Clip[] = (Object.keys(POSITIONS) as (keyof typeof POSITIONS)[]).map(k =>
@@ -131,6 +137,17 @@ const phrasesLeft: Clip[] = [
   phrase("expr.phrase.salute", "Salute to the judges", [P.second, both([-95, -12], [-100, -18], [40, 60], [-20, 80]), P.second], { beat: 0.75, tags: ["gesture", "opening", "ending"], note: "A raised hand to the panel at the start or the finish." }),
   phrase("expr.phrase.final-pose", "Final pose", [P.vArms], { beat: 1, tags: ["ending"], note: "Arms flung up and held: the music's last note.", trunks: [dir(180, 80)], heads: [dir(180, 80)] }),
   phrase("expr.phrase.opening-pose", "Opening pose", [P.crossChest], { beat: 1, tags: ["opening"], note: "Gathered and still, waiting for the first note.", trunks: [dir(0, 82)], heads: [dir(0, 60)] }),
+  // Martial, carving, freestyle, noir, cirque & global styles
+  phrase("expr.phrase.wushu-flow", "Wushu flow", [P.martialGuard, P.bowDraw, P.capeSweep, P.martialGuard], { beat: 0.55, tags: ["wushu", "flow"], note: "Circular coiled guard sweeping into a crisp long strike.", trunks: [dir(-12, 84), dir(-24, 86), dir(18, 82), dir(-12, 84)], ease: "inOut" }),
+  phrase("expr.phrase.electro-snap", "Electro-swing snap", [P.vArms, both([-100, -18], [-40, 24], [100, -18], [40, 24]), P.oneHandHip, P.tArms], { beat: 0.25, tags: ["swing", "electro"], note: "Bouncy elbow flicks snapping crisply on the upbeat.", ease: "out" }),
+  phrase("expr.phrase.ice-surf", "Ice surf", [P.lowGlide, P.allonge, both([-112, -28], [-122, -34], [96, 20], [104, 28]), P.lowGlide], { beat: 0.65, tags: ["carve", "freestyle"], note: "Broad low balance arms riding a deep carving lean from edge to edge.", trunks: [dir(-16, 80), dir(0, 86), dir(16, 80), dir(-16, 80)] }),
+  phrase("expr.phrase.park-freestyle", "Freestyle drop", [P.lowV, P.crossChest, P.bowDraw, P.lowGlide], { beat: 0.38, tags: ["freestyle", "street"], note: "Relaxed low athletic flow pumping across the chest into wide sweeps.", trunks: [dir(0, 78), dir(-10, 76), dir(12, 82), dir(0, 78)], ease: "out" }),
+  phrase("expr.phrase.noir-shadow", "Noir shadow", [P.crossChest, both([-48, 22], [18, 48], [140, -28], [120, -20]), P.arabesque1, P.crossChest], { beat: 0.75, tags: ["noir", "theatre"], note: "Low moody collar-turn framing with slow stalking reaches and sudden stills.", trunks: [dir(0, 84), dir(-14, 82), dir(10, 80), dir(0, 84)], heads: [dir(-45, 86), dir(-60, 88), dir(35, 86), dir(0, 76)], ease: "hold" }),
+  phrase("expr.phrase.silk-ribbon", "Silk ribbon", [P.openCrown, P.allonge, P.fifthEnHaut, P.capeSweep], { beat: 0.7, tags: ["cirque", "lyrical"], note: "Continuous figure-eight ribbon sweeps lifting smoothly past the crown.", trunks: [dir(180, 82), dir(0, 86), dir(180, 80), dir(0, 84)] }),
+  phrase("expr.phrase.afrobeats-groove", "Afrobeats groove", [P.lowV, both([-86, 12], [-20, 32], [86, -24], [30, -18]), both([-86, -24], [-30, -18], [86, 12], [20, 32]), P.second], { beat: 0.32, tags: ["afrobeats", "groove", "street"], note: "Buoyant alternating shoulder rolls and warm open chest drops on the pulse.", trunks: [dir(-8, 84), dir(8, 82), dir(-8, 82), dir(0, 86)] }),
+  phrase("expr.phrase.tango-boleo", "Tango boleo sweep", [P.arabesque2, both([-76, 12], [-18, 34], [52, -16], [-56, 8]), P.capeSweep, P.crossChest], { beat: 0.5, tags: ["tango", "ballroom"], note: "Coiled counter-twist whipping out into a razor-sharp held line.", trunks: [dir(-22, 86), dir(26, 84), dir(180, 80), dir(0, 86)], ease: "hold" }),
+  phrase("expr.phrase.kabuki-mie", "Mie freeze", [P.brasBas, P.bowDraw, P.capeSweep, P.openCrown], { beat: 0.75, tags: ["kabuki", "theatre"], note: "Slow coiled build-up snapping into a fierce wide theatrical freeze.", trunks: [dir(0, 82), dir(-18, 80), dir(18, 78), dir(180, 80)], heads: [dir(0, 74), dir(-52, 88), dir(54, 92), dir(0, 94)], ease: "hold" }),
+  phrase("expr.phrase.capoeira-ginga", "Capoeira ginga", [P.martialGuard, P.lowGlide, both([-116, -24], [-64, -12], [48, 22], [18, 42]), P.lowGlide], { beat: 0.42, tags: ["capoeira", "flow"], note: "Rhythmic rocking guard swaying side to side ready to duck, kick, or cartwheel.", trunks: [dir(-10, 80), dir(0, 76), dir(10, 80), dir(0, 76)] }),
 ];
 
 /** Every expression: the holds, the carriages, the phrases and their mirrors (one-sided ones only). */
@@ -138,8 +155,8 @@ const phrasesLeft: Clip[] = [
 // shoulders turned against the hips (game/motion/types.ts trunkAsTwist); a lean back stays a lean.
 export const EXPRESSIONS: readonly Clip[] = ([
   ...holds, ...carriage, ...phrasesLeft,
-  ...phrasesLeft.filter(c => ["expr.phrase.spiral-reach", "expr.phrase.tango-frame", "expr.phrase.fosse", "expr.phrase.flamenco-desplante", "expr.phrase.salute", "expr.phrase.cha-cha-hips"].includes(c.id))
+  ...phrasesLeft.filter(c => ["expr.phrase.spiral-reach", "expr.phrase.tango-frame", "expr.phrase.fosse", "expr.phrase.flamenco-desplante", "expr.phrase.salute", "expr.phrase.cha-cha-hips", "expr.phrase.wushu-flow", "expr.phrase.ice-surf", "expr.phrase.noir-shadow", "expr.phrase.tango-boleo", "expr.phrase.kabuki-mie"].includes(c.id))
     .map(c => mirrorClip(c, `${c.id}.mirror`, `${c.name} (other side)`)),
-  ...(["third", "fourthEnHaut", "arabesque1", "arabesque2", "attitudeArms", "oneHandHip", "reachUpOne"] as const)
+  ...(["third", "fourthEnHaut", "arabesque1", "arabesque2", "attitudeArms", "oneHandHip", "reachUpOne", "martialGuard", "capeSweep", "lowGlide", "bowDraw"] as const)
     .map(k => mirrorClip(holds.find(h => h.id === `expr.hold.${k}`)!, `expr.hold.${k}.mirror`, `${HOLD_NAMES[k]} (other side)`)),
 ] as Clip[]).map(c => trunkAsTwist(c, false));
