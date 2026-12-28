@@ -82,7 +82,44 @@ const steps: Clip[] = [
     { t: 0, pose: p(0.87, { ...L_KNEE(15), ...R_KNEE(10), upperArmL: dir(-70, 40), forearmL: dir(-20, 60), upperArmR: dir(110, 0), forearmR: dir(130, -10) }, { twist: -20 }) },
     { t: 0.5, pose: p(0.87, { ...L_KNEE(15), ...R_KNEE(10), upperArmL: dir(-110, 0), forearmL: dir(-130, -10), upperArmR: dir(70, 40), forearmR: dir(20, 60) }, { twist: 20 }), ease: "inOut" },
   ], ["arms", "accent"], "The arms framing the head on one side then the other, the shoulders turning with them.", { loop: true, duration: 1.0 }),
+  step("step.grapevine", "Grapevine", [
+    { t: 0, pose: p(0.84, { ...L_KNEE(22), thighR: dir(-36, -68), shinR: dir(-48, -80), footR: dir(-36, -24), ...armsOpen }, { twist: -18 }) },
+    { t: 0.35, pose: p(0.86, { ...R_KNEE(18), thighL: dir(-84, -68), shinL: dir(-86, -80), footL: dir(-82, -20), ...armsOpen }, { twist: 0 }), ease: "inOut" },
+    { t: 0.7, pose: p(0.84, { ...L_KNEE(22), thighR: dir(-144, -68), shinR: dir(-136, -80), footR: dir(-140, -24), ...armsOpen }, { twist: 18 }), ease: "inOut" },
+    { t: 1.05, pose: p(0.86, { ...R_KNEE(18), thighL: dir(-84, -68), shinL: dir(-86, -80), footL: dir(-82, -20), ...armsOpen }, { twist: 0 }), ease: "inOut" },
+  ], ["cross", "rhythm", "groove"], "A weaving side-step crossing in front, stepping out, and crossing behind on the beat.", { loop: true, duration: 1.4 }),
+  step("step.moonwalk", "Ice moonwalk", [
+    { t: 0, pose: p(0.86, { trunk: dir(0, 86), ...pickL, ...R_KNEE(12), upperArmL: dir(-100, -45), forearmL: dir(-85, -35), upperArmR: dir(100, -45), forearmR: dir(85, -35) }) },
+    { t: 0.4, pose: p(0.85, { trunk: dir(0, 86), ...L_KNEE(12), ...pickR, upperArmL: dir(-90, -35), forearmL: dir(-70, -25), upperArmR: dir(90, -35), forearmR: dir(70, -25) }), ease: "inOut" },
+    { t: 0.8, pose: p(0.86, { trunk: dir(0, 86), ...pickL, ...R_KNEE(12), upperArmL: dir(-100, -45), forearmL: dir(-85, -35), upperArmR: dir(100, -45), forearmR: dir(85, -35) }), ease: "inOut" },
+  ], ["illusion", "street", "glide"], "Alternating flat glide and popped toe pick to slide effortlessly backward like a moonwalk.", { loop: true, duration: 0.8 }),
+  step("step.heel-toe-strut", "Heel-toe strut", [
+    { t: 0, pose: p(0.86, { trunk: dir(180, 84), ...L_KNEE(20), thighR: dir(0, -56), shinR: dir(0, -64), footR: dir(0, 24), upperArmL: dir(-100, -40), forearmL: dir(-110, -20), upperArmR: dir(80, -20), forearmR: dir(60, 12) }, { twist: -12 }) },
+    { t: 0.4, pose: p(0.88, { trunk: dir(0, 84), ...L_KNEE(10), ...pickR, upperArmL: dir(-80, -20), forearmL: dir(-60, 12), upperArmR: dir(100, -40), forearmR: dir(110, -20) }, { twist: 12 }), ease: "out" },
+    { t: 0.8, pose: p(0.86, { trunk: dir(180, 84), ...R_KNEE(20), thighL: dir(0, -56), shinL: dir(0, -64), footL: dir(0, 24), upperArmL: dir(-80, -20), forearmL: dir(-60, 12), upperArmR: dir(100, -40), forearmR: dir(110, -20) }, { twist: 12 }), ease: "inOut" },
+  ], ["swing", "jazz", "rhythm"], "Stepping heel-first into a crisp toe-pick snap with jaunty swinging shoulders.", { loop: true, duration: 1.2 }),
+  step("step.cossack-drop", "Cossack drop", [
+    { t: 0, pose: p(0.84, { ...L_KNEE(24), ...R_KNEE(24), upperArmL: dir(-26, -32), forearmL: dir(70, -10), upperArmR: dir(26, -32), forearmR: dir(-70, -10) }) },
+    { t: 0.3, pose: p(0.42, { trunk: dir(0, 74), thighL: dir(0, 2), shinL: dir(180, -58), footL: dir(0, -20), thighR: dir(0, -4), shinR: dir(0, 0), footR: dir(0, 24), upperArmL: dir(-26, -30), forearmL: dir(72, -8), upperArmR: dir(26, -30), forearmR: dir(-72, -8) }), ease: "in" },
+    { t: 0.65, pose: p(0.84, { ...L_KNEE(24), ...R_KNEE(24), ...armsOpen }), ease: "out" },
+    { t: 0.95, pose: p(0.42, { trunk: dir(0, 74), thighR: dir(0, 2), shinR: dir(180, -58), footR: dir(0, -20), thighL: dir(0, -4), shinL: dir(0, 0), footL: dir(0, 24), upperArmL: dir(-26, -30), forearmL: dir(72, -8), upperArmR: dir(26, -30), forearmR: dir(-72, -8) }), ease: "in" },
+  ], ["low", "folk", "accent"], "Snapping deep down onto one knee while shooting the other heel forward on the beat.", { loop: true, duration: 1.2 }),
+  step("step.running-edge", "Running edge burst", [
+    { t: 0, pose: p(0.76, { trunk: dir(0, 70), ...L_KNEE(44), thighR: dir(165, -42), shinR: dir(170, -48), upperArmL: dir(-22, -26), forearmL: dir(6, 12), upperArmR: dir(158, -32), forearmR: dir(174, -22) }) },
+    { t: 0.28, pose: p(0.78, { trunk: dir(0, 72), ...R_KNEE(42), thighL: dir(165, -42), shinL: dir(170, -48), upperArmL: dir(-158, -32), forearmL: dir(-174, -22), upperArmR: dir(22, -26), forearmR: dir(-6, 12) }), ease: "inOut" },
+  ], ["speed", "run", "power"], "Low rapid inside-edge runs driving forward with pumping sprint arms.", { loop: true, duration: 0.56 }),
+  step("step.edge-flick", "Edge flick", [
+    { t: 0, pose: p(0.84, { ...L_KNEE(22), thighR: dir(180, -68), shinR: dir(180, -72), ...armsOpen }) },
+    { t: 0.18, pose: p(0.87, { trunk: dir(-12, 84), ...L_KNEE(10), thighR: dir(75, -24), shinR: dir(95, -4), footR: dir(105, 16), upperArmL: dir(-110, 14), forearmL: dir(-120, 22), upperArmR: dir(76, 12), forearmR: dir(62, 24) }), ease: "out" },
+    { t: 0.55, pose: p(0.84, { ...L_KNEE(22), thighR: dir(180, -68), shinR: dir(180, -72), ...armsOpen }), ease: "inOut" },
+  ], ["accent", "kick", "groove"], "A crisp side whip of the free blade snapped off a gliding outside edge.", { duration: 0.65 }),
+  step("step.glide-wave", "Glide wave", [
+    { t: 0, pose: p(0.86, { trunk: dir(0, 86), ...L_KNEE(18), ...R_KNEE(14), ...armsLow }) },
+    { t: 0.35, pose: p(0.74, { trunk: dir(0, 74), ...L_KNEE(42), ...R_KNEE(36), upperArmL: dir(-70, 0), forearmL: dir(-50, 18), upperArmR: dir(70, 0), forearmR: dir(50, 18) }), ease: "inOut" },
+    { t: 0.75, pose: p(0.9, { trunk: dir(180, 78), ...L_KNEE(6), ...R_KNEE(6), upperArmL: dir(-50, 48), forearmL: dir(-36, 60), upperArmR: dir(50, 48), forearmR: dir(36, 60) }), ease: "inOut" },
+    { t: 1.15, pose: p(0.86, { trunk: dir(0, 86), ...L_KNEE(18), ...R_KNEE(14), ...armsLow }), ease: "inOut" },
+  ], ["wave", "fluid", "groove"], "A rolling ripple from bent knees through the chest up to soaring wrists while gliding.", { loop: true, duration: 1.2 }),
 ];
 
-const ONE_SIDED = new Set(["step.cross-roll", "step.swing-roll", "step.kick", "step.stamp", "step.knee-drive", "step.toe-tap", "step.slide", "step.chasse"]);
+const ONE_SIDED = new Set(["step.cross-roll", "step.swing-roll", "step.kick", "step.stamp", "step.knee-drive", "step.toe-tap", "step.slide", "step.chasse", "step.grapevine", "step.heel-toe-strut", "step.edge-flick"]);
 export const FOOTWORK: readonly Clip[] = [...steps, ...steps.filter(c => ONE_SIDED.has(c.id)).map(c => mirrorClip(c, `${c.id}.mirror`, `${c.name} (other foot)`))];

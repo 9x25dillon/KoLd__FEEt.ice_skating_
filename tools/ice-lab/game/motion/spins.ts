@@ -57,6 +57,11 @@ export const SPIN_POSES: readonly Clip[] = [
   hold("spin.pearl", "Pearl", 0.86, { trunk: dir(0, 25), head: dir(180, 40), ...STAND_L, thighR: dir(180, 40), shinR: dir(180, 85), footR: dir(0, 60), upperArmL: dir(180, 60), forearmL: dir(0, 70), upperArmR: dir(180, 60), forearmR: dir(0, 70) }, ["camel", "uncatalogued", "flexibility"], "A Biellmann laid forward into a camel: the pearl."),
   hold("spin.illusion-down", "Illusion (down)", 0.8, { trunk: dir(0, -60), head: dir(0, -50), ...STAND_L, thighR: dir(180, 60), shinR: dir(180, 60), footR: dir(180, 60), upperArmL: dir(-10, -80), forearmL: dir(0, -85), upperArmR: dir(10, -80), forearmR: dir(0, -85) }, ["camel", "uncatalogued", "illusion"], "The low point of an illusion: head to the ice, free leg to the roof."),
   hold("spin.shotgun", "Shotgun sit", 0.4, { trunk: dir(0, 50), head: dir(0, 60), ...sitL(92), thighR: dir(0, 10), shinR: dir(0, 10), footR: dir(0, 20), upperArmL: dir(-5, -5), forearmL: dir(0, 5), upperArmR: dir(5, -5), forearmR: dir(0, 5) }, ["sit", "uncatalogued"], "Low sit with both hands reaching along the free leg."),
+  hold("spin.fan", "Fan spin", H, { trunk: dir(180, 68), head: dir(180, 74), ...STAND_L, thighR: dir(35, 35), shinR: dir(35, 42), footR: dir(35, 48), upperArmL: dir(-115, 22), forearmL: dir(-125, 28), upperArmR: dir(45, 38), forearmR: dir(35, 45) }, ["upright", "uncatalogued", "flexibility"], "Free leg swept straight up across the front-side like an open fan, chest leaned slightly back."),
+  hold("spin.scorpion", "Scorpion spin", H - 0.02, { trunk: dir(180, 72), head: dir(180, 64), ...STAND_L, thighR: dir(180, 15), shinR: dir(170, 82), footR: dir(0, 86), upperArmL: dir(-155, 62), forearmL: dir(175, 72), upperArmR: dir(155, 62), forearmR: dir(-175, 72) }, ["upright", "uncatalogued", "back", "flexibility"], "Free leg curved steeply behind toward the crown, tight as a scorpion's tail."),
+  hold("spin.sit.sideways", "Sideways sit (A-frame)", 0.37, { trunk: dir(-75, 42), head: dir(-68, 52), ...sitL(88), thighR: dir(78, -8), shinR: dir(82, -12), footR: dir(84, 0), upperArmL: dir(-82, -32), forearmL: dir(-76, -42), upperArmR: dir(74, 48), forearmR: dir(68, 56) }, ["sit", "uncatalogued", "side"], "Low sit folded sideways over the skating knee, top arm sweeping high to frame the turn."),
+  hold("spin.sit.catch-foot", "Catch-foot sit", 0.35, { trunk: dir(10, 56), head: dir(18, 66), ...sitL(90), thighR: dir(42, 22), shinR: dir(36, 36), footR: dir(28, 42), upperArmL: dir(-70, 10), forearmL: dir(-64, 18), upperArmR: dir(32, 18), forearmR: dir(44, 34) }, ["sit", "uncatalogued", "flexibility"], "Deep sit holding the raised free blade out to the front-side."),
+  hold("spin.camel.arabesque-high", "High-line camel", 0.86, { trunk: dir(0, 18), head: dir(0, 32), ...STAND_L, thighR: dir(180, 34), shinR: dir(180, 38), footR: dir(180, 42), upperArmL: dir(-92, 16), forearmL: dir(-96, 22), upperArmR: dir(92, 16), forearmR: dir(96, 22) }, ["camel", "uncatalogued", "flexibility"], "An open camel with the free leg lifted well above horizontal and wide soaring arms."),
 ];
 
 /** Entries and exits: moving, one-shot. */
@@ -101,6 +106,21 @@ export const SPIN_MOVES: readonly Clip[] = [
     { t: 0.5, pose: { pelvis: 0.8, seg: { trunk: dir(0, -60), head: dir(0, -50), ...STAND_L, thighR: dir(180, 60), shinR: dir(180, 60), upperArmL: dir(-10, -80), forearmL: dir(0, -85), upperArmR: dir(10, -80), forearmR: dir(0, -85) } } },
     { t: 1.0, pose: { pelvis: 0.86, seg: { trunk: dir(0, 5), head: dir(0, 15), ...STAND_L, thighR: dir(180, 5), shinR: dir(180, 5), ...armsOpen } } },
   ], { loop: true, tags: ["spin", "camel", "illusion"], note: "Down through the illusion and back up to the camel, every revolution." }),
+  clip("spin.entry.hop-camel", "Hop camel entry", "spin", [
+    { t: 0, pose: { pelvis: 0.78, seg: { trunk: dir(0, 72), head: dir(0, 80), ...sitL(42), thighR: dir(180, -42), shinR: dir(180, -52), ...armsOpen } } },
+    { t: 0.24, pose: { pelvis: 1.04, seg: { trunk: dir(0, 22), head: dir(0, 34), thighL: dir(0, -68), shinL: dir(180, -70), thighR: dir(180, 12), shinR: dir(180, 16), ...armsOpen } }, ease: "out" },
+    { t: 0.55, pose: { pelvis: 0.86, seg: { trunk: dir(0, 5), head: dir(0, 15), ...STAND_L, thighR: dir(180, 5), shinR: dir(180, 5), ...armsOpen } }, ease: "in" },
+  ], { tags: ["spin", "entry", "flying"], note: "A compact spring straight off the skating knee into a horizontal camel." }),
+  clip("spin.combo.sit-to-camel", "Sit-to-camel rise", "spin", [
+    { t: 0, pose: { pelvis: 0.4, seg: { trunk: dir(0, 60), head: dir(0, 75), ...sitL(85), thighR: dir(5, 0), shinR: dir(5, -5), ...armsForward } } },
+    { t: 0.35, pose: { pelvis: 0.74, seg: { trunk: dir(0, 32), head: dir(0, 48), ...sitL(30), thighR: dir(165, -26), shinR: dir(168, -22), ...armsOpen } }, ease: "inOut" },
+    { t: 0.75, pose: { pelvis: 0.86, seg: { trunk: dir(0, 5), head: dir(0, 15), ...STAND_L, thighR: dir(180, 5), shinR: dir(180, 5), ...armsOpen } }, ease: "out" },
+  ], { tags: ["spin", "combination", "transition"], note: "Rising smoothly out of a deep sit spin, sweeping the free leg back into a camel." }),
+  clip("spin.exit.hydroblade", "Hydroblade spin exit", "spin", [
+    { t: 0, pose: { pelvis: H, seg: { trunk: UP, head: UP, ...STAND_L, thighR: DOWN, shinR: DOWN, footR: dir(0, -20), ...armsIn } } },
+    { t: 0.4, pose: { pelvis: 0.62, seg: { trunk: dir(-45, 58), head: dir(-40, 68), ...sitL(56), thighR: dir(145, -30), shinR: dir(150, -24), footR: dir(150, -12), ...armsOpen } }, ease: "inOut" },
+    { t: 0.9, pose: { pelvis: 0.28, seg: { trunk: dir(-90, 15), head: dir(-80, 25), thighL: dir(0, -10), shinL: dir(180, -75), footL: dir(0, -15), thighR: dir(120, -15), shinR: dir(130, -10), footR: dir(130, 0), upperArmL: dir(-100, -60), forearmL: dir(-100, -80), upperArmR: dir(90, 30), forearmR: dir(95, 40) } }, ease: "out" },
+  ], { tags: ["spin", "exit", "low"], note: "Checking out of a spin directly down into a sweeping hydroblade edge." }),
 ];
 
 /** Counter-clockwise as written; the clockwise twin of each (a skater who spins the other way). */

@@ -208,6 +208,38 @@ const small: Clip[] = [
     { t: 0.2, pose: pose({ trunk: dir(0, 86), head: UP, upperArmL: dir(-170, -30), forearmL: dir(-176, -20), upperArmR: dir(10, -16), forearmR: dir(0, -6), thighR: dir(0, -10), shinR: dir(0, -30), footR: dir(0, -50) }), ease: "out" },
     { t: 0.4, pose: pose({ trunk: dir(0, 84), head: UP, ...OPEN, thighL: dir(180, -54), shinL: dir(180, -50) }), ease: "in" },
   ], ["bunny hop", "learn"], "The first jump there is: a stride with air under it.", { duration: 0.45 }),
+  jump("jump.mazurka", "Mazurka", [
+    { t: 0, pose: pose({ trunk: dir(0, 80), head: dir(-20, 86), ...CHECK, thighL: dir(178, -42), shinL: dir(180, -40), footL: dir(180, -70) }, { twist: 14 }) },
+    { t: 0.24, pose: pose({ trunk: dir(10, 84), head: dir(0, 88), upperArmL: dir(-30, 56), forearmL: dir(-14, 72), upperArmR: dir(100, 12), forearmR: dir(112, 18), thighL: dir(28, -12), shinL: dir(-62, -64), footL: dir(-50, -52), thighR: dir(170, -4), shinR: dir(174, -8), footR: dir(176, -16) }, { twist: -10 }), ease: "out" },
+    { t: 0.5, pose: pose({ trunk: dir(0, 84), head: UP, ...OPEN, thighR: dir(180, -44), shinR: dir(180, -50), footR: dir(180, -36) }), ease: "in" },
+  ], ["mazurka", "half turn", "ballet", "field"], "Half-turn toe jump opening sideways with the knees crossed and back leg long, landed forward.", { duration: 0.58 }),
+  jump("jump.half-flip", "Half flip", [
+    { t: 0, pose: pose({ trunk: dir(-4, 78), head: dir(-32, 84), ...CHECK, thighR: dir(182, -38), shinR: dir(182, -36), footR: dir(180, -70) }, { twist: 18 }) },
+    { t: 0.22, pose: pose({ trunk: dir(0, 86), head: dir(-16, 87), ...THROUGH, thighL: dir(0, -18), shinL: dir(180, -68), footL: dir(0, -46), thighR: dir(180, -56), shinR: dir(180, -62), footR: dir(180, -44) }), ease: "out" },
+    { t: 0.46, pose: pose({ trunk: dir(0, 84), head: UP, ...OPEN, thighR: dir(180, -48), shinR: dir(180, -54), footR: dir(180, -34) }), ease: "in" },
+  ], ["flip", "half turn", "learn"], "A compact half-turn pick jump landing forward on the toe pick and stepping straight into flow.", { duration: 0.52 }),
+  jump("jump.tour-jete", "Tour jeté", [
+    { t: 0, pose: pose({ trunk: dir(0, 80), head: UP, ...DRAWN_BACK, thighR: dir(180, -44), shinR: dir(180, -36) }) },
+    { t: 0.24, pose: pose({ trunk: dir(180, 84), head: dir(0, 88), upperArmL: dir(-26, 74), forearmL: dir(18, 84), upperArmR: dir(26, 74), forearmR: dir(-18, 84), thighR: dir(0, 26), shinR: dir(0, 28), footR: dir(0, 20), thighL: dir(180, -12), shinL: dir(180, -16), footL: dir(180, -24) }, { twist: -18 }), ease: "out" },
+    { t: 0.56, pose: pose({ trunk: dir(0, 80), head: UP, ...OPEN, thighL: dir(180, 6), shinL: dir(180, 8), footL: dir(180, 12) }), ease: "in" },
+  ], ["ballet", "half turn", "field", "flexibility"], "A soaring turning leap where the legs switch high past each other, landing backward in arabesque.", { duration: 0.64 }),
+  jump("jump.saut-de-basque", "Saut de basque", [
+    { t: 0, pose: pose({ trunk: dir(-12, 80), head: dir(-20, 85), ...OPEN, thighR: dir(170, -46), shinR: dir(174, -52) }, { twist: 20 }) },
+    { t: 0.26, pose: pose({ trunk: dir(0, 88), head: dir(-34, 86), ...CROSSED, thighR: dir(68, 4), shinR: dir(-120, -68), footR: dir(-110, -56), thighL: dir(180, -82), shinL: dir(180, -84), footL: dir(180, -66) }, { twist: -14 }), ease: "out" },
+    { t: 0.58, pose: pose({ trunk: dir(0, 84), head: dir(-20, 86), ...OPEN, thighL: dir(180, -42), shinL: dir(180, -48), footL: dir(180, -34) }), ease: "in" },
+  ], ["ballet", "turn", "field"], "A travelling turning jump with the free knee snapped sharply up to the side in passé.", { duration: 0.66 }),
+  jump("jump.butterfly-twist", "Butterfly twist", [
+    { t: 0, pose: pose({ trunk: dir(-42, 32), head: dir(-42, 48), ...OPEN, thighR: dir(150, -30), shinR: dir(156, -26), footR: dir(160, -10) }) },
+    { t: 0.24, pose: pose({ trunk: dir(20, 8), head: dir(36, 18), ...CROSSED, thighL: dir(-162, 16), shinL: dir(-164, 20), footL: dir(-166, 26), thighR: dir(158, 22), shinR: dir(162, 28), footR: dir(166, 34) }, { twist: -30 }), ease: "out" },
+    { t: 0.46, pose: pose({ trunk: dir(-12, 16), head: dir(-24, 28), ...THROUGH, thighL: dir(170, -16), shinL: dir(172, -14), footL: dir(174, -8), thighR: dir(150, -36), shinR: dir(156, -34) }, { twist: 18 }), ease: "inOut" },
+    { t: 0.72, pose: pose({ trunk: dir(14, 52), head: dir(8, 68), ...OPEN, thighL: dir(172, -24), shinL: dir(174, -20), footL: dir(176, -8) }), ease: "in" },
+  ], ["butterfly", "exhibition", "acrobatic", "twist"], "Launched flat like a butterfly, pulling the arms tight to drill a horizontal twist before landing.", { duration: 0.8 }),
+  jump("jump.one-foot-axel", "One-foot Axel", [
+    { t: 0, pose: pose({ trunk: dir(0, 70), head: dir(0, 84), ...DRAWN_BACK, thighR: dir(180, -40), shinR: dir(180, -28), footR: dir(180, -18) }) },
+    { t: 0.24, pose: pose({ trunk: dir(0, 89), head: dir(-32, 86), ...CROSSED, ...CROSSED_LEGS }, { twist: -10 }), ease: "out" },
+    { t: 0.5, pose: pose({ trunk: dir(0, 88), head: dir(-36, 86), ...CROSSED, ...CROSSED_LEGS }, { twist: -8 }) },
+    { t: 0.68, pose: pose({ trunk: dir(-6, 84), head: dir(-28, 86), ...OPEN, thighR: dir(168, -46), shinR: dir(172, -52), footR: dir(176, -38) }, { twist: 18 }), ease: "out" },
+  ], ["axel", "unlisted", "one and a half turns"], "An Axel that lands on the takeoff foot's back inside edge instead of changing feet, ready to link a Salchow.", { duration: 0.74 }),
 ];
 
 // ── the hard ways in ─────────────────────────────────────────────────────────

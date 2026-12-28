@@ -267,6 +267,16 @@ const SPIN_SHAPES: readonly TrickEntry[] = [
     { clip: "spin.pearl", after: ["y-spin", "LSp"] }),
   shape("biellmann", "Biellmann spin", 10, "Catch the free blade behind and draw it up over your head into a teardrop.",
     { clip: "SP_Upright_Biellmann", history: "Named for Denise Biellmann of Switzerland, the 1981 world champion, who made it famous.", after: ["i-position", "LSp"] }),
+  shape("fan-spin", "Fan spin", 7, "Sweep the free leg high across the front-side diagonal with the chest leaned gently back.",
+    { clip: "spin.fan", after: ["USp", "attitude"] }),
+  shape("scorpion-spin", "Scorpion spin", 9, "Curve the free leg sharply behind toward the crown of your head while spinning upright.",
+    { clip: "spin.scorpion", after: ["haircutter", "LSp"] }),
+  shape("sideways-sit", "Sideways sit (A-frame)", 6, "Fold sideways over the skating knee in a deep sit spin with the top arm raised to frame it.",
+    { clip: "spin.sit.sideways", after: ["SSp"] }),
+  shape("catch-foot-sit", "Catch-foot sit", 7, "In a deep sit spin, take the raised free blade out to the front-side and hold it steady.",
+    { clip: "spin.sit.catch-foot", after: ["SSp", "pancake"] }),
+  shape("high-line-camel", "High-line camel", 6, "Lift the camel's free leg well above horizontal with soaring wide arms.",
+    { clip: "spin.camel.arabesque-high", after: ["CSp"] }),
 ];
 
 // ── turns and sequences ──────────────────────────────────────────────────────
@@ -332,6 +342,18 @@ const FIELD: readonly TrickEntry[] = [
     { clip: "move.cantilever", after: ["spread-eagle"] }),
   field("biellmann-spiral", "Biellmann spiral", 9, "Glide holding the free blade over your head.",
     { clip: "move.spiral.biellmann", after: ["catch-foot-spiral"] }),
+  field("fan-spiral", "Fan spiral", 6, "Sweep the free leg high across the front-side diagonal on a long gliding edge.",
+    { clip: "move.spiral.fan", after: ["spiral"] }),
+  field("penche-spiral", "Penché spiral", 7, "Drop the chest below level on one blade as the free leg climbs high behind.",
+    { clip: "move.spiral.penche", after: ["spiral"] }),
+  field("besti-squat", "Besti squat", 4, "Drop low into a wide two-foot spread-eagle squat with knees pressed open and chest proud.",
+    { clip: "move.besti-squat", after: ["spread-eagle"] }),
+  field("toe-pivot", "Toe pivot", 3, "Anchor one toe pick and draw a tight circle around it with the trailing leg.",
+    { clip: "move.toe-pivot", after: ["lunge"] }),
+  field("outside-pivot", "Outside pivot", 5, "Sink deep on an outside edge with the free leg stretched behind to carve a low pivot.",
+    { clip: "move.outside-pivot", after: ["toe-pivot"] }),
+  field("russian-lunge", "Russian lunge", 5, "Sink onto a deeply bent front knee with the back boot flat along the ice and back arched.",
+    { clip: "move.russian-lunge", after: ["lunge"] }),
 ];
 
 // ── choreographic moves and jumps ────────────────────────────────────────────
@@ -355,6 +377,22 @@ const CHOREOGRAPHY: readonly TrickEntry[] = [
     { clip: "jump.walley", after: ["1S"] }),
   flourish("backflip", "Backflip", 10, "A somersault backward off a back glide. Not to be tried without a coach and a harness.",
     { clip: "jump.backflip", national: false, history: "Surya Bonaly landed one on one blade at the 1998 Olympics.", after: ["2A", "split-jump"] }),
+  flourish("mazurka", "Mazurka", 3, "A balletic half-turn pick jump crossing the knees in midair before stepping forward.",
+    { clip: "jump.mazurka", after: ["bunny-hop"] }),
+  flourish("half-flip", "Half flip", 2, "A compact half-turn toe-pick jump stepping forward onto the ice with easy flow.",
+    { clip: "jump.half-flip", national: false, after: ["bunny-hop"] }),
+  flourish("tour-jete", "Tour jeté", 6, "Leap upward, switch the legs high past each other through a half turn and glide out in arabesque.",
+    { clip: "jump.tour-jete", after: ["split-jump"] }),
+  flourish("saut-de-basque", "Saut de basque", 6, "Drive one knee sharply up to the side in passé through a travelling turning jump.",
+    { clip: "jump.saut-de-basque", after: ["stag"] }),
+  flourish("butterfly-twist", "Butterfly twist", 8, "Launch flat like a butterfly, pull in tight to twist horizontally, and land back on a blade.",
+    { clip: "jump.butterfly-twist", national: false, after: ["butterfly"] }),
+  flourish("one-foot-axel", "One-foot Axel", 7, "Take off forward like an Axel and land on the same foot's back inside edge.",
+    { clip: "jump.one-foot-axel", after: ["1A"] }),
+  flourish("superman-slide", "Superman slide", 6, "Skim low and long forward along the ice with both arms reaching straight ahead.",
+    { clip: "move.superman-slide", after: ["knee-slide"] }),
+  flourish("cartwheel", "Cartwheel", 8, "Sweep both legs overhead sideways across the ice into a clean gliding exit.",
+    { clip: "move.cartwheel", national: false, after: ["knee-slide"] }),
 ];
 
 // ── the school figures ───────────────────────────────────────────────────────
@@ -362,7 +400,7 @@ const CHOREOGRAPHY: readonly TrickEntry[] = [
 function figure(id: string, name: string, rung: number, how: string, after: readonly string[] = []): TrickEntry {
   return trick(id, "", name, "historic", null, rung, how,
     "Round circles of one size, one clean trace, turns on the long axis and a push from the standstill.", {
-      clip: id === "fig.eight" || id === "fig.serpentine" ? "move.edge-change" : "move.three-turn", after,
+      clip: id === "fig.eight" || id === "fig.serpentine" ? "move.edge-change" : id === "fig.double-three" ? "move.double-three" : "move.three-turn", after,
       history: "Compulsory school figures were part of championships until the ISU dropped them after 1990.",
     });
 }
