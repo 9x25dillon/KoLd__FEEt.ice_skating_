@@ -14,10 +14,17 @@ function session(saveDir, requests) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--no-warnings', join(root, 'bridge/host.mjs'), saveDir]);
     let out = '';
-    child.stdout.on('data', d => { out += d; });
+    // Hang up only once every reply is in, as the game does: the bridge exits when its input closes, and that
+    // can cut off what the pipe has not taken yet (GitHub's runners, both Nodes).
+    let replies = 0;
+    child.stdout.on('data', d => {
+      out += d;
+      replies += String(d).split('\n').length - 1;
+      if (replies >= requests.length) child.stdin.end();
+    });
     child.on('error', reject);
     child.on('close', () => resolve(out.trim().split('\n').map(l => JSON.parse(l))));
-    child.stdin.end(requests.map((r, id) => JSON.stringify({id, ...r})).join('\n') + '\n');
+    child.stdin.write(requests.map((r, id) => JSON.stringify({id, ...r})).join('\n') + '\n');
   });
 }
 
