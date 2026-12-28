@@ -37,16 +37,17 @@ single `fx pack:` warning lists which. On the engine side `bridge/pack.mjs` does
 
 | Under | What |
 | --- | --- |
-| the skater | `pose_layer`, then `body_physics` (order matters: the pose first, the weight on top) |
+| the skater | `pose_layer`, then `body_physics` (order matters: the pose first, the weight on top), and `hair` last: a ponytail or braid that swings from where the head ended up. The partner has it too, and so does every skater the game adds later: the warm-up group, the kiss-and-cry and the podium (`hair_for_all`) |
 | `main.deck` | breath cloud, boost effects, route, cut, character effects, boards |
 | the black-ice rink | `light_ink`: her way across the ice as light, kept for the finale's view from above |
+| `routine/` | a routine measured from video, in wireframe and rendered (`docs/video-routine.md`); its frames are in `routines/` |
 | `main.root` | coach HUD, breath meter, pair HUD |
 | `user://fx-settings.cfg` | picture tier, pad settings, soft contact |
 
 ## Menus it adds
 
-Home: Trick book, A way of moving, Pairs event, Controller workshop. Settings: Picture and effects, Soft boards
-and body contact. Free-skate buttons for the national venues are on the exhibition page.
+Learn & Books: Trick book, A way of moving, Skated from video. Play: Pairs event. Settings: Controller workshop, Picture and
+effects, Soft boards and body contact. Free-skate buttons for the national venues are on the exhibition page.
 
 The breath is one cloud a breath: clear when she is fresh, then opaque, then white, then a dim grey-white when
 she is spent (`breath_plume.gd`). `breath_scarf.gdshader` is the streaming look it replaced and is not used.

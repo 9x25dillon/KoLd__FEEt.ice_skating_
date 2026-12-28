@@ -190,6 +190,12 @@ func read_prefs() -> Dictionary:
 func launch() -> bool:
 	m = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
+	# The title screen covers the menu until a button is pressed: once the engine has answered, press one.
+	await wait_until(func() -> bool: return m.title_layer != null and not m.frame.is_empty() and joy() >= 0, 90.0)
+	if m.title_open:
+		pad("tap BTN_EAST 80")
+		await wait_until(func() -> bool: return not m.title_open, 5.0)
+		await frames(30)
 	var ready: bool = await wait_until(func() -> bool:
 		return m.overlay != null and m.overlay.visible and m.current_page == "home" and not m.frame.is_empty() and m.catalog.has("setups") and m.menu.get_child_count() > 0, 90.0)
 	await frames(6)
@@ -227,6 +233,8 @@ func run_main() -> void:
 		"playing=%s session=%s page=%s" % [m.playing, m.session_active, m.current_page])
 
 	# 2 · Controller navigation → Free skate
+	await nav_to(text_starts("Play"))
+	check("2.play_page", await press_a_until(func() -> bool: return m.current_page == "play"), "page: %s" % m.current_page)
 	var at_exhibition: bool = await nav_to(text_starts("Exhibition & Free skate"))
 	check("2.nav_to_exhibition", at_exhibition, "focus: %s" % focus_text())
 	check("2.exhibition_page", await press_a_until(func() -> bool: return m.current_page == "exhibition"), "page: %s" % m.current_page)
@@ -262,7 +270,7 @@ func run_main() -> void:
 	check("3.pause_focus_continue", focus_text().begins_with("Continue skating"), "focus: %s" % focus_text())
 	check("3.pause_no_vibration", vibration() == Vector2.ZERO, "strength %s" % str(vibration()))
 	shot("paused")
-	await nav_to(text_starts("Controls, music & assists"))
+	await nav_to(text_starts("Controls, "))
 	check("3.settings_opened", await press_a_until(func() -> bool: return m.current_page == "settings"), "page: %s" % m.current_page)
 	await frames(4)
 	var target_setup := "simulation" if m.skating_setup != "simulation" else "experimental"
@@ -433,7 +441,7 @@ func run_main() -> void:
 	if await start_demonstration("6.demonstration_started"):
 		await demo_jump(true)
 	await go_home()
-	await nav_to(text_starts("Controls, music & assists"))
+	await nav_to(text_starts("Controls, "))
 	await press_a_until(func() -> bool: return m.current_page == "settings")
 	await nav_to(text_starts("Controller vibration:"))
 	check("6.vibration_switched_off", await press_a_until(func() -> bool: return not m.rumble_enabled, 3.0), "focus: %s" % focus_text())
@@ -501,6 +509,8 @@ func go_home() -> void:
 	await wait_until(func() -> bool: return focus() != null, 2.0)
 
 func start_demonstration(name: String) -> bool:
+	await nav_to(text_starts("Learn & Books"))
+	await press_a_until(func() -> bool: return m.current_page == "books")
 	await nav_to(text_starts("Watch a demonstration"))
 	var demo: bool = await press_a_until(func() -> bool: return m.playing and m.active_mode == "showcase", 20.0)
 	check(name, demo, "playing=%s mode=%s" % [m.playing, m.active_mode])
@@ -569,7 +579,7 @@ func run_relaunch() -> void:
 		var got := float(m.controller_profile.get(key, -1.0))
 		check("7.persisted_tuning", is_equal_approx(got, float(expected.tunedValue)), "%s %.3f (expected %.3f)" % [key, got, float(expected.tunedValue)])
 	await wait_until(func() -> bool: return focus() != null, 2.0)
-	await nav_to(text_starts("Controls, music & assists"))
+	await nav_to(text_starts("Controls, "))
 	var settings: bool = await press_a_until(func() -> bool: return m.current_page == "settings")
 	await frames(4)
 	var marked := menu_button("• " + str(m.setup_title(str(expected.setup))))

@@ -3,7 +3,7 @@ extends Node
 # bridge's frame, and adds their menu entries. scripts/main.gd makes one and calls these:
 #
 #   setup(main)                   after the engine link is made
-#   page_built(page)              deferred from show_page(): entries on home, settings, exhibition, result
+#   page_built(page)              deferred from show_page(): entries on books, play, settings, exhibition, result
 #   add_controls(c)               before each frame is sent: the pairs event's three pads
 #   start_options(mode, extra)    so restarting a pairs event keeps its programme and rink
 #   screen_open()                 while one of the pack's screens is up, the game's own input waits
@@ -16,6 +16,7 @@ extends Node
 # PRESENTATION ONLY: it reads main's frame and writes nothing back to the solver but the pairs event's pad
 # readings. A child of main, so its _process runs after the arena and the skaters have had theirs.
 
+const ROUTINES := "res://fx/routines"
 const SETTINGS := "user://fx-settings.cfg"
 const DESIGN := Vector2(1920,1080)
 ## Along the bottom, between the game's score card (to x 400) and its lean panel (from x 805), and under the
@@ -32,6 +33,7 @@ var boost_fx
 var route_fx
 var cut_fx
 var character_fx
+var hair: Array = []          # the swinging hair of everyone who stands still when the run does
 var boards_fx
 var pair_fx
 # Layers over the skater's pose.
@@ -82,6 +84,13 @@ func setup(host) -> void:
 		main.skater.add_child(body_layer)
 	if pair_hands != null:
 		main.skater.add_child(pair_hands)
+	give_hair(main.skater,true)
+	give_hair(main.partner,true)
+	# The rest are made when they are wanted: rivals in the warm-up, then the bench and the podium, which move
+	# on when the run is over.
+	hair_for_all(main,true)
+	hair_for_all(main.kiss_cry,false)
+	hair_for_all(main.podium,false)
 	coach = make("res://fx/ui/coach_hud.gd")
 	meter = make("res://fx/breath_meter.gd")
 	pair_hud = make("res://fx/pairs/pair_hud.gd")
@@ -106,6 +115,22 @@ func setup(host) -> void:
 	if not problems.is_empty():
 		push_warning("fx pack: " + "; ".join(problems))
 
+# Every skater that comes into `place` from now on, once whoever makes them has dressed them.
+func hair_for_all(place: Node, with_run: bool) -> void:
+	place.child_entered_tree.connect(func(node): give_hair.call_deferred(node,with_run))
+
+# Hair that swings, for a skater: the last of their layers, when the head is where it will be. Untyped, as whoever
+# came in may be gone again by the time this is called.
+func give_hair(one, with_run: bool) -> void:
+	if not is_instance_valid(one) or one.get_script() != main.skater.get_script():
+		return
+	var tail = make("res://fx/hair.gd")
+	if tail == null:
+		return
+	one.add_child(tail)
+	if with_run:
+		hair.append(tail)
+
 func make(path: String):
 	if not ResourceLoader.exists(path):
 		problems.append(path + " is missing")
@@ -129,6 +154,9 @@ func _process(dt: float) -> void:
 	var photo: bool = main.photo_mode
 	var live: bool = main.playing and not main.overlay.visible and not main.result_reveal.visible and not photo and not replaying
 	follow_venue()
+	hair = hair.filter(func(tail): return is_instance_valid(tail))
+	for tail in hair:
+		tail.held = photo or (main.session_active and not main.playing and not replaying)
 	if quality != null:
 		quality.freeze(photo)
 		if live:
@@ -332,6 +360,9 @@ func clear_effects() -> void:
 		body_layer.reset()
 	if pair_hands != null:
 		pair_hands.reset()
+	for tail in hair:
+		if is_instance_valid(tail):
+			tail.reset()
 	place_weight = 0.0
 
 # ── what the bridge answers ─────────────────────────────────────────────────
@@ -403,16 +434,20 @@ func page_built(page: String) -> void:
 		if child.has_meta("fx_entry"):
 			return
 	match page:
-		"home":
-			var before := "Controls, music"
+		# Home is five doors (main.gd): what the pack adds sits behind the door it belongs to.
+		"books":
+			var before := "← Back"
 			if part(main.catalog,"fx").get("here",false) == true:
 				entry("Trick book   /   Every figure, and how yours are going →",ask_book.bind("tricks"),index_of(before))
 				entry("A way of moving   /   Skate like one of the cast →",ask_book.bind("cast"),index_of(before))
+			if not routines().is_empty():
+				entry("Skated from video   /   A real routine, in wireframe and then for real →",open_routine,index_of(before))
+		"play":
 			if pads != null and part(main.catalog,"pairEvent").get("available",false) == true:
-				entry("Pairs event   /   Lifts, throws and ice dance for two, a third to coach →",ask_pairs,index_of(before))
-			if pads != null:
-				entry("Controller workshop   /   Sticks, triggers and vibration →",open_pad_lab,index_of(before))
+				entry("Pairs event   /   Lifts, throws and ice dance for two, a third to coach →",ask_pairs,index_of("Rookie course"))
 		"settings":
+			if pads != null:
+				entry("Controller workshop   /   Sticks, triggers and vibration →",open_pad_lab,index_of("Save settings"))
 			if quality != null:
 				entry("Picture and effects →",open_video,index_of("Save settings"))
 			entry("Soft boards and body contact (free skate, pairs): %s" % ("On" if soft_contact else "Off"),toggle_contact,index_of("Save settings"))
@@ -542,6 +577,24 @@ func start_pairs(result: Dictionary) -> void:
 func skate_again() -> void:
 	main.start_game("pairevent",0,false,pair_options.duplicate(true))
 
+# A real skater's routine, measured from video, on the black ice (docs/video-routine.md).
+func routines() -> Array:
+	var out: Array = []
+	for file in DirAccess.get_files_at(ROUTINES):
+		if file.ends_with(".json"):
+			out.append(ROUTINES+"/"+file)
+	out.sort()
+	return out
+
+func open_routine() -> void:
+	var stage = make("res://fx/routine/routine_stage.gd")
+	if stage == null:
+		return
+	open_panel(stage)
+	if not stage.open({"main":main,"files":routines()}):
+		close_panel()
+		main.notice.text = "That routine could not be read."
+
 func open_pad_lab() -> void:
 	var lab = make("res://fx/ui/pad_lab.gd")
 	if lab == null or pads == null:
@@ -578,6 +631,14 @@ func apply_video(result: Dictionary) -> void:
 	quality.save_to(config)
 	config.save(SETTINGS)
 	count_mirror()
+
+# main.gd's Graphics button has the picture back: today's tier first, so nothing of the old one is left over.
+func release_picture() -> void:
+	quality.apply(quality.STANDARD,main.get_viewport(),main.arena.arena_environment)
+	quality.saved = false
+	if config.has_section(quality.SECTION):
+		config.erase_section(quality.SECTION)
+	config.save(SETTINGS)
 
 func apply_quality() -> void:
 	quality.apply(quality.tier_name,main.get_viewport(),main.arena.arena_environment)

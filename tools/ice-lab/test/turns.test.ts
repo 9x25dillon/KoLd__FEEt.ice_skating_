@@ -161,9 +161,29 @@ test("holding turn through the cusp with the stick reversed rockers it: same foo
 
 for (const against of [false, true]) for (const weight of [0, 1]) for (const lean of [-0.3, 0.3]) {
   test(`${against ? "counter" : "rocker"} reverses path and lateral load at the cusp (foot ${weight}, lean ${lean})`, () => {
-    let entryPath = 0, exitTicks = 0;
+    let entryPath = 0, exitTicks = 0, continuationTicks = 0, previousSpeed = 6.8;
     let previous: { x: number; y: number } | undefined;
+    const inspect = (s: SkaterState): void => {
+      // MEASURED over the complete 720-tick trajectories: no nonfinite body
+      // values, heading norm error <= 4.45e-16, and no speed increases.
+      // Blade turnRadius deliberately uses Infinity on a flat/unloaded blade.
+      for (const value of [s.pos.x, s.pos.y, s.vel.x, s.vel.y, s.heading.x, s.heading.y,
+        s.lean, s.leanRate, s.leanEq, s.latAccel, s.yawRate]) {
+        assert.ok(Number.isFinite(value), `finite body state at tick ${s.tick}`);
+      }
+      assert.ok(Math.abs(len(s.heading) - 1) < 1e-12, `unit heading at tick ${s.tick}`);
+      const speed = len(s.vel);
+      assert.ok(speed <= previousSpeed + 1e-12, `no speed gained without a push at tick ${s.tick}`);
+      previousSpeed = speed;
+      if (s.moveDone.kind === MOVE.Turn && s.move === MOVE.None) {
+        continuationTicks++;
+        assert.ok(dot(s.vel, s.heading) > 0, "exit continues forward");
+        assert.ok(s.latAccel * s.lean > 0, "ordinary carve supports the exit lean");
+        assert.ok(s.yawRate * entryPath < 0, "ordinary carve stays on the reversed lobe");
+      }
+    };
     const r = drive(moves(), 6.8, weight, lean, { against, each: (i, s) => {
+      inspect(s);
       if (s.move === MOVE.Turn) {
         if (s.turn.cusps === 0) entryPath = s.turn.pathRate;
         else {
@@ -179,9 +199,48 @@ for (const against of [false, true]) for (const weight of [0, 1]) for (const lea
       }
       return i >= 240 && i < 280 ? { turn: !against, bracket: against, lean: -2 * lean } : {};
     } });
+    inspect(r.s);
+    assert.equal(r.turns.length, 1, "one requested turn, with no repeated classification");
     assert.equal(r.turns[0]?.value, against ? TURN_KIND.Counter : TURN_KIND.Rocker);
     assert.ok(exitTicks > 1, "observed the second half of the pivot");
+    assert.equal(r.s.tick, 720, "the full six-second run completed");
+    assert.ok(r.pivotEndTick > 0 && r.s.move === MOVE.None, "the pivot completed");
+    assert.ok(continuationTicks >= Math.ceil(3 / SIM_DT), "at least three seconds of ordinary carving after exit");
     assert.equal(r.s.fallen, false);
+  });
+}
+
+for (const against of [false, true]) for (const lean of [-0.3, 0.3]) {
+  test(`${against ? "counter" : "rocker"} preserves mirrored trajectories through the exit (left lean ${lean})`, () => {
+    // MEASURED: all compared components agree exactly under reflection for
+    // both edge characters. Allow rounding tolerance, not a platform digest.
+    const snapshot = (s: SkaterState): number[] => [
+      s.pos.x, s.pos.y, s.vel.x, s.vel.y, s.heading.x, s.heading.y,
+      s.lean, s.leanRate, s.leanEq, s.latAccel, s.yawRate,
+    ];
+    const trajectories: number[][][] = [[], []];
+    const runs = [0, 1].map((weight) => {
+      const entryLean = weight === 0 ? lean : -lean;
+      const r = drive(moves(), 6.8, weight, entryLean, { against, each: (i, s) => {
+        trajectories[weight].push(snapshot(s));
+        return i >= 240 && i < 280 ? { turn: !against, bracket: against, lean: -2 * entryLean } : {};
+      } });
+      trajectories[weight].push(snapshot(r.s));
+      return r;
+    });
+    assert.equal(trajectories[0].length, 721, "initial state and every simulated tick");
+    assert.equal(trajectories[1].length, trajectories[0].length);
+    for (let tick = 0; tick < trajectories[0].length; tick++) {
+      trajectories[0][tick].forEach((value, component) => {
+        const reflection = component === 0 || component === 2 || component === 4 ? 1 : -1;
+        const error = Math.abs(value - reflection * trajectories[1][tick][component]);
+        assert.ok(error < 1e-12, `mirror error ${error} at tick ${tick}, component ${component}`);
+      });
+    }
+    assert.equal(runs[0].pivotEndTick, runs[1].pivotEndTick, "same completion timing");
+    assert.equal(runs[0].s.moveDone.speedLost, runs[1].s.moveDone.speedLost, "same dissipative cost");
+    assert.equal(codeToString(runs[0].s.moveDone.toCode).slice(1),
+      codeToString(runs[1].s.moveDone.toCode).slice(1), "same exit direction and edge character on opposite feet");
   });
 }
 

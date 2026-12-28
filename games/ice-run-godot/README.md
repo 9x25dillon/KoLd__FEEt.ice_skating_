@@ -246,6 +246,45 @@ Add `--shots=<dir> --ticks=60,300` (with a display) for stills, or Godot's
 agrees with the simulation, not that either matches a real skater. CI has no Godot, so
 this check runs locally.
 
+### The forward stride
+
+Plain forward skating is the exception. The solver holds both blades a fixed 24 cm apart
+and pushes her from there, so `scripts/stride.gd` draws the stroke itself: load, push,
+glide on one bent leg, recover. The sim's own push starts and drives every stroke, its
+speed sets how long and deep, and without a push there is no stroke. The bridge sends
+two extra numbers. `beat` is the ticks until her next automatic push, so she gathers in
+time for it. `kept` is the one foot she is held on, by the player or by a long deep edge:
+with no push coming the game draws that as an edge, as before. Nothing in the physics
+changes.
+
+On a curve so deep that the solver calls its pushes crossovers (from a lean of about 12
+degrees), she sits into her knees and crosses her feet. The outside foot comes in over the
+toe of the other and is set down across it. The inside foot pushes out beneath her, off its
+outside edge, and comes back round behind. It takes pushes that follow each other evenly:
+
+- Blade Explorer, which the game opens in: hold Space (A on a pad) and lean with A or D, or
+  with the stick.
+- Simulation: lean both sticks into the curve and tap A in an even rhythm.
+- Assisted steering with cruise: she pushes by herself, so only steer hard.
+
+Held on a foot of the player's own choosing (Q or E) she stays on it. After an uneven push
+she takes ordinary strokes, and the boost's often come too quickly to cross.
+
+`tools/stride_clip.mjs <scene>` records play from the real engine (`--list` names the
+scenes, in each of these setups), and `tools/stride_lab.gd` draws it through the real skater
+script, to measure or to film:
+
+```sh
+node games/ice-run-godot/tools/stride_clip.mjs fast /tmp/fast.json
+godot4 --headless --path games/ice-run-godot --script res://tools/stride_lab.gd -- --clip=/tmp/fast.json --out=/tmp/fast.drawn.json
+node --test games/ice-run-godot/tests/stride.test.mjs
+```
+
+With a display and Godot's `--write-movie`, `--view=side|front|rear|all --slow=4` films it.
+`--marks` also reports which blades leave a line on the ice.
+During a stroke `pose_lab.gd --check` sees feet away from the solver's fixed places; the
+stride test measures those frames instead.
+
 ## The athlete and the arena's look
 
 The default skater is built on MakeHuman's CC0 anatomy and textures (`assets/source/makehuman`,

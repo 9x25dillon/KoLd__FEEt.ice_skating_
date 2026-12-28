@@ -12,6 +12,14 @@ const InstantReplay = preload("res://scripts/instant_replay.gd")
 const Ribbon = preload("res://scripts/ribbon.gd")
 const Broadcast = preload("res://scripts/broadcast.gd")
 const PadOverlay = preload("res://scripts/pad_overlay.gd")
+const GraphicsQuality = preload("res://scripts/graphics_quality.gd")
+const Playtest = preload("res://scripts/playtest.gd")
+# Graphics level (scripts/graphics_quality.gd), and the playtest build's stamp, frame times and report.
+var quality := GraphicsQuality.new()
+var graphics_choice := "auto"
+var graphics_auto_level := ""
+var playtest := Playtest.new()
+var playtest_saved := ""
 const Cutscene = preload("res://fx/ui/cutscene.gd")
 const MenuFeel = preload("res://fx/ui/menu_feel.gd")
 # Purely a local presentation choice: skater.gd poses whichever glb this
@@ -280,6 +288,12 @@ func _ready() -> void:
 	add_child(deck)
 	arena = Arena.new()
 	deck.add_child(arena)
+	# Tests and captures keep the project's own look unless they ask for a level: --graphics=low.
+	var asked := "ultra" if boot_test or screenshot_test else graphics_choice
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--graphics="): asked = arg.get_slice("=",1)
+	quality.choose(asked,graphics_auto_level)
+	quality.apply(get_viewport(),arena)
 	skater = Skater.new()
 	skater.model_path = CHARACTERS[character].path
 	deck.add_child(skater)
@@ -667,6 +681,12 @@ func build_ui() -> void:
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_theme_constant_override("separation",12)
 	menu_scroll.add_child(menu)
+	# Room for the focused row to grow (menu_feel.gd) without losing its right edge.
+	var menu_room := MarginContainer.new()
+	menu_room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_room.add_theme_constant_override("margin_right",18)
+	menu_room.add_child(menu)
+	menu_scroll.add_child(menu_room)
 	menu_footer = label("A  Select    ·    B  Back    ·    F11  Fullscreen",12,Color("93a6b3"))
 	menu_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right_col.add_child(menu_footer)
@@ -907,7 +927,8 @@ func show_page(page: String) -> void:
 	if hud_edition: hud_edition.hide()
 	if ghost_skater: ghost_skater.visible = false
 	if ghost_label: ghost_label.visible = false
-	overlay.show()
+	# The engine's first answer redraws this page while the title is still up: it waits behind it.
+	overlay.visible = not title_open
 	playing = false
 	music.stream_paused = true
 	broadcast.hide()
@@ -944,6 +965,15 @@ func show_page(page: String) -> void:
 		var season_btn := button("The Season   /   Career & story →",func():show_page("career"),not resumable)
 		_bind_preview(season_btn,"CAREER · SEASONS 1 & 2","The Season","Ten events, Mara Ellison's coaching, rival progression, and playable Watch scene story moments.")
 		menu.add_child(season_btn)
+			menu.add_child(button("Photo mode   /   hold the ice still and frame your own shot",func():enter_photo_mode()))
+		# Someone who has never earned XP is pointed at the lessons; focus still starts on the career (pad acceptance).
+		var newcomer := not frame.is_empty() and not catalog.is_empty() and not resumable and int(frame.career.xp) == 0
+		if newcomer:
+			menu.add_child(button("New here? Learn to skate   /   Balance first, jumps last →",func():start_lesson("trust",skating_setup)))
+		var season_btn := button("The Season   /   Career & story →",func():show_page("career"),not resumable)
+		_bind_preview(season_btn,"CAREER · SEASONS 1 & 2","The Season","Ten events, Mara Ellison's coaching, rival progression, and playable Watch scene story moments.")
+		menu.add_child(season_btn)
+		if newcomer: preferred_focus = season_btn
 		var play_btn := button("Play   /   Free skate, pairs, arcade & courses →",func():show_page("play"))
 		_bind_preview(play_btn,"MODES & VENUES","Play","Skate any venue, pairs event, arcade ladder, Silicon Bus, Floating Rink, or Ice Run.")
 		menu.add_child(play_btn)
@@ -959,6 +989,17 @@ func show_page(page: String) -> void:
 		menu.add_child(settings_btn)
 		menu.add_child(button("Quit",func():get_tree().quit()))
 		if menu_feel != null: menu_feel.stagger_in(menu)
+		var settings_btn := button("Controls, graphics, music & assists",func():show_page("settings"))
+		_bind_preview(settings_btn,"PREFERENCES","Controls, graphics, music & assists","Setups, assist tiers, graphics level, audio, display, rumble, and accessibility.")
+		menu.add_child(settings_btn)
+		var feedback_btn := button("Playtest feedback   /   Tell us how it went",func():show_page("feedback"))
+		_bind_preview(feedback_btn,"PLAYTEST","Playtest feedback","Saves one file with your answers, how smoothly it ran and your last skate. Nothing is sent.")
+		menu.add_child(feedback_btn)
+		menu.add_child(button("Quit",func():get_tree().quit()))
+		menu.add_child(label(playtest.title(),12,Color("9eafb9")))
+		if menu_feel != null: menu_feel.stagger_in(menu)
+	elif page == "feedback":
+		show_feedback_page()
 	elif page == "play":
 		clear_menu("Play", "Pick a rink, skate with a partner, or run a course.")
 		set_preview("MODES & VENUES","Play","Free skate, pairs, competitive arcade rounds, and specialty ice courses.")
@@ -970,6 +1011,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Pairs challenge   /   90 seconds",func():start_game("pairs",0,true)))
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
 		menu.add_child(button("The Silicon Bus   /   Circuit board run",func():start_game("circuit")))
+		menu.add_child(button("Glacier crossing   /   Ten gates & three jumps",func():start_game("glacier")))
 		menu.add_child(button("Floating rink   /   Tilting ice & beacons",func():start_game("floating")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("← Back",func():show_page("home")))
@@ -1314,6 +1356,14 @@ func show_page(page: String) -> void:
 		menu.add_child(keyed(button("Elite paddles: "+["Controller's own profile","Footwork · LB / RB / A / R3","Moves · X / B / A / Y","Game layer · feet, free leg or weight"][paddle_layout],func():paddle_layout=(paddle_layout+1)%4;save_preferences();show_page("settings")),"settings-paddles"))
 		menu.add_child(paragraph("Presets and the game layer need the Elite on its default profile, profile LEDs off: a stored profile sends the paddles as ordinary buttons, which Controller's own profile uses as they are. View changes camera; Menu pauses.",12))
 		menu.add_child(keyed(button("Display: "+("Fullscreen" if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else "Windowed")+" · F11",func():toggle_fullscreen();show_page("settings")),"settings-display"))
+		menu.add_child(keyed(button("Graphics: "+("your Picture and effects tier" if pack_picture() else quality.title()),func():
+			if pack_picture(): fx_pack.release_picture()
+			graphics_choice = GraphicsQuality.CHOICES[(GraphicsQuality.CHOICES.find(graphics_choice)+1)%GraphicsQuality.CHOICES.size()]
+			graphics_auto_level = ""
+			quality.choose(graphics_choice)
+			quality.apply(get_viewport(),arena)
+			save_preferences();show_page("settings")),"settings-graphics"))
+		menu.add_child(paragraph("Auto picks a level for this computer and lowers it if play runs slowly. The skating itself is the same at every level.",12))
 		menu.add_child(label("Skater",16))
 		var character_picker := style_picker(OptionButton.new())
 		for entry in CHARACTERS:
@@ -1403,7 +1453,7 @@ func show_page(page: String) -> void:
 				var binding: Dictionary = controller_profile.bindings[action.id]
 				mapping += str(action.name)+": "+(str(catalog.controller.buttons[int(controller_profile.modifier)])+" + " if binding.modified else "")+str(catalog.controller.buttons[int(binding.button)])+"\n"
 			menu.add_child(paragraph(mapping,13))
-			menu.add_child(paragraph("Left stick leans; RT loads/releases a jump; LT brakes. LB/RB retain a foot; both share weight. Right stick opens the arms and selects camel in a spin. RT selects sit. Turns need speed and an edge.\n\nBrowser workshop: run node tools/ice-lab/app/serve.mjs, then open localhost:8123/game/controller.html.",13))
+			menu.add_child(paragraph("Left stick leans; RT loads/releases a jump; LT brakes. LB/RB retain a foot; both share weight. Right stick opens the arms and selects camel in a spin. RT selects sit. Turns need speed and an edge."+("\n\nBrowser workshop: run node tools/ice-lab/app/serve.mjs, then open localhost:8123/game/controller.html." if OS.has_feature("editor") else ""),13))
 			var feet_now := str(controller_profile.get("feet","dpad"))
 			var feet_names := {"dpad":"D-pad","stickY":"Sticks up and down","modifier":"Modifier + left stick"}
 			menu.add_child(keyed(button("Feet layout: "+str(feet_names[feet_now]),func():
@@ -1486,6 +1536,44 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Skate again",func():start_game(active_mode,event_index)))
 		menu.add_child(button("Save performance replay",func():link.send("export")))
 		menu.add_child(button("Return to the rink menu",func():show_page("home")))
+
+## Two hands on one picture: this file's graphics level, and the tier chosen under Picture and effects
+## (fx/quality.gd). The one the player chose last has it; Auto never lowers a tier they picked.
+func pack_picture() -> bool:
+	return fx_pack != null and fx_pack.quality != null and fx_pack.quality.saved
+
+## scripts/playtest.gd: the questions, then one file the player can send. Written by the bridge, sent by nobody.
+func show_feedback_page() -> void:
+	clear_menu("Playtest feedback","Answer what you like, then save. It makes one file on this computer; nothing is sent until you send it.",true)
+	if not playtest_saved.is_empty():
+		menu.add_child(paragraph("Saved. Please send this file to the person who asked you to play:\n"+playtest_saved,14))
+		menu.add_child(keyed(button("Show me the file",func():
+			if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN: toggle_fullscreen()
+			OS.shell_show_in_file_manager(playtest_saved)),"feedback-show"))
+	for q in Playtest.CHOICES:
+		menu.add_child(paragraph(str(q.title),15))
+		var at := int(playtest.answers.get(q.id+"At",0))
+		menu.add_child(keyed(button(str(q.options[at]),func():
+			var next: int = (at+1)%q.options.size()
+			playtest.answers[q.id+"At"] = next
+			playtest.answers[q.id] = q.options[next] if next > 0 else ""
+			show_page("feedback")),"feedback-%s" % q.id))
+	for q in Playtest.TEXTS:
+		menu.add_child(paragraph(str(q.title),15))
+		var box := TextEdit.new()
+		box.custom_minimum_size.y = 84
+		box.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		box.add_theme_font_size_override("font_size",15)
+		box.text = str(playtest.answers.get(q.id,""))
+		box.text_changed.connect(func():playtest.answers[q.id] = box.text.left(2000))
+		menu.add_child(box)
+	menu.add_child(paragraph("The file also holds your settings, how smoothly the game ran, your graphics card, processor and system version, and a recording of your controls in the last skate. No name, and nothing else from your computer.",12))
+	menu.add_child(keyed(button("Save my feedback",func():
+		if link == null or not link.operational:
+			on_error("The skating engine isn't running, so feedback can't be saved here.")
+			return
+		link.send("playtestReport",{"report":playtest.report({"setup":skating_setup,"assistance":assistance,"easy":easy_mode,"tier":tier_choice,"steady":steady_choice,"graphics":quality.choice,"graphicsLevel":quality.level,"controller":Input.get_joy_name(primary_joypad()) if primary_joypad() >= 0 else "keyboard"})}),true),"feedback-save"))
+	menu.add_child(button("← Back",func():show_page("home")))
 
 func begin_result_reveal() -> void:
 	overlay.hide()
@@ -2240,6 +2328,8 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 		return
 	active_mode = mode
 	event_index = index
+	playtest.started(mode)
+	quality.restart_window()
 	easy_restart = false
 	playing = false
 	instant_replay.clear()
@@ -2330,6 +2420,13 @@ func on_engine(op: String, data: Dictionary) -> void:
 		save_preferences()
 		if overlay.visible and current_page == "skates":
 			show_page("skates")
+		return
+	if op == "playtestReport":
+		playtest_saved = str(data.path)
+		if overlay.visible and current_page == "feedback":
+			focus_key = "feedback-show"
+			show_page("feedback")
+			menu_scroll.set_deferred("scroll_vertical",0)
 		return
 	if op == "export" or op == "metrics":
 		notice.text = "Saved: "+str(data.path)
@@ -2426,12 +2523,16 @@ func on_engine(op: String, data: Dictionary) -> void:
 		playing = true
 		overlay.hide()
 		if top_buttons: top_buttons.show()
-		if hud_brand: hud_brand.show()
+		# The LIVE badge (scripts/broadcast.gd) carries the name in play and sits in the same corner.
+		if hud_brand: hud_brand.hide()
 		if hud_edition: hud_edition.show()
 		get_viewport().gui_release_focus()
 		broadcast.show()
 		if not music_waiting:
-			broadcast.announce("TAKE THE ICE", "Northlight Arena  /  "+active_mode.capitalize())
+			var venue_name := "Northlight Arena"
+			for v in catalog.get("venues",[]):
+				if str(v.id) == str(frame.get("venue","")): venue_name = str(v.name)
+			broadcast.announce("TAKE THE ICE", venue_name+"  /  "+active_mode.capitalize())
 		if not boot_test and not screenshot_test and DisplayServer.get_name() != "headless":
 			director.start_intro(skater.position,follow_direction)
 		notice.text = ""
@@ -2455,6 +2556,8 @@ func on_engine(op: String, data: Dictionary) -> void:
 			if DisplayServer.get_name() != "headless":
 				music.play()
 	arena.trace_lifted = skater.lifted_blade()
+	arena.trace_borne = skater.borne_blade()
+	arena.trace_shift = skater.trace_shift
 	arena.add_traces(frame.trace)
 	arena.update_course(frame)
 	ribbon.update_state(frame)
@@ -2736,7 +2839,7 @@ func resume_game() -> void:
 	paused_by_disconnect = false
 	overlay.hide()
 	if top_buttons: top_buttons.show()
-	if hud_brand: hud_brand.show()
+	if hud_brand: hud_brand.hide()
 	if hud_edition: hud_edition.show()
 	get_viewport().gui_release_focus()
 	playing = true
@@ -2770,6 +2873,12 @@ func update_hud() -> void:
 		hud_move.text += "   ·   FOOT CHANGE!"
 	if str(frame.get("combo","")) != "":
 		hud_move.text += "   ·   COMBINATION %s" % str(frame.combo)
+	# game/rink.ts collisionAhead: about a second's warning. Outdoors the sheet ends with no boards to see.
+	var ahead := str(frame.get("ahead","")) if frame.get("ahead") != null else ""
+	if ahead == "stone":
+		hud_move.text += "   ·   LOOK OUT AHEAD!"
+	elif ahead == "boards":
+		hud_move.text += "   ·   BOARDS AHEAD!" if arena.boards.visible else "   ·   EDGE OF THE ICE AHEAD!"
 	var spin_level := int(frame.get("spinLevel",-1))
 	hud_technical.text = "Jump TES %.2f" % float(frame.get("technical",0.0))
 	if spin_level >= 0:
@@ -2844,6 +2953,15 @@ func update_hud() -> void:
 			coach_progress.text = "Pads %d / %d   ·   %.1f V   ·   %d mA   ·   Charge %d%%%s" % [int(ci.get("cleared",0)),int(ci.get("total",6)),float(ci.get("voltageV",3.3)),int(ci.get("currentMa",0)),int(ci.get("charge",0)),"\n"+msg if msg != "" else ""]
 			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
 			hud_technical.text = "BUS %.1f V  ·  %d pts" % [float(ci.get("voltageV",3.3)),int(ci.get("score",0))]
+	elif frame.mode == "glacier":
+		var gl = frame.get("glacier")
+		if gl is Dictionary:
+			coach_title.text = str(gl.get("title","Glacier crossing"))
+			coach_tip.text = str(gl.get("hint",""))
+			var gl_msg := str(gl.get("message",""))
+			coach_progress.text = "Gates %d / %d   ·   %d clean   ·   %s%s" % [int(gl.get("index",0)),int(gl.get("total",10)),int(gl.get("cleared",0)),str(gl.get("surfaceLabel","")),"\n"+gl_msg if gl_msg != "" else ""]
+			hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
+			hud_technical.text = "GLACIER  ·  %d pts" % int(gl.get("score",0))
 	elif frame.mode == "carvefeel":
 		var cv = frame.get("carve")
 		if cv is Dictionary:
@@ -3240,6 +3358,13 @@ func _process(dt: float) -> void:
 	instant_replay.tick_banner(dt)
 	broadcast.set_replay_state({"active":false,"ready_banner":playing and not overlay.visible and instant_replay.ready_banner_time > 0.0,"ready_title":instant_replay.highlight_title})
 	skater.effects_active = playing
+	if playing and not overlay.visible and not boot_test and not screenshot_test:
+		playtest.sample(dt)
+		if not pack_picture() and quality.watch(dt):
+			quality.apply(get_viewport(),arena)
+			graphics_auto_level = quality.level
+			notice.text = "Graphics lowered to %s to keep the skating smooth. Change it in settings." % GraphicsQuality.NAMES[quality.level]
+			save_preferences()
 	if not frame.is_empty():
 		wear_venue()
 		update_camera(dt)
@@ -3766,6 +3891,10 @@ func load_preferences() -> void:
 	floating_best = maxf(float(saved.get("floatingBest",0.0)),0.0)
 	floating_best_easy = floating_best > 0.0 and bool(saved.get("floatingBestEasy",false))
 	easy_mode = bool(saved.get("easy",false))
+	graphics_choice = str(saved.get("graphics","auto"))
+	if graphics_choice not in GraphicsQuality.CHOICES:
+		graphics_choice = "auto"
+	graphics_auto_level = str(saved.get("graphicsAuto",""))
 	var ids = saved.get("sequence",[])
 	if ids is Array and ids.size()>0 and ids.size()<=16:
 		var valid := true
@@ -3815,7 +3944,7 @@ func save_preferences() -> void:
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"easy":easy_mode,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"easy":easy_mode,"graphics":graphics_choice,"graphicsAuto":graphics_auto_level,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
 

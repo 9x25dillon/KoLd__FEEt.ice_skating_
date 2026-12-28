@@ -35,6 +35,10 @@ var trace_heading: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 var trace_steps := 0
 # A blade the presentation has lifted off the ice leaves no line (skater.gd lifted_blade).
 var trace_lifted := -1
+# One it has set down while the solver has her on the other alone leaves that one's line (skater.gd borne_blade).
+var trace_borne := -1
+# Metres from where the solver has each blade to where a stroke draws it (skater.gd trace_shift): its line goes with it.
+var trace_shift: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
 # Metres sideways off a blade's own line, between two trace samples, that no edge can carve.
 const TRACE_STEP := .05
 var markers: Node3D
@@ -706,11 +710,21 @@ func update_jumbotron(frame: Dictionary, dt: float) -> void:
 	for sign in board_signs:
 		sign.text = headline
 
+# scripts/graphics_quality.gd: the ice mirror is a second render of the scene, so its size matters most on a small GPU.
+var mirror_width := 1280
+var mirror_msaa := Viewport.MSAA_2X
+
+func set_mirror_quality(width: int, msaa: Viewport.MSAA) -> void:
+	mirror_width = width
+	mirror_msaa = msaa
+	if mirror_view != null:
+		mirror_view.msaa_3d = msaa
+
 func add_mirror() -> void:
 	mirror_view = SubViewport.new()
 	mirror_view.size = Vector2i(1280,720)
 	mirror_view.transparent_bg = true
-	mirror_view.msaa_3d = Viewport.MSAA_2X
+	mirror_view.msaa_3d = mirror_msaa
 	mirror_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	mirror_view.world_3d = get_world_3d()
 	add_child(mirror_view)
@@ -739,14 +753,15 @@ func update_mirror(camera: Camera3D) -> void:
 	mirror_camera.near = camera.near
 	mirror_camera.far = camera.far
 	var window := camera.get_viewport().get_visible_rect().size
-	mirror_view.size = Vector2i(1280,maxi(1,int(1280.0*window.y/window.x)))
+	mirror_view.size = Vector2i(mirror_width,maxi(1,int(float(mirror_width)*window.y/window.x)))
 
 func add_traces(frames: Array) -> void:
 	for pair in frames:
 		for i in range(2):
 			var b: Dictionary = pair[i]
-			var point := SimSpace.point(b.x,b.y,.016)
-			var cutting: bool = b.contact and i != trace_lifted
+			var point := SimSpace.point(b.x,b.y,.016)+trace_shift[i]
+			var by := 1-i if i == trace_borne and not b.contact else i
+			var cutting: bool = pair[by].contact and i != trace_lifted
 			if cutting and previous[i] != null:
 				var delta: Vector3 = point-previous[i]
 				var length := delta.length()
@@ -761,11 +776,11 @@ func add_traces(frames: Array) -> void:
 					var slot := trace_count % CAPACITY
 					var transform := Transform3D(Basis(Vector3.UP,atan2(delta.x,delta.z))*Basis.from_scale(Vector3(1,1,length)),(point+previous[i])*.5)
 					trace_mesh.set_instance_transform(slot,transform)
-					trace_mesh.set_instance_custom_data(slot,Color(blade_loads[i],blade_skids[i],blade_edges[i],1.0))
+					trace_mesh.set_instance_custom_data(slot,Color(blade_loads[by],blade_skids[by],blade_edges[by],1.0))
 					trace_count += 1
 					trace_mesh.visible_instance_count = mini(trace_count,CAPACITY)
 					trace_heading[i] = delta/length
-					stamp_wear(point,.035 + blade_skids[i]*.055)
+					stamp_wear(point,.035 + blade_skids[by]*.055)
 			if not cutting:
 				trace_heading[i] = Vector3.ZERO
 			previous[i] = point if cutting else null
@@ -776,7 +791,7 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 	targets.clear()
 	target_materials.clear()
 	target_is_jump.clear()
-	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("floatingBeacons",[]) if mode == "floating" else catalog.get("carveCircles",[]) if mode == "carvefeel" else []
+	var points: Array = catalog.get("gates",[]) if mode == "rookie" else catalog.get("lights",[]) if mode == "timed" else catalog.get("circuitNodes",[]) if mode == "circuit" else catalog.get("glacierGates",[]) if mode == "glacier" else catalog.get("floatingBeacons",[]) if mode == "floating" else catalog.get("carveCircles",[]) if mode == "carvefeel" else []
 	for p in points:
 		var node := MeshInstance3D.new()
 		var torus := TorusMesh.new()
@@ -798,6 +813,52 @@ func set_course(mode: String, catalog: Dictionary) -> void:
 		targets.append(node)
 		target_materials.append(target_material)
 		target_is_jump.append(is_jump)
+	if mode == "glacier":
+		add_glacier_course(points,catalog.get("glacierHazards",[]),catalog.get("glacierZones",[]))
+
+# game/glacier.ts: the painted half of the course. The patches, cracks and crevasses change nothing under
+# her; the iceberg on the route is the venue's own (add_fjord), so it is not drawn again here. Flat shapes
+# lie a few mm apart, so none of them flickers through another. Colours and heights are AUTHORED.
+func add_glacier_course(gates: Array, hazards: Array, zones: Array) -> void:
+	var tints := {"hard":Color(.86,.96,1.0,.16),"soft":Color(.62,.80,.90,.34),"electric":Color(.10,.86,1.0,.30)}
+	for zone in zones:
+		var tint: Color = tints.get(str(zone.kind),tints["hard"])
+		var patch := cylinder(float(zone.radius),.004,SimSpace.point(zone.x,zone.y,.008),glacier_paint(tint,1.1 if str(zone.kind) == "electric" else .15),markers)
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var deep := glacier_paint(Color(.01,.06,.16,.94),0.0)
+	var lip := mat(Color("54eaff"),.05,.3,1.6)
+	var shelf := mat(Color("bfe9f7"),.02,.35,.25)
+	for hazard in hazards:
+		var kind := str(hazard.kind)
+		if kind == "boulder": continue
+		var node := Node3D.new()
+		node.position = SimSpace.point(hazard.x,hazard.y)
+		# Anticlockwise from +x in the sim is anticlockwise from +x here too (sim_space.gd).
+		node.rotation.y = float(hazard.angle)
+		markers.add_child(node)
+		var length := float(hazard.length)
+		var width := float(hazard.width)
+		if kind == "crack":
+			# Four straight pieces, each turned a little from the last.
+			for k in 4:
+				var piece := box(Vector3(length*.27,.006,width*.6),Vector3((float(k)-1.5)*length*.25,.014,.16 if k%2 == 0 else -.16),deep,node)
+				piece.rotation.y = .32 if k%2 == 0 else -.32
+		else:
+			box(Vector3(length,.006,width),Vector3(0,.014,0),shelf if kind == "ledge" else deep,node)
+			for side in [-1.0,1.0]:
+				box(Vector3(length,.03,.07),Vector3(0,.018,side*width*.5),lip,node)
+	# Snow markers either side of each gate, where game/glacier.ts judges them: 2.4 m from its middle.
+	var snow := mat(Color("eef7ff"),0,.8)
+	for gate in gates:
+		var across := Vector2(-sin(float(gate.angle)),cos(float(gate.angle)))*2.4
+		for side in [-1.0,1.0]:
+			cylinder(.24,.5,SimSpace.point(float(gate.x)+across.x*side,float(gate.y)+across.y*side,.25),snow,markers)
+
+func glacier_paint(color: Color, glow: float) -> StandardMaterial3D:
+	var paint := mat(color,.0,.25,glow)
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_color = color
+	return paint
 
 # A lesson's travel targets (game/tutorial.ts TutorialTarget): a ring at each reach, a cone to round;
 # the next one glows. Rebuilt only when the step's targets change.
@@ -938,7 +999,10 @@ func update_course(frame: Dictionary) -> void:
 			material.emission_energy_multiplier = 2.1 if active else (.75 if cleared else .25)
 			material.emission_enabled = true
 		return
-	if frame.mode != "rookie":
+	if frame.mode == "glacier":
+		var gl = frame.get("glacier")
+		index = int(gl.get("index",0)) if gl is Dictionary else 0
+	elif frame.mode != "rookie":
 		for i in targets.size():
 			var active := i == index
 			targets[i].visible = active

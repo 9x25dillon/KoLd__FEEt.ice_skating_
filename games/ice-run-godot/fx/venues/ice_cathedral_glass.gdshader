@@ -75,7 +75,7 @@ vec4 rose_pane(vec2 p) {
 		} else {
 			tint = mix(BLUE, VIOLET, 0.35 + 0.3 * odd);
 			bar = min(d - 0.17, min(r - 0.59, 1.0 - r));
-			tint = mix(tint, GOLD, smoothstep(0.045, 0.035, length(vec2(r - 0.925, r * (TAU / 24.0 - abs(off))))));
+			tint = mix(tint, GOLD, (1.0 - smoothstep(0.035, 0.045, length(vec2(r - 0.925, r * (TAU / 24.0 - abs(off)))))));
 		}
 	}
 	return vec4(tint, bar);
@@ -135,7 +135,7 @@ void fragment() {
 		float grey = dot(pane.rgb, vec3(0.30, 0.50, 0.20));
 		vec3 cold = mix(vec3(0.05, 0.20, 0.46), vec3(0.48, 0.74, 0.95), grey) * cast * (0.62 + 0.45 * smoothstep(-0.9, 0.9, p.y));
 		shine = mix(warm, cold, cool) * mix(0.045, 1.0, lead);
-		shine *= smoothstep(1.005, 0.985, length(p));
+		shine *= 1.0 - smoothstep(0.985, 1.005, length(p));
 	} else if (pattern == 1) {
 		vec4 pane = lancet_pane(UV, floor(seat.z * 3.1 + seat.x + seat.y));
 		float blur = fwidth(UV.x) + fwidth(UV.y);
@@ -149,7 +149,7 @@ void fragment() {
 		shine = pane.rgb * day * cast * mix(0.62, 1.15, up) * mix(0.75, 1.10, sunny) * mix(0.10, 1.0, lead);
 		// Hoar frost has grown up from the sill and in from the jambs.
 		float hoar = mist2(UV * 3.6 + seat.zx) * 0.6 + mist2(UV * 11.0) * 0.4;
-		float creep = smoothstep(0.62, 0.05, UV.y / 2.6 + (lancet.x - abs(UV.x)) * 0.32 - hoar * 0.55 + 0.25);
+		float creep = 1.0 - smoothstep(0.05, 0.62, UV.y / 2.6 + (lancet.x - abs(UV.x)) * 0.32 - hoar * 0.55 + 0.25);
 		shine = mix(shine, vec3(0.42, 0.60, 0.78) * mix(0.7, 1.0, sunny), creep * 0.75);
 	} else {
 		// Thin high cloud going over, very slowly.

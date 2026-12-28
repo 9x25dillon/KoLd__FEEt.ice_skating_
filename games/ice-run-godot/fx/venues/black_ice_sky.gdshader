@@ -12,8 +12,9 @@ void vertex() {
 
 void fragment() {
 	vec3 d = normalize(way);
-	// Plain grain, not an ordered pattern: what is left of the gaps between sheets then has no direction.
-	float jitter = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
+	// Centre the ray in its slice and stagger its neighbours just enough to break up banding.
+	vec2 pixel = floor(FRAGCOORD.xy);
+	float jitter = .25 + .5 * fract(52.982 * fract(dot(pixel, vec2(.06711056, .00583715))));
 	vec3 lights = aurora(d, 44, jitter);
 	float veil = clamp(dot(lights, vec3(0.6)), 0.0, 1.0);
 	float field = stars(d, 170.0, 0.9955) + stars(d.zxy, 95.0, 0.9972) * 1.6;
