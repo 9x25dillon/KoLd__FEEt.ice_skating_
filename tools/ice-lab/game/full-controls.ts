@@ -469,6 +469,23 @@ export function boostHeld(h: ControllerHardware | undefined, profile: Controller
   const layer = (PADDLE_SETUPS as readonly string[]).includes(setup ?? "") ? paddleLayer(profile, setup as PaddleSetup) : null;
   return layer !== null && PADDLE_BUTTONS.some(x => layer[x] === "boost" && down(x));
 }
+/**
+ * The trick button (game/motion/showtricks.ts), where each setup leaves a press idle: M on a keyboard;
+ * modifier + the Mohawk's button where a mohawk is made with the feet and not asked for (Simulation, Blade
+ * Explorer); D-pad down in Experimental and Dig Gate; modifier + D-pad down in Full Repertoire.
+ */
+export function trickHeld(h: ControllerHardware | undefined, profile: ControllerProfile, setup?: string | null): boolean {
+  if (!h) return false;
+  if (h.keys.includes("m")) return true;
+  if (!h.connected) return false;
+  const b = trickButton(profile, setup), down = (n: number) => (h.buttons[n] ?? 0) > 0.5;
+  return down(b.button) && (!b.modified || down(profile.modifier));
+}
+/** Where the trick button is on the pad in this setup. */
+export function trickButton(profile: ControllerProfile, setup?: string | null): Binding {
+  if (setup === "experimental" || setup === "diggate") return { button: 13, modified: false };
+  return { button: setup === "simulation" || setup === "explorer" ? profile.bindings.mohawk.button : 13, modified: true };
+}
 function experimentalPad(down: (b: number) => boolean): Set<Action> {
   const lb = down(4), rb = down(5), held = new Set<Action>();
   if (down(0)) held.add(lb && !rb ? "bracket" : rb && !lb ? "low" : "three");
