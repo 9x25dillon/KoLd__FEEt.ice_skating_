@@ -10,6 +10,7 @@ void fragment() {
  float right=smoothstep(.39,.66,UV.x);
  float v_vig=pow(abs(UV.y-.5)*2.0,2.2)*.14;
  float alpha=clamp(.15+left*.58+right*.72+v_vig,0.0,.92);
+ float rim=exp(-pow((UV.y-.16)*4.0,2.0))*.024*(.4+.6*right);
  float band=(UV.y-.16)*4.0;
  float rim=exp(-band*band)*.024*(.4+.6*right);
  float dither=(hash12(FRAGCOORD.xy)-.5)*.004;

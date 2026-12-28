@@ -680,6 +680,7 @@ func build_ui() -> void:
 	menu = VBoxContainer.new()
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_theme_constant_override("separation",12)
+	menu_scroll.add_child(menu)
 	# Room for the focused row to grow (menu_feel.gd) without losing its right edge.
 	var menu_room := MarginContainer.new()
 	menu_room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -960,6 +961,10 @@ func show_page(page: String) -> void:
 				menu.add_child(button("Skip this step   /   earns no XP",func():link.send("skipStep")))
 			if frame.get("warmup") != null:
 				menu.add_child(button("Skip the warm-up   /   start the program",func():link.send("endWarmup");resume_game()))
+			menu.add_child(button("Photo mode   /   hold the ice still",func():enter_photo_mode()))
+		var season_btn := button("The Season   /   Career & story →",func():show_page("career"),not resumable)
+		_bind_preview(season_btn,"CAREER · SEASONS 1 & 2","The Season","Ten events, Mara Ellison's coaching, rival progression, and playable Watch scene story moments.")
+		menu.add_child(season_btn)
 			menu.add_child(button("Photo mode   /   hold the ice still and frame your own shot",func():enter_photo_mode()))
 		# Someone who has never earned XP is pointed at the lessons; focus still starts on the career (pad acceptance).
 		var newcomer := not frame.is_empty() and not catalog.is_empty() and not resumable and int(frame.career.xp) == 0
@@ -979,6 +984,11 @@ func show_page(page: String) -> void:
 		_bind_preview(cast_btn,"THE FIELD","Skaters & Cast","Meet Katya, Lio, Ansa, Noor, Remi, and Teodora — their origins and season arcs.")
 		menu.add_child(cast_btn)
 		add_easy_line()
+		var settings_btn := button("Controls, music & assists",func():show_page("settings"))
+		_bind_preview(settings_btn,"PREFERENCES","Controls, music & assists","Setups, assist tiers, audio, display, rumble, and accessibility.")
+		menu.add_child(settings_btn)
+		menu.add_child(button("Quit",func():get_tree().quit()))
+		if menu_feel != null: menu_feel.stagger_in(menu)
 		var settings_btn := button("Controls, graphics, music & assists",func():show_page("settings"))
 		_bind_preview(settings_btn,"PREFERENCES","Controls, graphics, music & assists","Setups, assist tiers, graphics level, audio, display, rumble, and accessibility.")
 		menu.add_child(settings_btn)
