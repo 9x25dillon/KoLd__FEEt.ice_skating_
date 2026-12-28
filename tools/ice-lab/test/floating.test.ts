@@ -94,9 +94,10 @@ test("the browser game offers it as its own drill and never tilts free skate, a 
   const main = readFileSync(new URL("../game/main.ts", import.meta.url), "utf8");
   const html = readFileSync(new URL("../game/index.html", import.meta.url), "utf8");
   assert.ok(html.includes('id="floating-mode"'));
-  assert.match(main, /if \(careerMode \|\| tutorialMode\) floatingMode = false;\n\s*if \(floatingMode\) params = floatingParams\(params\);/);
-  const free = main.slice(main.indexOf('el("free").addEventListener'), main.indexOf("\n", main.indexOf('el("free").addEventListener')));
-  assert.ok(free.includes("floatingMode = false"), "free skate stays level");
+  // One activity at a time (game/main.ts): only its own button picks the tilting sheet, and only that tilts.
+  assert.match(main, /\["floating-mode", "floating"\]/);
+  assert.equal(main.match(/floatingParams\(params\)/g)?.length, 1);
+  assert.match(main, /if \(activity === "floating"\) params = floatingParams\(params\);/);
 });
 
 test("visible but always skateable uphill (the owner, 2026-12-18): the peak stays well under the measured stall", async () => {
