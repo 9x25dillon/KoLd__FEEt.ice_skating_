@@ -7,7 +7,7 @@ extends Node
 
 const SAMPLE_RATE := 22050
 
-var sound_enabled := true
+var sound_enabled := false
 var rumble_enabled := true
 var reduced_motion := false
 var volume := 0.22
