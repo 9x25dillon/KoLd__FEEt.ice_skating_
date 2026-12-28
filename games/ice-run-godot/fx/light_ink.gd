@@ -166,7 +166,7 @@ func take(data: Dictionary) -> void:
 			var blade: Dictionary = state.blade[foot]
 			var deep := clampf(absf(float(blade.get("tilt",0.0)))/.62,0.0,1.0)
 			var load_share := clampf(float(blade.get("normalLoad",0.0))/600.0,0.0,1.3)
-			cut(pen,SimSpace.point(b.x,b.y,.02),when,foot,load_share,deep)
+			cut(pen,SimSpace.point(b.x,b.y,.02)+main.arena.trace_shift[foot],when,foot,load_share,deep)
 
 func cut(pen: Pen, p: Vector3, when: float, foot: int, load_share: float, deep: float) -> void:
 	if pen.on:
