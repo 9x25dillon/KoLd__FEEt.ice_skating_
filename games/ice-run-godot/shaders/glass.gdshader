@@ -15,8 +15,6 @@ void fragment() {
  float seam_x=(1.0-smoothstep(.003,.014,UV.x))+smoothstep(.986,.997,UV.x);
  // Light cool condensation / scuff band right above the dasher cap (UV.y = 1.0 at bottom).
  float base_haze=smoothstep(.82,1.0,UV.y)*.14;
- // Polished top lip catches overhead arena fixtures as a crisp fine highlight (UV.y = 0 at top of QuadMesh).
- float top_bevel=1.0-smoothstep(.005,.045,UV.y);
  vec3 up=normalize((VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz);
  float glint=pow(max(dot(reflect(-v,n),up),0.0),26.0)*sheen;
  vec3 edge_tint=vec3(.70,.93,.90);
