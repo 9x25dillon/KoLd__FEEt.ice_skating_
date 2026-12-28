@@ -115,8 +115,16 @@ plus a burst and brief result card for each landing (including step-outs, two-fo
 landings and falls). Bent elbows, push-driven arm swings, a rippling skirt hem and
 speed-responsive ponytail motion build on the solver's body pose. These effects
 are cosmetic: they never change physics, scores or replay data. They freeze while
-paused and clear when starting a run or importing a replay. Reduced-motion system
-preferences reduce particle density and disable decorative ripples and landing rings.
+paused and clear when starting a run or importing a replay. Reduced motion lowers
+particle density and disables decorative ripples and landing rings. It follows the
+system's preference unless you choose Reduced or Full under **Decorative motion** in
+the Controls window (`game/motion-setting.ts`); the choice is remembered in this browser.
+
+On Aurora Night the hologram can follow a file of your own (`game/aurora-file.ts`):
+**Your own Aurora reference** in the Controls window takes a pose JSON (`keyframes`
+with `t`, `x`, `y`, `z`, `heading`, `lean`, `arms`), which the hologram skates, or a
+video, which plays beside the rink. A video is only shown; no pose is estimated from
+it. The file stays in the browser and is not saved.
 
 Collected snowflakes dissolve into sparkles with floating points. Puck goals and
 timed-run lights briefly illuminate their targets; jump and spin practice rewards

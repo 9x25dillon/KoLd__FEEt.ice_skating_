@@ -58,6 +58,9 @@ import type { HowContext } from "./tutorial.ts";
 import { collisionAhead, resolveRinkCollision } from "./rink.ts";
 import { venueById } from "./venues.ts";
 import { AuroraCourse, AURORA_REFERENCE_LIBRARY } from "./aurora.ts";
+import type { AuroraReference } from "./aurora.ts";
+import { readReferenceFile } from "./aurora-file.ts";
+import { MOTION_SETTINGS, isMotionSetting, loadMotionSetting, reducesMotion, saveMotionSetting } from "./motion-setting.ts";
 import { CircuitCourse } from "./circuit.ts";
 import { GlacierCourse, GLACIER_GATES, GLACIER_VENUE } from "./glacier.ts";
 import { LineRecorder, analyzeTrace, renderLinePoster, themeForVenue } from "./poster.ts";
@@ -75,7 +78,8 @@ const bodyNote = () => newInjuries.length ? ` ${newInjuries.join(" and ")}: too 
 let career = new CareerState();
 try { career = CareerState.restore(localStorage.getItem("edgework-career-v1")); } catch { /* Storage is optional. */ }
 let rookie: RookieCourse | null = null;
-let aurora: AuroraCourse | null = null, auroraRefIdx = -1;
+/** `auroraReference`: the pose pass the hologram skates, the library's or the player's own; null is the live echo partner. */
+let aurora: AuroraCourse | null = null, auroraReference: AuroraReference | null = null;
 let circuit: CircuitCourse | null = null;
 let glacier: GlacierCourse | null = null;
 let floating: FloatingCourse | null = null, floatingSaved = false;
@@ -173,8 +177,20 @@ void Promise.all(["scale-of-values.csv", "calls-and-deductions.csv"].map(async f
 });
 const scene = new SkateScene(), audio = new EdgeAudio();
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-scene.effects.reducedMotion = motionPreference.matches;
-motionPreference.addEventListener("change", () => { scene.effects.reducedMotion = motionPreference.matches; });
+let motionSetting = loadMotionSetting(globalThis.localStorage);
+function applyMotion() {
+  scene.effects.reducedMotion = reducesMotion(motionSetting, motionPreference.matches);
+  document.body.dataset.motion = scene.effects.reducedMotion ? "reduced" : "full";
+}
+applyMotion();
+motionPreference.addEventListener("change", applyMotion);
+const motionSelect = el("motion-select") as HTMLSelectElement;
+motionSelect.append(...MOTION_SETTINGS.map(m => new Option(m.name, m.id)));
+motionSelect.value = motionSetting;
+motionSelect.addEventListener("change", () => {
+  if (!isMotionSetting(motionSelect.value)) return;
+  motionSetting = motionSelect.value; saveMotionSetting(globalThis.localStorage, motionSetting); applyMotion();
+});
 try { scene.skin = skinById(localStorage.getItem("edgework-skin")); } catch { /* Style works without storage. */ }
 let practice = new Practice(), cruise = true, sound = false, pushHeld = false;
 let controllerProfile = loadControllerProfile();
@@ -300,7 +316,7 @@ function start() {
   trail.forEach(t => t.length = 0); accumulator = 0; flash = 0; pendingPush = false; mode = "playing";
   pendingToe = false; cantilever = false; elapsedSkate = 0;
   practice = new Practice(); scene.reset(skater);
-  aurora = activity === "aurora" ? new AuroraCourse(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null) : null;
+  aurora = activity === "aurora" ? new AuroraCourse(auroraReference) : null; showAuroraVideo();
   circuit = activity === "circuit" ? new CircuitCourse() : null;
   glacier = activity === "glacier" ? new GlacierCourse() : null;
   floating = activity === "floating" ? new FloatingCourse(floatingBest(), floatingBestEasy()) : null; floatingSaved = false;
@@ -351,12 +367,35 @@ for (const [id, next] of [["free", "free"], ["rookie", "rookie"], ["glacier-mode
 el("timed").addEventListener("click", () => skate("timed", false));
 el("carvefeel-drill").addEventListener("click", () => skate("carve", false));
 const auroraRefSelect = el("aurora-reference-select") as HTMLSelectElement;
-AURORA_REFERENCE_LIBRARY.forEach((ref, idx) => {
-  const opt = document.createElement("option"); opt.value = String(idx); opt.textContent = ref.name; auroraRefSelect.append(opt);
-});
-auroraRefSelect.addEventListener("change", () => {
-  auroraRefIdx = auroraRefSelect.value === "" ? -1 : Number(auroraRefSelect.value);
-  aurora?.setReference(auroraRefIdx >= 0 ? AURORA_REFERENCE_LIBRARY[auroraRefIdx] : null);
+auroraRefSelect.append(...AURORA_REFERENCE_LIBRARY.map((ref, i) => new Option(ref.name, String(i))));
+/** The menu's entry for the player's own file, there once one is loaded, and what choosing it brings back. */
+const ownReference = new Option("", "own");
+let ownFile: { reference: AuroraReference | null; video: string } | null = null;
+/** The player's video plays only on Aurora Night, and only while their file is the one chosen. */
+function showAuroraVideo() {
+  const video = el("aurora-video") as HTMLVideoElement, url = auroraRefSelect.value === "own" ? ownFile?.video ?? "" : "";
+  if (video.dataset.url !== url) { video.dataset.url = url; if (url) video.src = url; else video.removeAttribute("src"); video.load(); }
+  video.hidden = !url || !aurora;
+  if (video.hidden) video.pause(); else void video.play().catch(() => { /* A clip this browser cannot play stays a still panel. */ });
+}
+function chooseAuroraReference() {
+  const choice = auroraRefSelect.value;
+  auroraReference = choice === "own" ? ownFile?.reference ?? null : choice === "" ? null : AURORA_REFERENCE_LIBRARY[Number(choice)];
+  aurora?.setReference(auroraReference); showAuroraVideo();
+}
+auroraRefSelect.addEventListener("change", () => { el("aurora-file-status").textContent = ""; chooseAuroraReference(); });
+(el("aurora-file") as HTMLInputElement).addEventListener("change", async e => {
+  const input = e.target as HTMLInputElement, file = input.files?.[0], status = el("aurora-file-status");
+  if (!file) return;
+  try {
+    const { reference, video, note } = await readReferenceFile(file);
+    if (ownFile?.video) URL.revokeObjectURL(ownFile.video);
+    ownFile = { reference, video: video ? URL.createObjectURL(file) : "" };
+    ownReference.textContent = `Your file · ${file.name}`;
+    auroraRefSelect.append(ownReference); auroraRefSelect.value = "own";
+    chooseAuroraReference(); status.textContent = note;
+  } catch (error) { status.textContent = error instanceof Error ? error.message : String(error); }
+  input.value = "";
 });
 el("save-poster").addEventListener("click", () => {
   const v = activeVenue();
