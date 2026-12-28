@@ -570,15 +570,20 @@ export class IceEngine {
  }
  // The one foot she is kept on, or null: scripts/stride.gd draws that as an edge, not a stroke. A foot the player chose
  // counts at once. Assisted steering also lifts one while it asks for a deep edge (app/schemes.ts COMMIT_LEAN), as a rule
- // for .3 s in the middle of a stroke, so that counts only once it has lasted.
- kept(){const {foot,since}=this.lone;return foot!==null&&(this.chosen||(this.state.tick-since)*SIM_DT>.45)?foot:null;}
+ // for .3 s in the middle of a stroke, so that counts only once it has lasted; and not while she pushes her way round on
+ // what the solver calls crossovers, which take both feet to draw.
+ kept(){
+  const {foot,since}=this.lone,s=this.state;if(foot===null||this.chosen)return foot;
+  return (s.tick-since)*SIM_DT>.45&&!(s.crossover&&this.pushDue(null)!==null)?foot:null;
+ }
  // Ticks to the next push that will move her by itself, or null with none coming: scripts/stride.gd brings the free foot
  // in for it. advance()'s own rules for `repeat`, read ahead. Changes nothing.
- beat(){
+ beat(){return this.pushDue(this.kept());}
+ pushDue(kept){
   const s=this.state,a=this.ahead;if(!a||this.finished)return null;
   let next=(90-s.tick%90)%90;if(next*SIM_DT<s.strokeTime-1e-9)next+=90;
   // The feet take turns, and one that is off the ice pushes nothing: kept on the other, she waits for its own turn.
-  const idle=this.kept()===s.strokeFoot;if(idle)next+=90;
+  const idle=kept===s.strokeFoot;if(idle)next+=90;
   // Cruise pushes only below 5.5 m/s, so this needs her speed by then: up there a push adds .7 m/s each second and a
   // glide loses .07+.0056v^2, both measured. Too close to call, it is coming: a foot in early can wait beside the other,
   // and one called late has to snap in.
