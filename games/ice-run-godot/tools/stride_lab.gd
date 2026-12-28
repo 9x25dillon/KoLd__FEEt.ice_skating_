@@ -8,6 +8,7 @@ extends SceneTree
 # --from= --to=   clip seconds to measure or film
 # --slow=4        four drawn frames for each one of the game's: slow motion, posed and not interpolated
 # --hz=144        a display at another rate; --uneven delivers frames as raggedly as the bridge does
+# --hold=<s>      go on drawing that long after the last frame, as a pause and photo mode do
 # --bare          without the fx pack's layers (the game's --no-fx)
 # --marks         on the arena's ice without a display too: which blades leave a line on it
 # With a display: --view=side|front|rear|quarter|game with Godot's own --write-movie <out> --fixed-fps 60, or
@@ -105,7 +106,7 @@ func begin() -> void:
 
 func _process(_delta: float) -> bool:
 	if skeleton == null: begin()
-	var last := minf(float(args.get("to",1e9)),(clip.frames.size()-1)/TICKS)
+	var last := minf(float(args.get("to",1e9)),(clip.frames.size()-1)/TICKS+float(args.get("hold",0)))
 	if clock>last:
 		report()
 		return true

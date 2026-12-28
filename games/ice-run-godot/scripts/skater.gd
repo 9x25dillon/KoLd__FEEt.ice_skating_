@@ -1473,6 +1473,8 @@ func _process(dt: float) -> void:
 		heading += float(state.jump.rotation)
 	var yaw_rate := float(state.yawRate)
 	rotation.y = lerp_angle(rotation.y+yaw_rate*dt,heading+yaw_rate*frame_age,1.0-exp(-24*dt))
+	# No frame for that long: the ice is held (a pause, photo mode).
+	var ice_held := frame_age>=.05
 	frame_age = minf(frame_age+dt,.05)
 	# The blades in the body's own frame, measured from the centre of mass
 	# (s.pos): wherever the eased body has got to, they stay on their tracings.
@@ -1522,7 +1524,8 @@ func _process(dt: float) -> void:
 	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"])
 	# Going forward is going the way she faces: thrown sideways, as off the boards, she does not stroke.
 	var forward := her_velocity.z<.2 and absf(her_velocity.x)<.4-her_velocity.z*.8
-	stride.follow(dt,state,maxf(0.0,frame_age-dt),beat,kept,grounded and not busy and forward,contacts,her_velocity,to_body*drawn_velocity,drawn_turn)
+	# Held, the stroke is held too: its clock is the solver's, and a leg that went on pushing without it never stopped.
+	if not ice_held: stride.follow(dt,state,maxf(0.0,frame_age-dt),beat,kept,grounded and not busy and forward,contacts,her_velocity,to_body*drawn_velocity,drawn_turn)
 	var stroke_w := smoothstep(0.0,1.0,stride.weight)
 	hips_turn = stride.hips_turn*stroke_w
 	if stroke_w>0.0: body_axis = body_axis.lerp(stride.axis,stroke_w).normalized()

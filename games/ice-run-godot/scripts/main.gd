@@ -680,7 +680,12 @@ func build_ui() -> void:
 	menu = VBoxContainer.new()
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_theme_constant_override("separation",12)
-	menu_scroll.add_child(menu)
+	# Room for the focused row to grow (menu_feel.gd) without losing its right edge.
+	var menu_room := MarginContainer.new()
+	menu_room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_room.add_theme_constant_override("margin_right",18)
+	menu_room.add_child(menu)
+	menu_scroll.add_child(menu_room)
 	menu_footer = label("A  Select    ·    B  Back    ·    F11  Fullscreen",12,Color("93a6b3"))
 	menu_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right_col.add_child(menu_footer)

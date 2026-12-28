@@ -4,7 +4,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -422,4 +422,20 @@ test('only the strokes are new: gliding backward out of a spin, the free leg is 
     assert.ok(free > .35, `${r.t.toFixed(2)} s: the free foot is ${free} m behind her (it was .41 to .68)`);
   }
   assert.ok(seen > 80, `${seen} frames`);
+});
+
+test('paused in the middle of a push she holds it: the leg does not go on pushing behind the menu', every, async () => {
+  const {fast} = await drawn, clip = JSON.parse(readFileSync(join(dir, 'fast.json'), 'utf8'));
+  // One push of each foot, stopped as it begins and half way through.
+  await Promise.all(fast.pushes.slice(2, 4).flatMap(push => [6, 18].map(async into => {
+    const cut = push.tick+into, scene = `paused${cut}`;
+    writeFileSync(join(dir, `${scene}.json`), JSON.stringify({...clip, frames: clip.frames.slice(0, cut+1)}));
+    const {rows} = await lab(scene, '--hold=1.5');
+    const held = rows.filter(r => r.t > cut/120+.1), first = held[0], last = held.at(-1);
+    assert.ok(last.t-first.t > 1.2, `held for ${last.t-first.t} s`);
+    for (const foot of [0, 1]) {
+      const moved = Math.hypot(...first.feet[foot].ankle.map((x, i) => x-last.feet[foot].ankle[i]));
+      assert.ok(moved < .03, `${into} ticks into a push, held: the ${foot ? 'right' : 'left'} foot went ${moved.toFixed(2)} m`);
+    }
+  })));
 });
