@@ -13,23 +13,23 @@ Preset under test **`responsive`** (the public build's boot preset); reference *
 | §6.3 | Condition | State |
 | --- | --- | --- |
 | 1 | No failing sourced case | met |
-| 2 | Three passing external cases per class, from two independent sources | **not met** — see coverage below |
+| 2 | Three passing external cases per class, from two independent sources | **not met** — counts incomplete; independent sources incomplete |
 | 3 | No calibration case counted | met by construction: the count excludes them |
 | 4 | Reproduced by CI, byte-identical | checked by `.github/workflows/ice-lab-checks.yml`, not by this file |
 
 ## Coverage by observable class
 
-External passing counts literature cases only once `primary_checked` is true (§2.2). Three per class are needed.
+External passing counts literature cases only once `primary_checked` is true (§2.2). Three per class and two distinct citations are needed.
 
-| Class | Cases | Pass | Fail | Unsourced | Unmodelled | External passing |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| O1 carve relation | 8 | 4 | 0 | 2 | 2 | 0 / 3 |
-| O2 tracing curvature | 2 | 0 | 0 | 2 | 0 | 0 / 3 |
-| O3 edge transitions | 7 | 0 | 0 | 7 | 0 | 0 / 3 |
-| O4 speed decay | 5 | 1 | 0 | 4 | 0 | 1 / 3 |
-| O5 jump rotation | 16 | 12 | 0 | 4 | 0 | 10 / 3 |
-| O6 moment of inertia | 3 | 0 | 0 | 3 | 0 | 0 / 3 |
-| O7 propulsion | 3 | 0 | 0 | 3 | 0 | 0 / 3 |
+| Class | Cases | Pass | Fail | Unsourced | Unmodelled | External passing | Sources |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| O1 carve relation | 8 | 4 | 0 | 2 | 2 | 0 / 3 | 0 / 2 |
+| O2 tracing curvature | 2 | 0 | 0 | 2 | 0 | 0 / 3 | 0 / 2 |
+| O3 edge transitions | 7 | 0 | 0 | 7 | 0 | 0 / 3 | 0 / 2 |
+| O4 speed decay | 5 | 1 | 0 | 4 | 0 | 1 / 3 | 1 / 2 |
+| O5 jump rotation | 16 | 12 | 0 | 4 | 0 | 10 / 3 | 3 / 2 |
+| O6 moment of inertia | 3 | 0 | 0 | 3 | 0 | 0 / 3 | 0 / 2 |
+| O7 propulsion | 3 | 0 | 0 | 3 | 0 | 0 / 3 | 0 / 2 |
 
 ## Pass state by observable
 

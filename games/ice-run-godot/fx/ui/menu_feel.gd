@@ -7,7 +7,7 @@ extends Node
 
 const SAMPLE_RATE := 22050
 
-var sound_enabled := true
+var sound_enabled := false
 var rumble_enabled := true
 var reduced_motion := false
 var volume := 0.22
@@ -60,7 +60,8 @@ func attach_button(btn: Button, primary: bool = false) -> void:
 	btn.focus_entered.connect(func():
 		play_tick(1.08 if primary else 1.0)
 		if not reduced_motion:
-			_tween_scale(btn, Vector2(1.018 if primary else 1.012, 1.018 if primary else 1.012), 0.09)
+			# Sideways only: a taller row is cut off at the edge of the scrolling list.
+			_tween_scale(btn, Vector2(1.018 if primary else 1.012, 1.0), 0.09)
 	)
 	btn.focus_exited.connect(func():
 		if not reduced_motion:
@@ -77,7 +78,7 @@ func attach_button(btn: Button, primary: bool = false) -> void:
 	btn.button_up.connect(func():
 		if not reduced_motion:
 			var s := 1.015 if btn.has_focus() else 1.0
-			_tween_scale(btn, Vector2(s, s), 0.09)
+			_tween_scale(btn, Vector2(s, 1.0), 0.09)
 	)
 	btn.pressed.connect(func():
 		play_confirm()

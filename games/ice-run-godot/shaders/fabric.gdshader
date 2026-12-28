@@ -38,23 +38,27 @@ void fragment() {
  float grazing=pow(1.0-ndv,2.3);
  vec3 albedo=tint.rgb*(.98+weave*.02);
  // Satin, not latex: a soft anisotropic silk drape sheen along the vertical grain,
- // and less glare on a skirt seen from underneath.
- float silk_band=pow(max(0.0,1.0-abs(dot(reflect(-v,n),up))),2.0);
- float rough=(is_sleeve ? .62 : is_skirt ? .58 : .46)+weave*.032-silk_band*.06;
- float spec=(is_skirt ? .24 : .35)+silk_band*.10;
- float rim=is_skirt ? .05 : .14;
- float rim_tint=.52;
+ // cool upward bounce light from the lit ice sheet below, and less glare under a skirt.
+ float silk_band=pow(max(0.0,1.0-abs(dot(reflect(-v,n),up))),2.2);
+ float ice_bounce=max(0.0,-dot(n,up))*(is_skirt ? .26 : .14);
+ float rough=(is_sleeve ? .62 : is_skirt ? .56 : .44)+weave*.032-silk_band*.07;
+ float spec=(is_skirt ? .26 : .37)+silk_band*.11;
+ float rim=is_skirt ? .08 : .16;
+ float rim_tint=.56;
  vec3 glow=vec3(0.0);
  if(fabric==0) {
-  albedo*=1.0+silk_band*.05+grazing*.04;
+  albedo*=1.0+silk_band*.065+grazing*.045;
+  albedo+=mix(albedo,vec3(.78,.88,.98),.35)*ice_bounce*.42;
  } else if(fabric==1) {
   // Deep shadow-core velvet with plush, hue-preserving grazing sheen.
-  float plush=pow(1.0-ndv,2.6);
-  albedo=mix(albedo*.78,min(albedo*1.32+vec3(.04),vec3(1.0)),plush*.65);
-  rough=.88; spec=.12; rim=.68; rim_tint=.9;
+  float plush=pow(1.0-ndv,2.5);
+  albedo=mix(albedo*.74,min(albedo*1.36+vec3(.045),vec3(1.0)),plush*.68);
+  albedo+=mix(albedo,vec3(.70,.80,.92),.25)*ice_bounce*.28;
+  rough=.89; spec=.12; rim=.72; rim_tint=.92;
  } else if(fabric==2) {
   // Competition stretch lycra: sleek highlight with crisp curvature falloff.
-  rough=.26+weave*.02; spec=.56; rim=.10; rim_tint=.45;
+  albedo+=vec3(.76,.86,.96)*ice_bounce*.24;
+  rough=.25+weave*.02; spec=.58; rim=.12; rim_tint=.48;
  } else if(fabric==3) {
   albedo*=.92; rough=.96; spec=.06; rim=.02;
  } else if(fabric==4) {

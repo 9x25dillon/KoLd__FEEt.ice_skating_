@@ -210,6 +210,8 @@ const WRIST_DRAG := .085 # how far a moving hand trails its forearm
 const WRIST_DROOP_FUNCTION := .12
 const WRIST_DROOP_EXPRESSION := .34
 const WRIST_RATE := 10.0
+const BREATH_LIFE := 1.15 # s a puff of breath hangs in still air
+const BREATH_REACH := .8 # m behind her lips at most, however fast she skates
 var arm_energy := 0.0
 var breath_clock := 0.0
 var edge_flow := 0.0
@@ -431,7 +433,7 @@ func _ready() -> void:
 	# Cold-air breath mist drifting gently from the skater's face when exerted in the chilled arena.
 	breath_vapor = CPUParticles3D.new()
 	breath_vapor.amount = 14
-	breath_vapor.lifetime = 1.15
+	breath_vapor.lifetime = BREATH_LIFE
 	breath_vapor.emitting = false
 	# The same puffs every run, so stills and replays match.
 	breath_vapor.use_fixed_seed = true
@@ -443,9 +445,10 @@ func _ready() -> void:
 	breath_vapor.initial_velocity_min = .18
 	breath_vapor.initial_velocity_max = .42
 	# Each puff is a soft round sprite facing the camera, not a 6-sided sphere: those drew as
-	# hard-edged pale polygons trailing behind her. A puff spreads as it drifts, fading in and out.
-	breath_vapor.scale_amount_min = .09
-	breath_vapor.scale_amount_max = .16
+	# hard-edged pale polygons trailing behind her. A puff spreads as it drifts, fading in and out,
+	# wide and faint enough that neighbours melt into one small plume instead of a string of discs.
+	breath_vapor.scale_amount_min = .16
+	breath_vapor.scale_amount_max = .30
 	var spread_curve := Curve.new()
 	spread_curve.add_point(Vector2(0,.35))
 	spread_curve.add_point(Vector2(1,1))
@@ -461,8 +464,9 @@ func _ready() -> void:
 	puff.width = 64
 	puff.height = 64
 	var falloff := Gradient.new()
-	falloff.offsets = PackedFloat32Array([0,.45,1])
-	falloff.colors = PackedColorArray([Color(1,1,1,1),Color(1,1,1,.45),Color(1,1,1,0)])
+	# A bell, flat in the middle and at the edge: any kink in it shows as the rim of a disc.
+	falloff.offsets = PackedFloat32Array([0,.2,.4,.6,.8,1])
+	falloff.colors = PackedColorArray([Color(1,1,1,1),Color(1,1,1,.835),Color(1,1,1,.487),Color(1,1,1,.198),Color(1,1,1,.056),Color(1,1,1,0)])
 	puff.gradient = falloff
 	var mist_mesh := QuadMesh.new()
 	mist_mesh.size = Vector2(1,1)
@@ -474,7 +478,11 @@ func _ready() -> void:
 	mist_mat.billboard_keep_scale = true
 	mist_mat.vertex_color_use_as_albedo = true
 	mist_mat.albedo_texture = puff
-	mist_mat.albedo_color = Color(.88,.94,1.0,.12)
+	mist_mat.albedo_color = Color(.88,.94,1.0,.07)
+	# A puff that drifts up to the camera would fill the picture with a pale orb: gone by .6 m.
+	mist_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mist_mat.distance_fade_min_distance = .6
+	mist_mat.distance_fade_max_distance = 2.0
 	mist_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mist_mesh.material = mist_mat
 	breath_vapor.mesh = mist_mesh
@@ -1201,6 +1209,10 @@ func exit_amount() -> float:
 func lifted_blade() -> int:
 	return 1-spin_foot if exit_amount()>.01 else stride.lifted()
 
+# And the one a stroke sets down, crossing her feet, while the sim has her on the other alone.
+func borne_blade() -> int:
+	return -1 if exit_amount()>.01 else stride.borne()
+
 func follow_spin(dt: float, upright: bool, air: bool) -> void:
 	if upright:
 		spin_rate = absf(float(state.yawRate))
@@ -1461,6 +1473,8 @@ func _process(dt: float) -> void:
 		heading += float(state.jump.rotation)
 	var yaw_rate := float(state.yawRate)
 	rotation.y = lerp_angle(rotation.y+yaw_rate*dt,heading+yaw_rate*frame_age,1.0-exp(-24*dt))
+	# No frame for that long: the ice is held (a pause, photo mode).
+	var ice_held := frame_age>=.05
 	frame_age = minf(frame_age+dt,.05)
 	# The blades in the body's own frame, measured from the centre of mass
 	# (s.pos): wherever the eased body has got to, they stay on their tracings.
@@ -1510,7 +1524,8 @@ func _process(dt: float) -> void:
 	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"])
 	# Going forward is going the way she faces: thrown sideways, as off the boards, she does not stroke.
 	var forward := her_velocity.z<.2 and absf(her_velocity.x)<.4-her_velocity.z*.8
-	stride.follow(dt,state,maxf(0.0,frame_age-dt),beat,kept,grounded and not busy and forward,contacts,her_velocity,to_body*drawn_velocity,drawn_turn)
+	# Held, the stroke is held too: its clock is the solver's, and a leg that went on pushing without it never stopped.
+	if not ice_held: stride.follow(dt,state,maxf(0.0,frame_age-dt),beat,kept,grounded and not busy and forward,contacts,her_velocity,to_body*drawn_velocity,drawn_turn)
 	var stroke_w := smoothstep(0.0,1.0,stride.weight)
 	hips_turn = stride.hips_turn*stroke_w
 	if stroke_w>0.0: body_axis = body_axis.lerp(stride.axis,stroke_w).normalized()
@@ -1836,8 +1851,9 @@ func _process(dt: float) -> void:
 			stroke_up = Vector3.UP*cos(stride.edge[i])+Vector3.UP.cross(stroke_toe)*sin(stride.edge[i])
 			var stroke_at: Vector3 = stride.stand+stride.at[i]
 			ankle = ankle.lerp(stroke_at+Vector3.UP.lerp(stroke_up,down).normalized()*ankle_height,leg_w)
-			# The knee over the toes of a foot with weight on it; turned out from the hip on the leg behind her.
-			var stroke_pole := Vector3(side*.90,.10,-.42).lerp(Vector3.FORWARD.lerp(stroke_toe,.7),down)
+			# The knee over the toes of a foot with weight on it, or a little out from there while the legs are crossed;
+			# turned out from the hip on the leg behind her.
+			var stroke_pole := Vector3(side*lerpf(.20,.90,stride.turnout[i]),.10,-lerpf(.95,.42,stride.turnout[i])).lerp(Vector3.FORWARD.lerp(stroke_toe,.7)+Vector3(side*.20*stride.crossed(),0,0),down)
 			pole = pole.lerp(stroke_pole,leg_w)
 			trace_shift[i] = Basis(Vector3.UP,rotation.y)*(Vector3(stroke_at.x,0,stroke_at.z)-contacts[i])*leg_w
 		var knee_at := plant_leg(suffix,h,ankle,pole)
@@ -1860,8 +1876,10 @@ func _process(dt: float) -> void:
 			loose_toe = free_toe.lerp(toe,flat).normalized()
 			loose_up = free_up.lerp(blade_up,flat).normalized()
 		if leg_w>0.0:
-			var turned_out := Vector3(side*.93,.04,-.36).normalized()
-			var hung := natural_point(turned_out,(ankle-knee_at).normalized(),Vector3.FORWARD,lerpf(FREE_POINT_SOFT,FREE_POINT_FULL,stride.reach_back),1.0,side)
+			var turned_out := Vector3(side*lerpf(.15,.93,stride.turnout[i]),.04,-lerpf(.98,.36,stride.turnout[i])).normalized()
+			# (Not turned out, it is pointed less, or its toe would be back past straight down.)
+			var pointed := lerpf(FREE_POINT_SOFT,FREE_POINT_FULL,stride.reach_back)*lerpf(.5,1.0,stride.turnout[i])
+			var hung := natural_point(turned_out,(ankle-knee_at).normalized(),Vector3.FORWARD,pointed,stride.turnout[i],side)
 			# From one to the other by the shortest turn, at an even pace.
 			var boot := Basis.looking_at(hung[0],hung[1]).get_rotation_quaternion().slerp(Basis.looking_at(stroke_toe,stroke_up).get_rotation_quaternion(),down)
 			stroke_toe = boot*Vector3.FORWARD
@@ -1889,10 +1907,18 @@ func _process(dt: float) -> void:
 		var tread := ankle-loose_up.normalized()*ankle_height
 		var bears := lerpf(clampf(share,0.0,1.0) if on_ice else 0.0,stride.share[i] if stride.at[i].y<=stride.ON_ICE else 0.0,leg_w)
 		treads[i] = Vector3(tread.x,tread.z,bears)
-		sprays[i].position = ankle-Vector3(0,.08,0)
 		var slip_spray := float(blade.latSlipAccel)>.24 and absf(float(blade.longSpeed))>.9
 		var carve_spray := not bool(state.fallen) and absf(float(state.get("lean",0.0)))>.26 and absf(float(blade.longSpeed))>2.4 and float(blade.normalLoad)>BODY_WEIGHT*.35
-		sprays[i].emitting = effects_active and on_ice and i!=stride.lifted() and (slip_spray or carve_spray)
+		# Pass 2 (#3435/#3437): blade-driven inside-edge shavings during active PUSH. Missing code defaults to 0xff (no edge).
+		var push_inside := ((int(blade.get("code",255))>>3)&3)==1
+		var push_w := bears*clampf(float(blade.normalLoad)/BODY_WEIGHT,0.0,1.0)*clampf(float(blade.latSlipAccel)/.24,0.0,1.0)
+		var push_spray := stride.live and not stride.going_home and i==stride.foot and stride.doing[i]==stride.PUSH and stride.t>.05 and not air and not bool(state.fallen) and bool(blade.inContact) and push_inside and bears>0.0 and float(blade.normalLoad)>0.0 and push_w>0.0
+		sprays[i].position = ankle-Vector3(0,.08,0)
+		sprays[i].direction = Vector3(0,.28,1)
+		sprays[i].spread = 30.0
+		sprays[i].initial_velocity_min = .60
+		sprays[i].initial_velocity_max = 2.15
+		sprays[i].emitting = effects_active and on_ice and i!=stride.lifted() and (slip_spray or carve_spray or push_spray)
 		# Harder the blade is loaded, harder it throws the frost plume; deep carves shave a crisp low fan.
 		if slip_spray:
 			sprays[i].spread = 34.0
@@ -1900,6 +1926,12 @@ func _process(dt: float) -> void:
 		elif carve_spray:
 			sprays[i].spread = 20.0
 			sprays[i].initial_velocity_max = .9+.9*clampf(absf(float(blade.longSpeed))/8.0,0,1.2)
+		elif push_spray:
+			sprays[i].position = Vector3(tread.x,.016,tread.z)
+			sprays[i].direction = Vector3(side*.55,.14,.82).normalized()
+			sprays[i].spread = 18.0
+			sprays[i].initial_velocity_min = .60*push_w
+			sprays[i].initial_velocity_max = 2.15*push_w
 		var shoulder := neck+shoulder_tilt*Vector3(side*shoulder_rest.x,-shoulder_rest.y,0).rotated(Vector3.UP,upper_turn)
 		var spread := .45 if not air else clampf(float(state.jump.inertia)/6,.12,.45)
 		if spinning:
@@ -2094,13 +2126,16 @@ func _process(dt: float) -> void:
 	for i in 2:
 		(contact_shadow.material_override as ShaderMaterial).set_shader_parameter(["left_blade","right_blade"][i],treads[i]-Vector3(shade.x,shade.y,0))
 	if sparkle_spray != null:
+		var lifted_i := stride.lifted()
 		var best_i := 0 if float(state.blade[0].normalLoad) >= float(state.blade[1].normalLoad) else 1
+		if best_i == lifted_i:
+			best_i = 1 - best_i
 		var b_main: Dictionary = state.blade[best_i]
 		var spd := absf(float(b_main.longSpeed))
 		var hard_slip := float(b_main.latSlipAccel) > .45 and spd > 1.4
 		var hard_carve := not bool(state.fallen) and absf(float(state.get("lean",0.0))) > .38 and spd > 4.2 and float(b_main.normalLoad) > BODY_WEIGHT * .55
 		sparkle_spray.position = sprays[best_i].position + Vector3(0,.02,0)
-		sparkle_spray.emitting = effects_active and not air and bool(b_main.inContact) and (hard_slip or hard_carve)
+		sparkle_spray.emitting = effects_active and not air and best_i != lifted_i and treads[best_i].z > 0.0 and bool(b_main.inContact) and (hard_slip or hard_carve)
 		sparkle_spray.initial_velocity_max = clampf(1.5 + spd * .38 + float(b_main.latSlipAccel) * .65, 1.6, 4.4)
 		sparkle_spray.spread = 34.0 if hard_slip else 16.0
 	if breath_vapor != null:
@@ -2109,6 +2144,11 @@ func _process(dt: float) -> void:
 		# or a still at a given tick breathes the same way every run. One breath about every 4.3 s.
 		var exhale := sin(float(state.get("tick",0)) / 120.0 * 1.45) > .35
 		breath_vapor.position = neck + Vector3(0,.14,-.14)
+		# The puffs stay where she breathed them. The faster she skates, the sooner they are gone, or
+		# they would trail metres behind her and hang in front of the chase camera. They follow each
+		# other closer then, so each is fainter.
+		breath_vapor.lifetime = clampf(BREATH_REACH/maxf(velocity.length(),.01),.08,BREATH_LIFE)
+		breath_vapor.color.a = sqrt(breath_vapor.lifetime/BREATH_LIFE)
 		breath_vapor.emitting = effects_active and not ghost_mode and not air and not bool(state.fallen) and (wind_now < .92 or exhale)
 	if hero_rim != null:
 		hero_rim.visible = not ghost_mode

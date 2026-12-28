@@ -78,6 +78,14 @@ lines.on('line',line=>{
    case 'poster':{const out=engine.exportPoster(req.options??{});const path=join(saveDir,'the-line-poster.svg');keep(path,out.svg);data={path,theme:out.theme,coverage:out.coverage,sampleCount:out.sampleCount,markerCount:out.markerCount};break;}
    case 'replay':{const path=join(saveDir,'ice-run-replay.json');if(!existsSync(path))throw Error('Save a replay first');data=engine.replay(readFileSync(path,'utf8'));break;}
    case 'metrics':{const path=join(saveDir,'session-metrics.json');writeFileSync(path,JSON.stringify(engine.meter.summary(),null,2));data={path};break;}
+   // scripts/playtest.gd: the player's answers with this run's measurements and replay, one new file each time.
+   case 'playtestReport':{
+    const dir=join(saveDir,'playtest-reports');mkdirSync(dir,{recursive:true});
+    let replay=null;try{replay=JSON.parse(engine.exportReplay());}catch{}
+    const savedAtUtc=new Date().toISOString(),path=join(dir,`edgework-feedback-${savedAtUtc.slice(0,19).replace(/[:T]/g,'-')}.json`);
+    keep(path,JSON.stringify({format:'edgework-playtest/1',savedAtUtc,...req.report,lastMode:engine.mode??null,session:engine.meter?.summary()??null,replay}));
+    data={path};break;
+   }
    case 'quit':save();savePack();process.exit(0);break;
    default:throw Error('Unknown command');
   }

@@ -26,6 +26,12 @@ function derivedHop(id: string, value: number, tolerance = 0.05): object {
   };
 }
 
+function sourcedHop(id: string, citation: string): object {
+  const c = derivedHop(id, 0) as any;
+  c.source = { type: "literature", citation, primary_checked: true, notes: "primary source" };
+  return c;
+}
+
 function stub(id: string, requires: string[] = []): object {
   return {
     id, kind: "glide", role: "validation",
@@ -67,6 +73,20 @@ test("the same corpus gives the same report, byte for byte", () => {
   const dir = corpus([derivedHop("hop-ballistic", 0), stub("a-stub")]);
   try {
     assert.equal(JSON.stringify(validateCorpus(dir)), JSON.stringify(validateCorpus(dir)));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("coverage records distinct external citations instead of counting repeated cases as independent", () => {
+  const dir = corpus([
+    sourcedHop("same-source-a", "Paper A"),
+    sourcedHop("same-source-b", "Paper A"),
+    sourcedHop("same-source-c", "Paper A"),
+  ]);
+  try {
+    const r = validateCorpus(dir);
+    assert.equal(r.coverage.jump, 3);
+    assert.equal(r.source_counts.jump, 1);
+    assert.equal(r.gate.independent_sources_met, false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

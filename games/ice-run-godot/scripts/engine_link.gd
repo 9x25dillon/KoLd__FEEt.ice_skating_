@@ -16,11 +16,13 @@ var faulted := false
 var base_dir_override := ""
 
 func _ready() -> void:
+	var is_editor := OS.has_feature("editor")
+	# ICE_RUN_NODE first, then the Node a playtest package carries (tools/playtest.mjs), then PATH.
 	var node_path := OS.get_environment("ICE_RUN_NODE")
 	if node_path.is_empty():
-		node_path = "node"
+		var carried := OS.get_executable_path().get_base_dir().path_join("node/node.exe" if OS.get_name() == "Windows" else "node/bin/node")
+		node_path = carried if not is_editor and FileAccess.file_exists(carried) else "node"
 	node_cmd = node_path
-	var is_editor := OS.has_feature("editor")
 	var base_dir := ProjectSettings.globalize_path("res://") if is_editor else OS.get_executable_path().get_base_dir()
 	if not base_dir_override.is_empty():
 		base_dir = base_dir_override

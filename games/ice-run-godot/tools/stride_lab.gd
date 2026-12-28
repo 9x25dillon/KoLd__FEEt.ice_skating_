@@ -8,7 +8,9 @@ extends SceneTree
 # --from= --to=   clip seconds to measure or film
 # --slow=4        four drawn frames for each one of the game's: slow motion, posed and not interpolated
 # --hz=144        a display at another rate; --uneven delivers frames as raggedly as the bridge does
+# --hold=<s>      go on drawing that long after the last frame, as a pause and photo mode do
 # --bare          without the fx pack's layers (the game's --no-fx)
+# --marks         on the arena's ice without a display too: which blades leave a line on it
 # With a display: --view=side|front|rear|quarter|game with Godot's own --write-movie <out> --fixed-fps 60, or
 # --view=all for side, front and rear next to each other in one go (no reflections in the ice: they follow one eye).
 const TICKS := 120.0
@@ -59,10 +61,10 @@ func _initialize() -> void:
 			var layer = load(path).new()
 			skater.add_child(layer)
 			layers.append(layer)
-	if args.has("view"):
+	if args.has("view") or args.has("marks"):
 		arena = Arena.new()
 		root.add_child(arena)
-		if str(args.view)!="all":
+		if args.has("view") and str(args.view)!="all":
 			camera = Camera3D.new()
 			camera.far = 260
 			root.add_child(camera)
@@ -104,7 +106,7 @@ func begin() -> void:
 
 func _process(_delta: float) -> bool:
 	if skeleton == null: begin()
-	var last := minf(float(args.get("to",1e9)),(clip.frames.size()-1)/TICKS)
+	var last := minf(float(args.get("to",1e9)),(clip.frames.size()-1)/TICKS+float(args.get("hold",0)))
 	if clock>last:
 		report()
 		return true
@@ -239,6 +241,8 @@ func measure(dt: float) -> void:
 		row["pierce"] = snappedf(skater.skirt_pierce_peak,.0001)
 		skater.skirt_pierce_peak = 0.0
 	if "stride" in skater and skater.stride != null and skater.stride.has_method("tell"): row["stride"] = skater.stride.tell()
+	# Which blades are leaving a line on the ice.
+	if arena: row["marks"] = [arena.previous[0]!=null,arena.previous[1]!=null]
 	rows.append(row)
 
 func film(dt: float) -> void:
@@ -273,6 +277,7 @@ func seat(eye: Camera3D, view: String, at: Vector3, right: Vector3) -> void:
 
 func trace() -> void:
 	if skater.has_method("lifted_blade"): arena.trace_lifted = skater.lifted_blade()
+	if skater.has_method("borne_blade"): arena.trace_borne = skater.borne_blade()
 	if "trace_shift" in arena and "trace_shift" in skater: arena.trace_shift = skater.trace_shift
 	var pieces := []
 	while last_trace+4<=delivered:
