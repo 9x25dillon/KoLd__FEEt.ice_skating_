@@ -43,6 +43,14 @@ export const SHOW_TRICKS: Record<TrickSet, readonly ShowTrick[]> = {
     { clip: "move.hydroblade", name: "Hydroblade" },
     { clip: "move.besti-squat", name: "Besti squat" },
     { clip: "move.russian-lunge", name: "Russian lunge" },
+    { clip: "move.slide.split", name: "Split slide", off: true },
+    { clip: "move.slide.hip", name: "Hip slide", off: true },
+    { clip: "move.slide.spiral", name: "Spiral slide", off: true },
+    { clip: "move.knee-spin", name: "Knee spin", off: true },
+    { clip: "move.eagle.arch", name: "Arched spread eagle" },
+    { clip: "move.bauer.low", name: "Low Bauer drag" },
+    { clip: "move.spiral.arabesque-cross", name: "Heart spiral" },
+    { clip: "move.slide.figure-four", name: "Figure-four drag" },
   ],
   slow: [
     { clip: "step.cossack-drop", name: "Cossack drop" },
@@ -51,6 +59,11 @@ export const SHOW_TRICKS: Record<TrickSet, readonly ShowTrick[]> = {
     { clip: "step.grapevine", name: "Grapevine" },
     { clip: "move.toe-pivot", name: "Toe pivot" },
     { clip: "step.glide-wave", name: "Glide wave" },
+    { clip: "step.moonwalk", name: "Ice moonwalk" },
+    { clip: "step.drop-and-pop", name: "Drop-and-pop" },
+    { clip: "step.disco-point", name: "Disco point" },
+    { clip: "step.kick-ball-change", name: "Kick-ball-change" },
+    { clip: "step.heel-spin-tap", name: "Heel-tap sequence" },
   ],
   air: [
     { clip: "jump.split", name: "Split jump" },
@@ -60,6 +73,11 @@ export const SHOW_TRICKS: Record<TrickSet, readonly ShowTrick[]> = {
     { clip: "jump.butterfly-twist", name: "Butterfly twist" },
     { clip: "jump.tour-jete", name: "Tour jeté" },
     { clip: "jump.mazurka", name: "Mazurka" },
+    { clip: "jump.grand-jete", name: "Grand jeté" },
+    { clip: "jump.star-jump", name: "Star jump" },
+    { clip: "jump.arabian", name: "Arabian" },
+    { clip: "jump.delayed-stag", name: "Delayed stag leap" },
+    { clip: "jump.heel-click", name: "Heel click hop" },
   ],
 };
 
