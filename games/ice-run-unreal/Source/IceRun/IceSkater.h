@@ -82,9 +82,13 @@ public:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UIceBreath> Breath;
 
-	/** Cool ice-blue dual-lobe contact shadow under the boots (skater.gd contact_shadow). */
+	/** Cool ice-blue contact shadow under the left blade (skater.gd contact_shadow). */
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> ContactShadow;
+
+	/** Cool ice-blue contact shadow under the right blade (skater.gd contact_shadow). */
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> ContactShadowRight;
 
 	/** Warm champagne rim/kick light separating hair, shoulders & pleats from dark stands (skater.gd hero_rim). */
 	UPROPERTY(VisibleAnywhere)
@@ -178,6 +182,8 @@ private:
 	bool bContactShadowDressed = false;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ContactShadowMat;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> ContactShadowRightMat;
 	/** The model's own colour and surface of each skate material, read before the first repaint (slot -> colour, roughness, metallic). */
 	TMap<int32, TTuple<FLinearColor, float, float>> NativeSkates;
 

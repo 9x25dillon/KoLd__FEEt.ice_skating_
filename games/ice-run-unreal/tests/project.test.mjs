@@ -573,83 +573,94 @@ test('Unreal matches Godot landing/fall snow burst (trigger_ice_burst) and hero 
   assert.match(skaterCpp, /HeroRim->SetCastShadows\(false\);/, 'HeroRim casts no shadow');
 });
 
-test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, crystal trim, and hidden laces under tights', () => {
-  const gd = readFileSync(join(godot, 'scripts/skater.gd'), 'utf8');
-  const contactShader = readFileSync(join(godot, 'shaders/contact.gdshader'), 'utf8');
-  const sparkleH = read('Source/IceRun/IceSparkle.h');
-  const skaterCpp = read('Source/IceRun/IceSkater.cpp');
-  const contentPy = read('tools/build_content.py');
-
-  const sparkleNum = name => Number(sparkleH.match(new RegExp(`static constexpr (?:int32|float) ${name} = ([\\d.]+)f?;`))[1]);
-  assert.equal(sparkleNum('Amount'), Number(gd.match(/sparkle_spray\.amount = (\d+)/)[1]), 'sparkle amount');
-  assert.equal(sparkleNum('Lifetime'), Number(gd.match(/sparkle_spray\.lifetime = ([\d.]+)/)[1]), 'sparkle lifetime');
-  assert.equal(sparkleNum('Gravity'), Math.abs(Number(gd.match(/sparkle_spray\.gravity = Vector3\(0,(-?[\d.]+),0\)/)[1])), 'sparkle gravity');
-  assert.equal(sparkleNum('SlowestThrow'), Number(gd.match(/sparkle_spray\.initial_velocity_min = ([\d.]+)/)[1]), 'sparkle min velocity');
-  assert.equal(sparkleNum('SmallestRadius'), Number(gd.match(/sparkle_spray\.scale_amount_min = ([\d.]+)/)[1]), 'sparkle min scale');
-  assert.equal(sparkleNum('LargestRadius'), Number(gd.match(/sparkle_spray\.scale_amount_max = ([\d.]+)/)[1]), 'sparkle max scale');
-  assert.equal(sparkleNum('SlipSpreadDegrees'), 34, 'hard slip spread');
-  assert.equal(sparkleNum('CarveSpreadDegrees'), 16, 'hard carve spread');
+const assertSparkleContactParity = ({gd, contactShader, sparkleH, skaterCpp, contentPy}) => {
+  const sparkleNum = name => Number(sparkleH.match(new RegExp('static constexpr (?:int32|float) ' + name + ' = ([\\d.]+)f?;'))[1]);
+  const fields = [
+    ['Amount', /sparkle_spray\.amount = (\d+)/], ['Lifetime', /sparkle_spray\.lifetime = ([\d.]+)/],
+    ['Gravity', /sparkle_spray\.gravity = Vector3\(0,(-?[\d.]+),0\)/],
+    ['SlowestThrow', /sparkle_spray\.initial_velocity_min = ([\d.]+)/],
+    ['SmallestRadius', /sparkle_spray\.scale_amount_min = ([\d.]+)/],
+    ['LargestRadius', /sparkle_spray\.scale_amount_max = ([\d.]+)/],
+  ];
+  for (const [name, pattern] of fields) {
+    const value = Number(gd.match(pattern)[1]);
+    assert.equal(sparkleNum(name), name === 'Gravity' ? Math.abs(value) : value, 'sparkle ' + name);
+  }
+  for (const [name, expected, label] of [['SlipSpreadDegrees', 34, 'hard slip spread'], ['CarveSpreadDegrees', 16, 'hard carve spread']]) {
+    assert.equal(sparkleNum(name), expected, label);
+  }
   assert.match(skaterCpp, /Sparkle->Feed\(/, 'AIceSkater feeds sparkle glints');
-
-  // GODOT IS AHEAD here: contact.gdshader shades under each loaded blade. Unreal still draws the dual-lobe
-  // ice-blue shadow it was ported with, so that is pinned, not matched.
   assert.match(contactShader, /uniform vec3 left_blade/);
   assert.match(contentPy, /def contact_shadow_material\(\):/, 'M_ContactShadow generated');
-  assert.match(contentPy, /unreal\.LinearColor\(\.05, \.14, \.23, 1\.0\)/, 'M_ContactShadow cool ice-blue');
-  assert.match(skaterCpp, /ContactShadow->SetRelativeLocation\(FVector\(0\.0, 0\.0, 2\.2 - Position\.Z\)\);/, 'contact shadow stays on ice');
-  assert.match(skaterCpp, /ContactShadow->SetRelativeScale3D\(FVector\(\.8 \* \(1\.0 \+ HeightM \* \.3\)\)\);/, 'contact shadow spreads with jump height');
+  assert.match(contentPy, /unreal\.LinearColor\(.05, \.14, \.23, 1\.0\)/, 'M_ContactShadow cool ice-blue');
+  assert.match(skaterCpp, /ContactShadowRight = CreateDefaultSubobject<UStaticMeshComponent>\(TEXT\("ContactShadowRight"\)\)/, 'one shadow component per blade');
+  assert.match(skaterCpp, /ShadowTreads\[I\] = Ankle - LooseUp \* AnkleHeight/, 'shadow follows the posed tread');
+  assert.match(skaterCpp, /const double ShadowLoad = bOnIce \? FMath::Clamp\(Share, 0\.0, 1\.0\) : 0\.0/, 'shadow uses the blade load');
+  assert.match(skaterCpp, /Relative\.Z = 2\.2 - Position\.Z/, 'shadow stays on the ice');
+  assert.match(skaterCpp, /Shadows\[I\]->SetRelativeScale3D\(FVector\(.08 \* HeightScale, \.27 \* HeightScale, 1\.0\)\)/, 'blade shadow has a tight footprint');
+  assert.match(skaterCpp, /Materials\[I\]->SetScalarParameterValue\(TEXT\("Opacity"\), float\(ShadowLoads\[I\] \* HeightFade\)\)/, 'shadow opacity follows load and jump height');
+};
 
-  // Polished steel blades (skater.gd _apply_blade_steel), champagne crystal trim (0.55/0.22), and hidden native laces under tights over boot.
+const assertSkateFinishParity = ({gd, skaterCpp}) => {
   const steel = gd.slice(gd.indexOf('func _apply_blade_steel'));
-  const steelHex = steel.match(/steel\.albedo_color = Color\("(\w+)"\)/)[1];
-  const steelMetal = steel.match(/steel\.metallic = ([\d.]+)/)[1];
-  const steelRough = steel.match(/steel\.roughness = ([\d.]+)/)[1];
-  assert.ok(skaterCpp.includes(`NativeHex = TEXT("${steelHex}"); NativeRough = ${steelRough}f; NativeMetal = ${steelMetal}f;`), 'blade steel colour, roughness and metal');
+  const [steelHex, steelMetal, steelRough] = [
+    steel.match(/steel\.albedo_color = Color\("(\w+)"\)/)[1],
+    steel.match(/steel\.metallic = ([\d.]+)/)[1], steel.match(/steel\.roughness = ([\d.]+)/)[1],
+  ];
+  assert.ok(skaterCpp.includes('NativeHex = TEXT("' + steelHex + '"); NativeRough = ' + steelRough + 'f; NativeMetal = ' + steelMetal + 'f;'), 'blade steel colour, roughness and metal');
   for (const [part, fn] of [['boot', '_apply_boot_leather'], ['laces', '_apply_boot_laces']]) {
-    const body = gd.slice(gd.indexOf(`func ${fn}`));
+    const body = gd.slice(gd.indexOf('func ' + fn));
     const hex = body.match(/\.albedo_color = Color\("(\w+)"\)/)[1];
     const rough = body.match(/\.roughness = ([\d.]+)/)[1];
-    assert.ok(skaterCpp.includes(`*Part == TEXT("${part}")) { NativeHex = TEXT("${hex}"); NativeRough = ${rough}f; }`), `native ${part} finish`);
+    assert.ok(skaterCpp.includes('*Part == TEXT("' + part + '")) { NativeHex = TEXT("' + hex + '"); NativeRough = ' + rough + 'f; }'), 'native ' + part + ' finish');
   }
-  // The boot's pebbled grain and the heel's laminations: tools/skate_leather.py makes skater.gd's
-  // procedural normals from the same hash and formulas, and sets the same scales and tiling.
-  const leatherPy = read('tools/skate_leather.py');
+  assert.match(skaterCpp, /MetallicFactor"\), \.55f\)/, 'crystal trim metallic');
+  assert.match(skaterCpp, /RoughnessFactor"\), \.22f\)/, 'crystal trim roughness');
+  assert.match(skaterCpp, /MaterialName == TEXT\("boot laces"\) && bHasTightsCover && !bBootColoured && !bLacesColoured/, 'native laces hidden under tights over boot');
+};
+
+const assertLeatherSourceParity = ({gd, skaterCpp, leatherPy}) => {
   const hashBody = gd.slice(gd.indexOf('static func _hash2i'), gd.indexOf('static func _get_boot_grain_normal'));
-  for (const constant of hashBody.match(/\d{6,}/g)) assert.ok(leatherPy.includes(constant), `leather hash constant ${constant}`);
+  for (const constant of hashBody.match(/\d{6,}/g)) assert.ok(leatherPy.includes(constant), 'leather hash constant ' + constant);
   const grainBody = gd.slice(gd.indexOf('static func _get_boot_grain_normal'), gd.indexOf('static func _get_heel_textures'));
   const heelBody = gd.slice(gd.indexOf('static func _get_heel_textures'), gd.indexOf('func _apply_boot_leather'));
   const asPy = expr => expr.trim().replaceAll('_hash2i', 'hash2i').replace(/^cos\(/, 'math.cos(');
   for (const expr of [grainBody.match(/var fine := (.+)/)[1], grainBody.match(/var grain := (.+)/)[1], heelBody.match(/var slope := (.+)/)[1]]) {
-    assert.ok(leatherPy.includes(asPy(expr)), `skate_leather.py computes ${asPy(expr)}`);
+    assert.ok(leatherPy.includes(asPy(expr)), 'skate_leather.py computes ' + asPy(expr));
   }
   const grainBytes = grainBody.match(/round\((128\.0 - dx \* [\d.]+)\).*\n.*round\((128\.0 - dy \* [\d.]+)\).*\n.*= (\d+)/);
-  assert.ok(leatherPy.includes(`byte(${grainBytes[1]}), byte(${grainBytes[2]}), ${grainBytes[3]}`), 'boot grain bytes');
+  assert.ok(leatherPy.includes('byte(' + grainBytes[1] + '), byte(' + grainBytes[2] + '), ' + grainBytes[3]), 'boot grain bytes');
   const heelBytes = heelBody.match(/n_bytes\[idx\] = (\d+)\n.*round\((128\.0 - slope \* [\d.]+)\).*\n.*= (\d+)/);
-  assert.ok(leatherPy.includes(`(${heelBytes[1]}, byte(${heelBytes[2]}), ${heelBytes[3]})`), 'heel lamination bytes');
+  assert.ok(leatherPy.includes('(' + heelBytes[1] + ', byte(' + heelBytes[2] + '), ' + heelBytes[3] + ')'), 'heel lamination bytes');
   const leather = gd.slice(gd.indexOf('func _apply_boot_leather'), gd.indexOf('func _apply_boot_heel'));
   const heel = gd.slice(gd.indexOf('func _apply_boot_heel'), gd.indexOf('func _apply_boot_laces'));
-  const bootScale = leather.match(/normal_scale = ([\d.]+)/)[1], bootTiles = leather.match(/uv1_scale = Vector3\(([\d.]+),/)[1];
+  const bootScale = leather.match(/normal_scale = ([\d.]+)/)[1];
+  const bootTiles = leather.match(/uv1_scale = Vector3\(([\d.]+),/)[1];
   const heelScale = heel.match(/normal_scale = ([\d.]+)/)[1];
   const dyedScale = gd.match(/shod\.normal_scale = ([\d.]+)/)[1];
-  assert.ok(leatherPy.includes(`("ivory_leather_boots", "T_BootGrain_N", ${bootScale}, ${bootTiles})`), 'boot grain scale and tiling');
-  assert.ok(leatherPy.includes(`("stacked_leather_heel", "T_HeelStack_N", ${heelScale}, 1.0)`), 'heel lamination scale');
-  assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${bootScale}f : ${dyedScale}f)`), 'native and dyed boot grain in ApplySkates');
-  assert.ok(skaterCpp.includes(`TEXT("NormalScale"), bNative ? ${heelScale}f : 0.f)`), 'native heel laminations, a dyed heel flat');
+  assert.ok(leatherPy.includes('("ivory_leather_boots", "T_BootGrain_N", ' + bootScale + ', ' + bootTiles + ')'), 'boot grain scale and tiling');
+  assert.ok(leatherPy.includes('("stacked_leather_heel", "T_HeelStack_N", ' + heelScale + ', 1.0)'), 'heel lamination scale');
+  assert.ok(skaterCpp.includes('TEXT("NormalScale"), bNative ? ' + bootScale + 'f : ' + dyedScale + 'f)'), 'native and dyed boot grain in ApplySkates');
+  assert.ok(skaterCpp.includes('TEXT("NormalScale"), bNative ? ' + heelScale + 'f : 0.f)'), 'native heel laminations, a dyed heel flat');
   assert.ok(skaterCpp.includes('TEXT("Banded"), bNative ? 1.f : 0.f'), 'native heel banded colour, dyed heel undarkened');
   assert.ok(skaterCpp.includes('(Worn == GeneratedMaterial(TEXT("M_Heel")) && bHeelSlot)'), 'M_Heel allowlisted only on heel slots (F4)');
   assert.match(skaterCpp, /const bool bHeelSlot = SlotName == TEXT\("stacked leather heel"\)/, 'bHeelSlot checks heel slot name');
+};
+
+const assertHeelMaterialParity = ({contentPy}) => {
   assert.match(contentPy, /def heel_material\(\):/, 'M_Heel generated');
   assert.match(contentPy, /new_material\("M_Heel"\)/, 'M_Heel asset name');
   const heelFn = contentPy.slice(contentPy.indexOf('def heel_material'), contentPy.indexOf('def hidden_cover_material'));
   for (const flag of ['used_with_skeletal_mesh', 'used_with_morph_targets', 'two_sided']) {
-    assert.ok(heelFn.includes(`m.set_editor_property("${flag}", True)`), `M_Heel ${flag}: worn on the morphing body in place of a double-sided glTF instance`);
+    assert.ok(heelFn.includes('m.set_editor_property("' + flag + '", True)'), 'M_Heel ' + flag + ': worn on the morphing body in place of a double-sided glTF instance');
   }
   assert.match(contentPy, /\n    heel_material\(\)\n/, 'main() builds M_Heel');
   for (const token of ['374761393', '668265263', '1274126177', '1.15', '.82 + .26 * layer', '112., 81., 59.', 'slope * 48. / 127.5', '246. / 127.5 - 1.']) {
-    assert.ok(contentPy.includes(token), `HEEL_SURFACE matches skater.gd token ${token}`);
+    assert.ok(contentPy.includes(token), 'HEEL_SURFACE matches skater.gd token ' + token);
   }
-  // F3 numeric parity: confirm 64-bit signed (GDScript) == 32-bit uint (HLSL HEEL_SURFACE) across all
-  // 64x64 boot grain and 16x64 heel texels, and that no heel RGB or normal byte hits 0 or 255.
+};
+
+const assertHeelHashParity = ({gd, leatherPy, prepare}) => {
   const gdHash = (x, y) => {
     let n = BigInt.asIntN(64, BigInt(x) * 374761393n + BigInt(y) * 668265263n) & 0x7fffffffn;
     n = BigInt.asIntN(64, (n ^ (n >> 13n)) * 1274126177n);
@@ -666,24 +677,38 @@ test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, cr
     const layer = 0.5 + 0.5 * Math.sin(y * 1.15);
     const dark = 0.82 + 0.26 * layer;
     const nyByte = Math.round(128 - Math.cos(y * 1.15) * 48);
-    assert.ok(nyByte > 0 && nyByte < 255, `heel normal byte in bounds at y=${y}: ${nyByte}`);
+    assert.ok(nyByte > 0 && nyByte < 255, 'heel normal byte in bounds at y=' + y + ': ' + nyByte);
     for (let x = 0; x < 64; x++) {
-      assert.equal(hlslHash(x, y), gdHash(x, y), `hash mismatch at (${x},${y})`);
+      assert.equal(hlslHash(x, y), gdHash(x, y), 'hash mismatch at (' + x + ',' + y + ')');
       if (x < 16) {
         const jitter = (gdHash(x, y) - 0.5) * 0.06;
         for (const base of [112, 81, 59]) {
           const v = base * (dark + jitter);
-          assert.ok(v > 0 && v < 255, `heel rgb in bounds at (${x},${y}): ${v}`);
+          assert.ok(v > 0 && v < 255, 'heel rgb in bounds at (' + x + ',' + y + '): ' + v);
         }
       }
     }
   }
   assert.match(leatherPy, /"bHasNormalTexture", True/, 'the glTF normal switch on');
   assert.match(leatherPy, /"flip_green_channel", True/, "Godot's green-up normals flipped for Unreal");
-  assert.match(read('tools/prepare.mjs'), /tools\/skate_leather\.py/, 'prepare.mjs runs skate_leather.py');
-  assert.match(skaterCpp, /MetallicFactor"\), \.55f\)/, 'crystal trim metallic');
-  assert.match(skaterCpp, /RoughnessFactor"\), \.22f\)/, 'crystal trim roughness');
-  assert.match(skaterCpp, /MaterialName == TEXT\("boot laces"\) && bHasTightsCover && !bBootColoured && !bLacesColoured/, 'native laces hidden under tights over boot');
+  assert.match(prepare, /tools\/skate_leather\.py/, 'prepare.mjs runs skate_leather.py');
+};
+
+test('Unreal matches Godot sparkle_spray glints, contact_shadow, blade steel, crystal trim, and hidden laces under tights', () => {
+  const sources = {
+    gd: readFileSync(join(godot, 'scripts/skater.gd'), 'utf8'),
+    contactShader: readFileSync(join(godot, 'shaders/contact.gdshader'), 'utf8'),
+    sparkleH: read('Source/IceRun/IceSparkle.h'),
+    skaterCpp: read('Source/IceRun/IceSkater.cpp'),
+    contentPy: read('tools/build_content.py'),
+    leatherPy: read('tools/skate_leather.py'),
+    prepare: read('tools/prepare.mjs'),
+  };
+  assertSparkleContactParity(sources);
+  assertSkateFinishParity(sources);
+  assertLeatherSourceParity(sources);
+  assertHeelMaterialParity(sources);
+  assertHeelHashParity(sources);
 });
 
 test('Unreal ports fabric.gdshader (5 Atelier fabrics + AB crystals + skirt flutter), sheer.gdshader, and live cloth Motion', () => {

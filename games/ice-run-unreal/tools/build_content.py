@@ -753,7 +753,7 @@ return clamp(core + penumbra, 0., .68) * Opacity;
 
 
 def contact_shadow_material():
-    """contact.gdshader: dual-lobe cool ice-blue contact shadow under the skater's boots."""
+    """Per-blade cool ice-blue contact shadow material for the skater's boots."""
     m = new_material("M_ContactShadow")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
