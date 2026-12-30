@@ -58,6 +58,8 @@ var skates_look: Dictionary = {}
 # game/atelier.ts FABRICS, in its order; fabric.gdshader's `fabric` indexes it.
 const FABRICS := ["satin","velvet","lycra","mesh","sequin"]
 var sprays: Array[CPUParticles3D] = []
+## Where each blade met the ice last frame, or null before the first: a push's grains start along the way between.
+var spray_was: Array = [null,null]
 var sparkle_spray: CPUParticles3D
 var breath_vapor: CPUParticles3D
 var hero_rim: OmniLight3D
@@ -1934,6 +1936,7 @@ func _process(dt: float) -> void:
 			sprays[i].spread = 18.0
 			sprays[i].initial_velocity_min = .60*push_w
 			sprays[i].initial_velocity_max = 2.15*push_w
+		spread_births(i,Vector3(tread.x,.016,tread.z),push_spray and not slip_spray and not carve_spray)
 		var shoulder := neck+shoulder_tilt*Vector3(side*shoulder_rest.x,-shoulder_rest.y,0).rotated(Vector3.UP,upper_turn)
 		var spread := .45 if not air else clampf(float(state.jump.inertia)/6,.12,.45)
 		if spinning:
@@ -2317,3 +2320,20 @@ func apply_motion(dt: float) -> Array:
 			var arm: Array = limb.call("Arm"+s,"Forearm"+s,"Hand"+s,shoulder,seg_dir("upperArm"+s,Vector3.DOWN),upper_arm,seg_dir("forearm"+s,Vector3.DOWN),forearm)
 			aim_bone("Hand"+s,arm[1],arm[1]+(arm[1]-arm[0]).normalized()*.1)
 	return []
+
+## All the grains born in a frame start at one point, so a moving blade leaves a bead a frame. A push's start
+## anywhere along what the blade crossed since the last one, and its shavings lie as a line of fine ice.
+func spread_births(i: int, blade_at: Vector3, pushing: bool) -> void:
+	var spray := sprays[i]
+	var here := to_global(blade_at)
+	var was = spray_was[i]
+	spray_was[i] = here
+	if not pushing:
+		spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINT
+		return
+	# Over half a metre in a frame is a reset or a stall, not skating.
+	var back := to_local(was)-blade_at if was!=null and here.distance_to(was)<.5 else Vector3.ZERO
+	var births := PackedVector3Array()
+	for n in 24: births.append(back*(n/24.0))
+	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	spray.emission_points = births
