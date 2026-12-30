@@ -89,10 +89,11 @@ const steps: Clip[] = [
     { t: 1.05, pose: p(0.86, { ...R_KNEE(18), thighL: dir(-84, -68), shinL: dir(-86, -80), footL: dir(-82, -20), ...armsOpen }, { twist: 0 }), ease: "inOut" },
   ], ["cross", "rhythm", "groove"], "A weaving side-step crossing in front, stepping out, and crossing behind on the beat.", { loop: true, duration: 1.4 }),
   step("step.moonwalk", "Ice moonwalk", [
-    { t: 0, pose: p(0.86, { trunk: dir(0, 86), ...pickL, ...R_KNEE(12), upperArmL: dir(-100, -45), forearmL: dir(-85, -35), upperArmR: dir(100, -45), forearmR: dir(85, -35) }) },
-    { t: 0.4, pose: p(0.85, { trunk: dir(0, 86), ...L_KNEE(12), ...pickR, upperArmL: dir(-90, -35), forearmL: dir(-70, -25), upperArmR: dir(90, -35), forearmR: dir(70, -25) }), ease: "inOut" },
-    { t: 0.8, pose: p(0.86, { trunk: dir(0, 86), ...pickL, ...R_KNEE(12), upperArmL: dir(-100, -45), forearmL: dir(-85, -35), upperArmR: dir(100, -45), forearmR: dir(85, -35) }), ease: "inOut" },
-  ], ["illusion", "street", "glide"], "Alternating flat glide and popped toe pick to slide effortlessly backward like a moonwalk.", { loop: true, duration: 0.8 }),
+    { t: 0, pose: p(0.82, { trunk: dir(0, 80), head: dir(0, 86), thighL: dir(0, -42), shinL: dir(180, -68), footL: dir(0, -48), thighR: dir(0, -72), shinR: dir(180, -64), footR: dir(0, -18), upperArmL: dir(-152, -52), forearmL: dir(-140, -16), upperArmR: dir(28, -46), forearmR: dir(18, -4) }), ease: "inOut" },
+    { t: 0.25, pose: p(0.82, { trunk: dir(0, 78), head: dir(0, 86), thighL: dir(0, -42), shinL: dir(180, -68), footL: dir(0, -48), thighR: dir(180, -58), shinR: dir(180, -76), footR: dir(0, -18), upperArmL: dir(-140, -48), forearmL: dir(-128, -10), upperArmR: dir(22, -40), forearmR: dir(12, 6) }), ease: "linear" },
+    { t: 0.5, pose: p(0.82, { trunk: dir(0, 80), head: dir(0, 86), thighL: dir(0, -72), shinL: dir(180, -64), footL: dir(0, -18), thighR: dir(0, -42), shinR: dir(180, -68), footR: dir(0, -48), upperArmL: dir(-28, -46), forearmL: dir(-18, -4), upperArmR: dir(152, -52), forearmR: dir(140, -16) }), ease: "inOut" },
+    { t: 0.75, pose: p(0.82, { trunk: dir(0, 78), head: dir(0, 86), thighL: dir(180, -58), shinL: dir(180, -76), footL: dir(0, -18), thighR: dir(0, -42), shinR: dir(180, -68), footR: dir(0, -48), upperArmL: dir(-22, -40), forearmL: dir(-12, 6), upperArmR: dir(140, -48), forearmR: dir(128, -10) }), ease: "linear" },
+  ], ["illusion", "street", "glide"], "Alternating popped toe pick and flat trailing blade sliding backward through a moonwalk.", { loop: true, duration: 1.0 }),
   step("step.heel-toe-strut", "Heel-toe strut", [
     { t: 0, pose: p(0.86, { trunk: dir(180, 84), ...L_KNEE(20), thighR: dir(0, -56), shinR: dir(0, -64), footR: dir(0, 24), upperArmL: dir(-100, -40), forearmL: dir(-110, -20), upperArmR: dir(80, -20), forearmR: dir(60, 12) }, { twist: -12 }) },
     { t: 0.4, pose: p(0.88, { trunk: dir(0, 84), ...L_KNEE(10), ...pickR, upperArmL: dir(-80, -20), forearmL: dir(-60, 12), upperArmR: dir(100, -40), forearmR: dir(110, -20) }, { twist: 12 }), ease: "out" },

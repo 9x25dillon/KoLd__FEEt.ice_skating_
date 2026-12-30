@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SHOW_TRICKS, ShowTricks } from "../game/motion/showtricks.ts";
 import { CLIP_BY_ID } from "../game/motion/library.ts";
-import { SEGMENTS } from "../game/motion/types.ts";
+import { DEFAULT_RIG, joints, sample, SEGMENTS } from "../game/motion/types.ts";
 import { defaultControllerProfile, trickHeld } from "../game/full-controls.ts";
 import { createState } from "../sim/solver.ts";
 import { PRESETS, SIM_DT } from "../sim/params.ts";
@@ -100,4 +100,41 @@ test("the button is where each setup leaves one idle", () => {
     assert.ok(trickHeld({ ...pad(), keys: ["m"], connected: false }, profile, setup), `${setup}: M`);
   }
   assert.ok(!trickHeld(undefined, profile));
+});
+
+test("round 2 tricks are on the button with blades marked off where they leave the ice", () => {
+  const byClip = (set: keyof typeof SHOW_TRICKS) => new Map(SHOW_TRICKS[set].map(t => [t.clip, t]));
+  const skating = byClip("skating"), slow = byClip("slow"), air = byClip("air");
+  for (const id of ["move.slide.split", "move.slide.hip", "move.slide.spiral", "move.knee-spin"]) {
+    assert.equal(skating.get(id)?.off, true, `${id} leaves the ice`);
+  }
+  for (const id of ["move.eagle.arch", "move.bauer.low", "move.spiral.arabesque-cross", "move.slide.figure-four"]) {
+    assert.equal(skating.get(id)?.off, undefined, `${id} stays on the ice`);
+  }
+  for (const id of ["step.moonwalk", "step.drop-and-pop", "step.disco-point", "step.kick-ball-change", "step.heel-spin-tap"]) {
+    assert.ok(slow.has(id), id);
+    assert.equal(slow.get(id)?.off, undefined, `${id} stays on the ice`);
+  }
+  for (const id of ["jump.grand-jete", "jump.star-jump", "jump.arabian", "jump.delayed-stag", "jump.heel-click"]) {
+    assert.ok(air.has(id), id);
+  }
+});
+test("step.moonwalk alternates a popped toe pick and a flat blade sliding back", () => {
+  const mw = CLIP_BY_ID.get("step.moonwalk")!;
+  const zL: number[] = [], zR: number[] = [];
+  let maxAnkleDiff = 0, steepestL = 0, steepestR = 0;
+  for (let i = 0; i <= 20; i++) {
+    const p = sample(mw, (mw.duration * i) / 20, DEFAULT_RIG);
+    const j = joints(p, DEFAULT_RIG);
+    zL.push(j.ankleL[2]); zR.push(j.ankleR[2]);
+    maxAnkleDiff = Math.max(maxAnkleDiff, Math.abs(j.ankleL[1] - j.ankleR[1]));
+    steepestL = Math.min(steepestL, Math.asin(p.seg!.footL![1]) * 180 / Math.PI);
+    steepestR = Math.min(steepestR, Math.asin(p.seg!.footR![1]) * 180 / Math.PI);
+    const minBlade = Math.min(j.ankleL[1], j.ankleR[1]) - DEFAULT_RIG.ankleHeight;
+    assert.ok(minBlade > -0.05 && minBlade < 0.05, `blade ${minBlade.toFixed(3)} m at ${i}/20`);
+  }
+  assert.ok(Math.max(...zL) - Math.min(...zL) > 0.35, "left ankle travels fore-aft");
+  assert.ok(Math.max(...zR) - Math.min(...zR) > 0.35, "right ankle travels fore-aft");
+  assert.ok(maxAnkleDiff > 0.08, `popped toe lifts clear: ${maxAnkleDiff.toFixed(3)} m`);
+  assert.ok(steepestL < -40 && steepestR < -40, `toe pick stays pointed: ${steepestL.toFixed(1)}, ${steepestR.toFixed(1)} deg`);
 });
