@@ -1148,8 +1148,10 @@ void AIceSkater::Pose(float Dt)
 			Relative.Z = 2.2 - Position.Z;
 			const FVector Horizontal = FVector(ShadowToes[I].X, 0.0, ShadowToes[I].Z).GetSafeNormal();
 			const FVector PlaneDirection = IceSimSpace::DirFromBody(Horizontal);
+			// BasicShapes/Plane lies in local X/Y; its long local Y side must point down the blade.
+			const double PlaneYaw = FMath::RadiansToDegrees(FMath::Atan2(PlaneDirection.Y, PlaneDirection.X)) - 90.0;
 			Shadows[I]->SetRelativeLocation(Relative);
-			Shadows[I]->SetRelativeRotation(FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(PlaneDirection.Y, PlaneDirection.X)), 0.0));
+			Shadows[I]->SetRelativeRotation(FRotator(0.0, PlaneYaw, 0.0));
 			Shadows[I]->SetRelativeScale3D(FVector(.08 * HeightScale, .27 * HeightScale, 1.0));
 			Shadows[I]->SetVisibility(ShadowLoads[I] > .001);
 			if (Materials[I])

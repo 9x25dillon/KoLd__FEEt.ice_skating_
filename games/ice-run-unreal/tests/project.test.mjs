@@ -598,6 +598,8 @@ const assertSparkleContactParity = ({gd, contactShader, sparkleH, skaterCpp, con
   assert.match(skaterCpp, /const double ShadowLoad = bOnIce \? FMath::Clamp\(Share, 0\.0, 1\.0\) : 0\.0/, 'shadow uses the blade load');
   assert.match(skaterCpp, /Relative\.Z = 2\.2 - Position\.Z/, 'shadow stays on the ice');
   assert.match(skaterCpp, /Shadows\[I\]->SetRelativeScale3D\(FVector\(.08 \* HeightScale, \.27 \* HeightScale, 1\.0\)\)/, 'blade shadow has a tight footprint');
+  assert.match(skaterCpp, /const double PlaneYaw = FMath::RadiansToDegrees\(FMath::Atan2\(PlaneDirection\.Y, PlaneDirection\.X\)\) - 90\.0;/, 'plane long axis follows the blade toe');
+  assert.match(skaterCpp, /SetRelativeRotation\(FRotator\(0\.0, PlaneYaw, 0\.0\)\)/, 'contact shadow uses the toe-aligned yaw');
   assert.match(skaterCpp, /Materials\[I\]->SetScalarParameterValue\(TEXT\("Opacity"\), float\(ShadowLoads\[I\] \* HeightFade\)\)/, 'shadow opacity follows load and jump height');
 };
 
