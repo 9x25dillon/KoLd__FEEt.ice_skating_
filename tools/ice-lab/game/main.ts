@@ -38,11 +38,14 @@ import type { RoutedTier, TierAssists } from "./tiers.ts";
 import { easyParams, EASY_STEADY, EASY_ASSISTANCE, EASY_DESCRIPTION } from "./easy.ts";
 import { tierOffer, tierName, loadPlayed, savePlayed } from "./tieroffer.ts";
 import { sensoryFeedback } from "./carvefeel.ts";
+import { browserStorage } from "./storage.ts";
 let carveDrill: CarveFeelDrill | null = null;
+/** Saved data, or undefined where the browser blocks it. */
+const saves = browserStorage();
 /** app/router.ts: finished clean figures (shared with the rig's Figure Eight), and the answers to offers. */
-let routerHistory = loadHistory(globalThis.localStorage), routerDecisions = loadDecisions(globalThis.localStorage);
+let routerHistory = loadHistory(saves), routerDecisions = loadDecisions(saves);
 /** Seconds skated on this machine, for D4's first hour. */
-let played = loadPlayed(globalThis.localStorage);
+let played = loadPlayed(saves);
 import { BeginnerCoach, BEGINNER_PARAMS } from "./beginner.ts";
 import { Playground } from "./playground.ts";
 import { RookieCourse } from "./rookie.ts";
@@ -177,7 +180,7 @@ void Promise.all(["scale-of-values.csv", "calls-and-deductions.csv"].map(async f
 });
 const scene = new SkateScene(), audio = new EdgeAudio();
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-let motionSetting = loadMotionSetting(globalThis.localStorage);
+let motionSetting = loadMotionSetting(saves);
 function applyMotion() {
   scene.effects.reducedMotion = reducesMotion(motionSetting, motionPreference.matches);
   document.body.dataset.motion = scene.effects.reducedMotion ? "reduced" : "full";
@@ -189,7 +192,7 @@ motionSelect.append(...MOTION_SETTINGS.map(m => new Option(m.name, m.id)));
 motionSelect.value = motionSetting;
 motionSelect.addEventListener("change", () => {
   if (!isMotionSetting(motionSelect.value)) return;
-  motionSetting = motionSelect.value; saveMotionSetting(globalThis.localStorage, motionSetting); applyMotion();
+  motionSetting = motionSelect.value; saveMotionSetting(saves, motionSetting); applyMotion();
 });
 try { scene.skin = skinById(localStorage.getItem("edgework-skin")); } catch { /* Style works without storage. */ }
 let practice = new Practice(), cruise = true, sound = false, pushHeld = false;
@@ -579,7 +582,7 @@ canvas.addEventListener("wheel", e => { e.preventDefault(); scene.zoom = Math.ma
 window.addEventListener("keydown", e => { if (e.key.toLowerCase() === "u") lowHeld = true; if(e.key === " ") pushHeld = true; if (e.key === "/" && !e.repeat) setGhost(!ghostOn); if (e.key === "`" && !e.repeat) document.body.classList.toggle("hud-hidden"); });
 window.addEventListener("keyup", e => { if (e.key.toLowerCase() === "u") lowHeld = false; if(e.key === " ") pushHeld = false; });
 window.addEventListener("blur", () => { lowHeld = false; pushHeld = false; pause(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { pause(); savePlayed(localStorage, played); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { pause(); savePlayed(saves, played); } });
 
 const activeVenue = () => activity === "circuit" ? venueById("silicon-bus") ?? null : activity === "glacier" ? venueById(GLACIER_VENUE) ?? null : activity === "tutorial" && lessonCourse?.venue ? venueById(lessonCourse.venue) ?? null : null;
 
@@ -1052,7 +1055,7 @@ function renderTierOffer() {
       const b = document.createElement("button"); b.className = "secondary";
       b.textContent = t === offer.recommended ? `Skate as ${tierName(cfg, t)} (recommended)` : tierName(cfg, t);
       b.addEventListener("click", () => {
-        routerDecisions = pushDecision(localStorage, routerDecisions, decide(offer.recommended, t, played));
+        routerDecisions = pushDecision(saves, routerDecisions, decide(offer.recommended, t, played));
         chooseTier(t);
         p.textContent = `Skating as ${tierName(cfg, t)}. Change it any time in Controls.`; row.remove(); el("start").focus();
       });
@@ -1068,9 +1071,9 @@ function finishCarveDrill() {
   el("title").textContent = CARVE_DRILL_TITLE;
   el("description").textContent = carveDrillResult(carveDrill.snapshot());
   el("help").hidden = true; el("start").textContent = "Try figure eight again →";
-  savePlayed(localStorage, played);
+  savePlayed(saves, played);
   const attempt = carveDrill.attempt();
-  if (attempt) routerHistory = pushHistory(localStorage, routerHistory, attempt);
+  if (attempt) routerHistory = pushHistory(saves, routerHistory, attempt);
   renderTierOffer();
   el("overlay").hidden = false; el("pause").hidden = true; el("start").focus();
 }
