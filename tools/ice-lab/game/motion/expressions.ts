@@ -52,6 +52,11 @@ export const POSITIONS = {
   openCrown: sym([58, 66], [-18, 82]),
   lowGlide: both([-104, -36], [-96, -42], [108, -18], [116, -12]),
   bowDraw: both([-88, 12], [-88, 16], [112, 16], [-24, 18]),
+  discoPoint: both([-110, -56], [110, -14], [32, 62], [26, 76]),
+  idolHeart: sym([24, 48], [-126, 72]),
+  gothicCloak: both([-128, 18], [-146, 30], [72, -16], [42, -8]),
+  cyberAngle: both([-90, 0], [0, 86], [90, 0], [0, -82]),
+  baroqueScroll: both([-66, 46], [-18, 66], [108, -22], [116, -34]),
 } as const satisfies Record<string, Arms>;
 
 const HOLD_NAMES: Record<keyof typeof POSITIONS, string> = {
@@ -62,6 +67,7 @@ const HOLD_NAMES: Record<keyof typeof POSITIONS, string> = {
   hugSelf: "Self-embrace", prayer: "Prayer hands", handsOnHips: "Hands on hips", oneHandHip: "One hand on hip",
   headCradle: "Cradled head", reachUpOne: "Reach to the roof", crossChest: "Crossed at the chest", sweepBack: "Swept back",
   martialGuard: "Martial guard", capeSweep: "Cape sweep", openCrown: "Open crown", lowGlide: "Low carving glide", bowDraw: "Drawn bow",
+  discoPoint: "Disco point", idolHeart: "Overhead heart", gothicCloak: "Cloak sweep", cyberAngle: "Synth angle", baroqueScroll: "Baroque scroll",
 };
 
 const holds: Clip[] = (Object.keys(POSITIONS) as (keyof typeof POSITIONS)[]).map(k =>
@@ -148,6 +154,16 @@ const phrasesLeft: Clip[] = [
   phrase("expr.phrase.tango-boleo", "Tango boleo sweep", [P.arabesque2, both([-76, 12], [-18, 34], [52, -16], [-56, 8]), P.capeSweep, P.crossChest], { beat: 0.5, tags: ["tango", "ballroom"], note: "Coiled counter-twist whipping out into a razor-sharp held line.", trunks: [dir(-22, 86), dir(26, 84), dir(180, 80), dir(0, 86)], ease: "hold" }),
   phrase("expr.phrase.kabuki-mie", "Mie freeze", [P.brasBas, P.bowDraw, P.capeSweep, P.openCrown], { beat: 0.75, tags: ["kabuki", "theatre"], note: "Slow coiled build-up snapping into a fierce wide theatrical freeze.", trunks: [dir(0, 82), dir(-18, 80), dir(18, 78), dir(180, 80)], heads: [dir(0, 74), dir(-52, 88), dir(54, 92), dir(0, 94)], ease: "hold" }),
   phrase("expr.phrase.capoeira-ginga", "Capoeira ginga", [P.martialGuard, P.lowGlide, both([-116, -24], [-64, -12], [48, 22], [18, 42]), P.lowGlide], { beat: 0.42, tags: ["capoeira", "flow"], note: "Rhythmic rocking guard swaying side to side ready to duck, kick, or cartwheel.", trunks: [dir(-10, 80), dir(0, 76), dir(10, 80), dir(0, 76)] }),
+  // Pop, retro, gothic, cyberpunk, baroque & showtime styles
+  phrase("expr.phrase.anime-op", "Heroic opening", [P.crossChest, P.bowDraw, P.reachUpOne, P.vArms], { beat: 0.48, tags: ["anime", "theatre"], note: "Coiled resolve bursting into a skyward reach and soaring open arms.", trunks: [dir(0, 82), dir(-18, 86), dir(12, 86), dir(180, 78)], ease: "out"}),
+  phrase("expr.phrase.kpop-point", "Idol point", [P.idolHeart, P.discoPoint, P.cyberAngle, P.oneHandHip], { beat: 0.28, tags: ["kpop", "street"], note: "Crisp synchronized point moves mixing heart frames, sharp angles and snaps.", ease: "hold"}),
+  phrase("expr.phrase.disco-fever", "Disco fever", [P.discoPoint, P.lowV, both([-32, 62], [-26, 76], [110, -56], [-110, -14]), P.second], { beat: 0.34, tags: ["disco", "jazz"], note: "Alternating sky-high diagonal points swinging down across buoyant hips.", trunks: [dir(-10, 84), dir(0, 80), dir(10, 84), dir(0, 86)], ease: "out"}),
+  phrase("expr.phrase.gothic-waltz", "Gothic cloak", [P.gothicCloak, P.prayer, P.wingsBack, P.gothicCloak], { beat: 0.72, tags: ["gothic", "classical"], note: "Tall shadowed arcs opening like a sweeping cloak before drawing back inward.", trunks: [dir(-12, 80), dir(0, 76), dir(180, 76), dir(12, 80)]}),
+  phrase("expr.phrase.cyber-pulse", "Synth pulse", [P.cyberAngle, P.tArms, both([-90, 0], [0, -82], [90, 0], [0, 86]), P.crossChest], { beat: 0.28, tags: ["cyberpunk", "street"], note: "Clean neon right-angle geometry hitting like a drum machine on every count.", ease: "hold"}),
+  phrase("expr.phrase.baroque-court", "Baroque flourish", [P.baroqueScroll, P.fourthEnHaut, P.demiSeconde, P.baroqueScroll], { beat: 0.68, tags: ["baroque", "classical"], note: "Ornate rounded wrists and poised courtly shoulders turning through minuet arcs.", trunks: [dir(-10, 88), dir(10, 88), dir(0, 90), dir(-10, 88)]}),
+  phrase("expr.phrase.parkour-pump", "Parkour pump", [P.lowGlide, P.bowDraw, P.sweepBack, P.lowGlide], { beat: 0.3, tags: ["parkour", "street"], note: "Athletic sprint-and-vault arms whipping tight to drive speed across the ice.", trunks: [dir(0, 72), dir(-14, 76), dir(0, 70), dir(0, 72)], ease: "out"}),
+  phrase("expr.phrase.showtime-finale", "Showtime dazzle", [P.openCrown, P.tArms, P.vArms, P.openCrown], { beat: 0.4, tags: ["showtime", "theatre"], note: "Sweeping golden-age arms lifting open to the upper balcony with bright poise.", trunks: [dir(180, 82), dir(0, 86), dir(180, 80), dir(180, 84)], ease: "out"}),
+  phrase("expr.phrase.highland-reel", "Highland reel", [P.handsOnHips, P.openCrown, P.oneHandHip, P.openCrown], { beat: 0.32, tags: ["celtic", "folk"], note: "Bright lifted overhead curves framed by crisp hands-on-hips rebounds.", ease: "out"}),
 ];
 
 /** Every expression: the holds, the carriages, the phrases and their mirrors (one-sided ones only). */
@@ -155,8 +171,8 @@ const phrasesLeft: Clip[] = [
 // shoulders turned against the hips (game/motion/types.ts trunkAsTwist); a lean back stays a lean.
 export const EXPRESSIONS: readonly Clip[] = ([
   ...holds, ...carriage, ...phrasesLeft,
-  ...phrasesLeft.filter(c => ["expr.phrase.spiral-reach", "expr.phrase.tango-frame", "expr.phrase.fosse", "expr.phrase.flamenco-desplante", "expr.phrase.salute", "expr.phrase.cha-cha-hips", "expr.phrase.wushu-flow", "expr.phrase.ice-surf", "expr.phrase.noir-shadow", "expr.phrase.tango-boleo", "expr.phrase.kabuki-mie"].includes(c.id))
+  ...phrasesLeft.filter(c => ["expr.phrase.spiral-reach", "expr.phrase.tango-frame", "expr.phrase.fosse", "expr.phrase.flamenco-desplante", "expr.phrase.salute", "expr.phrase.cha-cha-hips", "expr.phrase.wushu-flow", "expr.phrase.ice-surf", "expr.phrase.noir-shadow", "expr.phrase.tango-boleo", "expr.phrase.kabuki-mie", "expr.phrase.anime-op", "expr.phrase.kpop-point", "expr.phrase.gothic-waltz", "expr.phrase.baroque-court"].includes(c.id))
     .map(c => mirrorClip(c, `${c.id}.mirror`, `${c.name} (other side)`)),
-  ...(["third", "fourthEnHaut", "arabesque1", "arabesque2", "attitudeArms", "oneHandHip", "reachUpOne", "martialGuard", "capeSweep", "lowGlide", "bowDraw"] as const)
+  ...(["third", "fourthEnHaut", "arabesque1", "arabesque2", "attitudeArms", "oneHandHip", "reachUpOne", "martialGuard", "capeSweep", "lowGlide", "bowDraw", "discoPoint", "gothicCloak", "cyberAngle", "baroqueScroll"] as const)
     .map(k => mirrorClip(holds.find(h => h.id === `expr.hold.${k}`)!, `expr.hold.${k}.mirror`, `${HOLD_NAMES[k]} (other side)`)),
 ] as Clip[]).map(c => trunkAsTwist(c, false));

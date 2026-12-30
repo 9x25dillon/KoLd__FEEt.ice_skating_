@@ -119,7 +119,43 @@ const steps: Clip[] = [
     { t: 0.75, pose: p(0.9, { trunk: dir(180, 78), ...L_KNEE(6), ...R_KNEE(6), upperArmL: dir(-50, 48), forearmL: dir(-36, 60), upperArmR: dir(50, 48), forearmR: dir(36, 60) }), ease: "inOut" },
     { t: 1.15, pose: p(0.86, { trunk: dir(0, 86), ...L_KNEE(18), ...R_KNEE(14), ...armsLow }), ease: "inOut" },
   ], ["wave", "fluid", "groove"], "A rolling ripple from bent knees through the chest up to soaring wrists while gliding.", { loop: true, duration: 1.2 }),
+  step("step.shuffle", "Ice shuffle", [
+    { t: 0, pose: p(0.86, { ...L_KNEE(16), thighR: dir(34, -74), shinR: dir(28, -82), footR: dir(22, -46), ...armsLow}, { twist: -10 })},
+    { t: 0.22, pose: p(0.88, { ...R_KNEE(10), thighL: dir(-34, -74), shinL: dir(-28, -82), footL: dir(-22, -46), ...armsOpen}, { twist: 10 }), ease: "out"},
+    { t: 0.44, pose: p(0.86, { ...L_KNEE(16), thighR: dir(34, -74), shinR: dir(28, -82), footR: dir(22, -46), ...armsLow}, { twist: -10 }), ease: "inOut"},
+  ], ["rhythm", "disco", "groove"], "Quick side-to-side toe-heel shuffles gliding effortlessly on the upbeat.", { loop: true, duration: 0.5 }),
+  step("step.kick-ball-change", "Kick-ball-change", [
+    { t: 0, pose: p(0.86, { ...L_KNEE(18), thighR: dir(0, 4), shinR: dir(0, 8), footR: dir(0, 14), upperArmL: dir(-90, 22), forearmL: dir(-92, 30), upperArmR: dir(90, 22), forearmR: dir(92, 30)})},
+    { t: 0.28, pose: p(0.88, { ...L_KNEE(10), ...pickR, upperArmL: dir(-100, -34), forearmL: dir(-90, -28), upperArmR: dir(100, -34), forearmR: dir(90, -28)}), ease: "out"},
+    { t: 0.52, pose: p(0.84, { ...R_KNEE(22), ...L_KNEE(16), ...armsOpen }), ease: "inOut"},
+  ], ["jazz", "showman", "accent", "kick"], "A bright front kick dropped straight back onto the toe pick and transferred cleanly to the front foot.", { duration: 0.6 }),
+  step("step.disco-point", "Disco point", [
+    { t: 0, pose: p(0.84, { trunk: dir(-12, 84), ...L_KNEE(24), ...pickR, upperArmL: dir(-110, -56), forearmL: dir(110, -14), upperArmR: dir(32, 62), forearmR: dir(26, 76)}, { twist: -16 })},
+    { t: 0.45, pose: p(0.84, { trunk: dir(12, 84), ...R_KNEE(24), ...pickL, upperArmL: dir(-32, 62), forearmL: dir(-26, 76), upperArmR: dir(110, -56), forearmR: dir(-110, -14)}, { twist: 16 }), ease: "hold"},
+  ], ["disco", "accent", "arms"], "Classic diagonal overhead point paired with a low hip drop, snapping side to side on the beat.", { loop: true, duration: 0.9 }),
+  step("step.skater-stride-seq", "Power stride sequence", [
+    { t: 0, pose: p(0.8, { trunk: dir(-14, 78), ...L_KNEE(36), thighR: dir(156, -42), shinR: dir(160, -48), footR: dir(162, -32), upperArmL: dir(-24, -18), forearmL: dir(-8, 4), upperArmR: dir(156, -24), forearmR: dir(168, -16)})},
+    { t: 0.45, pose: p(0.82, { trunk: dir(0, 82), ...L_KNEE(22), thighR: dir(-24, -66), shinR: dir(-32, -80), footR: dir(-24, -22), ...armsOpen}), ease: "inOut"},
+    { t: 0.9, pose: p(0.8, { trunk: dir(14, 78), ...R_KNEE(36), thighL: dir(-156, -42), shinL: dir(-160, -48), footL: dir(-162, -32), upperArmL: dir(-156, -24), forearmL: dir(-168, -16), upperArmR: dir(24, -18), forearmR: dir(8, 4)}), ease: "out"},
+  ], ["power", "speed", "cross"], "A sweeping three-beat surge linking deep inside-edge power pushes with a crisp crossover.", { loop: true, duration: 1.35 }),
+  step("step.ribbon-turn", "Ribbon half-turn", [
+    { t: 0, pose: p(0.86, { trunk: dir(-18, 86), ...L_KNEE(18), thighR: dir(170, -64), shinR: dir(174, -68), upperArmL: dir(-64, 52), forearmL: dir(-56, 68), upperArmR: dir(94, 18), forearmR: dir(104, 28)}, { twist: -18 })},
+    { t: 0.4, pose: p(0.89, { trunk: dir(0, 88), ...L_KNEE(6), thighR: dir(10, -78), shinR: dir(14, -84), upperArmL: dir(-22, 74), forearmL: dir(12, 86), upperArmR: dir(22, 74), forearmR: dir(-12, 86)}, { twist: 14 }), ease: "inOut"},
+    { t: 0.85, pose: p(0.86, { trunk: dir(18, 86), ...R_KNEE(18), thighL: dir(170, -64), shinL: dir(174, -68), upperArmL: dir(-94, 18), forearmL: dir(-104, 28), upperArmR: dir(64, 52), forearmR: dir(56, 68)}, { twist: 20 }), ease: "out"},
+  ], ["turn", "fluid", "folk"], "A floating half-turn step while both arms trail gracefully overhead like spinning ribbons.", { duration: 0.95 }),
+  step("step.heel-spin-tap", "Heel-tap sequence", [
+    { t: 0, pose: p(0.86, { ...L_KNEE(20), thighR: dir(0, -56), shinR: dir(0, -62), footR: dir(0, 26), ...armsOpen})},
+    { t: 0.25, pose: p(0.88, { ...L_KNEE(10), ...R_KNEE(10), ...armsLow }), ease: "out"},
+    { t: 0.5, pose: p(0.86, { ...R_KNEE(20), thighL: dir(0, -56), shinL: dir(0, -62), footL: dir(0, 26), ...armsOpen}), ease: "inOut"},
+    { t: 0.75, pose: p(0.88, { ...L_KNEE(10), ...R_KNEE(10), ...armsLow }), ease: "out"},
+  ], ["swing", "disco", "rhythm", "accent"], "Crisp alternating heel taps out front on the bounce with buoyant open-to-low arm swings.", { loop: true, duration: 1.0 }),
+  step("step.drop-and-pop", "Drop-and-pop", [
+    { t: 0, pose: p(0.88, { ...L_KNEE(12), ...R_KNEE(12), upperArmL: dir(-90, 0), forearmL: dir(-90, 10), upperArmR: dir(90, 0), forearmR: dir(90, 10)})},
+    { t: 0.22, pose: p(0.58, { trunk: dir(0, 74), ...L_KNEE(62), ...R_KNEE(62), upperArmL: dir(-48, -32), forearmL: dir(42, -16), upperArmR: dir(48, -32), forearmR: dir(-42, -16)}), ease: "in"},
+    { t: 0.44, pose: p(0.9, { trunk: dir(180, 84), ...L_KNEE(4), ...R_KNEE(4), upperArmL: dir(-48, 56), forearmL: dir(-36, 70), upperArmR: dir(48, 56), forearmR: dir(36, 70)}), ease: "hold"},
+    { t: 0.74, pose: p(0.86, { ...L_KNEE(16), ...R_KNEE(16), ...armsOpen }), ease: "out"},
+  ], ["street", "kpop", "accent", "low"], "Dropping sharply into a low coiled bend and snapping tall on the snare hit.", { duration: 0.8 }),
 ];
 
-const ONE_SIDED = new Set(["step.cross-roll", "step.swing-roll", "step.kick", "step.stamp", "step.knee-drive", "step.toe-tap", "step.slide", "step.chasse", "step.grapevine", "step.heel-toe-strut", "step.edge-flick"]);
+const ONE_SIDED = new Set(["step.cross-roll", "step.swing-roll", "step.kick", "step.stamp", "step.knee-drive", "step.toe-tap", "step.slide", "step.chasse", "step.grapevine", "step.heel-toe-strut", "step.edge-flick", "step.shuffle", "step.kick-ball-change", "step.skater-stride-seq", "step.ribbon-turn"]);
 export const FOOTWORK: readonly Clip[] = [...steps, ...steps.filter(c => ONE_SIDED.has(c.id)).map(c => mirrorClip(c, `${c.id}.mirror`, `${c.name} (other foot)`))];

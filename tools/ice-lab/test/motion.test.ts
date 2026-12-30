@@ -220,3 +220,24 @@ test("expanded trick animations and skating styles are present and mirrored", ()
     assert.ok(DANCE_STYLES.some(s => s.id === id), `style ${id}`);
   }
 });
+
+test("round two trick animations (spins, slides, leaps, sequences) and nine more styles are present and mirrored", () => {
+  assert.ok(DANCE_STYLES.length >= 36, `${DANCE_STYLES.length} dance styles`);
+  for (const id of [
+    "spin.candle", "spin.teardrop", "spin.upright.back-layback", "spin.camel.catch-side",
+    "spin.corkscrew", "spin.windmill", "spin.sit.jump-change", "spin.entry.outside-bracket",
+    "jump.grand-jete", "jump.delayed-stag", "jump.spiral-hop", "jump.star-jump", "jump.arabian", "jump.heel-click",
+    "move.slide.split", "move.slide.hip", "move.slide.figure-four", "move.slide.spiral",
+    "move.spiral.arabesque-cross", "move.eagle.arch", "move.bauer.low", "move.pivot.sit", "move.knee-spin", "move.twizzle.cannonball",
+    "step.shuffle", "step.kick-ball-change", "step.disco-point", "step.skater-stride-seq",
+    "step.ribbon-turn", "step.heel-spin-tap", "step.drop-and-pop",
+  ]) {
+    assert.ok(CLIP_BY_ID.has(id), id);
+  }
+  for (const id of ["spin.candle.cw", "jump.arabian.cw", "move.slide.hip.mirror", "move.knee-spin.mirror", "move.twizzle.cannonball.mirror", "step.shuffle.mirror", "step.ribbon-turn.mirror"]) {
+    assert.ok(CLIP_BY_ID.has(id), id);
+  }
+  for (const id of ["anime", "kpop", "disco", "gothic", "cyberpunk", "baroque", "parkour", "showtime", "celtic"]) {
+    assert.ok(DANCE_STYLES.some(s => s.id === id), `style ${id}`);
+  }
+});

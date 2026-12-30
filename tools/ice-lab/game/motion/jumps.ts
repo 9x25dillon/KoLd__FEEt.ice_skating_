@@ -240,6 +240,38 @@ const small: Clip[] = [
     { t: 0.5, pose: pose({ trunk: dir(0, 88), head: dir(-36, 86), ...CROSSED, ...CROSSED_LEGS }, { twist: -8 }) },
     { t: 0.68, pose: pose({ trunk: dir(-6, 84), head: dir(-28, 86), ...OPEN, thighR: dir(168, -46), shinR: dir(172, -52), footR: dir(176, -38) }, { twist: 18 }), ease: "out" },
   ], ["axel", "unlisted", "one and a half turns"], "An Axel that lands on the takeoff foot's back inside edge instead of changing feet, ready to link a Salchow.", { duration: 0.74 }),
+  jump("jump.grand-jete", "Grand jeté", [
+    { t: 0, pose: pose({ trunk: dir(0, 78), head: UP, ...OPEN, thighR: dir(180, -46), shinR: dir(180, -40)})},
+    { t: 0.28, pose: pose({ trunk: dir(0, 84), head: dir(0, 88), upperArmL: dir(-18, 46), forearmL: dir(-10, 56), upperArmR: dir(162, 16), forearmR: dir(168, 22), ...SPLIT_LEGS}), ease: "out"},
+    { t: 0.6, pose: pose({ trunk: dir(0, 82), head: UP, ...OPEN, thighL: dir(180, -34), shinL: dir(180, -38), footL: dir(180, -24)}), ease: "in"},
+  ], ["ballet", "split", "field", "flexibility"], "A soaring forward leaping split with front arm driving high and back arm sweeping long.", { duration: 0.68 }),
+  jump("jump.delayed-stag", "Delayed stag leap", [
+    { t: 0, pose: pose({ trunk: dir(0, 78), head: UP, ...CHECK, thighR: dir(182, -42), shinR: dir(182, -40), footR: dir(180, -70)})},
+    { t: 0.26, pose: pose({ trunk: dir(180, 82), head: dir(180, 86), upperArmL: dir(-20, 66), forearmL: dir(-10, 78), upperArmR: dir(124, 16), forearmR: dir(136, 22), thighL: dir(0, 10), shinL: dir(180, -38), footL: dir(180, -64), thighR: dir(180, -6), shinR: dir(180, 4), footR: dir(180, 12)}), ease: "out"},
+    { t: 0.46, pose: pose({ trunk: dir(180, 84), head: dir(180, 86), upperArmL: dir(-20, 66), forearmL: dir(-10, 78), upperArmR: dir(124, 16), forearmR: dir(136, 22), thighL: dir(0, 6), shinL: dir(180, -36), footL: dir(180, -60), thighR: dir(180, -8), shinR: dir(180, 2), footR: dir(180, 8)})},
+    { t: 0.68, pose: pose({ trunk: dir(0, 84), head: UP, ...OPEN, thighL: dir(0, -44), shinL: dir(0, -50), footL: dir(0, -24)}), ease: "in"},
+  ], ["stag", "field", "showman"], "Holding the stag shape suspended at the peak before unfolding smoothly into the landing edge.", { duration: 0.74 }),
+  jump("jump.spiral-hop", "Spiral hop", [
+    { t: 0, pose: pose({ trunk: dir(0, 20), head: dir(0, 36), ...OPEN, thighR: dir(180, 22), shinR: dir(180, 24), footR: dir(180, 28)})},
+    { t: 0.24, pose: pose({ trunk: dir(0, 46), head: dir(0, 64), upperArmL: dir(-86, 26), forearmL: dir(-84, 34), upperArmR: dir(86, 26), forearmR: dir(84, 34), thighR: dir(180, 34), shinR: dir(180, 38), footR: dir(180, 42), thighL: dir(180, -62), shinL: dir(180, -66), footL: dir(180, -50)}), ease: "out"},
+    { t: 0.52, pose: pose({ trunk: dir(0, 22), head: dir(0, 38), ...OPEN, thighR: dir(180, 20), shinR: dir(180, 22), footR: dir(180, 26)}), ease: "in"},
+  ], ["spiral", "hop", "field"], "A crisp buoyant hop popped directly out of a high arabesque spiral and landed right back on it.", { duration: 0.58 }),
+  jump("jump.star-jump", "Star jump", [
+    { t: 0, pose: pose({ trunk: dir(0, 74), head: UP, ...DRAWN_BACK }) },
+    { t: 0.24, pose: pose({ trunk: dir(0, 86), head: dir(0, 92), upperArmL: dir(-56, 56), forearmL: dir(-48, 64), upperArmR: dir(56, 56), forearmR: dir(48, 64), thighL: dir(-62, -26), shinL: dir(-64, -22), footL: dir(-66, -18), thighR: dir(62, -26), shinR: dir(64, -22), footR: dir(66, -18)}), ease: "out"},
+    { t: 0.52, pose: pose({ trunk: dir(0, 80), head: UP, ...OPEN, thighL: dir(0, -68), shinL: dir(180, -76), thighR: dir(0, -68), shinR: dir(180, -76)}), ease: "in"},
+  ], ["showman", "exhibition", "field"], "A joyful wide-armed X-shaped leap bursting open at the peak before absorbing down on soft knees.", { duration: 0.58 }),
+  jump("jump.arabian", "Arabian", [
+    { t: 0, pose: pose({ trunk: dir(0, 68), head: dir(0, 78), ...DRAWN_BACK, thighR: dir(180, -40), shinR: dir(180, -34)})},
+    { t: 0.2, pose: pose({ trunk: dir(0, 28), head: dir(0, 44), upperArmL: dir(-26, 40), forearmL: dir(-10, 56), upperArmR: dir(26, 40), forearmR: dir(10, 56), thighL: dir(0, -42), shinL: dir(180, -70), thighR: dir(180, -24), shinR: dir(180, -22)}, { twist: -34 }), ease: "in"},
+    { t: 0.42, pose: pose({ trunk: dir(180, -62), head: dir(180, -52), upperArmL: dir(-24, -46), forearmL: dir(-8, -14), upperArmR: dir(24, -46), forearmR: dir(8, -14), thighL: dir(180, 32), shinL: dir(0, 20), thighR: dir(180, 32), shinR: dir(0, 20)}, { twist: 14 }), ease: "inOut"},
+    { t: 0.68, pose: pose({ trunk: dir(0, 64), head: dir(0, 76), ...OPEN }), ease: "out"},
+  ], ["arabian", "exhibition", "acrobatic", "twist"], "A half-twist leaping flip turning backward to front in midair: strictly an exhibition showstopper.", { duration: 0.78 }),
+  jump("jump.heel-click", "Heel click hop", [
+    { t: 0, pose: pose({ trunk: dir(0, 82), head: UP, ...OPEN, thighR: dir(180, -52), shinR: dir(180, -48)})},
+    { t: 0.22, pose: pose({ trunk: dir(-18, 86), head: dir(0, 90), upperArmL: dir(-76, 36), forearmL: dir(-66, 48), upperArmR: dir(76, 36), forearmR: dir(66, 48), thighL: dir(24, -30), shinL: dir(-18, -74), footL: dir(-24, -48), thighR: dir(34, -22), shinR: dir(-24, -68), footR: dir(-30, -42)}), ease: "out"},
+    { t: 0.48, pose: pose({ trunk: dir(0, 84), head: UP, ...OPEN, thighR: dir(180, -52), shinR: dir(180, -48)}), ease: "in"},
+  ], ["swing", "showman", "hop"], "A playful sideways leap clicking both heels together at the top before separating cleanly to glide.", { duration: 0.54 }),
 ];
 
 // ── the hard ways in ─────────────────────────────────────────────────────────

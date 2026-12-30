@@ -62,6 +62,10 @@ export const SPIN_POSES: readonly Clip[] = [
   hold("spin.sit.sideways", "Sideways sit (A-frame)", 0.37, { trunk: dir(-75, 42), head: dir(-68, 52), ...sitL(88), thighR: dir(78, -8), shinR: dir(82, -12), footR: dir(84, 0), upperArmL: dir(-82, -32), forearmL: dir(-76, -42), upperArmR: dir(74, 48), forearmR: dir(68, 56) }, ["sit", "uncatalogued", "side"], "Low sit folded sideways over the skating knee, top arm sweeping high to frame the turn."),
   hold("spin.sit.catch-foot", "Catch-foot sit", 0.35, { trunk: dir(10, 56), head: dir(18, 66), ...sitL(90), thighR: dir(42, 22), shinR: dir(36, 36), footR: dir(28, 42), upperArmL: dir(-70, 10), forearmL: dir(-64, 18), upperArmR: dir(32, 18), forearmR: dir(44, 34) }, ["sit", "uncatalogued", "flexibility"], "Deep sit holding the raised free blade out to the front-side."),
   hold("spin.camel.arabesque-high", "High-line camel", 0.86, { trunk: dir(0, 18), head: dir(0, 32), ...STAND_L, thighR: dir(180, 34), shinR: dir(180, 38), footR: dir(180, 42), upperArmL: dir(-92, 16), forearmL: dir(-96, 22), upperArmR: dir(92, 16), forearmR: dir(96, 22) }, ["camel", "uncatalogued", "flexibility"], "An open camel with the free leg lifted well above horizontal and wide soaring arms."),
+  hold("spin.candle", "Candle spin", H, { trunk: UP, head: UP, ...STAND_L, thighR: dir(16, -68), shinR: dir(-160, -78), footR: dir(-155, -72), upperArmL: dir(-8, 84), forearmL: dir(14, 88), upperArmR: dir(8, 84), forearmR: dir(-14, 88)}, ["upright", "uncatalogued"], "Tall straight flame-line spin with both arms pressed overhead and free foot tucked at the ankle."),
+  hold("spin.teardrop", "Teardrop spin", H - 0.02, { trunk: dir(180, 68), head: dir(0, 82), ...STAND_L, thighR: dir(180, 26), shinR: dir(180, 80), footR: dir(0, 84), upperArmL: dir(-160, 74), forearmL: dir(170, 78), upperArmR: dir(160, 74), forearmR: dir(-170, 78)}, ["upright", "uncatalogued", "back", "flexibility"], "A deep back-bend catch drawing the free blade steeply up behind the shoulder into a teardrop."),
+  hold("spin.upright.back-layback", "Arabesque layback", H - 0.03, { trunk: dir(180, 48), head: dir(180, 24), ...STAND_L, thighR: dir(180, -8), shinR: dir(180, -10), footR: dir(180, -6), upperArmL: dir(-146, 26), forearmL: dir(-162, 30), upperArmR: dir(146, 26), forearmR: dir(162, 30)}, ["upright", "uncatalogued", "back"], "Sweeping layback spin with the free leg stretched straight back instead of bent."),
+  hold("spin.camel.catch-side", "Side catch-foot camel", 0.86, { trunk: dir(-82, 12), head: dir(-76, 26), ...STAND_L, thighR: dir(86, 26), shinR: dir(88, 34), footR: dir(88, 42), upperArmL: dir(-92, -32), forearmL: dir(-96, -38), upperArmR: dir(84, 32), forearmR: dir(88, 42)}, ["camel", "uncatalogued", "side", "flexibility"], "Rolled open out of a camel while catching and extending the free blade straight out to the side."),
 ];
 
 /** Entries and exits: moving, one-shot. */
@@ -121,6 +125,26 @@ export const SPIN_MOVES: readonly Clip[] = [
     { t: 0.4, pose: { pelvis: 0.62, seg: { trunk: dir(-45, 58), head: dir(-40, 68), ...sitL(56), thighR: dir(145, -30), shinR: dir(150, -24), footR: dir(150, -12), ...armsOpen } }, ease: "inOut" },
     { t: 0.9, pose: { pelvis: 0.28, seg: { trunk: dir(-90, 15), head: dir(-80, 25), thighL: dir(0, -10), shinL: dir(180, -75), footL: dir(0, -15), thighR: dir(120, -15), shinR: dir(130, -10), footR: dir(130, 0), upperArmL: dir(-100, -60), forearmL: dir(-100, -80), upperArmR: dir(90, 30), forearmR: dir(95, 40) } }, ease: "out" },
   ], { tags: ["spin", "exit", "low"], note: "Checking out of a spin directly down into a sweeping hydroblade edge." }),
+  clip("spin.corkscrew", "Corkscrew spin", "spin", [
+    { t: 0, pose: { pelvis: H, seg: { trunk: UP, head: UP, ...STAND_L, thighR: dir(-10, -88), shinR: dir(-15, -88), footR: dir(-10, -30), ...armsUp}}},
+    { t: 0.45, pose: { pelvis: H, seg: { trunk: dir(0, 86), head: UP, ...STAND_L, thighR: dir(-10, -88), shinR: dir(-15, -88), footR: dir(-10, -30), ...armsIn}, twist: 18}, ease: "inOut"},
+    { t: 0.9, pose: { pelvis: 0.72, seg: { trunk: dir(0, 82), head: UP, ...sitL(34), thighR: dir(-12, -82), shinR: dir(-16, -86), footR: dir(-10, -30), upperArmL: dir(-22, -56), forearmL: dir(68, 8), upperArmR: dir(22, -56), forearmR: dir(-68, 8)}, twist: -18}, ease: "in"},
+  ], { loop: true, tags: ["spin", "upright", "uncatalogued"], note: "Pulling arms down from overhead to tight chest-cross over crossed ankles to accelerate downward."}),
+  clip("spin.windmill", "Windmill spin", "spin", [
+    { t: 0, pose: { pelvis: 0.86, seg: { trunk: dir(0, 14), head: dir(0, 26), ...STAND_L, thighR: dir(180, -8), shinR: dir(180, -6), footR: dir(180, -2), upperArmL: dir(-90, 40), forearmL: dir(-90, 46), upperArmR: dir(90, -40), forearmR: dir(90, -46)}}},
+    { t: 0.5, pose: { pelvis: 0.84, seg: { trunk: dir(0, -44), head: dir(0, -34), ...STAND_L, thighR: dir(180, 48), shinR: dir(180, 50), footR: dir(180, 54), upperArmL: dir(-90, -46), forearmL: dir(-90, -52), upperArmR: dir(90, 46), forearmR: dir(90, 52)}}, ease: "inOut"},
+    { t: 1.0, pose: { pelvis: 0.86, seg: { trunk: dir(0, 14), head: dir(0, 26), ...STAND_L, thighR: dir(180, -8), shinR: dir(180, -6), footR: dir(180, -2), upperArmL: dir(-90, 40), forearmL: dir(-90, 46), upperArmR: dir(90, -40), forearmR: dir(90, -46)}}, ease: "inOut"},
+  ], { loop: true, tags: ["spin", "camel", "illusion", "uncatalogued"], note: "A wide sweeping windmill rocking from upright camel down toward the ice with opposing blade-straight arms."}),
+  clip("spin.sit.jump-change", "Jump-change sit spin", "spin", [
+    { t: 0, pose: { pelvis: 0.4, seg: { trunk: dir(0, 60), head: dir(0, 75), ...sitL(85), thighR: dir(5, 0), shinR: dir(5, -5), footR: dir(0, 10), ...armsForward}}},
+    { t: 0.28, pose: { pelvis: 0.96, seg: { trunk: dir(0, 78), head: UP, thighL: dir(0, -18), shinL: dir(0, -80), thighR: dir(0, -18), shinR: dir(0, -80), ...armsOpen}}, ease: "out"},
+    { t: 0.62, pose: { pelvis: 0.4, seg: { trunk: dir(0, 60), head: dir(0, 75), thighR: dir(0, -5), shinR: dir(180, -43), footR: dir(0, -15), thighL: dir(-5, 0), shinL: dir(-5, -5), footL: dir(0, 10), ...armsForward}}, ease: "in"},
+  ], { tags: ["spin", "sit", "change", "flying"], note: "Popping straight up out of a deep sit spin, switching feet in the air, and dropping into the opposite sit."}),
+  clip("spin.entry.outside-bracket", "Bracket spin entry", "spin", [
+    { t: 0, pose: { pelvis: 0.84, seg: { trunk: dir(26, 86), ...sitL(22), thighR: dir(180, -60), shinR: dir(180, -66), upperArmL: dir(-56, -12), forearmL: dir(-26, -8), upperArmR: dir(124, -14), forearmR: dir(148, -10)}, twist: -22}},
+    { t: 0.34, pose: { pelvis: 0.88, seg: { trunk: dir(-48, 88), ...sitL(8), thighR: dir(-24, -76), shinR: dir(-24, -82), ...armsOpen}, twist: 18}, ease: "inOut"},
+    { t: 0.72, pose: { pelvis: H, seg: { trunk: UP, head: UP, ...STAND_L, thighR: dir(-5, -45), shinR: dir(-151, -41), footR: dir(-150, -70), ...armsIn}}, ease: "in"},
+  ], { tags: ["spin", "entry", "turn"], note: "Snapping through a clean bracket turn to wind straight into a centered upright spin."}),
 ];
 
 /** Counter-clockwise as written; the clockwise twin of each (a skater who spins the other way). */
