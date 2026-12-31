@@ -9,7 +9,7 @@
 // Written for a counter-clockwise spinner on her left foot (the skating leg), free leg the right;
 // a clockwise spinner plays the mirror. AUTHORED shapes, judged by eye.
 
-import { clip, dir, mirrorClip, DOWN, UP } from "./types.ts";
+import { clip, dir, hipsWith, mirrorClip, DOWN, UP } from "./types.ts";
 import type { Clip, Pose, Segment, Vec3 } from "./types.ts";
 
 type Segs = Partial<Record<Segment, Vec3>>;
@@ -121,9 +121,9 @@ export const SPIN_MOVES: readonly Clip[] = [
     { t: 0.75, pose: { pelvis: 0.86, seg: { trunk: dir(0, 5), head: dir(0, 15), ...STAND_L, thighR: dir(180, 5), shinR: dir(180, 5), ...armsOpen } }, ease: "out" },
   ], { tags: ["spin", "combination", "transition"], note: "Rising smoothly out of a deep sit spin, sweeping the free leg back into a camel." }),
   clip("spin.exit.hydroblade", "Hydroblade spin exit", "spin", [
-    { t: 0, pose: { pelvis: H, seg: { trunk: UP, head: UP, ...STAND_L, thighR: DOWN, shinR: DOWN, footR: dir(0, -20), ...armsIn } } },
-    { t: 0.4, pose: { pelvis: 0.62, seg: { trunk: dir(-45, 58), head: dir(-40, 68), ...sitL(56), thighR: dir(145, -30), shinR: dir(150, -24), footR: dir(150, -12), ...armsOpen } }, ease: "inOut" },
-    { t: 0.9, pose: { pelvis: 0.28, seg: { trunk: dir(-90, 15), head: dir(-80, 25), thighL: dir(0, -10), shinL: dir(180, -75), footL: dir(0, -15), thighR: dir(120, -15), shinR: dir(130, -10), footR: dir(130, 0), upperArmL: dir(-100, -60), forearmL: dir(-100, -80), upperArmR: dir(90, 30), forearmR: dir(95, 40) } }, ease: "out" },
+    { t: 0, pose: { pelvis: H, pelvisRight: hipsWith(UP), seg: { trunk: UP, head: UP, ...STAND_L, thighR: DOWN, shinR: DOWN, footR: dir(0, -20), ...armsIn } } },
+    { t: 0.4, pose: { pelvis: 0.62, pelvisRight: hipsWith(dir(-45, 58)), seg: { trunk: dir(-45, 58), head: dir(-40, 68), ...sitL(56), thighR: dir(145, -30), shinR: dir(150, -24), footR: dir(150, -12), ...armsOpen } }, ease: "inOut" },
+    { t: 0.9, pose: { pelvis: 0.4, pelvisRight: hipsWith(dir(-76, 18)), seg: { trunk: dir(-76, 18), head: dir(-60, 34), thighL: dir(8, 4), shinL: dir(150, -33), footL: dir(0, -12), thighR: dir(112, -20), shinR: dir(114, -22), footR: dir(112, -8), upperArmL: dir(-72, -42), forearmL: dir(-58, -48), upperArmR: dir(100, 34), forearmR: dir(106, 26) } }, ease: "out" },
   ], { tags: ["spin", "exit", "low"], note: "Checking out of a spin directly down into a sweeping hydroblade edge." }),
   clip("spin.corkscrew", "Corkscrew spin", "spin", [
     { t: 0, pose: { pelvis: H, seg: { trunk: UP, head: UP, ...STAND_L, thighR: dir(-10, -88), shinR: dir(-15, -88), footR: dir(-10, -30), ...armsUp}}},
