@@ -54,6 +54,9 @@ import {AuroraCourse,AURORA_GATES,AURORA_REFERENCE_LIBRARY} from '../runtime/gam
 import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,DEFAULT_TIER,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
 import {easyParams,EASY_STEADY,EASY_ASSISTANCE} from '../runtime/game/easy.js';
 import {Boost,NO_HELP,boostHelp} from '../runtime/game/boost.js';
+import {downhillParams} from '../runtime/game/serac.js';
+import {SeracRace,SERAC_TRACK_ID} from '../runtime/game/serac-race.js';
+import {act1Surface} from '../runtime/game/serac-act1v2.js';
 // The fx pack (bridge/pack.mjs): guarded, so an engine without it, or with a broken one, skates as before.
 import {PackRun,problems as packProblems} from './pack.mjs';
 import {PairRun} from './pair-event.mjs';
@@ -140,7 +143,7 @@ export class IceEngine {
  catalog() {return {pairEvent:{available:PairRun.available},fx:{here:this.fx.here,problems:packProblems},motion:libraryIndex(),story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},tiers:ROUTED_TIERS.map(id=>({id,name:id.charAt(0).toUpperCase()+id.slice(1),...tierTable[id],within:Object.fromEntries(SETUPS.map(x=>[x.id,assistsFor(x.id,tierTable[id])]))})),bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,glacierGates:GLACIER_GATES,glacierHazards:GLACIER_HAZARDS,glacierZones:GLACIER_ZONES,auroraGates:AURORA_GATES,carveCircles:CARVE_CENTRES.map(c=>({x:c.x,y:c.y,r:CARVE_RADIUS})),floatingBeacons:FLOATING_BEACONS.map(b=>({x:b.x,y:b.y,r:FLOATING_REACH})),auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:[...VENUES,...NATIONAL_VENUES],booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:{...VENUE_ACOUSTICS,...NATIONAL_ACOUSTICS}};}
  start(options={}) {
   const mode=options.mode??this.mode??'free';
-  if(!['free','career','rookie','timed','composer','pairs','pairevent','armdrill','lesson','arcade','exhibition','showcase','circuit','glacier','aurora','floating','carvefeel'].includes(mode)) throw Error('Unknown skating mode');
+  if(!['free','career','rookie','timed','composer','pairs','pairevent','armdrill','lesson','arcade','exhibition','showcase','circuit','glacier','aurora','floating','carvefeel','serac'].includes(mode)) throw Error('Unknown skating mode');
   if(mode==='arcade'&&(!this.arcade||this.arcade.over))throw Error('Start an arcade climb first');
   // game/modes.ts: who skates an arcade round, an exhibition or a showcase. The career skater by default.
   const who=['arcade','exhibition','showcase'].includes(mode)?this.character(mode==='arcade'?this.arcade.character:options.character??'career'):null;
@@ -172,12 +175,13 @@ export class IceEngine {
   // Free skating may choose its ice (the frozen river, the glacial tarn); a lesson course may declare its own venue.
   if(options.venue!==undefined&&options.venue!==null&&(!['free','pairevent'].includes(mode)||!venueById(options.venue)))throw Error('Unknown venue for free skating');
   const courseVenue=mode==='lesson'&&course&&course!=='trust'?courseById(course)?.venue:null;
-  this.venue=['free','pairevent'].includes(mode)&&options.venue?options.venue:courseVenue??venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
+  this.venue=mode==='serac'?'serac-descent':['free','pairevent'].includes(mode)&&options.venue?options.venue:courseVenue??venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
   // The venue's stones stand on the ice: game/rink.ts answers them with the boards.
-  this.stones=venueById(this.venue)?.stones??[];
+  this.stones=mode==='serac'?[]:venueById(this.venue)?.stones??[];
   // A showcase is the computer's run: the pilot skates Simulation (game/pilot.ts), whatever the player's setup.
   const base=mode==='showcase'?setupParams('simulation'):this.setup?setupParams(this.setup,this.leanAssistance()):this.beginner?BEGINNER_PARAMS:GAME_PARAMS;
-  this.state=createState(this.params=who?characterParams(base,who):applyProfile(base,mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]),4.5);
+  const startSpeed=mode==='serac'?0:4.5;
+  this.state=createState(this.params=who?characterParams(base,who):applyProfile(base,mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]),startSpeed);
   // game/styles.ts in the native career: the style skated, at its mastery. None chosen (every native save before 2026-11-11) changes nothing.
   if(mode==='career'&&this.career.activeStyle)this.params=styleParams(this.params,this.career.activeStyle,this.career.styleMastery[this.career.style]??0);
   this.who=who;
@@ -199,7 +203,11 @@ export class IceEngine {
   if(this.runEasy)this.params=easyParams(this.params);
   // Only the floating rink tilts (game/floating.ts FLOATING_TILT); in Params, so its replay skates the same slope.
   if(mode==='floating')Object.assign(this.params,FLOATING_TILT);
-  this.state=createState(this.params,4.5);
+  if(mode==='serac')this.params=downhillParams(this.params);
+  this.state=createState(this.params,startSpeed);
+  this.surface=mode==='serac'?act1Surface():undefined;
+  this.serac=mode==='serac'?new SeracRace(undefined,Number.isFinite(options.seracBest)&&options.seracBest>0?options.seracBest:null):null;
+  if(this.serac)this.serac.start(this.state);
   this.pairs=mode==='pairs'?new PairsSession(this.state,this.params,options.pairsChallenge??false):null;
   this.partnerEvent=mode==='pairevent'?new PairRun(this.state,this.params,options):null;
   this.pairFrames=[];this.pairPlayback=null;this.pairMismatch=false;this.partnerTrace=[];
@@ -231,7 +239,7 @@ export class IceEngine {
   if(mode==='career')this.routine.armExpression=armExpression(focus,this.career.armBest[focus]);
   if(timeline&&!this.routine.setCues(cueTimes(tracks[timeline.track],timeline)))throw Error('This program no longer matches its music');
   this.lesson=mode==='lesson'?(course==='trust'?new Tutorial(this.setup):new Tutorial(this.setup,0,courseSteps(courseById(course),this.setup))):null;this.lessonXp=0;
-  this.recorder=new ReplayRecorder(this.params,4.5);this.contact=options.contact==='soft'&&['free','pairs','pairevent'].includes(mode)?'soft':'standard';this.contactHits=[];this.unrecorded=mode==='pairevent'||this.contact==='soft';this.player=null;this.meter=new SessionMeter();this.elements=new ElementRecorder();this.elapsed=0;this.low=false;this.technical=0;this.scoredTick=-1;this.finished=false;this.result=null;this.events=[];this.trace=[];
+  this.recorder=new ReplayRecorder(this.params,startSpeed);this.contact=options.contact==='soft'&&['free','pairs','pairevent'].includes(mode)?'soft':'standard';this.contactHits=[];this.unrecorded=mode==='pairevent'||this.contact==='soft';this.player=null;this.meter=new SessionMeter();this.elements=new ElementRecorder();this.elapsed=0;this.low=false;this.technical=0;this.scoredTick=-1;this.finished=false;this.result=null;this.events=[];this.trace=[];
   // A new run dances from nothing, in the chosen style, with this body (the career's own, worn).
   this.choreo.reset();this.choreo.setStyle(this.style);this.choreo.setPhysique(physiqueOf(mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]));
   this.lastElement=null;this.bestElement=null;this.comboLinked='';
@@ -525,7 +533,12 @@ export class IceEngine {
    if(this.intro){this.intro.tick(SIM_DT,(c.hardware?.buttons?.[0]??0)>.5||c.push);if(this.intro.done)this.intro=null;continue;}
    if(this.player) {
     this.player.advance();this.state=this.player.state;this.params=this.player.params;this.events=this.player.events;
-    resolveRinkCollision(this.state,this.events,this.params,this.stones);
+    if(this.mode!=='serac')resolveRinkCollision(this.state,this.events,this.params,this.stones);
+    if(this.serac&&!this.serac.finished){
+     const raceStep=this.serac.step(this.state,SIM_DT);
+     if(raceStep.reset)this.resetSerac(raceStep.reset);
+     if(raceStep.finished){this.finished=true;this.result={title:'Serac Descent complete',detail:`${this.serac.finishTime?.toFixed(2)??this.serac.time.toFixed(2)} seconds`,complete:true,replay:true};}
+    }
     if(this.pairs&&this.player.input){
      const recorded=this.pairPlayback[this.player.index-1];
      this.pairs.tick(this.state,this.player.input,recorded.actions);
@@ -558,10 +571,11 @@ export class IceEngine {
     this.low=mapped.cantilever;
     const skated=this.boost.params(this.params);
     const partnered=this.partnerEvent?this.partnerEvent.input(input,s,c.seats):input;
-    this.tick(this.rusty?this.rusty.apply(partnered,s):partnered,(c.pairHold?1:0)|(c.pairLift?2:0),skated);
+    const raceInput=this.mode==='serac'?{...partnered,push:partnered.push&&this.serac.pushingWorks,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,windup:0}:partnered;
+    this.tick(this.rusty?this.rusty.apply(raceInput,s):raceInput,(c.pairHold?1:0)|(c.pairLift?2:0),skated);
     this.boost.after(this.state,skated);
     this.fx.tick(this,skated);
-    this.tricks.tick(this.state,c.trick||(this.scheme===3&&trickHeld(c.hardware,this.controllerProfile,this.setup)),SIM_DT,!this.pilot&&!this.pairs&&!this.partnerEvent&&!this.finished);
+    this.tricks.tick(this.state,c.trick||(this.scheme===3&&trickHeld(c.hardware,this.controllerProfile,this.setup)),SIM_DT,!this.pilot&&!this.pairs&&!this.partnerEvent&&!this.finished&&this.mode!=='serac');
    }
    const [l,r]=this.state.blade,foot=l.inContact===r.inContact?null:l.inContact?0:1;
    if(foot!==this.lone.foot||this.state.tick<this.lone.since)this.lone={foot,since:this.state.tick};
@@ -600,16 +614,37 @@ export class IceEngine {
  }
  // The hits of this batch of ticks, for fx/boards_fx.gd. A dozen is more than a frame can show.
  note(hit){if(hit&&(this.contactHits??=[]).length<12)this.contactHits.push(hit);}
+ resetSerac(placement){
+  const tick=this.state.tick;
+  this.state=createState(this.params,0);
+  this.state.tick=tick;
+  this.state.pos={...placement.position};
+  this.state.heading={...placement.heading};
+  this.state.vel={...placement.velocity};
+  this.ice=new IceGrid(this.params.rinkHalfLength,this.params.rinkHalfWidth);
+  this.steering=newSchemeState();
+  this.boost.reset();
+  this.unrecorded=true;
+ }
  /** Same solver and recording order as Ice Run; renderer never writes physics. */
  tick(input,pairActions=0,params=this.params) {
   const events=[];
-  step(this.state,input,params,SIM_DT,events,this.ice);
+  step(this.state,input,params,SIM_DT,events,this.ice,this.surface);
+  let raceStep=null;
+  if(this.serac&&!this.serac.finished){
+   raceStep=this.serac.step(this.state,SIM_DT);
+   if(raceStep.reset)this.resetSerac(raceStep.reset);
+   if(raceStep.finished){this.finished=true;this.result={title:'Serac Descent complete',detail:`${this.serac.finishTime?.toFixed(2)??this.serac.time.toFixed(2)} seconds`,complete:true};}
+  }
   if(!this.unrecorded)this.recorder.capture(input,params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
-  // game/contact.ts: the soft boards when the run asked for them; either way the client hears of the hit.
-  this.note(this.contact==='soft'?resolveBodyContact(this.state,events,params):boardsImpact(this.state,this.stones));
-  resolveRinkCollision(this.state,events,params,this.stones);this.events.push(...events);
+  // The Serac corridor has no rink boards or warning stones; its edge rule owns recovery.
+  if(this.mode!=='serac'){
+   this.note(this.contact==='soft'?resolveBodyContact(this.state,events,params):boardsImpact(this.state,this.stones));
+   resolveRinkCollision(this.state,events,params,this.stones);
+  }
+  this.events.push(...events);
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
@@ -795,7 +830,9 @@ export class IceEngine {
   const clip=parseReplay(paired?JSON.stringify(root.solo):json);
   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
-  this.start({mode:'free'});this.player=new ReplayPlayer(clip);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
+  const replayMode=this.mode==='serac'?'serac':'free';
+  this.start({mode:replayMode});this.player=new ReplayPlayer(clip,replayMode==='serac'?this.surface:undefined);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
+  if(this.serac)this.serac.start(this.state);
   // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged (and sets no record).
   this.runEasy=false;
   if(paired){this.mode='pairs';this.pairs=new PairsSession(this.state,this.params,root.challenge);this.pairPlayback=root.partners;}
@@ -803,7 +840,11 @@ export class IceEngine {
  }
  // A placed lesson is unrecorded too, but it only has an empty clip to give; the pairs event and soft contact move
  // her in ways a replay cannot repeat, so those refuse.
- exportReplay(){if(this.mode==='pairevent'||this.contact==='soft')throw Error('This assisted run is not replay-recorded.');return this.pairs?JSON.stringify({format:'edgework-pairs/1',challenge:this.pairs.challenge,solo:JSON.parse(this.recorder.toJson()),partners:this.pairFrames}):this.recorder.toJson();}
+ exportReplay(){
+  if(this.mode==='pairevent'||this.contact==='soft')throw Error('This assisted run is not replay-recorded.');
+  if(this.mode==='serac'&&!this.serac?.ghostable)throw Error('A Serac run with an edge reset cannot become a ghost.');
+  return this.pairs?JSON.stringify({format:'edgework-pairs/1',challenge:this.pairs.challenge,solo:JSON.parse(this.recorder.toJson()),partners:this.pairFrames}):this.recorder.toJson();
+}
  /** game/poster.ts: export "The Line" stylised SVG tracing poster for the current/finished run. */
  exportPoster(options={}){
   const samples=this.lineRecorder?.samples??[];
@@ -926,8 +967,9 @@ export class IceEngine {
    rookie:{index:this.rookie.index,cleared:this.rookie.cleared,title:this.rookie.title,hint:this.rookie.hint,target:this.rookie.target},
    circuit:this.circuit?this.circuit.snapshot():null,
    glacier:this.glacier?this.glacier.snapshot():null,
+   serac:this.serac?{track:SERAC_TRACK_ID,...this.serac.snapshot(Math.hypot(s.vel.x,s.vel.y)),reset:this.serac.lastReset}:null,
    // game/rink.ts: what she reaches in about a second if she changes nothing, for the client's warning.
-   ahead:collisionAhead(s,this.stones),
+   ahead:this.mode==='serac'?null:collisionAhead(s,this.stones),
    aurora:this.auroraView(),
    floating:this.floating?{index:this.floating.index,total:FLOATING_BEACONS.length,done:this.floating.done,elapsed:this.floating.elapsed,splits:this.floating.splits,best:this.floating.best,slope:this.floating.slope,title:this.floating.title,hint:this.floating.hint,target:this.floating.target,downhill:this.floating.downhill,angle:this.floating.angle}:null,
    run:{seconds:this.run.seconds,score:this.run.score,collected:this.run.collected,target:this.run.target},
