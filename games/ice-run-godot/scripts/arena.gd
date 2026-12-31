@@ -1,6 +1,7 @@
 extends Node3D
 const SimSpace = preload("res://scripts/sim_space.gd")
 const TreatmentWorks = preload("res://scripts/treatment_works.gd")
+const Scenery = preload("res://scripts/scenery.gd")
 const FjordVenue = preload("res://scripts/venue_fjord.gd")
 const CalderaVenue = preload("res://scripts/venue_caldera.gd")
 const CircusVenue = preload("res://scripts/venue_circus.gd")
@@ -74,6 +75,7 @@ var floor_slab: MeshInstance3D
 var ice_sheet: MeshInstance3D
 var key_rotation := Vector3(-68,-32,0)
 var day_sky: Sky
+var night_sky: Sky
 var tarn_sky: Sky
 var dusk_sky: Sky
 var circuit_sky: Sky
@@ -94,6 +96,9 @@ var follow_base_energy := 7.0
 var celebrate_pulse := 0.0
 var ovation_strength := 0.0
 var ovation_phase := 0.0
+var hall_wall_mat: ShaderMaterial
+var ribbon_leds: Array[MeshInstance3D] = []
+var jumbotron: Node3D
 var ribbon_led_mat: ShaderMaterial
 var board_led_mat: ShaderMaterial
 var jumbotron_mat: ShaderMaterial
@@ -337,13 +342,19 @@ func _ready() -> void:
 	var extra_colors: Array[Color] = []
 	var extra_skins: Array[Color] = []
 	var extra_fills: Array[float] = []
+	var corner_rng := RandomNumberGenerator.new()
+	corner_rng.seed = 20261231
+	hall_wall_mat = ShaderMaterial.new()
+	hall_wall_mat.shader = load("res://shaders/arena_wall.gdshader")
 	for side in 4:
 		var angle := float(side)*PI*.5
 		var basis := Basis(Vector3.UP,angle)
+		add_hall_wall(basis)
 		for row in 9:
 			var depth := 31.5+float(row)*1.35
 			var height := .5+float(row)*.72
-			var stand := box(Vector3(69,.6,1.35),basis*Vector3(0,height-.3,depth),concrete,hall)
+			# Rows past the third run on until they meet the next side's, so the bowl has no open corners.
+			var stand := box(Vector3(maxf(69.0,depth*2.0),.6,1.35),basis*Vector3(0,height-.3,depth),concrete,hall)
 			stand.rotation.y = angle
 			# Real seats: a pan and a back at a real pitch, in blocks with aisles between.
 			for seat in SEATS_PER_ROW:
@@ -368,12 +379,26 @@ func _ready() -> void:
 					bodies.append(at); body_colors.append(coat); skins.append(skin); fills.append(draw)
 				else:
 					extra_bodies.append(at); extra_colors.append(coat); extra_skins.append(skin); extra_fills.append(draw)
+			for end: float in [-1.0,1.0]:
+				var along := 34.9
+				while along < depth-.4:
+					var place := Vector3(end*along,height,depth)
+					seats.append(Transform3D(basis,basis*(place+Vector3(0,SEAT_HEIGHT-.04,.08))))
+					seat_colors.append(Color("121f33") if row%3 else Color("16273d"))
+					seat_backs.append(Transform3D(basis*Basis(Vector3.RIGHT,-.14),basis*(place+Vector3(0,SEAT_HEIGHT+.27,.33))))
+					back_colors.append(seat_colors[-1].darkened(.1))
+					var turned := basis*Basis(Vector3.UP,PI+end*.55+corner_rng.randf_range(-.14,.14))
+					extra_bodies.append(Transform3D(turned.scaled(Vector3.ONE*corner_rng.randf_range(.94,1.06)),basis*(place+Vector3(0,0,.1))))
+					extra_colors.append(coats[corner_rng.randi()%coats.size()].darkened(.5))
+					extra_skins.append(Color("a07a62").lerp(Color("47332a"),pow(corner_rng.randf(),1.5)))
+					extra_fills.append(corner_rng.randf())
+					along += SEAT_PITCH
 		var back := box(Vector3(91,12,.5),basis*Vector3(0,8,45),dark,hall)
 		back.rotation.y = angle
-		var fascia := box(Vector3(72,1.4,.3),basis*Vector3(0,8.2,43),rail,hall)
+		var fascia := box(Vector3(86,1.4,.3),basis*Vector3(0,8.2,43),rail,hall)
 		fascia.rotation.y = angle
 		var led_quad := QuadMesh.new()
-		led_quad.size = Vector2(72.0,.62)
+		led_quad.size = Vector2(86.0,.62)
 		var led := MeshInstance3D.new()
 		led.mesh = led_quad
 		led.material_override = ribbon_led_mat
@@ -381,6 +406,7 @@ func _ready() -> void:
 		led.rotation.y = angle+PI
 		led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hall.add_child(led)
+		ribbon_leds.append(led)
 		# In front of the columns' ice-side face (42.75), or a column hides the sign's middle.
 		fascia_signs.append(sign_text("E D G E W O R K     /     GRAND PRIX",basis*Vector3(0,8.32,42.70),.018,Color("d8ebfa"),angle+PI,hall))
 		# Event banners, rigging and structural columns.
@@ -423,7 +449,9 @@ func _ready() -> void:
 			box(Vector3(3,.18,.8),Vector3(x,15.65,z),dark,roof)
 			box(Vector3(2.7,.035,.62),Vector3(x,15.53,z),strip,roof)
 	# A centre-hung, four-sided live micro-LED Jumbotron gives the venue broadcast presence.
-	box(Vector3(6.4,3.4,6.4),Vector3(0,11.5,0),dark,roof)
+	jumbotron = Node3D.new()
+	roof.add_child(jumbotron)
+	box(Vector3(6.4,3.4,6.4),Vector3(0,11.5,0),dark,jumbotron)
 	for side in 4:
 		var angle := side*PI*.5
 		var basis := Basis(Vector3.UP,angle)
@@ -435,11 +463,11 @@ func _ready() -> void:
 		screen.position = Vector3(0,11.5,0)+basis*Vector3(0,0,3.22)
 		screen.rotation.y = angle
 		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		roof.add_child(screen)
-		var sign := sign_text("EDGEWORK\nGRAND PRIX  /  01",Vector3(0,11.5,0)+basis*Vector3(0,0,3.26),.0074,Color("f0f7ff"),angle,roof)
+		jumbotron.add_child(screen)
+		var sign := sign_text("EDGEWORK\nGRAND PRIX  /  01",Vector3(0,11.5,0)+basis*Vector3(0,0,3.26),.0074,Color("f0f7ff"),angle,jumbotron)
 		board_signs.append(sign)
 		if side==0: scoreboard=sign
-		beam(Vector3(-2+side%2*4,13, -2+side/2*4),Vector3(-2+side%2*4,20,-2+side/2*4),.045,gold,roof)
+		beam(Vector3(-2+side%2*4,13, -2+side/2*4),Vector3(-2+side%2*4,20,-2+side/2*4),.045,gold,jumbotron)
 	# Four atmospheric volumetric corner light shafts descending from the arena trusses.
 	var corner_cone := CylinderMesh.new()
 	corner_cone.top_radius = .55
@@ -480,7 +508,7 @@ func _ready() -> void:
 		light.shadow_blur = 1.35
 		light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		add_child(light)
-		key_lights.append([light,setup[2]])
+		key_lights.append([light,setup[2],setup[1]])
 	# Rows of roof fixtures: what lights a real rink, and what the haze catches.
 	for row in range(-2,3):
 		for column in range(-2,3):
@@ -558,6 +586,28 @@ func _ready() -> void:
 	add_child(trace_node)
 	markers = Node3D.new()
 	add_child(markers)
+
+# The wall behind the top row, from the fascia to the roof. UV carries metres, for the shader.
+func add_hall_wall(basis: Basis) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v: Vector2 in [Vector2(-45,6),Vector2(-45,19.8),Vector2(45,19.8),Vector2(-45,6),Vector2(45,19.8),Vector2(45,6)]:
+		st.set_uv(Vector2(v.x+45.0,v.y))
+		st.set_normal(Vector3(0,0,-1))
+		st.add_vertex(Vector3(v.x,v.y,44.6))
+	var node := MeshInstance3D.new()
+	node.mesh = st.commit()
+	node.material_override = hall_wall_mat
+	node.basis = basis
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hall.add_child(node)
+
+# The centre board's text, sized to fit its screen: a long venue name used to run off both edges.
+func board_text(text: String) -> void:
+	for sign in board_signs:
+		sign.text = text
+		var size: Vector2 = sign.font.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_CENTER,-1,sign.font_size)
+		sign.pixel_size = minf(.0074,minf(5.3/maxf(size.x,1.0),2.0/maxf(size.y,1.0)))
 
 func wall_segment(a: Vector2, b: Vector2, board: Material, rail: Material) -> void:
 	var center := (a+b)*.5
@@ -711,8 +761,7 @@ func update_jumbotron(frame: Dictionary, dt: float) -> void:
 	if headline == jumbotron_last:
 		return
 	jumbotron_last = headline
-	for sign in board_signs:
-		sign.text = headline
+	board_text(headline)
 
 # scripts/graphics_quality.gd: the ice mirror is a second render of the scene, so its size matters most on a small GPU.
 var mirror_width := 1280
@@ -1062,7 +1111,18 @@ func apply_venue(v: Dictionary) -> void:
 	# The centre-hung board: today's own text at the Grand Prix, else the venue's name.
 	venue_title = "GRAND PRIX" if venue_id == "grand-prix" else str(v.get("name","")).to_upper()
 	jumbotron_last = ""
-	for s in board_signs: s.text = "EDGEWORK\nGRAND PRIX  /  01" if venue_id == "grand-prix" else "EDGEWORK\n%s" % venue_title
+	board_text("EDGEWORK\nGRAND PRIX  /  01" if venue_id == "grand-prix" else "EDGEWORK\n%s" % venue_title)
+	# A town rink has painted walls, high windows and no LED ribbon; at dawn practice, no centre board.
+	var town := lighting in ["dawn","club"]
+	for led in ribbon_leds: led.visible = not town
+	jumbotron.visible = lighting != "dawn"
+	hall_wall_mat.set_shader_parameter("suites",0.0 if town else 1.0)
+	hall_wall_mat.set_shader_parameter("windows",1.0 if town else 0.0)
+	hall_wall_mat.set_shader_parameter("panel",Color("8796a3") if lighting == "dawn" else (Color("8a7a66") if town else Color("35445a")))
+	hall_wall_mat.set_shader_parameter("stripe",Color("2c6a86") if lighting == "dawn" else Color("8c2f2a"))
+	hall_wall_mat.set_shader_parameter("window_low",Color("ffb27a") if lighting == "dawn" else Color("1d2b4a"))
+	hall_wall_mat.set_shader_parameter("window_high",Color("8fb4e6") if lighting == "dawn" else Color("0b1226"))
+	hall_wall_mat.set_shader_parameter("glow",.4 if lighting == "gala" else 1.0)
 	var env := arena_environment
 	env.background_color = Color(str(l.get("sky","101724")))
 	env.ambient_light_color = Color(str(l.get("ambient","bacddd")))
@@ -1074,7 +1134,8 @@ func apply_venue(v: Dictionary) -> void:
 	for k in key_lights.size():
 		var light: DirectionalLight3D = key_lights[k][0]
 		light.light_energy = float(key_lights[k][1])*float(l.get("keyScale",1))
-		if k == 0: light.light_color = Color(str(l.get("key","e5efff")))
+		var moonlit := outdoor and venue_id in ["outdoor-night","aurora-lake"]
+		light.light_color = Color(str(l.get("key","e5efff"))) if k == 0 or moonlit else key_lights[k][2]
 	# Only a fraction of the roof grid lit, spread evenly: the grid's 25 ranked by a stride of 7.
 	var lit := float(l.get("fixtures",1))
 	var fixture_scale := float(l.get("fixtureScale",1))
@@ -1118,26 +1179,11 @@ func apply_venue(v: Dictionary) -> void:
 	if on_river:
 		if is_tarn:
 			if tarn_sky == null:
-				var t_sky_mat := ProceduralSkyMaterial.new()
-				t_sky_mat.sky_top_color = Color("13264c")
-				t_sky_mat.sky_horizon_color = Color("e09160")
-				t_sky_mat.ground_horizon_color = Color("8c7d78")
-				t_sky_mat.ground_bottom_color = Color("2b3545")
-				t_sky_mat.sky_curve = .22
-				t_sky_mat.sun_angle_max = 16.0
-				tarn_sky = Sky.new()
-				tarn_sky.sky_material = t_sky_mat
+				tarn_sky = Scenery.sky({"top":Color("16305e"),"middle":Color("8a6f86"),"horizon":Color("f0a468"),"ground":Color("8c7d78"),"disc_tint":Color("ffdca6"),"disc_dir":Vector3(.77,.19,.60),"disc_size":.035,"disc_light":5.0,"disc_halo":1.1,"moon":0.0,"cloud_tint":Color("ffc190"),"cloud":.75,"stars":0.0})
 			env.sky = tarn_sky
 		else:
 			if day_sky == null:
-				var sky_mat := ProceduralSkyMaterial.new()
-				sky_mat.sky_top_color = Color("4f7fb8")
-				sky_mat.sky_horizon_color = Color(str(l.get("sky","a9c1dc")))
-				sky_mat.ground_horizon_color = Color("c9d6e4")
-				sky_mat.ground_bottom_color = Color("8d9aa8")
-				sky_mat.sun_angle_max = 24.0
-				day_sky = Sky.new()
-				day_sky.sky_material = sky_mat
+				day_sky = Scenery.sky({"top":Color("2f62a8"),"middle":Color("7fa9d6"),"horizon":Color("cfe0ee"),"ground":Color("a9b8c6"),"disc_tint":Color("fff3dc"),"disc_dir":Vector3(.57,.36,.74),"disc_size":.028,"disc_light":6.0,"disc_halo":.8,"moon":0.0,"cloud_tint":Color("f4f8fc"),"cloud":.7,"stars":0.0})
 			env.sky = day_sky
 		env.background_mode = Environment.BG_SKY
 		# Haze on the far banks/peaks, with clear sky above them.
@@ -1193,15 +1239,7 @@ func apply_venue(v: Dictionary) -> void:
 		add_fjord(v.get("stones",[]))
 	elif is_aurora:
 		if aurora_sky == null:
-			var a_mat := ProceduralSkyMaterial.new()
-			a_mat.sky_top_color = Color("020611")
-			a_mat.sky_horizon_color = Color("0b233a")
-			a_mat.ground_horizon_color = Color("030913")
-			a_mat.ground_bottom_color = Color("01040a")   # AUTHORED
-			a_mat.sky_curve = .22   # AUTHORED
-			a_mat.sun_angle_max = 6.0   # AUTHORED
-			aurora_sky = Sky.new()
-			aurora_sky.sky_material = a_mat
+			aurora_sky = Scenery.sky({"top":Color("030716"),"middle":Color("07152b"),"horizon":Color("12405a"),"ground":Color("030913"),"disc_light":0.0,"disc_size":0.0,"disc_halo":0.0,"cloud":0.0,"stars":1.0})
 		env.sky = aurora_sky
 		env.background_mode = Environment.BG_SKY
 		env.fog_sky_affect = .25
@@ -1255,8 +1293,13 @@ func apply_venue(v: Dictionary) -> void:
 		env.background_mode = Environment.BG_COLOR
 		env.fog_sky_affect = 1.0
 	if outdoor and not on_river and not on_works and not is_circuit and not is_fjord and not is_aurora and not is_caldera and not is_circus and not is_ai and not v.has("pack"):
+		if night_sky == null:
+			night_sky = Scenery.sky({"top":Color("050a1c"),"middle":Color("0f1d3e"),"horizon":Color("2a3f66"),"ground":Color("0a1122"),"disc_tint":Color("eef3ff"),"disc_dir":Vector3(-.34,.40,-.85),"disc_size":.034,"disc_light":1.9,"disc_halo":.5,"cloud_tint":Color("40557f"),"cloud":.45,"stars":1.0})
+		env.sky = night_sky
+		env.background_mode = Environment.BG_SKY
+		env.fog_sky_affect = .2
 		add_pines()
-		add_stars()
+		add_lakeside()
 	if bool(v.get("kissAndCry",false)):
 		add_kiss_and_cry()
 	judges_material = null
@@ -1465,50 +1508,81 @@ func add_string_lights(color: Color, strength: float) -> void:
 		omni.shadow_enabled = false
 		dressing.add_child(omni)
 
+# Where the warming hut stands, as an angle round the rink; the pines leave it a clearing.
+const CABIN_ANGLE := -1.95
+
 # A ring of pines past the snow, seeded so the treeline is the same every night.
 func add_pines() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1214
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 1.0
-	cone.height = 1.0
-	cone.radial_segments = 8
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
-	for i in 90:
+	for i in 210:
 		var a := rng.randf()*TAU
-		var r := rng.randf_range(40,62)
-		var h := rng.randf_range(6,12)
-		var w := h*rng.randf_range(.28,.36)
-		transforms.append(Transform3D(Basis().scaled(Vector3(w,h,w)),Vector3(cos(a)*r,h*.5-.1,sin(a)*r)))
-		colors.append(Color("0f2a22").lerp(Color("1d3b30"),rng.randf()))
-	var tree := mat(Color.WHITE,0,.9)
-	tree.vertex_color_use_as_albedo = true
-	instances(cone,transforms,colors,tree,dressing)
+		var r := 40.0+pow(rng.randf(),1.3)*42.0
+		if absf(angle_difference(a,CABIN_ANGLE)) < .20 and r < 60.0: continue
+		var h := rng.randf_range(6,13)
+		var w := h*rng.randf_range(.36,.48)
+		transforms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(w,h,w)),Vector3(cos(a)*r,-.15,sin(a)*r)))
+		var tone := rng.randf_range(.75,1.1)
+		colors.append(Color(tone,tone,tone))
+	instances(pine_mesh(),transforms,colors,pine_mat(),dressing)
 
-func add_stars() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1115
-	var dot := SphereMesh.new()
-	dot.radius = .18
-	dot.height = .36
-	dot.radial_segments = 4
-	dot.rings = 2
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = dot
-	batch.instance_count = 320
-	for i in 320:
-		var a := rng.randf()*TAU
-		var up := rng.randf_range(.25,1.4)
-		var d := 110.0
-		batch.set_instance_transform(i,Transform3D(Basis().scaled(Vector3.ONE*rng.randf_range(.5,1.3)),Vector3(cos(a)*d*cos(up),d*sin(up),sin(a)*d*cos(up))))
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = batch
-	node.material_override = mat(Color("dfe8ff"),0,1,3.0)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	dressing.add_child(node)
+func pine_mat() -> StandardMaterial3D:
+	var tree := mat(Color.WHITE,0,.92)
+	tree.vertex_color_use_as_albedo = true
+	# pine_mesh's colours are sRGB hex; read as linear they lift the dark needles to mint.
+	tree.vertex_color_is_srgb = true
+	tree.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return tree
+
+# Round the lakeside rink: snowfields and low hills under the moon, and a warming hut with lit windows.
+func add_lakeside() -> void:
+	var ground := ShaderMaterial.new()
+	ground.shader = load("res://shaders/snow.gdshader")
+	ground.set_shader_parameter("earth_shows",0.0)
+	for s: float in [-1.0,1.0]:
+		box(Vector3(320,.2,110),Vector3(0,-.16,s*107.0),ground,dressing)
+		box(Vector3(110,.2,104),Vector3(s*107.0,-.16,0),ground,dressing)
+	var hills := MeshInstance3D.new()
+	hills.name = "LakesideHills"
+	hills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hills.mesh = Scenery.range_mesh(78.0,128.0,160.0,12.0,46.0,1216,.7)
+	hills.material_override = Scenery.mountain_mat({"rock_dark":Color("1a2333"),"rock_light":Color("36435a"),"snow_tint":Color("b9c8e4"),"forest_tint":Color("16241f"),"forest_top":20.0,"haze_tint":Color("2b3f66"),"haze":.5,"haze_top":22.0,"self_light":.05})
+	dressing.add_child(hills)
+	var log_wall := mat(Color("4a3222"),0,.9)
+	var snow := mat(Color("c9d6ea"),0,.8)
+	var pane := mat(Color("ffc071"),0,.4,2.6)
+	var hut := Node3D.new()
+	hut.name = "WarmingHut"
+	hut.position = Vector3(cos(CABIN_ANGLE)*43.0,0,sin(CABIN_ANGLE)*43.0)
+	hut.rotation.y = atan2(-hut.position.x,-hut.position.z)
+	dressing.add_child(hut)
+	for k in 9:
+		box(Vector3(8.2+.12*float(k%2),.32,5.4),Vector3(0,.2+.31*float(k),0),log_wall,hut)
+	for s: float in [-1.0,1.0]:
+		var slope := box(Vector3(9.6,.34,4.0),Vector3(0,3.75,s*1.62),snow,hut)
+		slope.rotation.x = s*.52
+		box(Vector3(1.3,1.0,.08),Vector3(s*2.5,1.75,2.76),pane,hut)
+		box(Vector3(.08,1.0,.1),Vector3(s*2.5,1.75,2.80),log_wall,hut)
+	for x: float in [-4.05,4.05]:
+		var gable := PrismMesh.new()
+		gable.size = Vector3(5.4,1.6,.2)
+		var end := MeshInstance3D.new()
+		end.mesh = gable
+		end.material_override = log_wall
+		end.position = Vector3(x,3.7,0)
+		end.rotation.y = PI*.5
+		hut.add_child(end)
+	box(Vector3(1.1,2.1,.1),Vector3(0,1.25,2.76),mat(Color("7c3b22"),0,.7),hut)
+	box(Vector3(.8,1.9,.8),Vector3(-2.6,4.7,-.8),mat(Color("4b4a4d"),0,.95),hut)
+	box(Vector3(3.6,.12,.5),Vector3(2.6,.5,3.7),log_wall,hut)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0,2.6,4.2)
+	lamp.light_color = Color("ffb464")
+	lamp.light_energy = 3.0
+	lamp.omni_range = 13
+	hut.add_child(lamp)
 
 # The Kiss & Cry, dressed rinkside behind the -z boards: a backdrop, a bench, flowers, two lamps.
 func add_kiss_and_cry() -> void:
@@ -1641,6 +1715,13 @@ func add_river(stones: Array) -> void:
 	shovelled.set_shader_parameter("earth_shows",0.0)
 	add_snowbank(shovelled)
 	add_river_pines(noise)
+	# Wooded hills beyond the banks, with a gap each way where the river runs out of sight.
+	var hills := MeshInstance3D.new()
+	hills.name = "RiverHills"
+	hills.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hills.mesh = Scenery.range_mesh(96.0,140.0,166.0,20.0,62.0,1217,.8,func(x: float,z: float) -> float: return smoothstep(18.0,62.0,absf(z-river_centre(x))))
+	hills.material_override = Scenery.mountain_mat({"rock_dark":Color("4a4a4e"),"rock_light":Color("8b8780"),"snow_tint":Color("eef2f8"),"forest_tint":Color("1f3a2e"),"forest_top":44.0,"haze_tint":Color("b9cfe4"),"haze":.75,"haze_top":52.0,"snow_hold":.08})
+	dressing.add_child(hills)
 	var rock := ShaderMaterial.new()
 	rock.shader = load("res://shaders/rock.gdshader")
 	for i in stones.size():
@@ -1878,11 +1959,13 @@ func add_tarn(stones: Array) -> void:
 		var s := rng.randf_range(.35, 1.45)
 		transforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(1.0, 1.55), s * .75, s)), Vector3(x, tarn_height(x, z, noise) - s * .25, z)))
 		colors.append(Color.WHITE)
-	instances(boulder_mesh(Vector3.ONE, 151, 20), transforms, colors, rock, dressing)
+	instances(Scenery.crag_mesh(151), transforms, colors, rock, dressing)
 
 func add_tarn_basin(snow: Material, noise: FastNoiseLite) -> void:
-	var rings := [-4.0, -1.5, 0.0, 1.0, 2.5, 5.0, 9.0, 15.0, 24.0, 36.0, 52.0, 74.0, 102.0, 138.0]
-	var segs := 96
+	# Fine enough that the snow follows tarn_height closely: on the old coarse grid, trees and rocks set
+	# at the true height floated over it or sank.
+	var rings := [-4.0, -1.5, 0.0, 1.0, 2.5, 5.0, 8.0, 11.0, 14.0, 18.0, 22.0, 26.0, 31.0, 36.0, 42.0, 48.0, 55.0, 62.0, 70.0, 80.0, 92.0, 110.0, 138.0]
+	var segs := 224
 	var n := rings.size()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1955,67 +2038,33 @@ func tarn_pine_mesh() -> ArrayMesh:
 func add_tarn_outcrops(rock: Material, noise: FastNoiseLite) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2031
-	var transforms: Array[Transform3D] = []
-	var colors: Array[Color] = []
-	for k in 32:
-		var ang := TAU * float(k) / 32.0 + rng.randf_range(-.08, .08)
-		var u := rng.randf_range(2.5, 22.0)
-		var r := tarn_shore_radius(ang) + u
-		var x := cos(ang) * r
-		var z := sin(ang) * r
-		var sx := rng.randf_range(2.8, 6.2)
-		var sy := rng.randf_range(1.6, 4.4)
-		var sz := rng.randf_range(2.2, 4.8)
-		transforms.append(Transform3D(Basis(Vector3.UP, ang + rng.randf_range(-.5, .5)).scaled(Vector3(sx, sy, sz)), Vector3(x, tarn_height(x, z, noise) - sy * .35, z)))
-		colors.append(Color.WHITE)
-	instances(boulder_mesh(Vector3.ONE, 173, 18), transforms, colors, rock, dressing)
+	var bare := rock.duplicate() as ShaderMaterial
+	bare.set_shader_parameter("snow_level", .26)
+	for variant in 3:
+		var transforms: Array[Transform3D] = []
+		var colors: Array[Color] = []
+		for k in 13:
+			# Each outcrop is a few split blocks leaning together, tall enough to show a rock face.
+			var ang := TAU * (float(k) + float(variant) / 3.0) / 13.0 + rng.randf_range(-.12, .12)
+			var r := tarn_shore_radius(ang) + rng.randf_range(5.0, 34.0)
+			var size := rng.randf_range(1.6, 3.6)
+			for part in 3:
+				var x := cos(ang) * r + rng.randf_range(-1.0, 1.0) * size * float(part)
+				var z := sin(ang) * r + rng.randf_range(-1.0, 1.0) * size * float(part)
+				var s := size * (1.0 - .27 * float(part))
+				var tilt := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-.25, .25))
+				transforms.append(Transform3D(tilt * Basis().scaled(Vector3(s, s * rng.randf_range(1.2, 1.9), s * .85)), Vector3(x, tarn_height(x, z, noise) + s * .1, z)))
+				colors.append(Color.WHITE)
+		instances(Scenery.crag_mesh(173 + variant), transforms, colors, bare, dressing)
 
 # Golden-hour alpine mountain range encircling the tarn: jagged granite crags & alpenglow snow peaks
 # positioned at 92..158 m so towering summits frame the horizon clearly in both chase and high views.
 func add_alpine_ridges() -> void:
-	var segs := 160
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var foot_col := Color("1f2a3e")
-	var crag_col := Color("364258")
-	var shadow_snow := Color("5e7498")
-	var glow_snow := Color("f7c392")
-	var inner_r := 88.0
-	var shoulder_r := 106.0
-	var crest_r := 128.0
-	var outer_r := 160.0
-	for i in segs + 1:
-		var ang := TAU * float(i) / float(segs)
-		var ca := cos(ang)
-		var sa := sin(ang)
-		# Multi-harmonic jagged alpine summits (26..68 m) with dramatic glacial cirques and saddles.
-		var peaks := 28.0 + 18.0 * pow(absf(sin(ang * 3.0 + .4)), .85) + 14.0 * absf(cos(ang * 5.0 - 1.1)) + 9.0 * absf(sin(ang * 9.0 + .7)) + 5.5 * sin(ang * 15.0 + 2.3)
-		var shoulder := peaks * (.46 + .12 * sin(ang * 11.0 + 1.4))
-		var sun_face := clampf(.5 + .5 * cos(ang + .85), 0.0, 1.0)
-		var snow_col := shadow_snow.lerp(glow_snow, pow(sun_face, 1.25))
-		var mid_col := crag_col.lerp(snow_col, .42)
-		var v_in := Vector3(ca * inner_r, 4.0, sa * inner_r)
-		var v_sh := Vector3(ca * shoulder_r, shoulder, sa * shoulder_r)
-		var v_top := Vector3(ca * crest_r, peaks, sa * crest_r)
-		var v_out := Vector3(ca * outer_r, 2.0, sa * outer_r)
-		st.set_color(foot_col); st.add_vertex(v_in)
-		st.set_color(mid_col); st.add_vertex(v_sh)
-		st.set_color(snow_col); st.add_vertex(v_top)
-		st.set_color(foot_col); st.add_vertex(v_out)
-	for i in segs:
-		var a := i * 4
-		var b := a + 4
-		for j in 3:
-			st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
-			st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
-	st.generate_normals()
-	var m := mat(Color.WHITE, 0, .94)
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var node := MeshInstance3D.new()
-	node.mesh = st.commit()
-	node.material_override = m
+	node.name = "AlpineRidges"
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.mesh = Scenery.range_mesh(86.0,136.0,164.0,26.0,78.0,2029,.85)
+	node.material_override = Scenery.mountain_mat({"rock_dark":Color("232838"),"rock_light":Color("57586a"),"snow_tint":Color("f4f3f6"),"haze_tint":Color("b9a3b4"),"haze":.5,"haze_top":34.0,"snow_hold":.14})
 	node.layers = 1 | MIRROR_LAYER
 	dressing.add_child(node)
 
@@ -2461,36 +2510,11 @@ func add_aurora_shore(night_snow: Material) -> void:
 # 360° Alaskan snow-capped range (Brooks / Chugach silhouette). The outer foot is AUTHORED at
 # 158 m, pulled in from Unreal's 185 m to stay inside this client's 170 m camera far plane.
 func add_aurora_peaks() -> void:
-	var segs := 144
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var foot_col := Color("08111f")
-	var mid_col := Color("132640")
-	var snow_peak := Color("7fb4dc")
-	for i in segs + 1:
-		var ang := TAU * float(i) / float(segs)
-		var ca := cos(ang)
-		var sa := sin(ang)
-		var peak_h := 32.0 + 26.0 * pow(absf(sin(ang * 3.0 + .6)), .82) + 18.0 * absf(cos(ang * 6.0 - .9)) + 9.5 * absf(sin(ang * 11.0 + .3))
-		st.set_color(foot_col); st.add_vertex(Vector3(ca * 92.0, 1.5, sa * 92.0))
-		st.set_color(mid_col); st.add_vertex(Vector3(ca * 118.0, peak_h * .52, sa * 118.0))
-		st.set_color(snow_peak); st.add_vertex(Vector3(ca * 142.0, peak_h, sa * 142.0))
-		st.set_color(foot_col); st.add_vertex(Vector3(ca * 158.0, 2.0, sa * 158.0))   # AUTHORED outer radius
-	for i in segs:
-		var a := i * 4
-		var b := a + 4
-		for j in 3:
-			st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
-			st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
-	st.generate_normals()
-	var m := mat(Color.WHITE, 0, .92)
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var node := MeshInstance3D.new()
 	node.name = "AuroraPeaks"
-	node.mesh = st.commit()
-	node.material_override = m
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.mesh = Scenery.range_mesh(88.0,132.0,158.0,16.0,58.0,2047,.8)
+	node.material_override = Scenery.mountain_mat({"rock_dark":Color("0c1524"),"rock_light":Color("22344c"),"snow_tint":Color("8fb6d0"),"haze_tint":Color("17404f"),"haze":.5,"haze_top":26.0,"self_light":.05,"snow_hold":.16})
 	node.layers = 1 | MIRROR_LAYER
 	dressing.add_child(node)
 
@@ -2498,11 +2522,6 @@ func add_aurora_peaks() -> void:
 func add_aurora_spruce() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2049
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 1.0
-	cone.height = 1.0
-	cone.radial_segments = 8
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	for i in 180:
@@ -2510,11 +2529,9 @@ func add_aurora_spruce() -> void:
 		var r := rng.randf_range(44.0, 82.0)
 		var h := rng.randf_range(7.5, 16.5)
 		var w := h * rng.randf_range(.22, .30)
-		transforms.append(Transform3D(Basis().scaled(Vector3(w, h, w)), Vector3(cos(a) * r, h * .5 - .12, sin(a) * r)))
+		transforms.append(Transform3D(Basis(Vector3.UP, a * 7.0).scaled(Vector3(w * 1.7, h, w * 1.7)), Vector3(cos(a) * r, -.12, sin(a) * r)))
 		colors.append(Color.WHITE)
-	var tree := mat(Color("0c2026"), 0, .92)
-	tree.vertex_color_use_as_albedo = true
-	instances(cone, transforms, colors, tree, dressing)
+	instances(tarn_pine_mesh(), transforms, colors, pine_mat(), dressing)
 	dressing.get_child(dressing.get_child_count() - 1).name = "AuroraSpruce"
 
 # 520 sub-arctic stars (Unreal seed 907). Distance and dot size are AUTHORED for the 170 m
@@ -2533,7 +2550,7 @@ func add_aurora_stars() -> void:
 		var az := rng.randf() * TAU
 		var el := deg_to_rad(rng.randf_range(8.0, 86.0))
 		var d := 155.0   # AUTHORED
-		var s := rng.randf_range(.2, .55)   # AUTHORED
+		var s := rng.randf_range(.12, .34)   # AUTHORED
 		transforms.append(Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(cos(el) * cos(az) * d, sin(el) * d, cos(el) * sin(az) * d)))
 		colors.append(Color.WHITE)
 	var star_mat := mat(Color("e4f2ff"), 0, 1, 3.0)   # AUTHORED emission (Unreal 3400 nits)
@@ -2567,12 +2584,11 @@ func add_aurora_curtains() -> void:
 			var arch := cos((u - .5) * 2.2) * 16.0   # AUTHORED
 			var wave_z := sin(x * freq + off) * 11.2 + cos(x * freq * 2.3) * 5.3   # AUTHORED amplitudes, phase 0
 			var wave_y := sin(x * .019 + off) * 6.5
-			var shimmer := (.58 + .42 * sin(x * .045 + off)) * sin(u * PI)
 			var z0 := base_z + arch + wave_z
 			var y0 := base_y + wave_y
-			st.set_color(bottom * (shimmer * 1.15)); st.add_vertex(Vector3(x, y0, z0))
-			st.set_color(bottom.lerp(top, .5) * (shimmer * .85)); st.add_vertex(Vector3(x, y0 + h * .45, z0 + wave_z * .18))
-			st.set_color(top * (shimmer * .18)); st.add_vertex(Vector3(x, y0 + h, z0 + wave_z * .34))
+			st.set_uv(Vector2(u, 0.0)); st.set_color(bottom); st.add_vertex(Vector3(x, y0, z0))
+			st.set_uv(Vector2(u, .45)); st.set_color(bottom.lerp(top, .6)); st.add_vertex(Vector3(x, y0 + h * .45, z0 + wave_z * .18))
+			st.set_uv(Vector2(u, 1.0)); st.set_color(top); st.add_vertex(Vector3(x, y0 + h, z0 + wave_z * .34))
 		for i in cols:
 			var a := base + i * 3
 			var b := a + 3
@@ -2581,13 +2597,8 @@ func add_aurora_curtains() -> void:
 				st.add_index(b + j); st.add_index(b + j + 1); st.add_index(a + j + 1)
 		base += (cols + 1) * 3
 	st.generate_normals()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/aurora_curtain.gdshader")
 	var node := MeshInstance3D.new()
 	node.name = "AuroraCurtains"
 	node.mesh = st.commit()
