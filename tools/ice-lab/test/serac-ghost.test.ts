@@ -17,6 +17,7 @@ import type { EdgeEvent } from "../sim/types.ts";
 import { ReplayRecorder, parseReplay, verifyReplay, REPLAY_SOLVER } from "../sim/replay.ts";
 import type { Replay } from "../sim/replay.ts";
 import { downhillParams } from "../game/serac.ts";
+import { act1Surface } from "../game/serac-act1v2.ts";
 import {
   RACE_GHOST_SCHEMA, RaceGhostRejected, makeRaceGhost, parseRaceGhost, replayParamsHash,
 } from "../game/serac-ghost.ts";
@@ -36,9 +37,10 @@ function raceReplay(): Replay {
   const s = createState(p, 12, 0);
   const rec = new ReplayRecorder(p, 12, 0);
   const input = { ...NEUTRAL_INPUT, lean: 0, weight: 1 };
+  const surface = act1Surface();
   for (let i = 0; i < 240; i++) {
     const events: EdgeEvent[] = [];
-    step(s, input, p, SIM_DT, events);
+    step(s, input, p, SIM_DT, events, undefined, surface);
     rec.capture(input, p, s, events, "A");
   }
   assert.equal(s.fallReason, FALL.None, "the recorded race run must stay upright");
@@ -60,7 +62,9 @@ test("an untampered race ghost loads and replays with no divergence", () => {
   assert.equal(ghost.header.simVersion, REPLAY_SOLVER);
   assert.equal(ghost.header.paramsHash, replayParamsHash(replay));
   const loaded = parseRaceGhost(JSON.stringify(ghost), { trackVersion: TRACK, easy: false });
-  assert.equal(verifyReplay(loaded).divergence, null);
+  const flatReplay = verifyReplay(loaded);
+  assert.ok(flatReplay.divergence, "the old flat-ice check must reject a downhill replay");
+  assert.equal(verifyReplay(loaded, act1Surface()).divergence, null);
   assert.deepEqual(loaded, replay);
 });
 
