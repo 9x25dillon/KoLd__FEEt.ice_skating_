@@ -3237,6 +3237,8 @@ func _input(event: InputEvent) -> void:
 			if event.pressed and not event.echo:
 				if event.physical_keycode == KEY_F11:
 					toggle_fullscreen()
+				elif event.physical_keycode == KEY_R and active_mode == "serac":
+					start_game("serac",event_index)
 				elif event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
 					finish_result_reveal()
 			get_viewport().set_input_as_handled()
