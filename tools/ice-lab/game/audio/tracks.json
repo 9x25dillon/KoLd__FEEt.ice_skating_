@@ -22,7 +22,7 @@
     "title": "摩擦の水面",
     "file": "摩擦の水面.mp3",
     "bpm": 67.1,
-    "offset": 3.10,
+    "offset": 3.1,
     "beatsPerBar": 4,
     "barsPerPhrase": 8
   },
@@ -31,7 +31,7 @@
     "title": "Borrowed Eyes",
     "file": "Borrowed Eyes.mp3",
     "bpm": 65.8,
-    "offset": 2.90,
+    "offset": 2.9,
     "beatsPerBar": 4,
     "barsPerPhrase": 8
   },
@@ -42,6 +42,33 @@
     "bpm": 68.1,
     "offset": 3.06,
     "beatsPerBar": 4,
+    "barsPerPhrase": 8
+  },
+  {
+    "id": "hologram-dancefloor",
+    "title": "Hologram Dancefloor",
+    "file": "hologramdancefloor.mp3",
+    "bpm": 65.4,
+    "offset": 2.9,
+    "beatsPerBar": 4,
+    "barsPerPhrase": 8
+  },
+  {
+    "id": "tenderness",
+    "title": "Tenderness",
+    "file": "Tenderness.mp3",
+    "bpm": 75.5,
+    "offset": 2.86,
+    "beatsPerBar": 4,
+    "barsPerPhrase": 8
+  },
+  {
+    "id": "coherence-waltz",
+    "title": "Coherence Waltz",
+    "file": "Coherence Waltz.mp3",
+    "bpm": 64.0,
+    "offset": 2.86,
+    "beatsPerBar": 3,
     "barsPerPhrase": 8
   }
 ]
