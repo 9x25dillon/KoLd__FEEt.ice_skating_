@@ -74,6 +74,9 @@ lines.on('line',line=>{
    case 'newCareer':{const old=engine.career.serialize();if(existsSync(savePath)){const stamp=new Date().toISOString().replace(/[:.]/g,'-');keep(join(saveDir,`career-v1-before-${stamp}.json`),old);}data=engine.newCareer(req.slot);break;}
    case 'podiumPreview':data=engine.podiumPreview(req.event,req.score);break;
    case 'kissCryPreview':data=engine.kissCryPreview(req.place??1);break;
+   case 'chooseTrick':data=engine.chooseTrick(req.set,req.index??null);break;
+   case 'exportShow':{const path=join(saveDir,'ice-show-replay.json');writeFileSync(path,engine.exportIceShow());data={path};break;}
+   case 'replayShow':{const path=join(saveDir,'ice-show-replay.json');if(!existsSync(path))throw Error('No saved Ice Show to watch back yet.');data=engine.replayIceShow(readFileSync(path,'utf8'));break;}
    case 'export':{const path=join(saveDir,'ice-run-replay.json');writeFileSync(path,engine.exportReplay());data={path};break;}
    case 'poster':{const out=engine.exportPoster(req.options??{});const path=join(saveDir,'the-line-poster.svg');keep(path,out.svg);data={path,theme:out.theme,coverage:out.coverage,sampleCount:out.sampleCount,markerCount:out.markerCount};break;}
    case 'replay':{const path=join(saveDir,'ice-run-replay.json');if(!existsSync(path))throw Error('Save a replay first');data=engine.replay(readFileSync(path,'utf8'));break;}

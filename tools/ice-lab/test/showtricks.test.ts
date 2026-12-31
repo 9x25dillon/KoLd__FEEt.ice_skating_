@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SHOW_TRICKS, ShowTricks } from "../game/motion/showtricks.ts";
+import { SHOW_TRICKS, ShowTricks, trickSetFor } from "../game/motion/showtricks.ts";
 import { CLIP_BY_ID } from "../game/motion/library.ts";
 import { DEFAULT_RIG, joints, sample, SEGMENTS } from "../game/motion/types.ts";
-import { defaultControllerProfile, trickHeld } from "../game/full-controls.ts";
+import { defaultControllerProfile, trickHeld, trickPickerBindings, trickPickerHeld } from "../game/full-controls.ts";
 import { createState } from "../sim/solver.ts";
 import { PRESETS, SIM_DT } from "../sim/params.ts";
 import { JUMP_PHASE } from "../sim/jump.ts";
@@ -137,4 +137,90 @@ test("step.moonwalk alternates a popped toe pick and a flat blade sliding back",
   assert.ok(Math.max(...zR) - Math.min(...zR) > 0.35, "right ankle travels fore-aft");
   assert.ok(maxAnkleDiff > 0.08, `popped toe lifts clear: ${maxAnkleDiff.toFixed(3)} m`);
   assert.ok(steepestL < -40 && steepestR < -40, `toe pick stays pointed: ${steepestL.toFixed(1)}, ${steepestR.toFixed(1)} deg`);
+});
+
+test("chosen tricks lock each set independently and null restores the exact original cycle", () => {
+  const t = new ShowTricks(), fast = skating(5), slow = skating(1);
+  assert.equal(trickSetFor(fast), "skating");
+  assert.equal(trickSetFor(slow), "slow");
+  const air = skating(5); air.jump.phase = JUMP_PHASE.Air;
+  assert.equal(trickSetFor(air), "air");
+  // Choose one trick per set.
+  t.choose("skating", 5);
+  t.choose("slow", 6);
+  t.choose("air", 2);
+  assert.equal(t.upcoming("skating").name, SHOW_TRICKS.skating[5].name);
+  assert.equal(t.upcoming("skating").chosen, true);
+  assert.equal(t.upcoming("slow").name, SHOW_TRICKS.slow[6].name);
+  assert.equal(t.upcoming("air").name, SHOW_TRICKS.air[2].name);
+  // Repeating the press always runs the chosen trick without advancing auto-cycle.
+  for (let rep = 0; rep < 2; rep++) {
+    t.tick(fast, true, SIM_DT);
+    assert.equal(t.frame()?.name, SHOW_TRICKS.skating[5].name);
+    assert.equal(t.trickSeq, rep + 1);
+    run(t, fast, false, 2.5);
+  }
+  t.tick(slow, true, SIM_DT);
+  assert.equal(t.frame()?.name, SHOW_TRICKS.slow[6].name);
+  run(t, slow, false, 2.5);
+  assert.equal(fly(t, skating(5), 2.6, 0).find(f => f !== null)?.name, SHOW_TRICKS.air[2].name);
+  // Returning to null resumes auto-cycle from index 0, matching an untouched ShowTricks.
+  t.choose("skating", null);
+  t.choose("slow", null);
+  t.choose("air", null);
+  assert.equal(t.upcoming("skating").chosen, false);
+  assert.equal(t.upcoming("skating").name, SHOW_TRICKS.skating[0].name);
+  t.tick(fast, true, SIM_DT);
+  assert.equal(t.frame()?.name, SHOW_TRICKS.skating[0].name);
+  // Negative or oversized integer wraps cleanly.
+  t.choose("slow", -1);
+  assert.equal(t.upcoming("slow").index, SHOW_TRICKS.slow.length - 1);
+});
+
+test("trickPickerBindings avoid every bound action and trick button across all five setups", () => {
+  const profile = defaultControllerProfile();
+  const pad = (keys: string[], ...on: number[]) => ({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, (_, i) => on.includes(i) ? 1 : 0), keys, connected: true });
+  for (const setup of ["simulation", "explorer", "experimental", "diggate", "repertoire"] as const) {
+    const b = trickPickerBindings(profile, setup);
+    assert.ok(b.next, `${setup} next binding`);
+    assert.ok(b.set, `${setup} set binding`);
+    assert.ok(trickPickerHeld(pad(["1"]), profile, setup).cycleSkating);
+    assert.ok(trickPickerHeld(pad(["2"]), profile, setup).cycleSlow);
+    assert.ok(trickPickerHeld(pad(["3"]), profile, setup).cycleAir);
+    assert.ok(trickPickerHeld(pad(["0"]), profile, setup).clear);
+  }
+  // Simulation: L3+down next (bracket owns plain 13), L3+up set (masked so feet never straighten).
+  assert.equal(trickPickerHeld(pad([], 10, 13), profile, "simulation").cycleNext, true);
+  assert.equal(trickPickerHeld(pad([], 10, 13), profile, "simulation").maskButton12, false);
+  assert.equal(trickPickerHeld(pad([], 10, 12), profile, "simulation").cycleSet, true);
+  assert.equal(trickPickerHeld(pad([], 10, 12), profile, "simulation").maskButton12, true);
+  assert.equal(trickPickerHeld(pad([], 13), profile, "simulation").cycleNext, false);
+  assert.equal(trickHeld(pad([], 10, 13), profile, "simulation"), false);
+  assert.equal(trickHeld(pad([], 10, 12), profile, "simulation"), false);
+  // Explorer: L3+down next, L3+left set (neither needs masking, neither fires trickHeld or bracket).
+  assert.equal(trickPickerHeld(pad([], 10, 13), profile, "explorer").cycleNext, true);
+  assert.equal(trickPickerHeld(pad([], 10, 14), profile, "explorer").cycleSet, true);
+  assert.equal(trickPickerHeld(pad([], 10, 14), profile, "explorer").maskButton12, false);
+  assert.equal(trickHeld(pad([], 10, 13), profile, "explorer"), false);
+  assert.equal(trickHeld(pad([], 10, 14), profile, "explorer"), false);
+  // Experimental & Dig Gate: LB+up next, RB+up set; LB+RB does neither; button 12 masked when LB!==RB.
+  for (const setup of ["experimental", "diggate"] as const) {
+    assert.equal(trickPickerHeld(pad([], 4, 12), profile, setup).cycleNext, true);
+    assert.equal(trickPickerHeld(pad([], 4, 12), profile, setup).maskButton12, true);
+    assert.equal(trickHeld(pad([], 4, 12), profile, setup), false);
+    assert.equal(trickPickerHeld(pad([], 5, 12), profile, setup).cycleSet, true);
+    assert.equal(trickPickerHeld(pad([], 5, 12), profile, setup).maskButton12, true);
+    assert.equal(trickPickerHeld(pad([], 4, 5, 12), profile, setup).cycleNext, false);
+    assert.equal(trickPickerHeld(pad([], 4, 5, 12), profile, setup).cycleSet, false);
+  }
+  // Repertoire: L3+left next, L3+up set (masked); custom binding colliding with L3+left disables pad chord.
+  assert.equal(trickPickerHeld(pad([], 10, 14), profile, "repertoire").cycleNext, true);
+  assert.equal(trickPickerHeld(pad([], 10, 14), profile, "repertoire").maskButton12, false);
+  assert.equal(trickHeld(pad([], 10, 14), profile, "repertoire"), false);
+  assert.equal(trickPickerHeld(pad([], 10, 12), profile, "repertoire").cycleSet, true);
+  assert.equal(trickPickerHeld(pad([], 10, 12), profile, "repertoire").maskButton12, true);
+  assert.equal(trickHeld(pad([], 10, 12), profile, "repertoire"), false);
+  const custom = defaultControllerProfile();
+  custom.bindings.choctaw = { button: 14, modified: true };
+  assert.equal(trickPickerBindings(custom, "repertoire").next, null);
 });

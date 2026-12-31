@@ -486,6 +486,90 @@ export function trickButton(profile: ControllerProfile, setup?: string | null): 
   if (setup === "experimental" || setup === "diggate") return { button: 13, modified: false };
   return { button: setup === "simulation" || setup === "explorer" ? profile.bindings.mohawk.button : 13, modified: true };
 }
+export interface TrickPickerChord { button: number; modifier: number | null; label: string }
+export interface TrickPickerBindings { next: TrickPickerChord | null; set: TrickPickerChord | null }
+export interface TrickPickerInput {
+  cycleSkating: boolean;
+  cycleSlow: boolean;
+  cycleAir: boolean;
+  clear: boolean;
+  cycleNext: boolean;
+  cycleSet: boolean;
+  /** True when the picker chord uses button 12 so iceshow can mask it from feet reset / brake. */
+  maskButton12: boolean;
+}
+function pickerChordFree(profile: ControllerProfile, setup: string | null | undefined, button: number, modified: boolean): boolean {
+  const manual = setup !== "repertoire";
+  if (ACTIONS.some(a => (!manual || manualAction(a.id)) && profile.bindings[a.id].button === button && profile.bindings[a.id].modified === modified)) return false;
+  const tb = trickButton(profile, setup);
+  return !(tb.button === button && tb.modified === modified);
+}
+/**
+ * Setup-safe trick-choosing chords for Ice Show mode (holding the trick button still means "hold the pose").
+ * Leaves every existing binding and feet/brake path untouched outside iceshow.
+ */
+export function trickPickerBindings(profile: ControllerProfile, setup?: string | null): TrickPickerBindings {
+  if (setup === "experimental" || setup === "diggate") {
+    return {
+      next: { button: 12, modifier: 4, label: "LB + D-pad ↑" },
+      set: { button: 12, modifier: 5, label: "RB + D-pad ↑" },
+    };
+  }
+  if (setup === "simulation") {
+    return {
+      next: pickerChordFree(profile, setup, 13, true) ? { button: 13, modifier: profile.modifier, label: `${BUTTON_NAMES[profile.modifier]} + D-pad ↓` } : null,
+      set: pickerChordFree(profile, setup, 12, true) ? { button: 12, modifier: profile.modifier, label: `${BUTTON_NAMES[profile.modifier]} + D-pad ↑` } : null,
+    };
+  }
+  if (setup === "explorer") {
+    return {
+      next: pickerChordFree(profile, setup, 13, true) ? { button: 13, modifier: profile.modifier, label: `${BUTTON_NAMES[profile.modifier]} + D-pad ↓` } : null,
+      set: pickerChordFree(profile, setup, 14, true) ? { button: 14, modifier: profile.modifier, label: `${BUTTON_NAMES[profile.modifier]} + D-pad ←` } : null,
+    };
+  }
+  if (setup === "repertoire") {
+    return {
+      next: pickerChordFree(profile, setup, 14, true) ? { button: 14, modifier: profile.modifier, label: `${BUTTON_NAMES[profile.modifier]} + D-pad ←` } : null,
+      set: pickerChordFree(profile, setup, 12, true) ? { button: 12, modifier: profile.modifier, label: `${BUTTON_NAMES[profile.modifier]} + D-pad ↑` } : null,
+    };
+  }
+  return { next: { button: 14, modifier: null, label: "D-pad ←" }, set: null };
+}
+/** Reads Ice Show trick-choosing keys (1/2/3/0) and setup-safe pad chords. */
+export function trickPickerHeld(h: ControllerHardware | undefined, profile: ControllerProfile, setup?: string | null): TrickPickerInput {
+  const out: TrickPickerInput = { cycleSkating: false, cycleSlow: false, cycleAir: false, clear: false, cycleNext: false, cycleSet: false, maskButton12: false };
+  if (!h) return out;
+  out.cycleSkating = h.keys.includes("1");
+  out.cycleSlow = h.keys.includes("2");
+  out.cycleAir = h.keys.includes("3");
+  out.clear = h.keys.includes("0");
+  if (!h.connected) return out;
+  const down = (n: number) => (h.buttons[n] ?? 0) > 0.5;
+  const b = trickPickerBindings(profile, setup);
+  if (setup === "experimental" || setup === "diggate") {
+    const lb = down(4), rb = down(5), up = down(12);
+    out.cycleNext = Boolean(b.next && lb && !rb && up);
+    out.cycleSet = Boolean(b.set && rb && !lb && up);
+    out.maskButton12 = up && lb !== rb;
+  } else if (setup === "simulation") {
+    const mod = down(profile.modifier);
+    out.cycleNext = Boolean(b.next && mod && down(13));
+    out.cycleSet = Boolean(b.set && mod && down(12));
+    out.maskButton12 = out.cycleSet;
+  } else if (setup === "explorer") {
+    const mod = down(profile.modifier);
+    out.cycleNext = Boolean(b.next && mod && down(13));
+    out.cycleSet = Boolean(b.set && mod && down(14));
+  } else if (setup === "repertoire") {
+    const mod = down(profile.modifier);
+    out.cycleNext = Boolean(b.next && mod && down(14));
+    out.cycleSet = Boolean(b.set && mod && down(12));
+    out.maskButton12 = out.cycleSet;
+  } else {
+    out.cycleNext = Boolean(b.next && down(14));
+  }
+  return out;
+}
 function experimentalPad(down: (b: number) => boolean): Set<Action> {
   const lb = down(4), rb = down(5), held = new Set<Action>();
   if (down(0)) held.add(lb && !rb ? "bracket" : rb && !lb ? "low" : "three");
