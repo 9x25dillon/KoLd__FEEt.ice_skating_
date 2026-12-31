@@ -523,7 +523,7 @@ void AIceRunGameMode::BuildHome(FMenuPage& P)
 	// Easy mode just above it (after Continue, which a paused run's cursor must land on).
 	AddEasyLine(P);
 	P.Items.Add(Header(TEXT("Play")));
-	FMenuItem Season = Line(TEXT("The Season   ·   Career"), Str(Next, TEXT("title")), Num(Career, TEXT("seasonNumber")) >= 2 ? TEXT("The main game. The Nationals season: sectionals, two internationals, Nationals at the Coliseum and its gala.") : TEXT("The main game. Your first season: five events, a coach, and the skaters you'll be measured against. Train between them."), [this] { PushPage(TEXT("season")); });
+	FMenuItem Season = Line(TEXT("The Season   ·   Career"), Str(Next, TEXT("title")), Num(Career, TEXT("seasonNumber")) >= 3 ? TEXT("The main game. The World season: two Grand Prix events, the Final, Continentals and Worlds.") : Num(Career, TEXT("seasonNumber")) >= 2 ? TEXT("The main game. The Nationals season: sectionals, two internationals, Nationals at the Coliseum and its gala.") : TEXT("The main game. Your first season: five events, a coach, and the skaters you'll be measured against. Train between them."), [this] { PushPage(TEXT("season")); });
 	Season.Chip = ModeAccent(TEXT("career"));
 	P.Items.Add(Season);
 	for (const TSharedPtr<FJsonValue>& V : CatalogList(TEXT("modes")))

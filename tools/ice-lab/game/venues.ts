@@ -292,6 +292,11 @@ export const EVENT_VENUE: Readonly<Record<string, string>> = {
   "northern-cup": "grand-prix",
   "nationals": "championship",
   "gala": "gala",
+  "harbour-grand-prix": "grand-prix",
+  "lantern-grand-prix": "grand-prix",
+  "grand-prix-final": "championship",
+  "continentals": "grand-prix",
+  "worlds": "championship",
 };
 
 /** Training happens on practice ice; free skating is outdoors; shows are galas. AUTHORED. */

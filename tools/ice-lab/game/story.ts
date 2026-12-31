@@ -14,6 +14,10 @@
 //
 // Season two (2026-11-11, owner's pick): the Nationals season, sectionals to the
 // Coliseum's gala, with Teodora Wynn, the national champion, joining the field.
+//
+// Season three: the World season the endings of season two promise. Two Grand Prix
+// events, the Final, the continental championships and Worlds, with Signe Ashby,
+// the world champion, joining the field.
 
 import { CAREER_EVENTS, type ElementId } from "./career.ts";
 import { RIVALS } from "./rivals.ts";
@@ -31,6 +35,7 @@ export const RIVAL_PARTS: Record<(typeof RIVALS)[number]["name"], string> = {
   "Noor Ashdown": "Hasn't missed an element all season. Skates like a metronome.",
   "Remi Castellan": "The name the whole sport is saying. Waiting at the championship.",
   "Teodora Wynn": "The national champion. Has stood on top of the Coliseum's podium twice and skates as if the third is already hers.",
+  "Signe Ashby": "The world champion, from an island with one rink. Polite in five languages, and nobody has ever seen her hurry.",
 };
 
 /** One event's chapter: before you skate it, and after, by how it went. */
@@ -66,8 +71,19 @@ export const SEASON_TWO = {
   },
 } as const;
 
+/** Season three: the Grand Prix, the continental championships and Worlds. */
+export const SEASON_THREE = {
+  title: "The World season",
+  opening: "The invitation is one page long and Mara has read it so often it has gone soft at the folds. Two Grand Prix events, and the Final if they go well. Continentals in the new year. Worlds in March. \"I've never coached anyone at any of these,\" she says. \"So we'll both be new.\" The first entry list has a name on it you have only seen on television: Signe Ashby, world champion. Under it, in the same plain type, is yours.",
+  finale: {
+    champion: "Top of the World season. Signe Ashby shakes your hand, then Mara's, and asks Mara who taught her figures. At six the next morning the rink at home is dark and the ice is new. Mara unlocks the door and hands you the notebook, the first one, open at the first page. \"Your turn. Write down what you see.\"",
+    podium: "One of the best three over a whole World season. On the flight home Mara falls asleep with the results sheet in her hand, your name under her thumb. The woman across the aisle asks if you are somebody. Mara, eyes shut: \"Yes.\"",
+    field: "A World season, start to finish, and your name on every entry list of it. Mara pins the Worlds accreditation up behind the office counter, where her old photo used to hang. \"Three years ago I asked if you could stand on it. Same time tomorrow?\"",
+  },
+} as const;
+
 /** Each season's words, in order: SEASONS in game/career.ts. */
-export const SEASONS_STORY = [SEASON, SEASON_TWO] as const;
+export const SEASONS_STORY = [SEASON, SEASON_TWO, SEASON_THREE] as const;
 
 /** By game/career.ts's CAREER_EVENTS, in order. */
 export const CHAPTERS: readonly Chapter[] = [
@@ -142,6 +158,42 @@ export const CHAPTERS: readonly Chapter[] = [
     bronze: "Rough at the edges, and the Coliseum loved it anyway. Galas are like that: they came to see you skate, not to count.",
     short: "The music ran out before the skating did, so you kept skating. In a gala you're allowed. The crowd stayed for all of it.",
   },
+  // Season three: the World season.
+  {
+    before: "The Harbour Grand Prix: an arena on a working dock, cranes in the windows, and a hotel lobby full of people you grew up watching. Signe Ashby holds the lift door for you. Your short has two jumps now, each straight out of an edge. Mara: \"They invited you. Nobody invites a mistake. Go and be who they asked for.\"",
+    gold: "Clean, at your first Grand Prix. Down on the dock a ship sounds its horn, for some reason of its own, and the whole arena laughs and claps at once. Mara takes the credit for the ship.",
+    silver: "One fall, and two minutes forty of skating that belonged in that building. Signe Ashby, unlacing beside you: \"Good knees. Who's your coach?\" Mara pretends she didn't hear.",
+    bronze: "You got up each time and finished on the music. Mara, on the dock afterwards, watching the cranes: \"They lift one box at a time. We'll do the first jump tomorrow. Then the second.\"",
+    short: "The music finished first. Mara buys two hot chocolates from the van on the dock. \"The invitation said two events,\" she says. \"That was one.\"",
+  },
+  {
+    before: "The Lantern Grand Prix, in a city that hangs paper lanterns the length of the river for it. Four minutes, with more steering between the jumps than you have ever skated. Noor Ashdown is here with her knee untaped for the first time in a year. Mara: \"Anyone can skate at a jump. I want to see you skate away from one.\"",
+    gold: "Nothing touched the ice but the blades. That night you write one word on a lantern, the way everyone does here, and Mara watches it go down the river until it's too small to see. \"What did you put?\" \"Patient.\"",
+    silver: "A fall, and then the best minute of skating you've done, straight after it. Noor shows you the page in her log. Under your name she has written the time of the fall and, next to it, \"didn't matter\".",
+    bronze: "A long four minutes with some hard ice in it, and the ending was still yours. Mara lights a lantern for each element that worked. It takes her a while.",
+    short: "The lanterns outside were lit before the program was done. Mara: \"There's more ground to cover in this one. We'll cover it faster, not harder.\"",
+  },
+  {
+    before: "The Grand Prix Final. The practice sheet is so quiet you can hear whose blades are whose. Lio Tarrant qualified with a jump the crowd stood up for, and she has brought the banner. Mara: \"There's no easy group here to warm up behind. Good. You never liked waiting.\"",
+    gold: "No falls, at the Final. Lio gets to you before the flowers do and turns you round to look at the stands. Somebody has painted a second banner. It has your name on it, spelled wrong. You keep it for ever.",
+    silver: "One fall in the best field you've skated in, and the rest of it held its own. Remi Castellan, on the stairs: \"I counted your crossovers. You have more time than I do. How?\"",
+    bronze: "It came apart twice and you put it back together twice, in front of people who know exactly how hard that is. Several of them say so.",
+    short: "The Final's clock is the same as anyone's, and it ran out. Lio sits down next to you with half a sandwich. \"I cried at my first one,\" she says. \"Eat.\"",
+  },
+  {
+    before: "Continentals. A team jacket with your country on the back, and Katya Vell in the next seat on the plane, on her first national team. Her grandmother is watching from home. The free turns back on itself after the first spin. Mara: \"Today you're not skating against the girl beside you. You're skating with her.\"",
+    gold: "Clean, and Katya is screaming from the team box before you've stopped. Her phone is propped on the boards with an old woman's face filling the screen. \"Deeper,\" says the grandmother. \"But good.\"",
+    silver: "One fall, and the whole team box on its feet to get you through the next element. You could hear them. You'd forgotten skating could sound like that.",
+    bronze: "A rough one in a borrowed-feeling jacket. Katya zips it up to your chin on the bench. \"It fits,\" she says. \"Look. It fits.\"",
+    short: "The free had another turn in it and the music didn't. Katya holds your guards out to you at the gate and doesn't say anything, which from Katya is a speech.",
+  },
+  {
+    before: "The World Championships. Mara has brought the photograph: the Old Hall, a girl of fifteen, a figure eight on clean ice. She props it against the boards where you can see it. \"I never got to one of these. So look at it for me while you're out there.\" The last group is called. Signe Ashby. Remi Castellan. You.",
+    gold: "Clean, at Worlds. You finish where you started, at the end of a long curve that closes on itself, and only one person in the building knows what shape you just drew. She has both hands over her mouth.",
+    silver: "One fall at Worlds, and you were up and into the next edge before the crowd had finished breathing in. Signe Ashby, afterwards: \"I fell at my first. I don't remember the fall. I remember the noise after.\" So will you.",
+    bronze: "Four minutes at the World Championships, all of them finished, some of them on the way back up. Mara puts the photograph in your bag, not hers. \"You carry it now.\"",
+    short: "The music stopped at Worlds with skating still left in you. Mara picks up the photograph and wipes the frost off the glass. \"Thirty-eight years I waited to get here. I can manage one more.\"",
+  },
 ];
 
 /** Readable stat names for the coach and the menus. */
@@ -157,7 +209,7 @@ export function outcome(event: number, medal: number, complete: boolean): string
   return medal >= 3 ? c.gold : medal === 2 ? c.silver : c.bronze;
 }
 
-/** A season's last words (1 or 2), by your place in game/rivals.ts's season table. */
+/** A season's last words (1 to 3), by your place in game/rivals.ts's season table. */
 export function finale(place: number, season = 1): string {
   const f = (SEASONS_STORY[season - 1] ?? SEASON).finale;
   return place === 1 ? f.champion : place <= 3 ? f.podium : f.field;
