@@ -1067,6 +1067,7 @@ func find_skeleton(node: Node) -> Skeleton3D:
 
 func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 	state = frame.state
+	SimSpace.point(state.pos.x,state.pos.y)
 	var sent = frame.get("support")
 	support_signal = sent if sent is Dictionary else {}
 	var prep = frame.get("footPrep")

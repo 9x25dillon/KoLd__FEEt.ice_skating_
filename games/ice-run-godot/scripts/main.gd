@@ -53,6 +53,10 @@ var floating_best := 0.0
 # The best above was skated on Easy mode (game/easy.ts; the owner, 2026-12-18: Easy runs count, tagged).
 var floating_best_easy := false
 var floating_recorded := false
+# Best Serac Descent time, kept in the same local preference file as Floating Rink.
+var serac_best := 0.0
+var serac_best_easy := false
+var serac_recorded := false
 var skater: Node3D
 # scripts/podium.gd: the top three after a career result.
 var podium: Node3D
@@ -1002,6 +1006,7 @@ func show_page(page: String) -> void:
 		menu.add_child(button("Rookie course   /   Learn the line",func():start_game("rookie")))
 		menu.add_child(button("The Silicon Bus   /   Circuit board run",func():start_game("circuit")))
 		menu.add_child(button("Glacier crossing   /   Ten gates & three jumps",func():start_game("glacier")))
+		menu.add_child(button("Serac Descent   /   250 m grey slope",func():start_game("serac")))
 		menu.add_child(button("Floating rink   /   Tilting ice & beacons",func():start_game("floating")))
 		menu.add_child(button("Ice Run   /   90-second light course",func():start_game("timed")))
 		menu.add_child(button("← Back",func():show_page("home")))
@@ -2345,7 +2350,11 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	if mode == "floating" and floating_best > 0.0:
 		options["floatingBest"] = floating_best
 		options["floatingBestEasy"] = floating_best_easy
+	if mode == "serac" and serac_best > 0.0:
+		options["seracBest"] = serac_best
+		options["seracBestEasy"] = serac_best_easy
 	floating_recorded = false
+	serac_recorded = false
 	if mode == "arcade" and extra.has("character"):
 		link.send("arcade",{"character":extra.character})
 	else:
@@ -2975,6 +2984,24 @@ func update_hud() -> void:
 					floating_best = t
 					floating_best_easy = bool(frame.get("easy",false))
 					save_preferences()
+	elif frame.mode == "serac":
+		var race = frame.get("serac")
+		if race is Dictionary:
+			coach_title.text = "Serac Descent"
+			coach_tip.text = "Steer the grey slope. Pushes work below 5 m/s."
+			if not bool(race.get("pushingWorks",true)):
+				coach_tip.text += "\nPush disabled at speed — keep steering."
+			var best_text := ("   ·   best %.2f s%s" % [serac_best," (Easy)" if serac_best_easy else ""]) if serac_best > 0.0 else ""
+			coach_progress.text = "%d / 250 m   ·   %.1f m/s%s" % [roundi(float(race.get("distance",0.0))),float(race.get("speed",0.0)),best_text]
+			hud_time.text = "%.2f s" % float(race.get("time",0.0))
+			hud_technical.text = "SERAC DESCENT"
+			if bool(race.get("finished",false)) and not serac_recorded:
+				serac_recorded = true
+				var t := float(race.get("time",0.0))
+				if t > 0.0 and (serac_best <= 0.0 or t < serac_best):
+					serac_best = t
+					serac_best_easy = bool(frame.get("easy",false))
+					save_preferences()
 	elif frame.mode == "timed":
 		coach_title.text = "Follow the lights"
 		coach_tip.text = "Carve toward the next marker. Push through the curve and keep your line."
@@ -3038,7 +3065,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE, KEY_P: pause_game()
 		KEY_V: cycle_camera()
 		KEY_R:
-			if not overlay.visible:
+			if active_mode == "serac" or not overlay.visible:
 				start_game(active_mode,event_index)
 		KEY_SLASH:
 			if not overlay.visible:
@@ -3216,7 +3243,10 @@ func _input(event: InputEvent) -> void:
 			return
 		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 			if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START]:
-				finish_result_reveal()
+				if active_mode == "serac" and event.button_index == JOY_BUTTON_START:
+					start_game("serac",event_index)
+				else:
+					finish_result_reveal()
 			get_viewport().set_input_as_handled()
 			return
 	if photo_mode and event is InputEventKey and event.pressed:
@@ -3249,7 +3279,9 @@ func _input(event: InputEvent) -> void:
 					navigate_back()
 				get_viewport().set_input_as_handled()
 			elif event.button_index == JOY_BUTTON_START:
-				if _has_open_file_dialog():
+				if active_mode == "serac" and bool(frame.get("finished",false)):
+					start_game("serac",event_index)
+				elif _has_open_file_dialog():
 					_close_open_popup()
 				elif can_resume():
 					resume_game()
@@ -3261,7 +3293,11 @@ func _input(event: InputEvent) -> void:
 				if scheme != 3: trick_pending = true
 			JOY_BUTTON_DPAD_LEFT: pair_hold_pending = true
 			JOY_BUTTON_DPAD_RIGHT: pair_lift_pending = true
-			JOY_BUTTON_START: pause_game()
+			JOY_BUTTON_START:
+				if active_mode == "serac" and bool(frame.get("finished",false)):
+					start_game("serac",event_index)
+				else:
+					pause_game()
 			JOY_BUTTON_BACK:
 				cycle_camera()
 
@@ -3880,6 +3916,8 @@ func load_preferences() -> void:
 	paddle_layout = clampi(int(saved.get("paddles",0)),0,PADDLE_LAYER)
 	floating_best = maxf(float(saved.get("floatingBest",0.0)),0.0)
 	floating_best_easy = floating_best > 0.0 and bool(saved.get("floatingBestEasy",false))
+	serac_best = maxf(float(saved.get("seracBest",0.0)),0.0)
+	serac_best_easy = serac_best > 0.0 and bool(saved.get("seracBestEasy",false))
 	easy_mode = bool(saved.get("easy",false))
 	graphics_choice = str(saved.get("graphics","auto"))
 	if graphics_choice not in GraphicsQuality.CHOICES:
@@ -3934,7 +3972,7 @@ func save_preferences() -> void:
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"easy":easy_mode,"graphics":graphics_choice,"graphicsAuto":graphics_auto_level,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"seracBest":serac_best,"seracBestEasy":serac_best_easy,"easy":easy_mode,"graphics":graphics_choice,"graphicsAuto":graphics_auto_level,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
 

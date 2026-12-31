@@ -52,6 +52,8 @@ static func rink_boundary_sdf(xz: Vector2) -> float:
 # Keeps tracking cameras cleanly inside rink glass/boards by pulling inward along the
 # rounded-square boundary normal & lifting slightly whenever a corner carve pushes outside glass.
 static func keep_inside_boards(desired: Vector3, _focus: Vector3) -> Vector3:
+	if SimSpace.serac_track() != null:
+		return desired
 	var xz := Vector2(desired.x, desired.z)
 	var sdf := rink_boundary_sdf(xz)
 	if sdf <= 7.85:

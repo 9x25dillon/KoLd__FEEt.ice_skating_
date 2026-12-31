@@ -1,5 +1,6 @@
 extends Node3D
 const SimSpace = preload("res://scripts/sim_space.gd")
+const SeracTrack = preload("res://scripts/serac_track.gd")
 const TreatmentWorks = preload("res://scripts/treatment_works.gd")
 var trace_mesh: MultiMesh
 var trace_node: MultiMeshInstance3D
@@ -68,6 +69,8 @@ var board_leds: Node3D    # illuminated rinkside broadcast LED perimeter ribbon 
 var rink_board_labels: Array[Label3D] = []
 var floor_slab: MeshInstance3D
 var ice_sheet: MeshInstance3D
+var serac_slope: MeshInstance3D
+var serac_track
 var key_rotation := Vector3(-68,-32,0)
 var day_sky: Sky
 var tarn_sky: Sky
@@ -785,7 +788,28 @@ func add_traces(frames: Array) -> void:
 				trace_heading[i] = Vector3.ZERO
 			previous[i] = point if cutting else null
 
+func set_serac_view(active: bool) -> void:
+	for node in [roof,hall,dressing,rink_glass,boards,ice_sheet,floor_slab]:
+		if node != null:
+			node.visible = not active
+	if not active:
+		if serac_slope != null:
+			serac_slope.visible = false
+		SimSpace.set_serac(false)
+		return
+	if serac_track == null:
+		serac_track = SeracTrack.new()
+	SimSpace.set_serac(true,serac_track)
+	if serac_slope == null:
+		serac_slope = MeshInstance3D.new()
+		serac_slope.mesh = serac_track.mesh()
+		serac_slope.material_override = mat(Color("858b90"),0.0,.92)
+		serac_slope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(serac_slope)
+	serac_slope.visible = true
+
 func set_course(mode: String, catalog: Dictionary) -> void:
+	set_serac_view(mode == "serac")
 	for child in markers.get_children():
 		child.queue_free()
 	targets.clear()
