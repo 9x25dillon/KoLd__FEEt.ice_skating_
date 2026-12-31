@@ -292,7 +292,8 @@ export function trunkAsTwist(c: Clip, throughTurn: boolean): Clip {
   const keys = c.keys.map(k => {
     const t = k.pose.seg?.trunk;
     if (!t || k.pose.twist !== undefined) return k;
-    const n = norm(t), e = Math.asin(n[1]) / RAD;
+    // Clamped: another platform's hypot may leave an upright trunk a hair over 1, and asin of that is NaN.
+    const n = norm(t), e = Math.asin(Math.max(-1, Math.min(1, n[1]))) / RAD;
     if (e < 80) return k;
     let b = Math.atan2(n[0], -n[2]) / RAD;
     if (Math.abs(b) < 1) return k;
