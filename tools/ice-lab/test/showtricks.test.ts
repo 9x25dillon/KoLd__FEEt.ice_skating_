@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SHOW_TRICKS, ShowTricks, trickSetFor } from "../game/motion/showtricks.ts";
 import { CLIP_BY_ID } from "../game/motion/library.ts";
-import { DEFAULT_RIG, joints, sample, SEGMENTS } from "../game/motion/types.ts";
+import { DEFAULT_RIG, hipsWith, joints, sample, SEGMENTS } from "../game/motion/types.ts";
 import { defaultControllerProfile, trickHeld, trickPickerBindings, trickPickerHeld } from "../game/full-controls.ts";
 import { createState } from "../sim/solver.ts";
 import { PRESETS, SIM_DT } from "../sim/params.ts";
@@ -223,4 +223,18 @@ test("trickPickerBindings avoid every bound action and trick button across all f
   const custom = defaultControllerProfile();
   custom.bindings.choctaw = { button: 14, modified: true };
   assert.equal(trickPickerBindings(custom, "repertoire").next, null);
+});
+
+test("her legs start where her pelvis is: the hips tilt with the trunk all through every trick, either side", () => {
+  // Measured before this test: the hydroblade 75 degrees out, the hip slide 49, the cartwheel 130.
+  for (const id of [...Object.values(SHOW_TRICKS).flat().map(t => t.clip), "spin.exit.hydroblade"]) for (const c of [CLIP_BY_ID.get(id)!, CLIP_BY_ID.get(`${id}.mirror`)]) {
+    if (!c) continue;
+    for (let i = 0; i <= 40; i++) {
+      const p = sample(c, c.duration * i / 40);
+      if (p.pelvis === undefined || !p.seg?.trunk) continue;
+      const mesh = hipsWith(p.seg.trunk), hips = p.pelvisRight ?? [1, 0, 0];
+      const dot = mesh[0] * hips[0] + mesh[1] * hips[1] + mesh[2] * hips[2];
+      assert.ok(dot > Math.cos(15 * Math.PI / 180), `${c.id} at ${i}/40: hips ${(Math.acos(Math.max(-1, Math.min(1, dot))) * 180 / Math.PI).toFixed(0)} degrees from the pelvis`);
+    }
+  }
 });

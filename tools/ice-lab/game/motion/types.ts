@@ -92,6 +92,17 @@ function slerp(a: Vec3, b: Vec3, u: number): Vec3 {
   return norm([na[0] * ka + nb[0] * kb, na[1] * ka + nb[1] * kb, na[2] * ka + nb[2] * kb]);
 }
 
+/**
+ * Her right axis at the hips when the pelvis tilts with the trunk: the shortest turn from upright to
+ * `trunk`, which is how the client lays the pelvis mesh (scripts/skater.gd aim_bone). A trunk laid
+ * sideways needs it as the pose's pelvisRight: left level, the thighs start out of the tilted pelvis.
+ * Straight down has no shortest turn; keep a sideways trunk a few degrees off it.
+ */
+export function hipsWith(trunk: Vec3): Vec3 {
+  const [x, y, z] = norm(trunk), k = 1 / Math.max(1e-6, 1 + y);
+  return norm([1 - x * x * k, -x, -x * z * k]);
+}
+
 // ── mirroring and turning, for generating variants ───────────────────────────
 
 const MIRROR_SEG: Record<Segment, Segment> = {
@@ -281,7 +292,8 @@ export function trunkAsTwist(c: Clip, throughTurn: boolean): Clip {
   const keys = c.keys.map(k => {
     const t = k.pose.seg?.trunk;
     if (!t || k.pose.twist !== undefined) return k;
-    const n = norm(t), e = Math.asin(n[1]) / RAD;
+    // Clamped: another platform's hypot may leave an upright trunk a hair over 1, and asin of that is NaN.
+    const n = norm(t), e = Math.asin(Math.max(-1, Math.min(1, n[1]))) / RAD;
     if (e < 80) return k;
     let b = Math.atan2(n[0], -n[2]) / RAD;
     if (Math.abs(b) < 1) return k;

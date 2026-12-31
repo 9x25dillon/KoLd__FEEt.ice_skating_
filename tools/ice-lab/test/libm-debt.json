@@ -54,11 +54,6 @@
       "source": "pad-mapping"
     },
     {
-      "name": "every clip is well-formed: keys in time, inside its length, every direction a real direction",
-      "file": "test/motion.test.ts",
-      "source": "presentation"
-    },
-    {
       "name": "experimental: the pad script maps to the recorded inputs, tick for tick",
       "file": "test/setup-mapping.test.ts",
       "source": "pad-mapping"
@@ -72,11 +67,6 @@
       "name": "inbound snap changes only position, without changing velocity or events",
       "file": "test/boardsgap.test.ts",
       "source": "boards"
-    },
-    {
-      "name": "nothing goes through the ice: no clip, sampled through its length on two body sizes, sinks more than a few centimetres",
-      "file": "test/motion.test.ts",
-      "source": "presentation"
     },
     {
       "name": "on, offset 0: the beat-robust entrance stands a clean 2Lo, digest pinned",
