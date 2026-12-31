@@ -6,6 +6,7 @@ uniform vec3 top : source_color = vec3(.02,.03,.08);
 uniform vec3 middle : source_color = vec3(.05,.08,.18);
 uniform vec3 horizon : source_color = vec3(.12,.18,.30);
 uniform vec3 ground : source_color = vec3(.03,.04,.07);
+uniform vec3 ground_low : source_color = vec3(.02,.025,.045);
 uniform vec3 disc_tint : source_color = vec3(.92,.95,1.0);
 uniform vec3 disc_dir = vec3(.4,.4,-.8);
 uniform float disc_size = .03;       // radians
@@ -63,6 +64,6 @@ void sky() {
  float seas=mix(1.0,.72+.36*smoothstep(.35,.62,fbm(d.xy*62.0)),moon);
  col=mix(col,disc_tint*disc_light*seas,disc*(1.0-cl*.7));
  col=mix(col,cloud_tint*(.75+.5*pow(max(along,0.0),6.0)),cl);
- if(d.y<0.0) col=mix(horizon,ground,smoothstep(0.0,.18,-d.y));
+ if(d.y<0.0) col=mix(mix(horizon,ground,smoothstep(0.0,.12,-d.y)),ground_low,smoothstep(.12,.6,-d.y));
  COLOR=col;
 }

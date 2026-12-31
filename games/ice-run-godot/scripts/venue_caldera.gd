@@ -1,6 +1,7 @@
 extends RefCounted
 # The Obsidian Caldera: everything that stands round the ice. arena.gd builds it with
 # CalderaVenue.new(self,dressing).build(stones); arena holds the shared makers (mat, box, instances ...).
+const Scenery = preload("res://scripts/scenery.gd")
 const SimSpace = preload("res://scripts/sim_space.gd")
 var arena
 var dressing: Node3D
@@ -17,17 +18,18 @@ func _init(host, parent: Node3D) -> void:
 
 func build(stones: Array) -> void:
 	var obsidian = arena.mat(Color("151822"), .18, .38)
+	var stone := arena_stone()
 	var basalt = arena.mat(Color("242a38"), .08, .72)
 	var frost = arena.mat(Color("93a4ba"), 0, .78)
 	var ember = arena.mat(Color("ff6e24"), .05, .35, 1.35)   # AUTHORED warm volcanic seam glow
 	var magma = arena.mat(Color("ff9234"), .02, .25, 2.4)   # AUTHORED distant caldera fissure core
 	add_caldera_apron(basalt)
 	add_caldera_shore(obsidian, ember)
-	add_caldera_columns(obsidian, basalt, frost)
+	add_caldera_columns(stone[0], stone[1], frost)
 	add_caldera_peaks()
-	add_caldera_fissures(ember, magma)
+	add_caldera_fissures()
 	for i in stones.size():
-		add_caldera_spire(stones[i], i, obsidian, basalt, frost, ember)
+		add_caldera_spire(stones[i], i, stone[0], stone[1], frost, ember)
 	add_caldera_glow()
 
 # Dark volcanic basalt shelf surrounding the 56 m skating clearing (inner faces at +-28.05 m).
@@ -67,34 +69,50 @@ func add_caldera_shore(obsidian: Material, ember: Material) -> void:
 			seam.rotation.y = yaw
 			seam.layers = 1 | arena.MIRROR_LAYER
 
-# 144 towering hexagonal basalt organ-pipe columns rising in staggered volcanic terraces (seed 8401).
+# Two tones of the same stone, so neighbouring columns part from each other.
+func arena_stone() -> Array:
+	var out := []
+	for tint: Color in [Color("3a3d48"),Color("4b4a50")]:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/basalt.gdshader")
+		m.set_shader_parameter("tint",tint)
+		out.append(m)
+	return out
+
+# Columns packed side by side in a honeycomb, as basalt cools: knee-high stubs at the crater floor,
+# climbing in broken terraces to the wall. Clefts are left for the lava (add_caldera_fissures).
 func add_caldera_columns(obsidian: Material, basalt: Material, frost: Material) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8401
-	var hex := CylinderMesh.new()
-	hex.top_radius = 1.0
-	hex.bottom_radius = 1.04
-	hex.height = 1.0
-	hex.radial_segments = 6   # hexagonal basalt prism
+	var terrace := FastNoiseLite.new()
+	terrace.seed = 8402
+	terrace.frequency = .035
+	terrace.fractal_octaves = 3
+	var size := 1.5
 	var obs_t: Array[Transform3D] = []
 	var bas_t: Array[Transform3D] = []
 	var cap_t: Array[Transform3D] = []
-	for i in 144:
-		var ang := TAU * float(i) / 144.0 + rng.randf_range(-.025, .025)
-		var tier := i % 3
-		var rad := (45.0 + rng.randf_range(0.0, 7.5)) if tier == 0 else ((54.0 + rng.randf_range(0.0, 9.5)) if tier == 1 else (64.0 + rng.randf_range(0.0, 12.0)))
-		var ht := rng.randf_range(12.0, 24.0) if tier == 0 else (rng.randf_range(22.0, 36.0) if tier == 1 else rng.randf_range(32.0, 50.0))
-		var col_r := rng.randf_range(2.1, 3.4) if tier == 0 else rng.randf_range(2.6, 4.1)
-		var px := cos(ang) * rad
-		var pz := sin(ang) * rad
-		var yaw := rng.randf_range(0.0, TAU)
-		var tr := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(col_r, ht, col_r)), Vector3(px, ht * .48, pz))
-		if i % 2 == 0:
-			obs_t.append(tr)
-		else:
-			bas_t.append(tr)
-		if tier >= 1 and i % 2 == 0:
-			cap_t.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(col_r * .98, .75, col_r * .98)), Vector3(px, ht * .98 + .25, pz)))
+	for row in range(-28,29):
+		for col in range(-26,27):
+			var x := (float(col)+.5*float(absi(row)%2))*size*sqrt(3.0)
+			var z := float(row)*size*1.5
+			var r := Vector2(x,z).length()
+			if r < 42.5 or r > 65.0: continue
+			var cleft := false
+			for k in FISSURES:
+				if r < FISSURE_R+2.6 and Vector2(x,z).distance_to(fissure_at(k,minf(r,FISSURE_R))) < 2.3: cleft = true
+			if cleft: continue
+			var climb := clampf((r-42.5)/19.0+terrace.get_noise_2d(x,z)*.55,0.0,1.0)
+			# Terraces: the height goes up in steps, each a little broken.
+			var step := floorf(climb*7.0)/7.0
+			var ht := .5+30.0*pow(step,1.35)+rng.randf_range(0.0,1.5+3.0*step)
+			var yaw := PI/6.0
+			var lean := Basis(Vector3(z,0,-x).normalized(),rng.randf_range(-.012,.03))
+			var tr := Transform3D(lean*Basis(Vector3.UP,yaw).scaled(Vector3(size*.985,ht,size*.985)),Vector3(x,ht*.5-.1,z))
+			if rng.randf() < .5: obs_t.append(tr)
+			else: bas_t.append(tr)
+			if rng.randf() < .16 and r > 45.0:
+				cap_t.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(size*.93,.16,size*.93)),Vector3(x,ht-.04,z)))
 	var cols := Node3D.new()
 	cols.name = "BasaltColumns"
 	dressing.add_child(cols)
@@ -103,63 +121,92 @@ func add_caldera_columns(obsidian: Material, basalt: Material, frost: Material) 
 		var colors: Array[Color] = []
 		colors.resize(ts.size())
 		colors.fill(Color.WHITE)
-		arena.instances(hex, ts, colors, batch[1], cols)
+		arena.instances(hex_prism(), ts, colors, batch[1], cols)
 		(cols.get_child(cols.get_child_count() - 1) as GeometryInstance3D).layers = 1 | arena.MIRROR_LAYER
+
+# A six-sided column a metre tall and a metre in radius, with flat faces and a chipped rim. (Godot's
+# own six-sided cylinder shares normals round the side and shades like a pipe.)
+func hex_prism() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var rings := [[1.0,-.5],[1.0,.485],[.93,.5]]
+	for k in 6:
+		var a := TAU*float(k)/6.0
+		var b := TAU*float(k+1)/6.0
+		for j in 2:
+			var lo: Array = rings[j]
+			var hi: Array = rings[j+1]
+			var p0 := Vector3(cos(a)*lo[0],lo[1],sin(a)*lo[0])
+			var p1 := Vector3(cos(b)*lo[0],lo[1],sin(b)*lo[0])
+			var q0 := Vector3(cos(a)*hi[0],hi[1],sin(a)*hi[0])
+			var q1 := Vector3(cos(b)*hi[0],hi[1],sin(b)*hi[0])
+			for v: Vector3 in [p0,p1,q0,p1,q1,q0]: st.add_vertex(v)
+		for v: Vector3 in [Vector3(0,.5,0),Vector3(cos(a)*.93,.5,sin(a)*.93),Vector3(cos(b)*.93,.5,sin(b)*.93)]: st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 # 360° snow-dusted volcanic caldera rim peaks (outer foot 158 m inside Godot's 170 m camera far plane).
 func add_caldera_peaks() -> void:
-	var segs := 144
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var foot_col := Color("121016")
-	var glow_flank := Color("3b1e1c")
-	var mid_col := Color("242a38")
-	var snow_crest := Color("a4b5c8")
-	for i in segs + 1:
-		var ang := TAU * float(i) / float(segs)
-		var ca := cos(ang)
-		var sa := sin(ang)
-		var peak_h := 44.0 + 24.0 * pow(absf(sin(ang * 4.0 + .5)), .78) + 16.0 * absf(cos(ang * 7.0 - 1.1)) + 8.0 * absf(sin(ang * 13.0 + .4))
-		st.set_color(foot_col); st.add_vertex(Vector3(ca * 86.0, 1.0, sa * 86.0))
-		st.set_color(glow_flank); st.add_vertex(Vector3(ca * 102.0, peak_h * .36, sa * 102.0))
-		st.set_color(mid_col); st.add_vertex(Vector3(ca * 124.0, peak_h * .76, sa * 124.0))
-		st.set_color(snow_crest); st.add_vertex(Vector3(ca * 142.0, peak_h, sa * 142.0))
-		st.set_color(foot_col); st.add_vertex(Vector3(ca * 158.0, 2.0, sa * 158.0))
-	for i in segs:
-		var a := i * 5
-		var b := a + 5
-		for j in 4:
-			st.add_index(a + j); st.add_index(a + j + 1); st.add_index(b + j)
-			st.add_index(b + j); st.add_index(a + j + 1); st.add_index(b + j + 1)
-	st.generate_normals()
-	var m = arena.mat(Color.WHITE, 0, .92)
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var node := MeshInstance3D.new()
 	node.name = "CalderaPeaks"
-	node.mesh = st.commit()
-	node.material_override = m
+	node.mesh = Scenery.range_mesh(66.0,128.0,158.0,34.0,86.0,8403)
+	node.material_override = Scenery.mountain_mat({"rock_dark":Color("17171f"),"rock_light":Color("3b3840"),"snow_tint":Color("a9b6c8"),"haze_tint":Color("7a3322"),"haze":.6,"haze_top":34.0,"snow_line":40.0,"snow_hold":.08})
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.layers = 1 | arena.MIRROR_LAYER
 	dressing.add_child(node)
 
-# Eight glowing magma fissures recessed into the outer basalt caldera walls (radius 52..68 m).
-func add_caldera_fissures(ember: Material, magma: Material) -> void:
+# Eight clefts in the columns with lava coming down them and out across the crater floor.
+const FISSURES := 8
+const FISSURE_R := 54.0   # how far out the lava comes down the wall
+
+# Where a lava stream lies on the ground, `r` metres from centre ice: it wanders as it comes in.
+func fissure_at(k: int, r: float) -> Vector2:
+	var a := TAU*float(k)/float(FISSURES)+.34+.045*sin(r*.55+float(k)*2.1)
+	return Vector2(cos(a),sin(a))*r
+
+func add_caldera_fissures() -> void:
 	var fissures := Node3D.new()
 	fissures.name = "LavaFissures"
 	dressing.add_child(fissures)
-	for k in 8:
-		var ang := TAU * float(k) / 8.0 + .34
-		var rad := 54.0 + float(k % 2) * 9.0
-		var ht := 14.0 + float((k * 5) % 9) * 1.6
-		var pos := Vector3(cos(ang) * rad, ht * .48 + 1.5, sin(ang) * rad)
-		var yaw := atan2(-pos.x, -pos.z)
-		var outer = arena.box(Vector3(2.4, ht, .65), pos, ember, fissures)
-		outer.rotation = Vector3(deg_to_rad(5.0), yaw, deg_to_rad(-8.0 if k % 2 == 0 else 8.0))
-		outer.layers = 1 | arena.MIRROR_LAYER
-		var core = arena.box(Vector3(.95, ht * .86, .85), pos + Vector3(-cos(ang) * .25, 0.0, -sin(ang) * .25), magma, fissures)
-		core.rotation = outer.rotation
-		core.layers = 1 | arena.MIRROR_LAYER
+	var lava := ShaderMaterial.new()
+	lava.shader = load("res://shaders/lava.gdshader")
+	for k in FISSURES:
+		var ht := 10.0+float((k*5)%9)*1.3
+		var fall: Array[Array] = []
+		var stream: Array[Array] = []
+		for j in 25:
+			var t := float(j)/24.0
+			# The fall, top to bottom, then the stream across the crater floor toward the ice.
+			var at := fissure_at(k,FISSURE_R+1.6*(1.0-t))
+			var wide := (.55+.75*t)*(1.0+.35*sin(t*17.0+float(k)))
+			fall.append([Vector3(at.x,ht*(1.0-t)+.12,at.y),wide,ht*t])
+			var g := fissure_at(k,lerpf(FISSURE_R,43.0,t))
+			stream.append([Vector3(g.x,.10+.1*(1.0-t),g.y),(1.35-.95*t)*(1.0+.25*sin(t*13.0+float(k)*1.7)),ht+11.0*t])
+		for path in [fall,stream]:
+			var node := MeshInstance3D.new()
+			node.mesh = ribbon(path)
+			node.material_override = lava
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.layers = 1 | arena.MIRROR_LAYER
+			fissures.add_child(node)
+
+# A strip through [centre, half-width, metres along] points, level across.
+func ribbon(path: Array[Array]) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in path:
+		var c: Vector3 = p[0]
+		var side := Vector3(-c.z,0,c.x).normalized()*float(p[1])
+		for e in 2:
+			st.set_uv(Vector2(float(e),float(p[2])))
+			st.add_vertex(c+side*(1.0 if e else -1.0))
+	for j in path.size()-1:
+		var a := j*2
+		st.add_index(a); st.add_index(a+1); st.add_index(a+2)
+		st.add_index(a+1); st.add_index(a+3); st.add_index(a+2)
+	st.generate_normals()
+	return st.commit()
 
 # A clustered hexagonal basalt spire at a Venue.stones coordinate: ember waterline collar,
 # main obsidian hex column, angled companion column, stepped volcanic shelf, and frost cap.
@@ -203,13 +250,10 @@ func add_caldera_spire(stone: Dictionary, i: int, obsidian: Material, basalt: Ma
 	shelf.layers = 1 | arena.MIRROR_LAYER
 	spire.add_child(shelf)
 
-func caldera_hex_mesh(radius: float, height: float) -> CylinderMesh:
-	var m := CylinderMesh.new()
-	m.top_radius = radius * .94
-	m.bottom_radius = radius
-	m.height = height
-	m.radial_segments = 6   # hexagonal basalt column
-	return m
+func caldera_hex_mesh(radius: float, height: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.append_from(hex_prism(),0,Transform3D(Basis().scaled(Vector3(radius,height,radius)),Vector3.ZERO))
+	return st.commit()
 
 # Warm volcanic rim bounce from caldera magma fissures + cool polar twilight fill overhead.
 func add_caldera_glow() -> void:
@@ -228,4 +272,5 @@ func add_caldera_glow() -> void:
 		l.light_energy = lamp["energy"]   # AUTHORED
 		l.omni_range = lamp["range"]
 		l.light_volumetric_fog_energy = .35   # AUTHORED
+		l.light_specular = .1   # else each lamp is a white blot on black ice
 		glow.add_child(l)

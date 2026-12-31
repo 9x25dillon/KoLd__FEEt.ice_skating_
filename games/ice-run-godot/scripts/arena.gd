@@ -97,6 +97,8 @@ var celebrate_pulse := 0.0
 var ovation_strength := 0.0
 var ovation_phase := 0.0
 var hall_wall_mat: ShaderMaterial
+# A venue with its own audience (the Big Top) hands its crowd material here, so they watch her too.
+var venue_crowd_material: ShaderMaterial
 var ribbon_leds: Array[MeshInstance3D] = []
 var jumbotron: Node3D
 var ribbon_led_mat: ShaderMaterial
@@ -712,6 +714,11 @@ func update_crowd(skater_at: Vector3, dt: float) -> void:
 	crowd_material.set_shader_parameter("cheer",crowd_mood)
 	crowd_material.set_shader_parameter("ovation",ovation_strength)
 	crowd_material.set_shader_parameter("ovation_phase",ovation_phase)
+	if venue_crowd_material != null:
+		venue_crowd_material.set_shader_parameter("skater",skater_at)
+		venue_crowd_material.set_shader_parameter("cheer",crowd_mood)
+		venue_crowd_material.set_shader_parameter("ovation",ovation_strength)
+		venue_crowd_material.set_shader_parameter("ovation_phase",ovation_phase)
 	if judges_material != null:
 		judges_material.set_shader_parameter("skater",skater_at)
 	if ribbon_led_mat != null:
@@ -1148,6 +1155,7 @@ func apply_venue(v: Dictionary) -> void:
 		f.light_energy = 6.5*fixture_scale
 	concrete_mat.albedo_color = Color("dfe8f2") if outdoor else Color("273644")
 	charge_sparks = null
+	venue_crowd_material = null
 	for child in dressing.get_children():
 		child.queue_free()
 	var wash: Array = l.get("wash",[])
@@ -1156,6 +1164,9 @@ func apply_venue(v: Dictionary) -> void:
 		var wc := Color(str(wash[k]))
 		wash_sum += Vector3(wc.r,wc.g,wc.b)
 		add_wash(wc, k, wash.size())
+		# On dark ice under the sky a full-strength spot burns a white blot.
+		if bool(v.get("caldera",false)) or bool(v.get("circus",false)):
+			(dressing.get_child(dressing.get_child_count()-1) as SpotLight3D).light_energy = 7.0
 	if string_lights > 0:
 		add_string_lights(fixture_color, string_lights)
 	# The frozen river, alpine tarn, water treatment works, Silicon Bus, glacier fjord, aurora lake, obsidian caldera, circus & AI on Ice.
@@ -1179,11 +1190,11 @@ func apply_venue(v: Dictionary) -> void:
 	if on_river:
 		if is_tarn:
 			if tarn_sky == null:
-				tarn_sky = Scenery.sky({"top":Color("16305e"),"middle":Color("8a6f86"),"horizon":Color("f0a468"),"ground":Color("8c7d78"),"disc_tint":Color("ffdca6"),"disc_dir":Vector3(.77,.19,.60),"disc_size":.035,"disc_light":5.0,"disc_halo":1.1,"moon":0.0,"cloud_tint":Color("ffc190"),"cloud":.75,"stars":0.0})
+				tarn_sky = Scenery.sky({"top":Color("13264c"),"middle":Color("8a6f86"),"horizon":Color("f0a468"),"ground":Color("8c7d78"),"ground_low":Color("2b3545"),"disc_tint":Color("ffdca6"),"disc_dir":Vector3(.77,.19,.60),"disc_size":.035,"disc_light":5.0,"disc_halo":1.1,"moon":0.0,"cloud_tint":Color("ffc190"),"cloud":.75,"stars":0.0})
 			env.sky = tarn_sky
 		else:
 			if day_sky == null:
-				day_sky = Scenery.sky({"top":Color("2f62a8"),"middle":Color("7fa9d6"),"horizon":Color("cfe0ee"),"ground":Color("a9b8c6"),"disc_tint":Color("fff3dc"),"disc_dir":Vector3(.57,.36,.74),"disc_size":.028,"disc_light":6.0,"disc_halo":.8,"moon":0.0,"cloud_tint":Color("f4f8fc"),"cloud":.7,"stars":0.0})
+				day_sky = Scenery.sky({"top":Color("4f7fb8"),"middle":Color("7fa9d6"),"horizon":Color("cfe0ee"),"ground":Color("c9d6e4"),"ground_low":Color("8d9aa8"),"disc_tint":Color("fff3dc"),"disc_dir":Vector3(.57,.36,.74),"disc_size":.028,"disc_light":6.0,"disc_halo":.8,"moon":0.0,"cloud_tint":Color("f4f8fc"),"cloud":.7,"stars":0.0})
 			env.sky = day_sky
 		env.background_mode = Environment.BG_SKY
 		# Haze on the far banks/peaks, with clear sky above them.
