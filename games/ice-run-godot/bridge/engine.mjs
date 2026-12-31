@@ -141,148 +141,333 @@ export class IceEngine {
   this.start({mode:'free'});
  }
  catalog() {return {pairEvent:{available:PairRun.available},fx:{here:this.fx.here,problems:packProblems},motion:libraryIndex(),story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},tiers:ROUTED_TIERS.map(id=>({id,name:id.charAt(0).toUpperCase()+id.slice(1),...tierTable[id],within:Object.fromEntries(SETUPS.map(x=>[x.id,assistsFor(x.id,tierTable[id])]))})),bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,glacierGates:GLACIER_GATES,glacierHazards:GLACIER_HAZARDS,glacierZones:GLACIER_ZONES,auroraGates:AURORA_GATES,carveCircles:CARVE_CENTRES.map(c=>({x:c.x,y:c.y,r:CARVE_RADIUS})),floatingBeacons:FLOATING_BEACONS.map(b=>({x:b.x,y:b.y,r:FLOATING_REACH})),auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:[...VENUES,...NATIONAL_VENUES],booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:{...VENUE_ACOUSTICS,...NATIONAL_ACOUSTICS}};}
- start(options={}) {
+ startMode(options){
   const mode=options.mode??this.mode??'free';
-  if(!['free','career','rookie','timed','composer','pairs','pairevent','armdrill','lesson','arcade','exhibition','showcase','circuit','glacier','aurora','floating','carvefeel','serac'].includes(mode)) throw Error('Unknown skating mode');
+  if(!['free','career','rookie','timed','composer','pairs','pairevent','armdrill','lesson','arcade','exhibition','showcase','circuit','glacier','aurora','floating','carvefeel','serac'].includes(mode))throw Error('Unknown skating mode');
   if(mode==='arcade'&&(!this.arcade||this.arcade.over))throw Error('Start an arcade climb first');
-  // game/modes.ts: who skates an arcade round, an exhibition or a showcase. The career skater by default.
-  const who=['arcade','exhibition','showcase'].includes(mode)?this.character(mode==='arcade'?this.arcade.character:options.character??'career'):null;
+  return mode;
+ }
+ startCharacter(options,mode){
+  if(!['arcade','exhibition','showcase'].includes(mode))return null;
+  const choice=mode==='arcade'?this.arcade.character:options.character??'career';
+  return this.character(choice);
+ }
+ startProgram(options){
   const program=options.program===undefined||options.program===null?null:options.program;
-  if(program!==null&&(!Array.isArray(program)||program.length<1||program.length>16||program.some(id=>!Object.hasOwn(ELEMENTS,id))))throw Error('A program needs 1–16 valid elements');
+  if(program===null)return null;
+  if(!Array.isArray(program)||program.length<1||program.length>16||program.some(id=>!Object.hasOwn(ELEMENTS,id)))throw Error('A program needs 1–16 valid elements');
+  return program;
+ }
+ startDance(options){
   const dance=options.dance??null;
-  if(dance!==null&&(!dance||!styleById(dance.style)||!tracks[dance.track]||!Number.isInteger(dance.seed)))throw Error('Unknown dance sequence');
+  if(dance===null)return null;
+  if(!dance||!styleById(dance.style)||!tracks[dance.track]||!Number.isInteger(dance.seed))throw Error('Unknown dance sequence');
+  return dance;
+ }
+ validatePairsOption(options){
   if(options.pairsChallenge!==undefined&&typeof options.pairsChallenge!=='boolean')throw Error('Invalid pairs challenge');
+ }
+ validateContactOption(options){
   if(options.contact!==undefined&&!['standard','soft'].includes(options.contact))throw Error('Unknown contact setting');
+ }
+ validateWarmupOption(options){
   if(options.warmup!==undefined&&typeof options.warmup!=='boolean')throw Error('Invalid warm-up choice');
+ }
+ validateIntroOption(options){
   if(options.intro!==undefined&&typeof options.intro!=='boolean')throw Error('Invalid intro choice');
+ }
+ validateWarmupSeconds(options){
   if(options.warmupSeconds!==undefined&&(!Number.isFinite(options.warmupSeconds)||options.warmupSeconds<1||options.warmupSeconds>360))throw Error('A warm-up runs 1–360 seconds');
+ }
+ validateStartOptions(options){
+  this.validatePairsOption(options);
+  this.validateContactOption(options);
+  this.validateWarmupOption(options);
+  this.validateIntroOption(options);
+  this.validateWarmupSeconds(options);
+ }
+ startEvent(options,mode){
   const index=options.event??this.event??0;
-  if(mode==='career'&&(!Number.isInteger(index)||index<0||index>this.career.unlocked)) throw Error('Complete the previous career event first');
-  if(options.sequence) {
-   if(!Array.isArray(options.sequence)||options.sequence.length<1||options.sequence.length>16||options.sequence.some(id=>!Object.hasOwn(ELEMENTS,id))) throw Error('A program needs 1–16 valid elements');
-   this.sequence=[...options.sequence];
-  }
-  // A lesson: 'trust' is game/tutorial.ts's course, on any setup; the rest belong to their setups.
-  const course=mode==='lesson'?(options.course??this.course??'trust'):null;
-  if(mode==='lesson'&&course!=='trust'){
-   const known=courseById(course);
-   if(!known)throw Error('Unknown lesson');
-   if(!known.setups.includes(this.setup))throw Error(`${known.title} needs its own setup`);
-  }
-  this.course=course;
-  this.mode=mode;this.event=index;
-  // game/venues.ts: the room this run is skated in. Presentation only; the sheet is the same everywhere.
-  // Free skating may choose its ice (the frozen river, the glacial tarn); a lesson course may declare its own venue.
-  if(options.venue!==undefined&&options.venue!==null&&(!['free','pairevent'].includes(mode)||!venueById(options.venue)))throw Error('Unknown venue for free skating');
-  const courseVenue=mode==='lesson'&&course&&course!=='trust'?courseById(course)?.venue:null;
-  this.venue=mode==='serac'?'serac-descent':['free','pairevent'].includes(mode)&&options.venue?options.venue:courseVenue??venueFor(mode,mode==='arcade'?this.arcade.current?.event??index:index).id;
-  // The venue's stones stand on the ice: game/rink.ts answers them with the boards.
-  this.stones=mode==='serac'?[]:venueById(this.venue)?.stones??[];
-  // A showcase is the computer's run: the pilot skates Simulation (game/pilot.ts), whatever the player's setup.
-  const base=mode==='showcase'?setupParams('simulation'):this.setup?setupParams(this.setup,this.leanAssistance()):this.beginner?BEGINNER_PARAMS:GAME_PARAMS;
-  const startSpeed=mode==='serac'?0:4.5;
-  this.state=createState(this.params=who?characterParams(base,who):applyProfile(base,mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]),startSpeed);
-  // game/styles.ts in the native career: the style skated, at its mastery. None chosen (every native save before 2026-11-11) changes nothing.
-  if(mode==='career'&&this.career.activeStyle)this.params=styleParams(this.params,this.career.activeStyle,this.career.styleMastery[this.career.style]??0);
-  this.who=who;
-  // Only career trades balance for line; every other mode has both at once.
-  const armed=mode==='career'||mode==='armdrill',focus=this.career.armFocus;
+  if(mode==='career'&&(!Number.isInteger(index)||index<0||index>this.career.unlocked))throw Error('Complete the previous career event first');
+  return index;
+ }
+ applySequence(options){
+  if(!options.sequence)return;
+  if(!Array.isArray(options.sequence)||options.sequence.length<1||options.sequence.length>16||options.sequence.some(id=>!Object.hasOwn(ELEMENTS,id)))throw Error('A program needs 1–16 valid elements');
+  this.sequence=[...options.sequence];
+ }
+ startCourse(options,mode){
+  if(mode!=='lesson')return null;
+  const course=options.course??this.course??'trust';
+  if(course==='trust')return course;
+  const known=courseById(course);
+  if(!known)throw Error('Unknown lesson');
+  if(!known.setups.includes(this.setup))throw Error(known.title+' needs its own setup');
+  return course;
+ }
+ prepareStart(options={}) {
+  const mode=this.startMode(options);
+  const who=this.startCharacter(options,mode);
+  const program=this.startProgram(options);
+  const dance=this.startDance(options);
+  this.validateStartOptions(options);
+  const index=this.startEvent(options,mode);
+  this.applySequence(options);
+  const course=this.startCourse(options,mode);
+  return {options,mode,who,program,dance,index,course};
+ }
+ validateVenueChoice(context){
+  const {options,mode}=context;
+  const custom=options.venue!==undefined&&options.venue!==null;
+  if(custom&&(!['free','pairevent'].includes(mode)||!venueById(options.venue)))throw Error('Unknown venue for free skating');
+ }
+ lessonVenue(context){
+  const {mode,course}=context;
+  if(mode!=='lesson'||!course||course==='trust')return null;
+  return courseById(course)?.venue??null;
+ }
+ venueEvent(context){
+  if(context.mode==='arcade')return this.arcade.current?.event??context.index;
+  return context.index;
+ }
+ startVenue(context,courseVenue){
+  const {options,mode}=context;
+  if(mode==='serac')return 'serac-descent';
+  if(['free','pairevent'].includes(mode)&&options.venue)return options.venue;
+  return courseVenue??venueFor(mode,this.venueEvent(context)).id;
+ }
+ setStartVenue(context){
+  this.validateVenueChoice(context);
+  const courseVenue=this.lessonVenue(context);
+  this.venue=this.startVenue(context,courseVenue);
+  this.stones=this.mode==='serac'?[]:venueById(this.venue)?.stones??[];
+ }
+ physicsBase(context){
+  if(context.mode==='showcase')return setupParams('simulation');
+  if(this.setup)return setupParams(this.setup,this.leanAssistance());
+  return this.beginner?BEGINNER_PARAMS:GAME_PARAMS;
+ }
+ physicsProfile(base,context){
+  if(context.who)return characterParams(base,context.who);
+  const profile=context.mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile];
+  return applyProfile(base,profile);
+ }
+ initializePhysics(context,base,startSpeed){
+  this.state=createState(this.params=this.physicsProfile(base,context),startSpeed);
+  if(context.mode==='career'&&this.career.activeStyle)this.params=styleParams(this.params,this.career.activeStyle,this.career.styleMastery[this.career.style]??0);
+  this.who=context.who;
+  this.configureCareerPhysics(context);
+ }
+ configureCareerPhysics(context){
+  const armed=context.mode==='career'||context.mode==='armdrill';
+  const focus=this.career.armFocus;
   this.fallWatch=armed?new FallWatch():null;this.newInjuries=[];this.wearStart={...this.career.wear};
   if(armed)this.params=armParams(this.params,focus,this.career.armBest[focus]);
-  this.drill=mode==='armdrill'?new ArmDrill(focus):null;this.armStyle=armed?ARM_FOCUS[focus].style:1;
-  // A career program laid on its music skates to that music, whatever the soundtrack setting.
-  const laid=mode==='career'?this.career.timelines[index]:null,timeline=laid&&tracks[laid.track]?laid:null;
-  this.runTrack=timeline?timeline.track:dance&&mode!=='arcade'?dance.track:this.track;this.draft=null;
-  const t=tracks[this.runTrack]; Object.assign(this.params,{musicBpm:t.bpm,musicOffset:t.offset,musicBeatsPerBar:t.beatsPerBar,musicBarsPerPhrase:t.barsPerPhrase});
-  // game/rink.ts boardsAssist: the learner's boards in Beginner mode and the tutorial lessons (the owner,
-  // 2026-11-27). In Params so the recorder carries it and playback answers the boards the same way.
-  // A chosen tier may add the boards assist wherever its setup allows (game/tiers.ts); never for the computer's showcase.
-  this.params.boardsAssistMode=(this.beginner&&mode!=='showcase')||mode==='lesson'||(mode!=='showcase'&&this.tierAssists()?.boardsAssist===1)?1:0;
-  // game/easy.ts: Easy mode last, so nothing above takes its assists back (it sets the boards assist too). Never the computer's showcase.
-  this.runEasy=this.easy&&mode!=='showcase';
+  this.drill=context.mode==='armdrill'?new ArmDrill(focus):null;this.armStyle=armed?ARM_FOCUS[focus].style:1;
+ }
+ configureTimeline(context){
+  const laid=context.mode==='career'?this.career.timelines[context.index]:null;
+  const timeline=laid&&tracks[laid.track]?laid:null;
+  this.runTrack=this.timelineTrack(timeline,context);
+  this.draft=null;
+  return timeline;
+ }
+ timelineTrack(timeline,context){
+  if(timeline)return timeline.track;
+  if(context.dance&&context.mode!=='arcade')return context.dance.track;
+  return this.track;
+ }
+ boardsAssistMode(mode){
+  if(this.beginner&&mode!=='showcase')return 1;
+  if(mode==='lesson')return 1;
+  if(mode!=='showcase'&&this.tierAssists()?.boardsAssist===1)return 1;
+  return 0;
+ }
+ applyPhysicsMode(context){
+  const t=tracks[this.runTrack];
+  Object.assign(this.params,{musicBpm:t.bpm,musicOffset:t.offset,musicBeatsPerBar:t.beatsPerBar,musicBarsPerPhrase:t.barsPerPhrase});
+  this.params.boardsAssistMode=this.boardsAssistMode(context.mode);
+  this.runEasy=this.easy&&context.mode!=='showcase';
   if(this.runEasy)this.params=easyParams(this.params);
-  // Only the floating rink tilts (game/floating.ts FLOATING_TILT); in Params, so its replay skates the same slope.
-  if(mode==='floating')Object.assign(this.params,FLOATING_TILT);
-  if(mode==='serac')this.params=downhillParams(this.params);
+  if(context.mode==='floating')Object.assign(this.params,FLOATING_TILT);
+  if(context.mode==='serac')this.params=downhillParams(this.params);
+ }
+ seracForStart(options,mode){
+  if(mode!=='serac')return null;
+  const best=Number.isFinite(options.seracBest)&&options.seracBest>0?options.seracBest:null;
+  return new SeracRace(undefined,best);
+ }
+ configureRace(context,startSpeed){
+  const {mode,options}=context;
   this.state=createState(this.params,startSpeed);
   this.surface=mode==='serac'?act1Surface():undefined;
-  this.serac=mode==='serac'?new SeracRace(undefined,Number.isFinite(options.seracBest)&&options.seracBest>0?options.seracBest:null):null;
+  this.serac=this.seracForStart(options,mode);
   if(this.serac)this.serac.start(this.state);
   this.pairs=mode==='pairs'?new PairsSession(this.state,this.params,options.pairsChallenge??false):null;
   this.partnerEvent=mode==='pairevent'?new PairRun(this.state,this.params,options):null;
   this.pairFrames=[];this.pairPlayback=null;this.pairMismatch=false;this.partnerTrace=[];
   this.ice=new IceGrid(this.params.rinkHalfLength,this.params.rinkHalfWidth);
-  if(options.auroraReference!==undefined){
-   this.auroraReference=Number.isInteger(options.auroraReference)&&options.auroraReference>=0&&options.auroraReference<AURORA_REFERENCE_LIBRARY.length?options.auroraReference:-1;
-  }
-  const auroraRef=this.auroraReference>=0?AURORA_REFERENCE_LIBRARY[this.auroraReference]??null:null;
-  // game/boost.ts: the breath she boosts on, and how much of it helps in this run. The computer's showcase never boosts.
-  this.boost=new Boost();this.boost.help=mode==='showcase'?NO_HELP:boostHelp({easy:this.runEasy,beginner:this.beginner,tier:this.tier??DEFAULT_TIER,minimal:steadyDefault(this.setup)==='off'});
-  this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();this.circuit=mode==='circuit'?new CircuitCourse():null;this.glacier=mode==='glacier'?new GlacierCourse():null;this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;
-  // game/floating.ts: the beacon drill on a sheet that tilts and turns (sim rinkTilt). The client keeps the best time.
-  // game/carvefeel.ts: the 30 s figure eight, whose clean tracings the router reads (app/router.ts).
+ }
+ configureAuroraReference(options){
+  if(options.auroraReference===undefined)return;
+  const valid=Number.isInteger(options.auroraReference)&&options.auroraReference>=0&&options.auroraReference<AURORA_REFERENCE_LIBRARY.length;
+  this.auroraReference=valid?options.auroraReference:-1;
+ }
+ auroraReferenceValue(){
+  if(this.auroraReference<0)return null;
+  return AURORA_REFERENCE_LIBRARY[this.auroraReference]??null;
+ }
+ configurePhysics(context){
+  const base=this.physicsBase(context);
+  const startSpeed=context.mode==='serac'?0:4.5;
+  this.initializePhysics(context,base,startSpeed);
+  const timeline=this.configureTimeline(context);
+  this.applyPhysicsMode(context);
+  this.configureRace(context,startSpeed);
+  this.configureAuroraReference(context.options);
+  return {startSpeed,focus:this.career.armFocus,timeline,auroraRef:this.auroraReferenceValue()};
+ }
+ setupBoost(mode){
+  this.boost=new Boost();
+  this.boost.help=mode==='showcase'?NO_HELP:boostHelp({easy:this.runEasy,beginner:this.beginner,tier:this.tier??DEFAULT_TIER,minimal:steadyDefault(this.setup)==='off'});
+ }
+ setupRunCore(mode,auroraRef){
+  this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();
+  this.circuit=mode==='circuit'?new CircuitCourse():null;
+  this.glacier=mode==='glacier'?new GlacierCourse():null;
+  this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;
+ }
+ setupOptionalModes(context){
+  const {mode,options}=context;
   this.carve=mode==='carvefeel'?new CarveFeelDrill(this.state):null;savePlayed(this.routerStore,this.played);
-  this.floating=mode==='floating'?new FloatingCourse(Number.isFinite(options.floatingBest)&&options.floatingBest>0?options.floatingBest:null,options.floatingBestEasy===true):null;this.playground=new Playground();
+  this.floating=mode==='floating'?new FloatingCourse(Number.isFinite(options.floatingBest)&&options.floatingBest>0?options.floatingBest:null,options.floatingBestEasy===true):null;
+  this.playground=new Playground();
   this.rusty=mode==='career'?new RustGate(this.career.rust):null;
-  this.routine=mode==='career'?new Choreography(this.career.planned(index),tables,spinThresholds,stepThresholds,segmentRules,this.ice,competitionFormats):mode==='composer'?new Choreography({id:'authored',title:'Your signature program',venue:'Composer rehearsal',seconds:180,routine:this.sequence,discipline:'women',segment:'free'},tables,spinThresholds,stepThresholds,segmentRules,this.ice):null;
-  // game/modes.ts: an arcade round is its career event at full time, so its score compares with the rival's measured one.
-  this.pilot=null;this.showcase=null;this.pilotShown=null;
-  if(mode==='arcade'){this.routine=new Choreography(this.arcade.current.program,tables,spinThresholds,stepThresholds,segmentRules,this.ice);this.routine.fullTime=true;}
-  if(mode==='exhibition')this.routine=new Choreography(exhibitionEvent(program,options.title??'Exhibition'),tables,spinThresholds,stepThresholds,segmentRules,this.ice);
-  if(mode==='showcase'){
-   const plan=showcaseProgram(program??this.sequence);
-   if(!plan.skated.length)throw Error('The computer can skate glides, edges, crossovers, jumps, spins and poses; this program has none');
-   this.showcase={left:plan.left,name:who.name};this.pilot=new ProgramPilot();
-   this.routine=new Choreography({id:'showcase',title:`${who.name} skates it`,venue:'Creation · the computer skates',seconds:180,routine:plan.skated,discipline:'women',segment:'free'},tables,spinThresholds,stepThresholds,segmentRules,this.ice);
-  }
-  if(mode==='career'){this.routine.fullTime=true;this.routine.rust={...this.career.rust};}
-  if(mode==='career')this.routine.armExpression=armExpression(focus,this.career.armBest[focus]);
+ }
+ routineForStart(context){
+  const {mode,index}=context;
+  if(mode==='career')return new Choreography(this.career.planned(index),tables,spinThresholds,stepThresholds,segmentRules,this.ice,competitionFormats);
+  if(mode==='composer')return new Choreography({id:'authored',title:'Your signature program',venue:'Composer rehearsal',seconds:180,routine:this.sequence,discipline:'women',segment:'free'},tables,spinThresholds,stepThresholds,segmentRules,this.ice);
+  return null;
+ }
+ setupArcadeRoutine(){
+  this.routine=new Choreography(this.arcade.current.program,tables,spinThresholds,stepThresholds,segmentRules,this.ice);
+  this.routine.fullTime=true;
+ }
+ setupExhibitionRoutine(context){
+  this.routine=new Choreography(exhibitionEvent(context.program,context.options.title??'Exhibition'),tables,spinThresholds,stepThresholds,segmentRules,this.ice);
+ }
+ setupShowcaseRoutine(context){
+  const plan=showcaseProgram(context.program??this.sequence);
+  if(!plan.skated.length)throw Error('The computer can skate glides, edges, crossovers, jumps, spins and poses; this program has none');
+  this.showcase={left:plan.left,name:context.who.name};this.pilot=new ProgramPilot();
+  this.routine=new Choreography({id:'showcase',title:context.who.name+' skates it',venue:'Creation · the computer skates',seconds:180,routine:plan.skated,discipline:'women',segment:'free'},tables,spinThresholds,stepThresholds,segmentRules,this.ice);
+ }
+ setupSpecialRoutines(context){
+  if(context.mode==='arcade')this.setupArcadeRoutine();
+  if(context.mode==='exhibition')this.setupExhibitionRoutine(context);
+  if(context.mode==='showcase')this.setupShowcaseRoutine(context);
+ }
+ applyCareerRoutine(context,focus){
+  if(context.mode!=='career')return;
+  this.routine.fullTime=true;
+  this.routine.rust={...this.career.rust};
+  this.routine.armExpression=armExpression(focus,this.career.armBest[focus]);
+ }
+ applyTimelineCues(timeline){
   if(timeline&&!this.routine.setCues(cueTimes(tracks[timeline.track],timeline)))throw Error('This program no longer matches its music');
-  this.lesson=mode==='lesson'?(course==='trust'?new Tutorial(this.setup):new Tutorial(this.setup,0,courseSteps(courseById(course),this.setup))):null;this.lessonXp=0;
+ }
+ lessonForStart(context){
+  if(context.course==='trust')return new Tutorial(this.setup);
+  return new Tutorial(this.setup,0,courseSteps(courseById(context.course),this.setup));
+ }
+ setupLesson(context){
+  this.lesson=context.mode==='lesson'?this.lessonForStart(context):null;
+  this.lessonXp=0;
+ }
+ setupRoutineObjects(context,focus,timeline){
+  this.routine=this.routineForStart(context);
+  this.pilot=null;this.showcase=null;this.pilotShown=null;
+  this.setupSpecialRoutines(context);
+  this.applyCareerRoutine(context,focus);
+  this.applyTimelineCues(timeline);
+  this.setupLesson(context);
+ }
+ configureRunObjects(context,focus,timeline,auroraRef){
+  this.setupBoost(context.mode);
+  this.setupRunCore(context.mode,auroraRef);
+  this.setupOptionalModes(context);
+  this.setupRoutineObjects(context,focus,timeline);
+ }
+ initializeRunState(context,startSpeed){
+  const {options,mode}=context;
   this.recorder=new ReplayRecorder(this.params,startSpeed);this.contact=options.contact==='soft'&&['free','pairs','pairevent'].includes(mode)?'soft':'standard';this.contactHits=[];this.unrecorded=mode==='pairevent'||this.contact==='soft';this.player=null;this.meter=new SessionMeter();this.elements=new ElementRecorder();this.elapsed=0;this.low=false;this.technical=0;this.scoredTick=-1;this.finished=false;this.result=null;this.events=[];this.trace=[];
-  // A new run dances from nothing, in the chosen style, with this body (the career's own, worn).
   this.choreo.reset();this.choreo.setStyle(this.style);this.choreo.setPhysique(physiqueOf(mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]));
   this.lastElement=null;this.bestElement=null;this.comboLinked='';
-  // The live free-skate readout game/main.ts already has (frame.technical above is its jump half) —
-  // sample every tick a spin is live, score the moment it ends. -1 means no spin has finished yet;
-  // scoreSpinLevel's own 0 is a real result, "level B", so it cannot double as that sentinel.
   this.spinTracker=new SpinLevelTracker();this.wasSpinning=false;this.spinLevel=-1;
-  // sim/moves.ts spinTick's foot change: never surfaced here before, the
-  // same decaying-flash idiom game/main.ts's own `flash` uses.
   this.lastChangeCompletedTick=-1;this.footChangeFlash=0;this.combo=new ComboTracker();this.comboFlash=0;this.comboLabel='';
-  // game/warmup.ts: a career program can open with its warm-up group, the event's field on the ice
-  // with you. No program runs during it; when it ends (or is skipped) the career start runs again,
-  // fresh, so the program, its replay and its ice see nothing of the warm-up. Off unless asked.
-  // game/motion/player.ts: what the client draws from the motion library this run.
+ }
+ danceStyleFor(context){
+  if(context.dance)return context.dance.style;
+  const eventDance=context.mode==='career'?this.career.dances[context.index]??null:null;
+  if(eventDance)return eventDance;
+  if(context.who&&!this.danceStyle)return context.who.dance||null;
+  return this.danceStyle??null;
+ }
+ motionTrackOptions(runTrack){
+  if(!runTrack)return null;
+  return {bpm:runTrack.bpm,beatsPerBar:runTrack.beatsPerBar,offset:runTrack.offset};
+ }
+ motionSeed(context){
+  return context.dance?context.dance.seed:context.index+1;
+ }
+ setupWarmup(context){
+  if(context.mode!=='career'||!context.options.warmup)return;
+  const field=standings(context.index,null).map(r=>r.name);
+  this.warmup=new WarmupGroup(field,context.options.warmupSeconds??WARMUP_SECONDS);
+  this.routine=null;
+ }
+ setupIntro(context){
+  this.introWanted=context.options.intro??this.introWanted??false;
+  if(!this.introWanted||!this.routine||this.warmup){this.intro=null;return;}
+  this.intro=new ProgramIntro(this.motionSeed(context));
+ }
+ boothSkater(context){
+  return context.who?.name??this.career.skater?.name??'Your career skater';
+ }
+ boothRival(context){
+  if(context.mode==='arcade')return this.arcade?.current?.rival??'';
+  if(context.mode==='career'&&!CAREER_EVENTS[context.index]?.exhibition)return standings(context.index,null)[0]?.name??'';
+  return '';
+ }
+ setupCommentary(context){
+  const mode=context.mode,index=context.index;
+  this.commentary=new CommentaryBooth({mode,venue:this.venue,skaterName:this.boothSkater(context),eventIndex:index,eventTitle:this.routine?.event.title??'',rivalName:this.boothRival(context),exhibition:Boolean(mode==='exhibition'||(mode==='career'&&CAREER_EVENTS[index]?.exhibition)),seed:(index+1)*97+this.runTrack*13,programSeconds:this.routine?.event.seconds??150},this.state.landed.tick);
+ }
+ initializePresentation(context){
   const runTrack=tracks[this.runTrack];
-  // A dance sequence (game/creator.ts) dresses its run with its own style and seed; a career event its own chosen
-  // style (CareerState.dances); a character brings their own style otherwise.
-  const eventDance=mode==='career'?this.career.dances[index]??null:null;
-  const danceStyle=dance?dance.style:eventDance?eventDance:who&&!this.danceStyle?who.dance||null:this.danceStyle??null;
+  const danceStyle=this.danceStyleFor(context);
   this.runDance=danceStyle;
-  this.motion=new MotionPlayer(danceStyle,runTrack?{bpm:runTrack.bpm,beatsPerBar:runTrack.beatsPerBar,offset:runTrack.offset}:null,this.routine?.event.seconds??180,dance?dance.seed:index+1);
-  // game/motion/showtricks.ts: the player's trick button. Drawn only: the solver, score and replay never hear of it.
+  this.motion=new MotionPlayer(danceStyle,this.motionTrackOptions(runTrack),this.routine?.event.seconds??180,this.motionSeed(context));
   this.tricks=new ShowTricks();
   this.warmup=null;
-  if(mode==='career'&&options.warmup){
-   const field=standings(index,null).map(r=>r.name);
-   this.warmup=new WarmupGroup(field,options.warmupSeconds??WARMUP_SECONDS);this.routine=null;
-  }
-  // game/motion/intro.ts: a program asked for it opens with the skater still at her start spot, an
-  // idle clip, before the music. The sim is held at tick 0 meanwhile: nothing is stepped or recorded.
-  // Off unless asked, so every scripted run (tests, rival_baseline.mjs) starts exactly as before.
-  this.introWanted=options.intro??this.introWanted??false;
-  this.intro=this.introWanted&&this.routine&&!this.warmup?new ProgramIntro(dance?dance.seed:index+1):null;
-  // game/practicenote.ts: free skate is practice ice; after a landing or a fall, one line on what happened.
-  this.practiceWatch=mode==='free'?new PracticeWatch(this.state.landed.tick):null;
-  // game/commentary.ts: two-person broadcast booth (silent in Free Skate, lessons, rookie, timed, drills).
-  const boothSkater=who?.name??this.career.skater?.name??'Your career skater';
-  const boothRival=mode==='arcade'?(this.arcade?.current?.rival??''):mode==='career'&&!CAREER_EVENTS[index]?.exhibition?(standings(index,null)[0]?.name??''):'';
-  this.commentary=new CommentaryBooth({mode,venue:this.venue,skaterName:boothSkater,eventIndex:index,eventTitle:this.routine?.event.title??'',rivalName:boothRival,exhibition:Boolean(mode==='exhibition'||(mode==='career'&&CAREER_EVENTS[index]?.exhibition)),seed:(index+1)*97+this.runTrack*13,programSeconds:this.routine?.event.seconds??150},this.state.landed.tick);
-  // game/poster.ts: "The Line" blade-tracing recorder for end-of-program SVG export and ice coverage.
+  this.setupWarmup(context);
+  this.setupIntro(context);
+  this.practiceWatch=context.mode==='free'?new PracticeWatch(this.state.landed.tick):null;
+  this.setupCommentary(context);
   this.lineRecorder=new LineRecorder(6,6000,this.state.landed.tick);
-  // game/soundscape.ts: Design Bible §5.3-5.5 acoustic mix director (hush, -9 dB jump interiority, clap-along).
-  this.soundscape=new SoundscapeDirector({mode,venue:this.venue,musicBpm:runTrack?.bpm??112,musicOffset:runTrack?.offset??0},this.state.landed.tick);
+  this.soundscape=new SoundscapeDirector({mode:context.mode,venue:this.venue,musicBpm:runTrack?.bpm??112,musicOffset:runTrack?.offset??0},this.state.landed.tick);
+ }
+ start(options={}) {
+  const context=this.prepareStart(options);
+  const {mode,course,index}=context;
+  this.course=course;
+  this.mode=mode;this.event=index;
+  this.setStartVenue(context);
+  const {startSpeed,focus,timeline,auroraRef}=this.configurePhysics(context);
+  this.configureRunObjects(context,focus,timeline,auroraRef);
+  this.initializeRunState(context,startSpeed);
+  this.initializePresentation(context);
   this.syncGhost(true);
   this.fx.start(this);
   return this.snapshot();
@@ -626,16 +811,26 @@ export class IceEngine {
   this.boost.reset();
   this.unrecorded=true;
  }
- /** Same solver and recording order as Ice Run; renderer never writes physics. */
- tick(input,pairActions=0,params=this.params) {
-  const events=[];
-  step(this.state,input,params,SIM_DT,events,this.ice,this.surface);
-  let raceStep=null;
-  if(this.serac&&!this.serac.finished){
-   raceStep=this.serac.step(this.state,SIM_DT);
-   if(raceStep.reset)this.resetSerac(raceStep.reset);
-   if(raceStep.finished){this.finished=true;this.result={title:'Serac Descent complete',detail:`${this.serac.finishTime?.toFixed(2)??this.serac.time.toFixed(2)} seconds`,complete:true};}
-  }
+ updateSeracRace(){
+  if(!this.serac||this.serac.finished)return;
+  const raceStep=this.serac.step(this.state,SIM_DT);
+  if(raceStep.reset)this.resetSerac(raceStep.reset);
+  if(!raceStep.finished)return;
+  this.finished=true;
+  const time=this.serac.finishTime?.toFixed(2)??this.serac.time.toFixed(2);
+  this.result={title:'Serac Descent complete',detail:time+' seconds',complete:true};
+ }
+ recordPairsTick(input,pairActions){
+  this.pairs.tick(this.state,input,pairActions);
+  if(this.contact==='soft'&&!this.pairs.holding)this.note(separatePartners(this.state,this.pairs.partner));
+  if(this.pairFrames.length<this.recorder.ticks)this.pairFrames.push({actions:pairActions,digest:replayDigest(this.pairs.partner,this.pairs.events)});
+  if(this.pairs.done){this.finished=true;this.result=this.pairs.result();}
+ }
+ recordPartnerTick(){
+  this.partnerEvent.tick(this.state);
+  if(this.partnerEvent.done){this.finished=true;this.result=this.partnerEvent.result();}
+ }
+ recordTick(input,params,events,pairActions){
   if(!this.unrecorded)this.recorder.capture(input,params,this.state,events,['A','B','C','D'][this.scheme]);
   this.meter.sample(this.state,input,events,SIM_DT);
   this.elements.sample(this.state,events,supportSignal(this.state),SIM_DT);
@@ -648,120 +843,237 @@ export class IceEngine {
   // Taken as it happens, so walking out of a program does not undo a fall.
   const hit=this.fallWatch?.sample(this.state);
   if(hit){const hurt=this.career.takeFall(hit);if(hurt)this.newInjuries.push(BODY_REGIONS.find(r=>r.id===hurt).injury);}
-  if(this.pairs){
-   this.pairs.tick(this.state,input,pairActions);
-   if(this.contact==='soft'&&!this.pairs.holding)this.note(separatePartners(this.state,this.pairs.partner));
-   if(this.pairFrames.length<this.recorder.ticks)this.pairFrames.push({actions:pairActions,digest:replayDigest(this.pairs.partner,this.pairs.events)});
-   if(this.pairs.done){this.finished=true;this.result=this.pairs.result();}
-  }
-  if(this.partnerEvent){this.partnerEvent.tick(this.state);if(this.partnerEvent.done){this.finished=true;this.result=this.partnerEvent.result();}}
-  this.practice.sample(this.state,this.low,SIM_DT);
+  if(this.pairs)this.recordPairsTick(input,pairActions);
+  if(this.partnerEvent)this.recordPartnerTick();
+ }
+ sampleLesson(){
+  if(!this.lesson||this.lesson.done)return;
+  const at=this.lesson.step;
+  this.lesson.sample(this.state,SIM_DT);
+  if(this.lesson.step!==at)this.lessonXp+=this.career.recordLesson(at.id);
+  if(this.lesson.done)this.finishLesson();
+  else if(this.lesson.entry&&entryOnBeat(this.params,this.lesson.entry,this.state.tick))this.placeForLesson(this.lesson.entry);
+ }
+ sampleCourseModes(){
   if(this.mode==='rookie')this.rookie.sample(this.state,SIM_DT);
   if(this.circuit)this.circuit.sample(this.state,SIM_DT);
   if(this.glacier)this.glacier.sample(this.state,SIM_DT);
   if(this.aurora)this.aurora.sample(this.state,SIM_DT);
   if(this.floating)this.floating.sample(this.state,SIM_DT,this.params);
+ }
+ sampleCarve(){
   if(this.carve&&!this.finished)this.carve.sample(this.state,SIM_DT);
-  this.played+=SIM_DT;
+ }
+ sampleDrill(input){
   if(this.drill&&!this.drill.done)this.drill.sample(this.state,input,SIM_DT);
-  if(this.lesson&&!this.lesson.done){
-   const at=this.lesson.step;this.lesson.sample(this.state,SIM_DT);
-   if(this.lesson.step!==at)this.lessonXp+=this.career.recordLesson(at.id);
-   if(this.lesson.done)this.finishLesson();
-   else if(this.lesson.entry&&entryOnBeat(this.params,this.lesson.entry,this.state.tick))this.placeForLesson(this.lesson.entry);
-  }
+ }
+ sampleTimed(){
   if(this.mode==='timed')this.run.sample(this.state,SIM_DT);
-  // Free Skate stays quiet per the bible. The original playground remains available in runtime.
-  if(this.state.landed.tick>=0&&this.scoredTick!==this.state.landed.tick){
-   this.scoredTick=this.state.landed.tick;const landed=this.state.landed,scored=scoreJump(tables,landed);this.technical+=scored?.score??0;
-   // The element call the broadcast shows: the protocol's label and the panel's GOE, beside the landing's own tier.
-   const tier=landingTier(landed);
-   this.lastElement={tick:landed.tick,label:scored?.label??'',name:jumpName(landed),goe:scored?.goe??null,panel:scored?.panel??[],score:scored?.score??0,base:scored?.baseValue??0,tier,tierTitle:TIER_TITLES[tier],landingQuality:landed.landingQuality,takeoffQuality:landed.takeoffQuality};
-   // The run's highlight: its best-scoring element, for the instant replay.
-   if(scored&&(!this.bestElement||scored.score>this.bestElement.score))this.bestElement={...this.lastElement};
-  }
+ }
+ sampleGameState(input){
+  this.practice.sample(this.state,this.low,SIM_DT);
+  this.sampleCourseModes();
+  this.sampleCarve();
+  this.played+=SIM_DT;
+  this.sampleDrill(input);
+  this.sampleLesson();
+  this.sampleTimed();
+ }
+ scoreValue(scored,key,fallback){
+  return scored?.[key]??fallback;
+ }
+ landingElement(landed,scored){
+  // The element call the broadcast shows: the protocol's label and the panel's GOE, beside the landing's own tier.
+  const tier=landingTier(landed);
+  return {tick:landed.tick,label:this.scoreValue(scored,'label',''),name:jumpName(landed),goe:this.scoreValue(scored,'goe',null),panel:this.scoreValue(scored,'panel',[]),score:this.scoreValue(scored,'score',0),base:this.scoreValue(scored,'baseValue',0),tier,tierTitle:TIER_TITLES[tier],landingQuality:landed.landingQuality,takeoffQuality:landed.takeoffQuality};
+ }
+ applyLandingScore(landed,scored){
+  this.lastElement=this.landingElement(landed,scored);
+  if(scored&&(!this.bestElement||scored.score>this.bestElement.score))this.bestElement={...this.lastElement};
+ }
+ scoreLanding(){
+  const landed=this.state.landed;
+  if(landed.tick<0||this.scoredTick===landed.tick)return;
+  this.scoredTick=landed.tick;
+  const scored=scoreJump(tables,landed);
+  this.technical+=scored?.score??0;
+  this.applyLandingScore(landed,scored);
+ }
+ updateScoring(){
   if(this.state.spin.changeCompletedTick>=0&&this.state.spin.changeCompletedTick!==this.lastChangeCompletedTick){
    this.lastChangeCompletedTick=this.state.spin.changeCompletedTick;this.footChangeFlash=1.2;
   }
   this.footChangeFlash=Math.max(0,this.footChangeFlash-SIM_DT);
-  const linked=this.combo.sample(this.state);this.comboLinked=linked;if(linked){this.comboLabel=linked;this.comboFlash=1.8;}
+  const linked=this.combo.sample(this.state);this.comboLinked=linked;
+  if(linked){this.comboLabel=linked;this.comboFlash=1.8;}
   this.comboFlash=Math.max(0,this.comboFlash-SIM_DT);
   const spinning=this.state.move===MOVE.Spin;
   let completedSpinLevel=null;
   if(spinning)this.spinTracker.sample(this.state.spin);
-  else if(this.wasSpinning){this.spinLevel=scoreSpinLevel(this.spinTracker.finish(),spinThresholds,this.spinTracker.footChanges,this.spinTracker.variations).level;completedSpinLevel=this.spinLevel;this.spinTracker.reset();}
+  else if(this.wasSpinning){
+   this.spinLevel=scoreSpinLevel(this.spinTracker.finish(),spinThresholds,this.spinTracker.footChanges,this.spinTracker.variations).level;
+   completedSpinLevel=this.spinLevel;this.spinTracker.reset();
+  }
   this.wasSpinning=spinning;
-  if(this.routine)this.routine.sample(this.state,this.low,SIM_DT,events);
-  if(this.routine?.done) {
-   const r=this.routine,bestBefore=this.mode==='career'?this.career.best[this.event]??null:null,lastOuting=this.mode==='career'?this.career.history.at(-1):undefined,xp=this.mode==='career'?this.career.award(r,this.runEasy):0;
-   // Forward the existing sheet and totals; Godot formats them without parsing
-   // prose or recalculating scores. Null PCS remains distinguishable from zero.
-   const protocol=r.sheet?{lines:r.sheet.lines,tes:r.technicalScore,pcs:r.pcsScore?.total??null,deductions:r.deductions,total:r.segmentScore,
-    // The components' own scores, for the kiss and cry's breakdown (sim/pcs.ts).
-    components:r.pcsScore?{composition:r.pcsScore.composition,presentation:r.pcsScore.presentation,skatingSkills:r.pcsScore.skatingSkills}:null}:null;
-   const stopped=r.complete?null:{element:ELEMENTS[r.current].title,how:elementHow(r.current,howContext(this.setup,this.controllerProfile))};
-   // game/story.ts: the chapter's ending for a career run, and the season's after the championship.
-   const story=this.mode==='career'?outcome(this.event,r.medal,r.complete):'';
-   // Each season's last event carries its last words, by your place in that season's table.
-   const last=this.mode==='career'&&r.complete&&seasonEnds(this.event),season=seasonOf(this.event);
-   const place=last?seasonTable(this.career.best,season).find(x=>x.you)?.place??0:0;
-   this.finished=true;this.result={highlight:this.bestElement,story,finale:last?finale(place,season):'',title:r.complete?`${MEDALS[r.medal]} on ice`:'One more rehearsal',detail:`${r.index}/${r.event.routine.length} elements · ${r.falls} falls${r.cues?` · ${r.cueResults.filter(x=>x==='on').length}/${r.cues.length} on the music`:''}`,protocol,xp,complete:r.complete,stopped,body:this.bodyNote(),standings:this.mode==='career'&&r.complete&&!CAREER_EVENTS[this.event].exhibition?standings(this.event,r.segmentScore):null,memory:this.mode==='career'&&this.career.history.at(-1)!==lastOuting?afterRun(this.career.history):[]};
-   // game/podium.ts: the top three as standing sim states, for a client to pose like any skater.
-   this.result.podium=this.result.standings?podium(this.result.standings,this.params):null;
-   // game/kisscry.ts: the bench, the marks and her reaction, before the podium. Career events only.
-   if(this.mode==='career'&&!CAREER_EVENTS[this.event].exhibition)this.result.kissAndCry=kissAndCry({complete:r.complete,place:this.result.standings?.find(x=>x.you)?.place??null,score:r.segmentScore,bestBefore},this.params);
-   if(this.mode==='arcade'){const a=this.result.arcade=this.arcadeResult(r);
-    this.result.title=a.won?`You beat ${a.rival}`:`${a.rival} holds`;
-    this.result.story=a.cleared?`The whole ladder, ${a.total} points.${a.place?` Number ${a.place} on the board.`:''}`:a.over?`Out of lives on round ${a.round+1}: ${a.total} points.${a.place?` Number ${a.place} on the board.`:''}`:a.won?`${a.score.toFixed(2)} against ${a.target.toFixed(2)}: +${a.points} points. Next: round ${a.round+1}.`:`${a.score.toFixed(2)} against ${a.target.toFixed(2)}${r.complete?'':', the program unfinished'}. ${a.lives} ${a.lives===1?'life':'lives'} left.`;}
-   if(this.mode==='exhibition'){this.result.title=r.complete?'Skated for the crowd':'The music ran out first';this.result.story='Nobody judged it. The protocol below is what a panel would have seen.';}
-   if(this.mode==='showcase'){this.result.title=`${this.showcase.name} skated it`;this.result.story=this.showcase.left.length?`Left out: ${this.showcase.left.map(id=>ELEMENTS[id].title).join(', ')}. The computer has no measured way to skate those yet.`:'Every element was the computer\'s, through the same pad and physics you skate with.';}
-  } else if(this.drill?.done&&!this.finished){const gained=this.career.recordDrill(this.drill.focus,this.drill.score,this.runEasy);this.finished=true;this.result={title:`${ARM_FOCUS[this.drill.focus].title} drill: ${this.drill.score} / 100`,body:this.bodyNote(),detail:gained>0?`A new best, up ${gained}. Your arms give up less for ${ARM_FOCUS[this.drill.focus].title} now.`:`Your best stays ${this.career.armBest[this.drill.focus]}.`,complete:true};
-  } else if(this.carve?.done&&!this.finished){this.finishCarve();
-  } else if(this.mode==='timed'&&this.run.done){this.finished=true;this.result={title:'Your lines, recorded',detail:`${this.run.score} points · ${this.run.collected} lights · ${this.run.falls} falls`,complete:true};}
-  // game/ghost.ts: tick strictly after player solver, recorder, ice, score and lesson updates.
-  // Reads player state only; never writes player state, ice, replay or score.
+  return completedSpinLevel;
+ }
+ routineHistory(r){
+  const bestBefore=this.mode==='career'?this.career.best[this.event]??null:null;
+  const lastOuting=this.mode==='career'?this.career.history.at(-1):undefined;
+  const xp=this.mode==='career'?this.career.award(r,this.runEasy):0;
+  return {bestBefore,lastOuting,xp};
+ }
+ routineProtocol(r){
+  if(!r.sheet)return null;
+  const components=r.pcsScore?{composition:r.pcsScore.composition,presentation:r.pcsScore.presentation,skatingSkills:r.pcsScore.skatingSkills}:null;
+  return {lines:r.sheet.lines,tes:r.technicalScore,pcs:r.pcsScore?.total??null,deductions:r.deductions,total:r.segmentScore,components};
+ }
+ routineSeason(r){
+  const season=seasonOf(this.event);
+  if(this.mode!=='career'||!r.complete)return {story:'',last:false,season,place:0};
+  const story=outcome(this.event,r.medal,r.complete);
+  const last=seasonEnds(this.event);
+  const place=last?seasonTable(this.career.best,season).find(x=>x.you)?.place??0:0;
+  return {story,last,season,place};
+ }
+ routineResultContext(r){
+  const history=this.routineHistory(r);
+  const protocol=this.routineProtocol(r);
+  const season=this.routineSeason(r);
+  const stopped=r.complete?null:{element:ELEMENTS[r.current].title,how:elementHow(r.current,howContext(this.setup,this.controllerProfile))};
+  return {...history,protocol,stopped,...season};
+ }
+ applyCareerVariant(r,data){
+  if(this.mode!=='career'||CAREER_EVENTS[this.event].exhibition)return;
+  this.result.kissAndCry=kissAndCry({complete:r.complete,place:this.result.standings?.find(x=>x.you)?.place??null,score:r.segmentScore,bestBefore:data.bestBefore},this.params);
+ }
+ arcadePlace(a){
+  return a.place?' Number '+a.place+' on the board.':'';
+ }
+ arcadeTitle(a){
+  return a.won?'You beat '+a.rival:a.rival+' holds';
+ }
+ arcadeStory(a,r){
+  if(a.cleared)return 'The whole ladder, '+a.total+' points.'+this.arcadePlace(a);
+  if(a.over)return 'Out of lives on round '+(a.round+1)+': '+a.total+' points.'+this.arcadePlace(a);
+  if(a.won)return a.score.toFixed(2)+' against '+a.target.toFixed(2)+': +'+a.points+' points. Next: round '+(a.round+1)+'.';
+  return a.score.toFixed(2)+' against '+a.target.toFixed(2)+(r.complete?'':', the program unfinished')+'. '+a.lives+' '+(a.lives===1?'life':'lives')+' left.';
+ }
+ applyArcadeVariant(r){
+  if(this.mode!=='arcade')return;
+  const a=this.result.arcade=this.arcadeResult(r);
+  this.result.title=this.arcadeTitle(a);
+  this.result.story=this.arcadeStory(a,r);
+ }
+ applyExhibitionVariant(r){
+  if(this.mode!=='exhibition')return;
+  this.result.title=r.complete?'Skated for the crowd':'The music ran out first';
+  this.result.story='Nobody judged it. The protocol below is what a panel would have seen.';
+ }
+ applyShowcaseVariant(){
+  if(this.mode!=='showcase')return;
+  this.result.title=this.showcase.name+' skated it';
+  this.result.story=this.showcase.left.length?'Left out: '+this.showcase.left.map(id=>ELEMENTS[id].title).join(', ')+'. The computer has no measured way to skate those yet.':"Every element was the computer's, through the same pad and physics you skate with.";
+ }
+ applyRoutineVariants(r,data){
+  this.applyCareerVariant(r,data);
+  this.applyArcadeVariant(r);
+  this.applyExhibitionVariant(r);
+  this.applyShowcaseVariant();
+ }
+ routineFinale(data){
+  if(!data.last)return '';
+  return finale(data.place,data.season);
+ }
+ routineTitle(r){
+  return r.complete?MEDALS[r.medal]+' on ice':'One more rehearsal';
+ }
+ routineDetail(r){
+  const music=r.cues?' · '+r.cueResults.filter(x=>x==='on').length+'/'+r.cues.length+' on the music':'';
+  return r.index+'/'+r.event.routine.length+' elements · '+r.falls+' falls'+music;
+ }
+ routineStandings(r){
+  if(this.mode!=='career'||!r.complete||CAREER_EVENTS[this.event].exhibition)return null;
+  return standings(this.event,r.segmentScore);
+ }
+ routineMemory(data){
+  if(this.mode!=='career'||this.career.history.at(-1)===data.lastOuting)return [];
+  return afterRun(this.career.history);
+ }
+ routineResult(r,data){
+  return {highlight:this.bestElement,story:data.story,finale:this.routineFinale(data),title:this.routineTitle(r),detail:this.routineDetail(r),protocol:data.protocol,xp:data.xp,complete:r.complete,stopped:data.stopped,body:this.bodyNote(),standings:this.routineStandings(r),memory:this.routineMemory(data)};
+ }
+ routinePodium(){
+  if(!this.result.standings)return null;
+  // game/podium.ts: the top three as standing sim states, for a client to pose like any skater.
+  return podium(this.result.standings,this.params);
+ }
+ finishRoutine(){
+  const r=this.routine;
+  if(!r?.done)return false;
+  const data=this.routineResultContext(r);
+  this.finished=true;
+  this.result=this.routineResult(r,data);
+  this.result.podium=this.routinePodium();
+  this.applyRoutineVariants(r,data);
+  return true;
+ }
+ finishOtherMode(){
+  if(this.drill?.done&&!this.finished){
+   const gained=this.career.recordDrill(this.drill.focus,this.drill.score,this.runEasy);
+   this.finished=true;this.result={title:ARM_FOCUS[this.drill.focus].title+' drill: '+this.drill.score+' / 100',body:this.bodyNote(),detail:gained>0?'A new best, up '+gained+'. Your arms give up less for '+ARM_FOCUS[this.drill.focus].title+' now.':'Your best stays '+this.career.armBest[this.drill.focus]+'.',complete:true};
+  } else if(this.carve?.done&&!this.finished)this.finishCarve();
+  else if(this.mode==='timed'&&this.run.done){this.finished=true;this.result={title:'Your lines, recorded',detail:this.run.score+' points · '+this.run.collected+' lights · '+this.run.falls+' falls',complete:true};}
+ }
+ updateGhost(){
   if(this.mode==='lesson')this.ghost=tutorialGhost(this.lesson?.step??null,this.ghost,this.state,this.ghostEnabled&&!this.finished);
   if(this.ghost&&!this.finished)this.ghost.tick(this.state);
   else if(this.finished)this.ghost=null;
-  // game/poster.ts & game/commentary.ts: strictly read-only presentation observers.
+ }
+ presentationFrame(completedSpinLevel){
+  return {state:this.state,dt:SIM_DT,elapsed:this.elapsed,routineCurrent:this.routine&&!this.routine.done?this.routine.current:null,routineComplete:this.routine?.complete??false,routineDone:this.routine?.done??false,comboLabel:this.comboFlash>0?this.comboLabel:'',completedSpinLevel,inIntro:Boolean(this.intro),inWarmup:Boolean(this.warmup),finished:this.finished};
+ }
+ observeLine(completedSpinLevel){
   if(this.lineRecorder)this.lineRecorder.sample(this.state,completedSpinLevel);
-  if(this.soundscape){
-   this.soundscape.observe({
-    state:this.state,
-    dt:SIM_DT,
-    elapsed:this.elapsed,
-    routineCurrent:this.routine&&!this.routine.done?this.routine.current:null,
-    routineComplete:this.routine?.complete??false,
-    routineDone:this.routine?.done??false,
-    comboLabel:this.comboFlash>0?this.comboLabel:'',
-    completedSpinLevel,
-    inIntro:Boolean(this.intro),
-    inWarmup:Boolean(this.warmup),
-    finished:this.finished,
-   });
-  }
-  if(this.commentary&&this.commentaryEnabled&&!this.player){
-   this.commentary.observe({
-    state:this.state,
-    dt:SIM_DT,
-    elapsed:this.elapsed,
-    routineCurrent:this.routine&&!this.routine.done?this.routine.current:null,
-    routineIndex:this.routine?this.routine.index:-1,
-    routineTotal:this.routine?this.routine.event.routine.length:0,
-    routineComplete:this.routine?.complete??false,
-    routineDone:this.routine?.done??false,
-    routineFalls:this.routine?.falls??0,
-    medal:this.routine?.medal??0,
-    comboLabel:this.comboFlash>0?this.comboLabel:'',
-    completedSpinLevel,
-    footChange:this.footChangeFlash>1.15,
-    pairsLiftPhase:this.pairs?.liftPhase??null,
-    inIntro:Boolean(this.intro),
-    inWarmup:Boolean(this.warmup),
-    finished:this.finished,
-   });
-  }
+ }
+ observeSoundscape(completedSpinLevel){
+  if(this.soundscape)this.soundscape.observe(this.presentationFrame(completedSpinLevel));
+ }
+ commentaryFrame(completedSpinLevel){
+  const frame=this.presentationFrame(completedSpinLevel);
+  frame.routineIndex=this.routine?this.routine.index:-1;
+  frame.routineTotal=this.routine?this.routine.event.routine.length:0;
+  frame.routineFalls=this.routine?.falls??0;
+  frame.medal=this.routine?.medal??0;
+  frame.footChange=this.footChangeFlash>1.15;
+  frame.pairsLiftPhase=this.pairs?.liftPhase??null;
+  return frame;
+ }
+ observeCommentary(completedSpinLevel){
+  if(!this.commentary)return;
+  if(!this.commentaryEnabled)return;
+  if(this.player)return;
+  this.commentary.observe(this.commentaryFrame(completedSpinLevel));
+ }
+ observePresentation(completedSpinLevel){
+  this.observeLine(completedSpinLevel);
+  this.observeSoundscape(completedSpinLevel);
+  this.observeCommentary(completedSpinLevel);
   this.dance();
+ }
+ /** Same solver and recording order as Ice Run; renderer never writes physics. */
+ tick(input,pairActions=0,params=this.params) {
+  const events=[];
+  step(this.state,input,params,SIM_DT,events,this.ice,this.surface);
+  this.updateSeracRace();
+  this.recordTick(input,params,events,pairActions);
+  this.sampleGameState(input);
+  this.scoreLanding();
+  const completedSpinLevel=this.updateScoring();
+  if(this.routine)this.routine.sample(this.state,this.low,SIM_DT,events);
+  if(!this.finishRoutine())this.finishOtherMode();
+  this.updateGhost();
+  this.observePresentation(completedSpinLevel);
  }
  /**
   * A plan for a menu's preview, with no run: the style's port de bras, a jump's exit at a quality,
@@ -922,16 +1234,32 @@ export class IceEngine {
  setSkates(choice){this.skates=parseSkates(choice);}
  saveDesign(slot,design){if(!this.wardrobe.set(slot,design))throw Error('That design could not be kept');}
  train(stat){if(!STAT_NAMES.includes(stat))throw Error('Unknown training skill');this.career.train(stat);}
+ turnLabel(s){
+  if(s.turn.against)return s.turn.kind===TURN_KIND.Counter?'Counter':'Bracket';
+  if(s.turn.kind===TURN_KIND.Mohawk)return 'Mohawk';
+  if(s.turn.kind===TURN_KIND.Choctaw)return 'Choctaw';
+  if(s.turn.kind===TURN_KIND.Loop)return 'Loop';
+  if(s.turn.kind===TURN_KIND.Rocker)return 'Rocker';
+  return 'Three-turn';
+ }
+ moveLabel(s,words,trick){
+  if(trick)return trick.name;
+  if(s.fallen)return `Recover · ${recoverHow(words)}`;
+  if(s.jump.phase===JUMP_PHASE.Air)return 'Jump · in flight';
+  if(s.jump.phase===JUMP_PHASE.Load)return 'Gather · release to take off';
+  const named={
+   [MOVE.Spin]:'Spin',[MOVE.Twizzle]:'Twizzle',[MOVE.InaBauer]:'Ina Bauer',
+   [MOVE.Spiral]:'Spiral',[MOVE.Turn]:this.turnLabel(s),
+  }[s.move];
+  if(named)return named;
+  if(this.low)return 'Cantilever';
+  if(s.crossover&&s.strokeTime>0)return 'Crossover';
+  return 'Glide';
+ }
  snapshot() {
   const s=this.state,r=this.routine,l=this.lesson,words=howContext(this.setup,this.controllerProfile);
-  // Turn's own kind, broken down the same way game/main.ts's free-skate HUD
-  // already does — this bridge used to say the bare 'Turn' for all six.
-  const turnLabel=s.turn.against?(s.turn.kind===TURN_KIND.Counter?'Counter':'Bracket')
-   :s.turn.kind===TURN_KIND.Mohawk?'Mohawk':s.turn.kind===TURN_KIND.Choctaw?'Choctaw'
-   :s.turn.kind===TURN_KIND.Loop?'Loop':s.turn.kind===TURN_KIND.Rocker?'Rocker'
-   :'Three-turn';
   const trick=this.finished?null:this.tricks?.frame()??null;
-  const move=trick?trick.name:s.fallen?`Recover · ${recoverHow(words)}`:s.jump.phase===JUMP_PHASE.Air?'Jump · in flight':s.jump.phase===JUMP_PHASE.Load?'Gather · release to take off':s.move===MOVE.Spin?'Spin':s.move===MOVE.Twizzle?'Twizzle':s.move===MOVE.InaBauer?'Ina Bauer':s.move===MOVE.Spiral?'Spiral':s.move===MOVE.Turn?turnLabel:this.low?'Cantilever':s.crossover&&s.strokeTime>0?'Crossover':'Glide';
+  const move=this.moveLabel(s,words,trick);
   const baseMotion=this.motion?this.motion.frame(s,this.elapsed):null;
   const motion=this.partnerEvent?.view().bodies.lead??(this.intro?this.intro.frame():trick??stepClipFrame(s,!this.finished&&r&&!r.done?r.current:null)??baseMotion);
   return {pairEvent:this.partnerEvent?.view()??null,pairPartner:this.partnerEvent?.partner()??null,recordable:!this.unrecorded,contact:this.contactHits?.length?this.contactHits:null,pack:this.fx.view(motion),choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
