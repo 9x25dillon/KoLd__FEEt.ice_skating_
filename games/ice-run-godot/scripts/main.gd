@@ -2646,8 +2646,9 @@ func on_engine(op: String, data: Dictionary) -> void:
 		arena.stamp_landing_wear(skater.position, not clean)
 		director.trigger_landing(clean,clampf(float(landed.turned)/1.2,.65,1.35))
 		# Free skate says what happened instead (the practice note below), and no score.
-		if not (str(frame.get("mode","")) in ["free","iceshow"]):
-			broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
+		if str(frame.get("mode","")) != "iceshow":
+			if str(frame.get("mode","")) != "free":
+				broadcast.announce("CLEAN LANDING" if clean else "FIND YOUR EDGE", "%.2f rotations   /   Jump TES %.2f" % [float(landed.turned),float(frame.get("technical",0))])
 		var joy := primary_joypad()
 		if rumble_enabled and joy >= 0:
 			Input.start_joy_vibration(joy,.18 if clean else .48,.30 if clean else .7,.16 if clean else .28)
@@ -3385,9 +3386,10 @@ func _physics_process(dt: float) -> void:
 		tick_debt = 0.0
 		return
 	var pace := ice_show.update_replay_speed(frame,dt) if active_mode == "iceshow" else 1.0
-	var owed := tick_debt+dt*120.0*pace
+	var owed := tick_debt+dt*120.0
 	tick_debt = minf(12.0,owed)
 	count_debt(owed-tick_debt)
+	if pace != 1.0: tick_debt = maxf(0.0,tick_debt-dt*120.0*(1.0-pace))
 	if link.busy():
 		return
 	var ticks := mini(12,int(tick_debt))
