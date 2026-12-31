@@ -16,7 +16,7 @@ const AI=venueById('ai-on-ice');
 
 test('arena.gd builds the AI on Ice Special and main.gd offers it in free skate',()=>{
  assert.ok(AI&&AI.aiSpecial&&AI.outdoor&&AI.stones?.length===3);
- const arena=readFileSync(new URL('../scripts/arena.gd',import.meta.url),'utf8');
+ const arena=['arena.gd','venue_ai.gd'].map(f=>readFileSync(new URL('../scripts/'+f,import.meta.url),'utf8')).join('\n');
  const main=readFileSync(new URL('../scripts/main.gd',import.meta.url),'utf8');
  const shader=readFileSync(new URL('../shaders/ice.gdshader',import.meta.url),'utf8');
  assert.match(arena,/func add_ai_special\(stones: Array\)/);
