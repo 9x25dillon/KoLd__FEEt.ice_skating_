@@ -61,6 +61,12 @@ export interface HowContext {
   modifier: string;
   /** Where the feet live on the pad (Simulation's profile; Experimental reads it too). */
   feet: FeetLayout;
+  /**
+   * The sticks go by the screen (`Controls.steer`). Her lean then follows the thumb, so against the
+   * sim's own side two things swap: arms wound against a curve are the other way from the lean, and
+   * both blades' inside edges are the sticks toward each other.
+   */
+  screen?: boolean;
   /** Where an Elite paddle action lives ("top-right paddle"), for game/padcourse.ts; absent where none does. */
   paddle?: (action: PaddleAction) => string | null;
 }
@@ -169,6 +175,11 @@ const feetSetup = (setup: Setup | null) => setup === "simulation" || setup === "
 const exp = (c: HowContext) => c.setup === "experimental" || c.setup === "diggate";
 /** The setups with the fore-aft pendulum (pitchMode), the only ones whose blades can dig (SkaterState.digL). */
 const canDig = (setup: Setup | null) => feetSetup(setup);
+
+/** Which way the arms go from the lean to wind up against the curve, and the sticks for both inside edges. */
+export const armsWay = (c: HowContext) => c.screen ? "the other way" : "the same way";
+export const insideEdges = (c: HowContext) => c.screen ? "toward each other" : "apart";
+const plowKeys = (c: HowContext) => c.screen ? "D and ←" : "A and →";
 
 /** How to toe both feet in, by setup and feet layout. */
 function toesIn(c: HowContext): string {
@@ -386,10 +397,10 @@ export const STEPS: readonly TutorialStep[] = [
     id: "plow", stage: "scrape", title: "Snowplow to a stop", hold: 1.5, ghost: "snowplow",
     prose: "Stopping is balance too. Turn your toes in, press the inside edges, and let the scrape take your speed — gently, and you stay over your feet.",
     how: c => c.setup === "simulation"
-      ? `Skating forward faster than 2.5 m/s: both bumpers (both feet), ${toesIn(c)}, then ease both sticks apart — the inside edges scrape. Stay up once you're under 1 m/s for 1.5 s.${straighten(c)}`
-      : exp(c) ? `Skating forward faster than 2.5 m/s: X + B (both feet), ${toesIn(c)}, then ease both sticks apart — the inside edges scrape. Stay up once you're under 1 m/s for 1.5 s.${straighten(c)}`
+      ? `Skating forward faster than 2.5 m/s: both bumpers (both feet), ${toesIn(c)}, then ease both sticks ${insideEdges(c)} — the inside edges scrape. Stay up once you're under 1 m/s for 1.5 s.${straighten(c)}`
+      : exp(c) ? `Skating forward faster than 2.5 m/s: X + B (both feet), ${toesIn(c)}, then ease both sticks ${insideEdges(c)} — the inside edges scrape. Stay up once you're under 1 m/s for 1.5 s.${straighten(c)}`
       : "Skating faster than 2.5 m/s, hold LT to brake. Stay up once you're under 1 m/s for 1.5 s.",
-    keys: c => feetSetup(c.setup) ? "Keyboard: Q + E, hold - a second (toes in), then hold A and →." : "Keyboard: hold X.",
+    keys: c => feetSetup(c.setup) ? `Keyboard: Q + E, hold - a second (toes in), then hold ${plowKeys(c)}.` : "Keyboard: hold X.",
     trust: "You can stop. That's what makes speed safe.",
     check: (s, m, t) => {
       if (speed(s) >= STOP_FROM) m.armed = true;
@@ -401,9 +412,9 @@ export const STEPS: readonly TutorialStep[] = [
     id: "spot", stage: "scrape", title: "Stop on the mark", hold: 1,
     prose: "Going somewhere means arriving. Build a little speed and stop with your blades on the mark: not short of it, not past it.",
     how: c => feetSetup(c.setup)
-      ? `Skate at the mark faster than 2.5 m/s, then snowplow as you just did (${c.setup === "simulation" ? "both bumpers" : "X + B"}, toes in, sticks eased apart) so you stop inside the ring. Stay still 1 s.`
+      ? `Skate at the mark faster than 2.5 m/s, then snowplow as you just did (${c.setup === "simulation" ? "both bumpers" : "X + B"}, toes in, sticks eased ${insideEdges(c)}) so you stop inside the ring. Stay still 1 s.`
       : "Skate at the mark faster than 2.5 m/s, then hold LT to brake so you stop inside the ring. Stay still 1 s.",
-    keys: c => feetSetup(c.setup) ? "Keyboard: Space pushes; Q + E, hold - a second, then A and → to plow." : "Keyboard: Space pushes; hold X to brake.",
+    keys: c => feetSetup(c.setup) ? `Keyboard: Space pushes; Q + E, hold - a second, then ${plowKeys(c)} to plow.` : "Keyboard: Space pushes; hold X to brake.",
     trust: "Right where you meant to stop. That's control.",
     place: s => [{ ...ahead(s, MARKER_AHEAD, 0, 5), r: SPOT_REACH, kind: "marker" }],
     check: (s, m, t) => {
@@ -451,11 +462,11 @@ export const STEPS: readonly TutorialStep[] = [
     // (full gave 0.03 rev: the 2026-11-01 figure) on a curve 0.4–0.7; Repertoire's all the way, on a curve
     // of 0.30 (at 0.38 it turns 1.5–2.2 rev and falls). Knees after: Explorer 0.5–0.7, Repertoire 0.7.
     how: c => c.setup === "simulation"
-      ? `On a curve, both sticks halfway to one side. Hold ${c.modifier} and push the right stick halfway the same way (the arms), and squeeze LT + RT deep for a third of a second. Let everything go, then squeeze the triggers about halfway for soft knees. Land and glide 2 s.`
+      ? `On a curve, both sticks halfway to one side. Hold ${c.modifier} and push the right stick halfway ${armsWay(c)} (the arms), and squeeze LT + RT deep for a third of a second. Let everything go, then squeeze the triggers about halfway for soft knees. Land and glide 2 s.`
       : exp(c) ? "The narrowest step here. At about your starting speed, press B for the right foot and hold both sticks all the way to one side. Hold B + RT for a third of a second, then let go of everything and squeeze RT well past halfway for soft knees. Land and glide 2 s."
       : c.setup === "repertoire"
-      ? "On a gentle curve: the left stick just under a third of the way to one side (any deeper and you turn too far). Push the right stick all the way the same way (the arms) and squeeze RT all the way, together, for a quarter of a second; then let go of both and squeeze RT most of the way for soft knees. Half a turn or more, land clean and glide 2 s."
-      : "On a curve: the left stick a little past halfway to one side. Push the right stick three quarters of the way the same way (the arms; all the way gives nothing) and squeeze RT all the way, together, for a quarter of a second; then let go of both and squeeze RT about halfway for soft knees. Half a turn or more, land clean and glide 2 s.",
+      ? `On a gentle curve: the left stick just under a third of the way to one side (any deeper and you turn too far). Push the right stick all the way ${armsWay(c)} (the arms) and squeeze RT all the way, together, for a quarter of a second; then let go of both and squeeze RT most of the way for soft knees. Half a turn or more, land clean and glide 2 s.`
+      : `On a curve: the left stick a little past halfway to one side. Push the right stick three quarters of the way ${armsWay(c)} (the arms; all the way gives nothing) and squeeze RT all the way, together, for a quarter of a second; then let go of both and squeeze RT about halfway for soft knees. Half a turn or more, land clean and glide 2 s.`,
     trust: "You left the ice turning and came back to it standing. It's yours now.",
     check: (s, m) => landedClean(s, m, AIR_TURN),
   },

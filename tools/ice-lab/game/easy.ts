@@ -4,7 +4,7 @@
 // hard on purpose; this is the way in for a player who wants to skate first).
 // Like game/tiers.ts it invents no new physics: every change below is a
 // setting some setup or preset already ships with, except the two AUTHORED
-// scales at the bottom, which are untuned and say so.
+// scales at the bottom, which are untuned and say so, and EASY_ARMS, measured.
 //
 //   balance          PRESETS.assisted in full (sim/params.ts): the damping,
 //                    latency and recovery authority Full Repertoire skates
@@ -22,6 +22,8 @@
 //                    the swung one). MEASURED 2026-12-25: left at 0.5, every jump on
 //                    Explorer turned about four times and 32 of 32 loops fell.
 //   steadying hand   Firm (game/steady.ts's strongest level).
+//   arms             they hold a correction longer (EASY_ARMS), so a wobble is
+//                    saved instead of let go.
 //   boards assist    on (game/rink.ts), as Beginner mode and the lessons.
 //   lean assist      Blade Explorer's assistance at its top, 1.
 //
@@ -54,6 +56,17 @@ export const EASY_FROM_ASSISTED = [
  */
 export const EASY_AUTHORED = { landingShockScale: 0.5, fallErrorTimeScale: 2 } as const;
 
+/**
+ * How long the arms and free leg hold a correction, s: the assisted preset lets it go over 1.5, and the body
+ * then tips on past what a slow edge can carry. The owner, playing on Easy, 2026-12-31: "the ballance assist
+ * could be a little stronger" (12 falls in 187 s, most of them just that).
+ * MEASURED, a beginner's jerky thumb in the rink, 30 minutes in each of the five setups: 1.31 falls a minute to
+ * 0.64 (4 s: 0.99; 8 s: 0.62; 12 s: 0.49). It costs a little of the turn: a full stick turns her 30 degrees in
+ * 1.80 s, not 1.50, and 12 s would make it 1.88. Never letting go (0) left nobody falling at all; more strength
+ * (gain, internalMax) did not help.
+ */
+export const EASY_ARMS = { internalWashout: 6 } as const;
+
 /** One-line description for menus. */
 export const EASY_DESCRIPTION =
   "Full balance and jump assist, the firm steadying hand, the boards ease you off, and the blades never skid out. " +
@@ -63,6 +76,7 @@ export const EASY_DESCRIPTION =
 export function easyParams(p: Params): Params {
   const out: Params = { ...p };
   for (const key of EASY_FROM_ASSISTED) out[key] = PRESETS.assisted[key];
+  Object.assign(out, EASY_ARMS);
   out.slipMode = 0;
   out.torqueMode = 0;
   // sim/params.ts validate(): the swung whip needs the trunk, which is off here.

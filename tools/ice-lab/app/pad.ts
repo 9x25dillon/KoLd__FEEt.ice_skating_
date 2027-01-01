@@ -81,6 +81,8 @@ export interface ControllerHardware {
 
 export interface Controls {
   hardware?: ControllerHardware;
+  /** "screen": sideways means sideways on a screen that follows her travel (schemes.ts screenTurns). Absent: the sim's own side. */
+  steer?: "screen";
   /** Game-authored Cruise pulse, separate from physical button presses. */
   autoPush?: boolean;
   /** Left stick, radial deadzone and curve applied, direction preserved. */

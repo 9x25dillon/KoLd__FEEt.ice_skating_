@@ -4,7 +4,7 @@ import { JUMP_PHASE } from "../sim/jump.ts";
 import { MOVE } from "../sim/types.ts";
 import type { SkaterState } from "../sim/types.ts";
 import type { Controls } from "../app/pad.ts";
-import { applyScheme, SCHEME } from "../app/schemes.ts";
+import { applyScheme, schemeA, schemeC, screenTurns, SCHEME } from "../app/schemes.ts";
 import type { Scheme, SchemeState } from "../app/schemes.ts";
 import { fullInput, FULL_SCHEME, defaultControllerProfile } from "./full-controls.ts";
 import type { ControllerProfile } from "./full-controls.ts";
@@ -28,7 +28,10 @@ export function gameInput(c: Controls, s: SkaterState, scheme: GameScheme, st: S
   // Digital direct-lean controls need a manageable shallow edge. Analog retains full range.
   const mapped = scheme === SCHEME.B ? c : { ...c,
     kx: c.kx * 0.35, kPrimaryX: c.kPrimaryX * 0.35, kAltX: c.kAltX * 0.35 };
-  const input = applyScheme(scheme, mapped, heading, s.vel, s.yawRate, params, st, s.flips);
+  // B already steers toward a place on the ice, so it is right on any screen.
+  const input = c.steer === "screen" && scheme !== SCHEME.B
+    ? screenTurns(scheme === SCHEME.C ? schemeC(mapped, st) : schemeA(mapped), st, s.flips, s.vel.x * s.heading.x + s.vel.y * s.heading.y, s.move !== MOVE.None)
+    : applyScheme(scheme, mapped, heading, s.vel, s.yawRate, params, st, s.flips);
   // A low pose cannot also arm the wind-up assist, including on a controller.
   if (lowPose) input.windup = 0;
   if (scheme === SCHEME.B && backward) input.lean *= -1;

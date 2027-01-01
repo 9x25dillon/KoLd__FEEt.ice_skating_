@@ -95,6 +95,12 @@ Button names use Xbox labels; the workshop also shows PlayStation equivalents.
 | Cantilever | Hold L3, then hold A | Hold U |
 | Pause / restart | Start / Back | P / R (Godot also uses Esc to pause) |
 
+**Which way is right.** In the Godot and Unreal games a stick (or D) to the right curves her to the screen's right, skating forward or
+backward, held through a turn or let go (`app/schemes.ts` `screenTurns`, switched on in `bridge/host.mjs`). Until 2027 it went left going
+forward, and changed sides after a turn. The arms and the feet keep their own side, so winding up against a curve is the right stick the
+*other* way from the lean, and a snowplow is both sticks toward each other. Scripts, ghosts, recordings and the browser lab speak the
+sim's side, where a positive lean is toward her left.
+
 L3 can be swapped for R3 in the workshop. Move bindings can use either button bank;
 assigning an occupied binding swaps the two actions. Triggers, bumpers, Start and
 Back retain their continuous-control and session roles. Keyboard shortcuts are fixed.
