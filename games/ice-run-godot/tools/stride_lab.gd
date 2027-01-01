@@ -178,7 +178,7 @@ func measure(dt: float) -> void:
 	var facing := SimSpace.direction(s.heading.x,s.heading.y)
 	var velocity := SimSpace.direction(s.vel.x,s.vel.y)
 	var row := {"t":snappedf(clock,.0001),"tick":delivered,"speed":snappedf(velocity.length(),.0001),"stroke":snappedf(float(s.strokeTime),.0001),"foot":int(s.strokeFoot),
-		"lean":snappedf(rad_to_deg(float(s.lean)),.01),"yaw_rate":snappedf(float(s.yawRate),.0001),"fallen":bool(s.fallen),"move":int(s.move),"jump":int(s.jump.phase),"feet":[]}
+		"lean":snappedf(rad_to_deg(float(s.lean)),.01),"yaw_rate":snappedf(float(s.yawRate),.0001),"fallen":bool(s.fallen),"rising":skater.getting_up and skater.motion_weight>0.0,"move":int(s.move),"jump":int(s.jump.phase),"feet":[]}
 	var soles := []
 	for i in 2:
 		var side := "L" if i==0 else "R"
