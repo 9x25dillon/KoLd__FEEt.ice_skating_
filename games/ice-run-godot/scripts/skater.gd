@@ -323,6 +323,8 @@ var trick_stands := false
 # Her hips' height (m) as she fell, and the lowest since: a fall clip may not lift her above it.
 var fall_top := 9.0
 const MOTION_RATE := 2.8
+# Out of getting up, when a push may already be on its way.
+const RISEN_RATE := 4.0
 var motion_leaves := MOTION_RATE
 # The clip is a getting-up one, or she is still easing out of it.
 var getting_up := false
@@ -2327,14 +2329,25 @@ func apply_motion(dt: float) -> Array:
 	# A trick's own key poses are quick (game/motion/showtricks.ts), so it says how fast to ease into it.
 	if not motion.is_empty():
 		trick_stands = motion.has("rate")
-		# Up from a fall she hands over to the skating as quickly: a push may already be on its way.
+		# Up from a fall she hands over to the skating sooner: a push may already be on its way.
 		getting_up = str(motion.get("clip","")).begins_with("recover.")
-		motion_leaves = float(motion.get("rate",MOTION_RATE)) if getting_up else MOTION_RATE
+		motion_leaves = RISEN_RATE if getting_up else MOTION_RATE
 	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*float(motion.get("rate",motion_leaves)))
 	if motion_weight <= 0.0 or motion_pose.is_empty():
 		return []
 	var w := smoothstep(0.0,1.0,motion_weight)
+	# Her feet are on the ice as it lets go: this curve flattens out, so its last frame does not slide a blade.
+	if getting_up: w = motion_weight*motion_weight*motion_weight*(motion_weight*(motion_weight*6.0-15.0)+10.0)
 	var mix := func(bone: String, target: Vector3) -> Vector3: return bone_head(bone).lerp(target,w)
+	# The joints ease by where they are. Feet, hands and head also have a way they point, eased from the sim's here.
+	var pointed := {}
+	for bone in ["FootL","FootR","HandL","HandR","Head"]:
+		if bone_ids.has(bone): pointed[bone] = skeleton.get_bone_global_pose(bone_ids[bone]).basis
+	var turn_end := func(bone: String) -> void:
+		if w>=1.0 or not pointed.has(bone): return
+		var pose := skeleton.get_bone_global_pose(bone_ids[bone])
+		var eased := (pointed[bone] as Basis).get_rotation_quaternion().slerp(pose.basis.get_rotation_quaternion(),w)
+		skeleton.set_bone_global_pose_override(bone_ids[bone],Transform3D(Basis(eased)*Basis.from_scale(pose.basis.get_scale()),pose.origin),1.0,true)
 	var limb := func(upper: String, lower: String, end: String, from: Vector3, d1: Vector3, l1: float, d2: Vector3, l2: float) -> Array:
 		var mid: Vector3 = mix.call(lower,from+d1*l1)
 		var tip: Vector3 = mix.call(end,mid+d2*l2) if bone_ids.has(end) else from+d1*l1+d2*l2
@@ -2381,6 +2394,7 @@ func apply_motion(dt: float) -> Array:
 		head_turn += roll
 		aim_bone("Head",neck,neck+seg_dir("head",trunk)*.22)
 		head_turn = head_was
+		turn_end.call("Head")
 		for side in [["L",-1.0],["R",1.0]]:
 			var s: String = side[0]
 			var hip_at: Vector3 = pelvis+right*hip_half_width*float(side[1])
@@ -2388,12 +2402,14 @@ func apply_motion(dt: float) -> Array:
 			if trick_stands: bend = stand_on_ice(hip_at,bend[0],bend[1])
 			var leg: Array = limb.call("Thigh"+s,"Shin"+s,"Foot"+s,hip_at,bend[0],thigh,bend[1],shin)
 			aim_bone("Foot"+s,leg[1],leg[1]+seg_dir("foot"+s,Vector3(0,-.34,-.94))*.2)
+			turn_end.call("Foot"+s)
 			var across := (right-trunk*right.dot(trunk)).normalized().rotated(trunk,-twist)
 			var shoulder: Vector3 = neck-trunk*shoulder_rest.y+across*shoulder_rest.x*float(side[1])
 			var upper_d: Vector3 = carry*sim_arms[s][0] if body_only else seg_dir("upperArm"+s,Vector3.DOWN)
 			var fore_d: Vector3 = carry*sim_arms[s][1] if body_only else seg_dir("forearm"+s,Vector3.DOWN)
 			var arm: Array = limb.call("Arm"+s,"Forearm"+s,"Hand"+s,shoulder,upper_d,upper_arm,fore_d,forearm)
 			aim_bone("Hand"+s,arm[1],arm[1]+(arm[1]-arm[0]).normalized()*.1)
+			turn_end.call("Hand"+s)
 		return [pelvis,spine_at]
 	else:
 		# A layer over the skating: the shoulders stay where the sim's pose put them.
@@ -2404,6 +2420,7 @@ func apply_motion(dt: float) -> Array:
 			var shoulder := bone_head("Arm"+s)
 			var arm: Array = limb.call("Arm"+s,"Forearm"+s,"Hand"+s,shoulder,seg_dir("upperArm"+s,Vector3.DOWN),upper_arm,seg_dir("forearm"+s,Vector3.DOWN),forearm)
 			aim_bone("Hand"+s,arm[1],arm[1]+(arm[1]-arm[0]).normalized()*.1)
+			turn_end.call("Hand"+s)
 	return []
 
 ## All the grains born in a frame start at one point, so a moving blade leaves a bead a frame. A push's start
