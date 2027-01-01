@@ -143,13 +143,15 @@ export class IceEngine {
   this.runEasy=false;
   this.steadyChoice=null; this.tier=null; this.hand=new SteadyHand(steadyStrength(this.steadyLevel()));
   // game/choreo.ts: the skater's style of movement, and the choreographer that dances it on the states.
-  this.style='classical'; this.choreo=new Choreographer(this.style);
+  // `ownStyle` is the skater's; a show can be skated in another, and `style` is the one on the ice.
+  this.style=this.ownStyle='classical'; this.choreo=new Choreographer(this.style);
   this.start({mode:'free'});
  }
  catalog() {return {pairEvent:{available:PairRun.available},fx:{here:this.fx.here,problems:packProblems},motion:libraryIndex(),showTricks:{sets:TRICK_SETS,tricks:SHOW_TRICKS},story:{coach:COACH,coachStory:COACH_STORY,past:EVENT_PAST,season:SEASON,seasons:SEASONS_STORY,chapters:CHAPTERS,cast:cast(SEASONS.length).map(c=>({...c,look:rivalLook(c.name)})),statTitles:STAT_TITLES},steady:{levels:STEADY_LEVELS,defaults:Object.fromEntries(SETUPS.map(x=>[x.id,steadyDefault(x.id)]))},tiers:ROUTED_TIERS.map(id=>({id,name:id.charAt(0).toUpperCase()+id.slice(1),...tierTable[id],within:Object.fromEntries(SETUPS.map(x=>[x.id,assistsFor(x.id,tierTable[id])]))})),bodyRegions:BODY_REGIONS,families:JUMP_FAMILIES,planExtra:PLAN_EXTRA,rivals:RIVALS.map(r=>r.name),courses:COURSES.map(c=>({id:c.id,title:c.title,blurb:c.blurb,setups:c.setups,venue:c.venue??null})),trustSteps:TRUST_STEPS.length,lessonXp:LESSON_XP,armFocus:ARM_FOCUS,setups:SETUPS,controller:{profile:defaultControllerProfile(),actions:ACTIONS,buttons:BUTTON_NAMES,tuning:TUNING},events:CAREER_EVENTS,competition:CAREER_EVENTS.map(e=>{const c=eventCompetition(competitionFormats,e);return c?{tier:c.tier.id,tierTitle:c.tier.title,track:c.track,event:c.trackEvent?.title??null,maxJumpRevolutions:c.tier.maxJumpRevolutions}:null;}),promotions:CAREER_EVENTS.map((_,i)=>{const p=promotionAt(competitionFormats,i);return p?{from:p.from.title,to:p.to.title}:null;}),elements:ELEMENTS,tracks,danceFits:tracks.map(t=>suggestStyles(t.bpm,t.beatsPerBar).map(x=>({id:x.style.id,fit:x.fit}))),medals:MEDALS,profiles:SAMPLE_PROFILES.map(p=>p.name),presets:Object.keys(PRESETS),rink:RINK,lights:LIGHTS,gates:ROOKIE_GATES,circuitNodes:CIRCUIT_NODES,glacierGates:GLACIER_GATES,glacierHazards:GLACIER_HAZARDS,glacierZones:GLACIER_ZONES,auroraGates:AURORA_GATES,carveCircles:CARVE_CENTRES.map(c=>({x:c.x,y:c.y,r:CARVE_RADIUS})),floatingBeacons:FLOATING_BEACONS.map(b=>({x:b.x,y:b.y,r:FLOATING_REACH})),auroraReferences:AURORA_REFERENCE_LIBRARY.map((r,i)=>({index:i,name:r.name,sourceNote:r.sourceNote??''})),skins:SKINS,skates:SKATES_CATALOG,atelier:{parts:PARTS,fabrics:FABRICS,crystals:CRYSTALS,maxDesigns:MAX_DESIGNS,nameLimit:NAME_LIMIT,starts:SKINS.map(s=>designFromPreset(s))},composer:{minGap:MIN_GAP_BARS,early:CUE_EARLY_BARS,late:CUE_LATE_BARS},flakes:SNOWFLAKES,targets:TARGETS,modes:MODES,backstories:RIVAL_BACKSTORIES,creator:creatorCatalog(),styles:STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),choreoStyles:CHOREO_STYLES.map(s=>({id:s.id,title:s.title,blurb:s.blurb})),arcade:{lives:ARCADE_LIVES,ladder:arcadeRounds('career').map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title,seconds:r.program.seconds}))},pilot:{elements:PILOT_ELEMENTS},venues:[...VENUES,...NATIONAL_VENUES],booth:BOOTH,posterThemes:Object.values(POSTER_THEMES).map(t=>({id:t.id,name:t.name})),acoustics:{...VENUE_ACOUSTICS,...NATIONAL_ACOUSTICS}};}
  startMode(options){
   const mode=options.mode??this.mode??'free';
   if(!['free','career','rookie','timed','composer','pairs','pairevent','armdrill','lesson','arcade','exhibition','showcase','iceshow','circuit','glacier','aurora','floating','carvefeel','serac'].includes(mode))throw Error('Unknown skating mode');
+  if(mode==='iceshow'&&options.style!==undefined&&options.style!==null&&!isStyle(options.style))throw Error('Unknown style');
   if(mode==='arcade'&&(!this.arcade||this.arcade.over))throw Error('Start an arcade climb first');
   return mode;
  }
@@ -410,6 +412,7 @@ export class IceEngine {
  initializeRunState(context,startSpeed){
   const {options,mode}=context;
   this.recorder=new ReplayRecorder(this.params,startSpeed);this.contact=options.contact==='soft'&&['free','pairs','pairevent'].includes(mode)?'soft':'standard';this.contactHits=[];this.unrecorded=mode==='pairevent'||this.contact==='soft';this.player=null;this.meter=new SessionMeter();this.elements=new ElementRecorder();this.elapsed=0;this.low=false;this.technical=0;this.scoredTick=-1;this.finished=false;this.result=null;this.events=[];this.trace=[];
+  this.style=mode==='iceshow'&&isStyle(options.style)?options.style:this.ownStyle;
   this.choreo.reset();this.choreo.setStyle(this.style);this.choreo.setPhysique(physiqueOf(mode==='career'?this.career.bodyProfile:SAMPLE_PROFILES[this.profile]));
   this.lastElement=null;this.bestElement=null;this.comboLinked='';
   this.spinTracker=new SpinLevelTracker();this.wasSpinning=false;this.spinLevel=-1;
@@ -689,7 +692,7 @@ export class IceEngine {
   if(this.setup){this.scheme=3;if(this.setup!=='repertoire')this.beginner=false;if(this.setup==='simulation'||this.setup==='experimental'||this.setup==='diggate')this.cruise=false;}
   if(o.steady!==undefined)this.steadyChoice=o.steady;
   if(o.tier!==undefined)this.tier=o.tier;
-  if(o.style!==undefined){if(!isStyle(o.style))throw Error('Unknown style');this.style=o.style;this.choreo.setStyle(o.style);}
+  if(o.style!==undefined){if(!isStyle(o.style))throw Error('Unknown style');this.style=this.ownStyle=o.style;this.choreo.setStyle(o.style);}
   // game/motion/dance.ts: the style whose arms dress a run (presentation only), or null for none.
   if(o.danceStyle!==undefined){if(o.danceStyle!==null&&!styleById(o.danceStyle))throw Error('Unknown dance style');this.danceStyle=o.danceStyle;}
   if(o.ghost!==undefined){if(typeof o.ghost!=='boolean')throw Error('Invalid ghost choice');this.ghostEnabled=o.ghost;}
@@ -1239,8 +1242,7 @@ export class IceEngine {
  }
  replayIceShow(json){
   const saved=parseIceShowSave(json,{trackCount:tracks.length});
-  this.start({mode:'iceshow',venue:saved.venue,track:saved.track,costume:saved.costume,character:saved.character});
-  this.style=saved.style;this.choreo.setStyle(saved.style);
+  this.start({mode:'iceshow',venue:saved.venue,track:saved.track,costume:saved.costume,style:saved.style,character:saved.character});
   this.player=new ReplayPlayer(saved.replay);
   this.showTrickPlay=new IceShowTrickPlayer(saved.trickEvents);
   this.showTrickRec=null;

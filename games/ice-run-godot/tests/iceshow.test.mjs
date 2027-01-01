@@ -208,3 +208,18 @@ test('full 60 s Ice Show plays bow before Curtain call end card and replays the 
   assert.equal(play.result.title, 'Show replay finished');
   assert.throws(() => play.replayIceShow('{"schema":"edgework-iceshow/0"}'), /outdated/);
 });
+
+test('a show is skated in the style chosen for it, and that style stays in the show', () => {
+  const e = new IceEngine();
+  for (const {id} of e.catalog().choreoStyles) {
+    assert.equal(e.start({mode: 'iceshow', venue: 'gala', track: 0, costume: 0, style: id}).style, id);
+  }
+  advanceTicks(e, 252, () => ({hardware: pad([], [])}));
+  const saved = e.exportIceShow();
+  assert.equal(e.style, 'showman');
+  assert.equal(e.start({mode: 'free'}).style, 'classical', 'free skating keeps her own style');
+  assert.equal(e.replayIceShow(saved).style, 'showman');
+  assert.equal(e.start({mode: 'free'}).style, 'classical', 'so does free skating after a show replay');
+  assert.throws(() => e.start({mode: 'iceshow', style: 'nope'}), /Unknown style/);
+  assert.equal(e.mode, 'free', 'a refused show leaves the run alone');
+});

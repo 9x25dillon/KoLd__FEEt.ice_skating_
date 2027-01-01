@@ -25,6 +25,9 @@ var shake_clock := 0.0
 var speed_norm := 0.0
 var initialized := false
 var intro_timer := 0.0
+var bow := false # the bow after a show: main.gd sets it each frame
+var bow_on := false
+var bow_angle := 0.0
 var intro_duration := 2.6
 var intro_start := Vector3(0.0, 11.4, 14.5)
 var intro_mid := Vector3(5.5, 5.2, 6.0)
@@ -73,6 +76,19 @@ static func keep_inside_boards(desired: Vector3, _focus: Vector3) -> Vector3:
 		desired.y + clampf(excess * 0.24, 0.0, 1.15),
 		desired.z - out_n.y * excess,
 	)
+
+const BOW_AWAY := 5.0
+const BOW_INSIDE := 7.4 # metres out on the boundary sdf: clear of the boards at 9
+
+# Where to stand for a bow: in front and a little to one side, or the nearest angle round the skater
+# with room for the whole body when the boards are close. `first` is the angle already in use.
+static func bow_side(at: Vector3, front: Vector3, first: float) -> float:
+	for k in 13:
+		for turn in ([first] if k == 0 else [first + k * 0.26, first - k * 0.26]):
+			var p: Vector3 = at + front.rotated(Vector3.UP, turn) * BOW_AWAY
+			if rink_boundary_sdf(Vector2(p.x, p.z)) <= BOW_INSIDE:
+				return turn
+	return first
 
 func reset(pos: Vector3, look: Vector3, fov: float) -> void:
 	cam_pos = pos
@@ -242,6 +258,19 @@ func step(
 		fov = 45.0 + speed_norm * 5.0
 		pos_omega = 8.0
 		look_omega = 12.0
+
+	if bow and camera_mode == 0 and not podium_visible and not overlay_visible:
+		var facing := SimSpace.direction(float(state.heading.x), float(state.heading.y))
+		bow_angle = bow_side(skater_pos, facing, bow_angle if bow_on else 0.3)
+		desired = skater_pos + facing.rotated(Vector3.UP, bow_angle) * BOW_AWAY + Vector3(0.0, 1.25, 0.0)
+		look = skater_pos + Vector3(0.0, 0.98, 0.0) # a raised hand stays under the title plate
+		fov = 36.0
+		target_bank = 0.0
+		if not bow_on:
+			reset(desired, look, fov) # a cut: easing round would pass through the skater
+		bow_on = true
+	else:
+		bow_on = false
 
 	if podium_visible:
 		var dolly_z := 6.35 + sin(presentation_clock * 0.18) * 0.25
