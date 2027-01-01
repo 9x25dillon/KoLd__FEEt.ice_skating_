@@ -20,6 +20,7 @@ import { SERAC_TRACK_ID } from "../game/serac-race.ts";
 import { IceGrid } from "../sim/ice.ts";
 import { SIM_DT } from "../sim/params.ts";
 import { ReplayRecorder } from "../sim/replay.ts";
+import { resolveRinkCollision } from "../game/rink.ts";
 import type { Replay } from "../sim/replay.ts";
 import { createState, step } from "../sim/solver.ts";
 import { NEUTRAL_INPUT } from "../sim/types.ts";
@@ -271,4 +272,48 @@ test("computeSplitDelta reports ahead, behind, even, interpolated, and out-of-ra
   assert.equal(computeSplitDelta(TIMELINE, -1, 0), null);
   assert.equal(computeSplitDelta(TIMELINE, 120, 9), null);
   assert.equal(computeSplitDelta([{ progress: 0, time: 0 }], 0, 0), null);
+});
+
+// The engine lets the boards answer after each recorded tick (bridge/engine.mjs recordTick): a check without them
+// refused every run that touched a board.
+test("a run that meets the boards is kept, and the quick load skips only the tick-by-tick check", () => {
+  const params = setupParams("simulation");
+  const ice = new IceGrid(params.rinkHalfLength, params.rinkHalfWidth);
+  const state = createState(params, 7, 0);
+  const rec = new ReplayRecorder(params, 7, 0);
+  const input = { ...NEUTRAL_INPUT, lean: 0, weight: 1 };
+  let met = false;
+  for (let i = 0; i < 900; i++) {
+    const events: EdgeEvent[] = [];
+    step(state, input, params, SIM_DT, events, ice);
+    rec.capture(input, params, state, events, "A");
+    const before = { ...state.pos }, speed = Math.hypot(state.vel.x, state.vel.y);
+    resolveRinkCollision(state, events, params, []);
+    met ||= before.x !== state.pos.x || Math.abs(speed - Math.hypot(state.vel.x, state.vel.y)) > 1e-9;
+  }
+  assert.ok(met, "she never reached the boards");
+  const replay = JSON.parse(rec.toJson()) as Replay;
+  const kept = recordBestGhost(emptyBestGhostStore(), { namespace: TIMED_NS, finishTime: 90, replay, timeline: TIMELINE });
+  assert.equal(kept.refused, undefined);
+  assert.equal(kept.updated, true);
+
+  const bent = JSON.parse(serializeBestGhostStore(kept.store));
+  const entry = bent.entries[ghostNamespaceKey(TIMED_NS)];
+  entry.replay.frames[700].digest ^= 1;
+  entry.replay.frames[700].digest >>>= 0;
+  assert.equal(parseBestGhostStore(JSON.stringify(bent)).dropped[0].reason, "divergence");
+  assert.deepEqual(parseBestGhostStore(JSON.stringify(bent), { verify: false }).dropped, []);
+  entry.paramsHash = "deadbeef";
+  assert.equal(parseBestGhostStore(JSON.stringify(bent), { verify: false }).dropped[0].reason, "paramsHash");
+});
+
+test("a race won on points keeps the highest score, whatever the clock says", () => {
+  const replay = recordShortReplay(false);
+  const run = (score: number) => ({ namespace: TIMED_NS, finishTime: 90, score, replay, timeline: TIMELINE });
+  const first = recordBestGhost(emptyBestGhostStore(), run(1200));
+  assert.equal(recordBestGhost(first.store, run(900)).updated, false);
+  const better = recordBestGhost(first.store, run(1500));
+  assert.equal(better.updated, true);
+  assert.equal(getBestGhost(better.store, TIMED_NS).entry?.score, 1500);
+  assert.equal(recordBestGhost(first.store, run(0)).refused?.reason, "score");
 });

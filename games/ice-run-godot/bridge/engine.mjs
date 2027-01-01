@@ -24,6 +24,7 @@ import {CareerState,Choreography,CAREER_EVENTS,ELEMENTS,MEDALS,EVENT_FLOORS,LESS
 import {loadCompetitionFormats} from '../runtime/game/competition.js';
 import {Tutorial,STEPS as TRUST_STEPS,STAGES as TRUST_STAGES,entryState,entryOnBeat,tutorialGhost} from '../runtime/game/tutorial.js';
 import {Ghost,TRICKS,screenPad} from '../runtime/game/ghost.js';
+import {OwnGhostRace,GHOST_RACES,memoryFiles} from './own-ghost.mjs';
 import {SteadyHand,STEADY_LEVELS,steadyDefault,isSteadyLevel,steadyStrength,steadyName,safeLean,SAFE_SHARE} from '../runtime/game/steady.js';
 import {SEASON,SEASONS_STORY,CHAPTERS,COACH,cast,outcome,finale,coachAdvice,STAT_TITLES} from '../runtime/game/story.js';
 // The story that remembers (owner, 2026-12-16): the career's history, and the world's.
@@ -129,6 +130,8 @@ export class IceEngine {
   this.lone={foot:null,since:0}; this.chosen=false;
   // game/ghost.ts: opt-in native AI Ghost; zero coupling to player state, ice, replay or score.
   this.ghostEnabled=false; this.ghost=null;
+  // bridge/own-ghost.mjs: the player's best run of a race, beside them. The host gives it a disk.
+  this.raceGhost=true; this.ownGhost=null; this.ghostFiles=memoryFiles();
   // game/commentary.ts & game/poster.ts: presentation-only broadcast booth and "The Line" poster.
   this.commentaryEnabled=true; this.commentary=null; this.lineRecorder=null; this.soundscape=null;
   this.auroraReference=-1; this.aurora=null; this.floating=null;
@@ -482,6 +485,7 @@ export class IceEngine {
   this.initializeRunState(context,startSpeed);
   this.initializePresentation(context);
   this.syncGhost(true);
+  this.ownGhost=GHOST_RACES.includes(mode)?new OwnGhostRace({mode,trackId:SERAC_TRACK_ID,setup:this.setup,easy:this.runEasy,course:this.serac??this.glacier??this.run,stones:this.stones,files:this.ghostFiles,enabled:this.raceGhost}):null;
   this.fx.start(this);
   return this.snapshot();
  }
@@ -536,7 +540,15 @@ export class IceEngine {
   this.syncGhost(false);
   return this.snapshot();
  }
+ /** The best run beside the player, for the client to draw: the same shape as the AI Ghost's. */
+ ownGhostView(){
+  const o=this.ownGhost;
+  if(!o?.player||!o.enabled||this.player)return null;
+  const s=o.player.state,sup=supportSignal(s);
+  return {kind:'own',id:'own',name:'Your best',how:'',setup:this.setup??'',pressing:'',alpha:o.alpha(this.state.pos),t:o.ticks*SIM_DT,over:false,failed:false,state:s,support:sup,footPrep:footPrep(s,sup),low:false};
+ }
  ghostView(){
+  if(this.ownGhost)return this.ownGhostView();
   const g=this.ghost;
   if(!g||!this.ghostEnabled||this.player||this.finished)return null;
   const sup=supportSignal(g.s);
@@ -681,6 +693,7 @@ export class IceEngine {
   // game/motion/dance.ts: the style whose arms dress a run (presentation only), or null for none.
   if(o.danceStyle!==undefined){if(o.danceStyle!==null&&!styleById(o.danceStyle))throw Error('Unknown dance style');this.danceStyle=o.danceStyle;}
   if(o.ghost!==undefined){if(typeof o.ghost!=='boolean')throw Error('Invalid ghost choice');this.ghostEnabled=o.ghost;}
+  if(o.raceGhost!==undefined){if(typeof o.raceGhost!=='boolean')throw Error('Invalid race ghost choice');this.raceGhost=o.raceGhost;if(this.ownGhost)this.ownGhost.enabled=o.raceGhost;}
   if(o.commentary!==undefined){if(typeof o.commentary!=='boolean')throw Error('Invalid commentary choice');this.commentaryEnabled=o.commentary;}
   // At once, mid-run too: it is a hand on the input, nothing in the params.
   this.hand.strength=steadyStrength(this.steadyLevel());
@@ -1086,6 +1099,13 @@ export class IceEngine {
   if(this.ghost&&!this.finished)this.ghost.tick(this.state);
   else if(this.finished)this.ghost=null;
  }
+ updateOwnGhost(){
+  const o=this.ownGhost;
+  if(!o)return;
+  const was=o.ended;
+  o.tick(this.unrecorded?null:this.recorder);
+  if(!was&&o.ended&&this.finished&&this.result&&o.verdict())this.result={...this.result,detail:this.result.detail+' · '+o.verdict()};
+ }
  presentationFrame(completedSpinLevel){
   return {state:this.state,dt:SIM_DT,elapsed:this.elapsed,routineCurrent:this.routine&&!this.routine.done?this.routine.current:null,routineComplete:this.routine?.complete??false,routineDone:this.routine?.done??false,comboLabel:this.comboFlash>0?this.comboLabel:'',completedSpinLevel,inIntro:Boolean(this.intro),inWarmup:Boolean(this.warmup),finished:this.finished};
  }
@@ -1129,6 +1149,7 @@ export class IceEngine {
   if(this.routine)this.routine.sample(this.state,this.low,SIM_DT,events);
   if(!this.finishRoutine())this.finishOtherMode();
   this.updateGhost();
+  this.updateOwnGhost();
   this.observePresentation(completedSpinLevel);
  }
  /**
@@ -1237,7 +1258,7 @@ export class IceEngine {
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
   // The clip says which ice it was skated on, whatever mode is open when it is loaded.
   const replayMode=racing?'serac':'free';
-  this.start({mode:replayMode});this.player=new ReplayPlayer(clip,replayMode==='serac'?this.surface:undefined);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
+  this.start({mode:replayMode});this.player=new ReplayPlayer(clip,replayMode==='serac'?this.surface:undefined);this.lesson=null;this.ghost=null;this.ownGhost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
   if(this.serac)this.serac.start(this.state);
   // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged (and sets no record).
   this.runEasy=false;
@@ -1361,7 +1382,7 @@ export class IceEngine {
   return {iceshow:this.iceshow?{...this.iceshow.view(),replaying:Boolean(this.player),upcoming:this.tricks.upcomingAll(),activeSet:trickSetFor(s),picker:trickPickerBindings(this.controllerProfile,this.setup)}:null,pairEvent:this.partnerEvent?.view()??null,pairPartner:this.partnerEvent?.partner()??null,recordable:!this.unrecorded,contact:this.contactHits?.length?this.contactHits:null,pack:this.fx.view(motion),choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
    arcade:this.arcade?{character:this.arcade.character,round:this.arcade.round,rounds:this.arcade.rounds.map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title})),lives:this.arcade.lives,points:this.arcade.points,over:this.arcade.over,cleared:this.arcade.cleared}:null,board:this.board.entries,
    showcase:this.showcase,pilotPad:this.pilot?this.pilotShown:null,who:this.who?{id:this.who.id,name:this.who.name,costume:this.who.costume,model:this.who.model??null}:null,
-   motion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
+   motion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),raceGhost:this.ownGhost?.status()??null,setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
    recover:recoverHow(words),
    practiceNote:this.practiceWatch&&!this.player?this.practiceWatch.note:null,

@@ -37,7 +37,12 @@ func _ready() -> void:
 			return
 	var save_dir := OS.get_user_data_dir()
 	if "--smoke-test" in OS.get_cmdline_user_args() or "--capture" in OS.get_cmdline_user_args():
+		var kept := save_dir.path_join("best-ghosts")
 		save_dir = save_dir.path_join("test-runs/%d" % OS.get_process_id())
+		# --capture-race films the saved ghost: a copy of it, as a test run never writes to the player's own saves.
+		if "--capture" in OS.get_cmdline_user_args() and DirAccess.dir_exists_absolute(kept):
+			DirAccess.make_dir_recursive_absolute(save_dir.path_join("best-ghosts"))
+			for name in DirAccess.get_files_at(kept): DirAccess.copy_absolute(kept.path_join(name),save_dir.path_join("best-ghosts").path_join(name))
 	var task := OS.execute_with_pipe(node_path, [host, save_dir], false)
 	if task.is_empty():
 		fail("Could not launch Node (`%s`). Install Node.js 24.19+ or 26 on PATH, or set ICE_RUN_NODE to an absolute node executable." % node_path)

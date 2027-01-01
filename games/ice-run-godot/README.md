@@ -149,6 +149,10 @@ atomically to `career-v1.json`. Both are in Godot's user data directory (normall
 screen also exports the current replay and session measurements to that directory.
 Smoke tests and screenshot captures use separate per-process test saves.
 
+Your best run of each race is kept in `best-ghosts/` beside the saves, one packed file for each race, setup and
+Easy choice (`bridge/own-ghost.mjs`). Delete a file to forget that run. Settings has the switch. To film a race
+beside a saved ghost: `-- --capture --capture-race=serac` (or `glacier`, `timed`), stills in `/tmp`.
+
 The combined solver uses replay identity `ice-lab-f64/35`. The rocker/counter
 exit-lobe correction changed solver arithmetic after `/21`; older replays need
 their original solver or must be re-recorded. Incompatible formats are rejected,

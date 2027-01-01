@@ -96,6 +96,8 @@ export function makeRaceGhost(replay: Replay, trackVersion: string, easy: boolea
 export interface RaceGhostExpect {
   trackVersion: string;
   easy: boolean;
+  /** false: every pin but the tick-by-tick check, for a caller that checks each tick as the ghost skates. */
+  verify?: boolean;
 }
 
 const HEADER_FIELDS: Array<[keyof RaceGhostHeader, "string" | "boolean"]> = [
@@ -147,6 +149,7 @@ export function parseRaceGhost(json: string, expect: RaceGhostExpect): Replay {
   if (header.easy !== expect.easy)
     throw new RaceGhostRejected("namespace", `an ${header.easy ? "Easy" : "standard"} ghost in the ${expect.easy ? "Easy" : "standard"} namespace`);
 
+  if (expect.verify === false) return replay;
   const { divergence } = verifyReplay(replay, act1Surface());
   if (divergence) throw new RaceGhostRejected("divergence", `the replay diverges at tick ${divergence.tick}`);
   return replay;

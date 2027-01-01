@@ -8,8 +8,9 @@
 // ghost is always refused with a clear player-facing message and never played "best effort".
 // Pure module: no filesystem, no localStorage, no RNG, and zero coupling to sim/ stepping.
 
-import { REPLAY_SOLVER, parseReplay, verifyReplay } from "../sim/replay.ts";
+import { REPLAY_SOLVER, ReplayPlayer, parseReplay } from "../sim/replay.ts";
 import type { Replay } from "../sim/replay.ts";
+import { resolveRinkCollision } from "./rink.ts";
 import {
   RaceGhostRejected,
   makeRaceGhost,
@@ -17,6 +18,7 @@ import {
   replayParamsHash,
 } from "./serac-ghost.ts";
 import type { RaceGhost, RaceGhostReason } from "./serac-ghost.ts";
+import { venueFor } from "./venues.ts";
 
 export const BEST_GHOST_STORE_SCHEMA = "edgework-best-ghost-store/1";
 export const BEST_GHOST_SCHEMA = "edgework-best-ghost/1";
@@ -43,6 +45,8 @@ export interface BestGhostEntry {
   schema: typeof BEST_GHOST_SCHEMA;
   namespace: GhostNamespace;
   finishTime: number;
+  /** A race won on points (Ice Run lasts 90 s whoever skates it): the best is the highest, not the quickest. */
+  score?: number;
   savedAtUtc: string;
   simVersion: string;
   paramsHash: string;
@@ -85,6 +89,7 @@ export class BestGhostRejected extends Error {
 export interface RecordBestCandidate {
   namespace: GhostNamespace;
   finishTime: number;
+  score?: number;
   replay: Replay;
   timeline: readonly GhostSample[];
   /** False when a run used an edge reset or otherwise cannot serve as a fair ghost. */
@@ -106,6 +111,26 @@ export interface SplitDelta {
   ahead: boolean;
   /** Formatted player-facing readout, e.g. "-0.42 s", "+0.18 s", "0.00 s". */
   label: string;
+}
+
+/**
+ * `verify: false` leaves out the one slow check, skating the whole run again tick by tick (about half a second for a
+ * 40 s run). Every other pin still holds. For a caller that compares each tick's digest as the ghost skates.
+ */
+export interface GhostCheck {
+  verify?: boolean;
+}
+
+/** The first tick a rink run stops matching its recording, or null. The boards and stones answer after each recorded tick. */
+function rinkDivergence(replay: Replay, mode: GhostMode): number | null {
+  const player = new ReplayPlayer(replay);
+  const stones = venueFor(mode).stones ?? [];
+  while (!player.done) {
+    player.advance();
+    if (player.divergence) return player.divergence.tick;
+    resolveRinkCollision(player.state, player.events, player.params, stones);
+  }
+  return null;
 }
 
 function playerMessageFor(reason: GhostRefusedReason): string {
@@ -279,6 +304,7 @@ function assertNamespaceMatches(
 export function parseBestGhostEntry(
   raw: unknown,
   expect?: GhostNamespace,
+  check: GhostCheck = {},
 ): { entry: BestGhostEntry; replay: Replay } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new BestGhostRejected(
@@ -321,6 +347,17 @@ export function parseBestGhostEntry(
       `invalid finishTime ${String(finishTime)}`,
     );
   }
+  const score = o.score;
+  if (
+    score !== undefined &&
+    (typeof score !== "number" || !Number.isFinite(score) || score <= 0)
+  ) {
+    throw new BestGhostRejected(
+      "score",
+      playerMessageFor("score"),
+      `invalid score ${String(score)}`,
+    );
+  }
   if (
     typeof o.simVersion !== "string" ||
     typeof o.paramsHash !== "string" ||
@@ -355,6 +392,7 @@ export function parseBestGhostEntry(
       replay = parseRaceGhost(JSON.stringify(o.seracGhost), {
         trackVersion: namespace.trackVersion,
         easy: namespace.easy,
+        verify: check.verify,
       });
     } catch (e) {
       if (e instanceof RaceGhostRejected) {
@@ -388,12 +426,13 @@ export function parseBestGhostEntry(
         : "malformed";
       throw new BestGhostRejected(reason, playerMessageFor(reason), msg);
     }
-    const { divergence } = verifyReplay(replay);
-    if (divergence) {
+    const tick =
+      check.verify === false ? null : rinkDivergence(replay, namespace.mode);
+    if (tick !== null) {
       throw new BestGhostRejected(
         "divergence",
         playerMessageFor("divergence"),
-        `diverged at tick ${divergence.tick}`,
+        `diverged at tick ${tick}`,
       );
     }
   }
@@ -411,6 +450,7 @@ export function parseBestGhostEntry(
     schema: BEST_GHOST_SCHEMA,
     namespace,
     finishTime,
+    ...(score === undefined ? {} : { score }),
     savedAtUtc: o.savedAtUtc,
     simVersion: replay.solver,
     paramsHash: hash,
@@ -424,7 +464,10 @@ export function parseBestGhostEntry(
  * Load a saved ghost store from JSON. Individual damaged or outdated entries are dropped with
  * clear reasons instead of throwing away valid ghosts for other modes/tracks.
  */
-export function parseBestGhostStore(json: string): {
+export function parseBestGhostStore(
+  json: string,
+  check: GhostCheck = {},
+): {
   store: BestGhostStore;
   dropped: DroppedGhost[];
 } {
@@ -478,7 +521,7 @@ export function parseBestGhostStore(json: string): {
     r.entries as Record<string, unknown>,
   )) {
     try {
-      const { entry } = parseBestGhostEntry(rawEntry);
+      const { entry } = parseBestGhostEntry(rawEntry, undefined, check);
       const expectedKey = ghostNamespaceKey(entry.namespace);
       if (key !== expectedKey) {
         throw new BestGhostRejected(
@@ -510,6 +553,7 @@ export function serializeBestGhostStore(store: BestGhostStore): string {
 export function getBestGhost(
   store: BestGhostStore,
   expect: GhostNamespace,
+  check: GhostCheck = {},
 ): {
   entry: BestGhostEntry | null;
   replay: Replay | null;
@@ -519,7 +563,7 @@ export function getBestGhost(
   const raw = store.entries[key];
   if (!raw) return { entry: null, replay: null };
   try {
-    const { entry, replay } = parseBestGhostEntry(raw, expect);
+    const { entry, replay } = parseBestGhostEntry(raw, expect, check);
     return { entry, replay };
   } catch (e) {
     const reason: GhostRefusedReason =
@@ -539,6 +583,7 @@ export function getBestGhost(
 export function recordBestGhost(
   store: BestGhostStore,
   candidate: RecordBestCandidate,
+  check: GhostCheck = {},
 ): RecordBestResult {
   const ns = validateNamespace(candidate.namespace);
   const key = ghostNamespaceKey(ns);
@@ -572,6 +617,7 @@ export function recordBestGhost(
       schema: BEST_GHOST_SCHEMA,
       namespace: ns,
       finishTime: candidate.finishTime,
+      ...(candidate.score === undefined ? {} : { score: candidate.score }),
       savedAtUtc: candidate.savedAtUtc ?? "",
       simVersion: candidate.replay.solver,
       paramsHash: replayParamsHash(candidate.replay),
@@ -586,7 +632,7 @@ export function recordBestGhost(
           }
         : { replay: candidate.replay }),
     };
-    entry = parseBestGhostEntry(raw, ns).entry;
+    entry = parseBestGhostEntry(raw, ns, check).entry;
   } catch (e) {
     const reason: GhostRefusedReason =
       e instanceof BestGhostRejected ? e.reason : "malformed";
@@ -598,7 +644,12 @@ export function recordBestGhost(
     };
   }
 
-  if (existing && entry.finishTime >= existing.finishTime) {
+  const better =
+    !existing ||
+    (entry.score !== undefined && existing.score !== undefined
+      ? entry.score > existing.score
+      : entry.finishTime < existing.finishTime);
+  if (!better) {
     return { store, updated: false, previousBest };
   }
 
