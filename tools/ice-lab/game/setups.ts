@@ -101,13 +101,13 @@ export function explorerPushKnee(input: SkatingInput, s: SkaterState, p: Params,
   input.knee = bend;
   return input;
 }
-export function setupInput(c: Controls, s: SkaterState, setup: Setup, st: GameControlState, p: Params, profile: ControllerProfile, assistance = 0.75) {
+export function setupInput(c: Controls, s: SkaterState, setup: Setup, st: GameControlState, p: Params, profile: ControllerProfile, assistance = 0.75, pushEvery = 90) {
   const exp = setup === "experimental" || setup === "diggate";
   const mapped = fullInput(c, s, st, p, profile, {
     manual: setup !== "repertoire", twoFoot: setup === "simulation" || exp,
     feet: setup === "simulation" || exp, pumps: exp, experimental: exp,
     leanAssist: setup === "explorer" ? assistance : 0,
-    repeatPush: setup !== "simulation" && !exp,
+    repeatPush: setup !== "simulation" && !exp, pushEvery,
     digGate: setup === "diggate",
     standingPush: !exp,
     // The Elite paddles: Experimental and Simulation only, the operator's choice.

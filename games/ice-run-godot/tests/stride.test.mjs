@@ -30,9 +30,11 @@ const lab = async (scene, ...display) => {
 };
 /** Curves deep enough that the solver calls the pushes crossovers: under assisted steering, and in the setups people play, Blade Explorer (which the game opens in) and Simulation. */
 const crossing = ['cross', 'crossright', 'eight', 'snake', 'hard', 'explorer', 'over', 'simulation'];
+/** As the owner plays: Full Repertoire, coached, where a held push comes twice a second. */
+const coached = ['coached', 'coachcurve'];
 /** @type {Promise<Record<string, any>>} */
 const drawn = none ? Promise.resolve({}) : (async () => {
-  const scenes = ['slow', 'fast', 'left', 'right', ...crossing, 'held', 'coast', 'stand', 'edge', 'oneleg', 'fall', 'swerve'];
+  const scenes = ['slow', 'fast', 'left', 'right', ...crossing, ...coached, 'held', 'coast', 'stand', 'edge', 'oneleg', 'fall', 'swerve'];
   await Promise.all([...scenes.map(scene => run(process.execPath, [join(root, 'tools/stride_clip.mjs'), scene, join(dir, `${scene}.json`)])), run(process.execPath, [join(root, 'tools/pose_clip.mjs'), join(dir, 'tricks.json')])]);
   const [fast144, ragged, tricks, ...rest] = await Promise.all([lab('fast', '--hz=144'), lab('fast', '--uneven'), lab('tricks'), ...scenes.map(scene => scene === 'hard' ? lab(scene, '--marks') : lab(scene))]);
   return {...Object.fromEntries(scenes.map((scene, i) => [scene, rest[i]])), fast144, ragged, tricks};
@@ -383,7 +385,7 @@ const legs = r => {
 
 test('steered hard one way and then the other, and crossing her feet, she always has a blade under her, and no foot jumps, sinks or meets the other', every, async () => {
   const d = await drawn;
-  for (const scene of ['swerve', ...crossing]) {
+  for (const scene of ['swerve', ...crossing, ...coached]) {
     for (const r of d[scene].rows.filter(r => r.t > .3)) {
       const [a, b] = r.feet, {shins, thighs} = legs(r), at = `${scene} ${r.t} s`;
       assert.ok(Math.min(a.low, b.low) < .004, `${at}: no blade is on the ice`);

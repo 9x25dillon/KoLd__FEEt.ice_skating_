@@ -266,6 +266,8 @@ const TURNS: Action[] = ["three", "mohawk", "bracket", "loop", "rocker", "counte
 export const manualAction = (action: Action): boolean => !TURNS.includes(action) || action === "three" || action === "bracket";
 
 export interface MappingOptions { manual?: boolean; twoFoot?: boolean; feet?: boolean; pumps?: boolean; experimental?: boolean; leanAssist?: number; repeatPush?: boolean; digGate?: boolean; standingPush?: boolean;
+  /** Ticks between the pushes of a held button: 90, or the coach's quicker strokes (game/beginner.ts). */
+  pushEvery?: number;
   /** Which setup's paddle layer to read (b18–b21); absent, the paddles do nothing. */
   paddles?: PaddleSetup }
 
@@ -764,7 +766,7 @@ export function fullInput(c: Controls, s: SkaterState, st: GameControlState, p: 
     pitch: Math.sign(l.y) * Math.max(0, Math.abs(l.y) - Math.tan(0.44) * Math.abs(l.x)), rx: r.x, ry: r.y,
     knee: key("shift") ? 0.95 : h.connected ? trigger(7) : 0.35, weight: f.foot,
     carriage: key("c") ? 1 : 0, windup: key(",") ? 1 : 0,
-    push: fresh("push") || (!s.fallen && options.repeatPush !== false && ((held.has("push") && s.tick % 90 === 0) || c.autoPush === true)), brake: key("x") || trigger(6) > 0.1,
+    push: fresh("push") || (!s.fallen && options.repeatPush !== false && ((held.has("push") && s.tick % (options.pushEvery ?? 90) === 0) || c.autoPush === true)), brake: key("x") || trigger(6) > 0.1,
     toe: fresh("toe"), turn: options.manual === true && (held.has("three") || held.has("mohawk")), bracket: options.manual === true && held.has("bracket"), spin: held.has("spin"), twizzle: held.has("twizzle"), inaBauer: held.has("ina") || held.has("spiral") };
   const mapped = schemeA(raw);
   if (options.twoFoot) {
@@ -952,6 +954,11 @@ export function fullInput(c: Controls, s: SkaterState, st: GameControlState, p: 
     }
   } else if (f.turn) { f.feedbackUntil = s.tick + 144; f.turn = null; }
   if (s.tick < f.feedbackUntil) f.request = "Turn needs speed and an established edge — release and retry";
+  // A spin or twizzle asked for below its entry speed never starts, and until 2026-12-31 nothing said so.
+  const slow = s.fallen || s.move !== MOVE.None || s.jump.phase !== JUMP_PHASE.None ? null
+    : held.has("spin") && Math.hypot(s.vel.x, s.vel.y) < p.spinMinSpeed ? "Spin"
+      : held.has("twizzle") && Math.hypot(s.vel.x, s.vel.y) < p.twizzleMinSpeed ? "Twizzle" : null;
+  if (slow) f.request = `${slow} needs more speed — push first, then press again`;
   if (held.has("ina")) input.weight = 0.5;
   else if (held.has("spiral")) input.weight = f.foot === 0.5 ? s.supportFoot : f.foot;
   const cantilever = held.has("low") && !s.fallen && s.move === MOVE.None && s.jump.phase === JUMP_PHASE.None

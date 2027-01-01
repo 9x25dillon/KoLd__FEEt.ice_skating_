@@ -3148,11 +3148,33 @@ func update_hud() -> void:
 		var learned := 0
 		for done in frame.lesson.done:
 			if done: learned += 1
-		coach_progress.text = "%02d / 07  practice elements" % learned
+		coach_progress.text = "%02d / 07  practice elements" % learned + moves_help()
 		hud_time.text = "%02d:%02d" % [int(frame.elapsed)/60,int(frame.elapsed)%60]
+	# game/beginner.ts and game/full-controls.ts: why the move just asked for did not start, or what the coach is doing.
+	var says = frame.get("says")
+	if says != null and frame.mode != "iceshow":
+		coach_title.text = str(says)
+		coach_tip.text = ""
 	if bool(s.fallen):
 		coach_title.text = "Find your feet."
 		coach_tip.text = "A fall is part of skating. "+str(frame.get("recover","Tap Space / A to get up."))
+
+# Full Repertoire's everyday moves on the buttons they are really bound to, while free skating.
+func moves_help() -> String:
+	if skating_setup != "repertoire" or not catalog.has("controller") or not controller_profile.has("bindings"):
+		return ""
+	var names: Array = catalog.controller.buttons
+	var on := func(id: String) -> String:
+		var b: Dictionary = controller_profile.bindings.get(id,{})
+		if b.is_empty(): return "?"
+		var key := str(names[int(b.button)]).get_slice(" /",0)
+		if key == "R3": key = "Right stick click"
+		elif key == "L3": key = "Left stick click"
+		return ("Modifier + " if bool(b.modified) else "")+key
+	var rows := ["%s   hold to sprint" % on.call("push"), "%s   hold to spin" % on.call("spin"), "%s   twizzle" % on.call("twizzle"), "%s   turn backward" % on.call("three")]
+	if beginner: rows.append("%s   toe loop" % on.call("toe"))
+	rows.append("RT   hold, let go: jump")
+	return "\n\n"+"\n".join(rows)
 
 func toggle_instant_replay() -> void:
 	if result_reveal.visible:

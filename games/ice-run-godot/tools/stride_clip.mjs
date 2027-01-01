@@ -16,6 +16,10 @@ const steer=(s,off)=>{const d=rotate(s.heading,off);return {lx:d.x,ly:d.y};};
 const pad=(tick,every,lean=0,right=0)=>{const buttons=new Array(16).fill(0);if(tick%every<4)buttons[0]=1;return {hardware:{axes:[lean,0,right,0],buttons,keys:[],connected:true}};};
 /** The keyboard on one: the keys that are down, by the names scripts/main.gd gives them. */
 const keys=(...down)=>({hardware:{axes:[0,0,0,0],buttons:new Array(16).fill(0),keys:down,connected:false}});
+/** The pad with A held down. */
+const held=lean=>pad(0,1,lean);
+/** As the owner plays it. */
+const COACHED={setup:'repertoire',configure:{assistance:1,beginner:true,cruise:false,easy:true,steady:'off'}};
 
 // start: where on the sheet and how fast. hands: what the player does on a tick. setup: which one they play, if not
 // assisted steering, which is what the engine starts in (Beginner, cruise on). The game itself opens in Blade Explorer.
@@ -48,6 +52,9 @@ const SCENES={
  simulation:{about:'Simulation setup: both sticks leaned in, A tapped in time',start:{x:-4,y:18,speed:4.6},seconds:9,setup:'simulation',hands:i=>pad(i,96,i>60?.6:0,i>60?.6:0)},
  // The Simulation setup, played on a pad: it glides on one foot in the solver too.
  onefoot:{about:'Simulation setup, A tapped in time',start:{x:-26,y:18,speed:3.6},seconds:9,setup:'simulation',hands:i=>pad(i,84)},
+ // Full Repertoire with the landing coach, on Easy: a held push comes again twice a second, from a deep knee.
+ coached:{about:'Full Repertoire, coached: A held from a slow glide',start:{x:-26,y:18,speed:1.2},seconds:9,...COACHED,hands:()=>held(0)},
+ coachcurve:{about:'Full Repertoire, coached: A held, the stick all the way over, to one side and then the other',start:{x:-4,y:18,speed:4.6},seconds:10,...COACHED,hands:i=>held(i<60?0:i<620?1:-1)},
  // The boost takes a push for her every half second (game/boost.ts), and drives the arms.
  boost:{about:'the boost held, then let go',start:{x:-26,y:18,speed:4},seconds:7,hands:i=>({boost:i>150&&i<560})},
  // The stick thrown over: assisted steering lifts a foot by itself for as long as it asks for a deep edge.
@@ -72,7 +79,7 @@ if(scene==='--list'||!SCENES[scene]||!out){
 }
 const plan=SCENES[scene];
 const e=new IceEngine();
-if(plan.setup)e.configure({setup:plan.setup});
+if(plan.setup)e.configure({setup:plan.setup,...plan.configure});
 for(const [k,v] of Object.entries(plan.engine??{}))e[k]=v;
 e.start({mode:'free'});
 e.state=createState(e.params,plan.start.speed);

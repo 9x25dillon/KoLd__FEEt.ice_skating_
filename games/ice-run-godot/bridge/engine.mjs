@@ -54,6 +54,7 @@ import {CircuitCourse,CIRCUIT_NODES} from '../runtime/game/circuit.js';
 import {GlacierCourse,GLACIER_GATES,GLACIER_HAZARDS,GLACIER_ZONES} from '../runtime/game/glacier.js';
 import {AuroraCourse,AURORA_GATES,AURORA_REFERENCE_LIBRARY} from '../runtime/game/aurora.js';
 import {parseTierAssists,assistsFor,isRoutedTier,ROUTED_TIERS,DEFAULT_TIER,decide,loadDecisions,pushDecision} from '../runtime/game/tiers.js';
+import {COACH_PUSH_EVERY} from '../runtime/game/beginner.js';
 import {easyParams,EASY_STEADY,EASY_ASSISTANCE} from '../runtime/game/easy.js';
 import {Boost,NO_HELP,boostHelp} from '../runtime/game/boost.js';
 import {downhillParams} from '../runtime/game/serac.js';
@@ -342,7 +343,7 @@ export class IceEngine {
   this.boost.help=mode==='showcase'?NO_HELP:boostHelp({easy:this.runEasy,beginner:this.beginner,tier:this.tier??DEFAULT_TIER,minimal:steadyDefault(this.setup)==='off'});
  }
  setupRunCore(mode,auroraRef){
-  this.steering=newSchemeState();this.coach=new BeginnerCoach();this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();
+  this.steering=newSchemeState();this.coach=new BeginnerCoach();this.coachSaid=this.coach.message;this.said=null;this.practice=new Practice();this.run=new IceRun();this.rookie=new RookieCourse();
   this.circuit=mode==='circuit'?new CircuitCourse():null;
   this.glacier=mode==='glacier'?new GlacierCourse():null;
   this.aurora=mode==='aurora'?new AuroraCourse(auroraRef):null;
@@ -781,7 +782,7 @@ export class IceEngine {
     // No cruise in a lesson: a step asks for the player's own pushes and glides.
     // The boost (game/boost.ts) spends her breath; in pairs she skates at her partner's pace, without it.
     this.boost.press(!this.pilot&&!this.pairs&&!this.partnerEvent&&(c.boost||(this.scheme===3&&boostHeld(c.hardware,this.controllerProfile,this.setup))),s);
-    const repeat=canPush&&((s.tick%90===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5)))||this.boost.pushes(s));
+    const repeat=canPush&&((s.tick%this.pushEvery()===0&&(controls.pushHeld||(this.cruise&&this.mode!=='lesson'&&Math.hypot(s.vel.x,s.vel.y)<5.5)))||this.boost.pushes(s));
     this.ahead=canPush&&!this.pilot?{held:!!controls.pushHeld,cruise:this.cruise&&this.mode!=='lesson'}:null;
     const picker=this.iceshow&&this.scheme===3?trickPickerHeld(c.hardware,this.controllerProfile,this.setup):null;
     const hw=picker?.maskButton12&&c.hardware?{...c.hardware,buttons:c.hardware.buttons.map((b,idx)=>idx===12?0:b)}:c.hardware;
@@ -791,8 +792,9 @@ export class IceEngine {
     // The demonstration's controller: every button pressed in this batch stays lit (a 3-tick tap would fall between frames); sticks and triggers are the last tick's.
     if(pad){const h=this.screenSteer?screenPad(pad.hardware,this.steering,s.vel.x*s.heading.x+s.vel.y*s.heading.y):pad.hardware,shown=this.pilotShown;this.pilotShown={axes:[...h.axes],buttons:h.buttons.map((b,j)=>Math.max(b,i>0&&shown?shown.buttons[j]??0:0)),doing:this.pilot.doing};}
     const mapped=pad?setupInput(pad,s,'simulation',this.steering,this.params,PILOT_PROFILE)
-      :this.setup?setupInput(live,s,this.setup,this.steering,this.params,this.controllerProfile,this.leanAssistance())
+      :this.setup?setupInput(live,s,this.setup,this.steering,this.params,this.controllerProfile,this.leanAssistance(),this.pushEvery())
       :gameInput(live,s,this.scheme,this.steering,low,this.params,this.controllerProfile);
+    this.coach.full=this.fullCoach();
     const coached=!pad&&this.beginner?this.coach.apply(mapped.input,s,this.params,this.scheme!==3&&i===0&&c.cycleJump,SIM_DT):mapped.input;
     // The steadying hand (game/steady.ts) on what the player asked; the recorder keeps what it handed on.
     const eased=this.boost.params(this.params),input=pad?coached:this.boost.shape(this.hand.apply(coached,s,eased),s,eased);
@@ -840,11 +842,25 @@ export class IceEngine {
  // Ticks to the next push that will move her by itself, or null with none coming: scripts/stride.gd brings the free foot
  // in for it. advance()'s own rules for `repeat`, read ahead. Changes nothing.
  beat(){return this.pushDue(this.kept());}
+ // game/beginner.ts: the coach's quick strokes, in the setup that has them.
+ fullCoach(){return this.beginner&&this.setup==='repertoire'&&!this.pilot&&!this.pairs&&!this.partnerEvent;}
+ pushEvery(){return this.fullCoach()?COACH_PUSH_EVERY:90;}
+ /**
+  * What the game has to tell her about a button just pressed, for the client to show; null with nothing to say. A move
+  * refused for want of speed stays up a moment after the button is let go; the coach's own words, two and a half seconds.
+  */
+ says(){
+  const t=this.state.tick,request=this.steering.full?.request??'',coached=this.fullCoach()&&!this.player;
+  const words=/ needs /.test(request)?request:coached&&this.coach.message!==this.coachSaid?this.coach.message:null;
+  this.coachSaid=this.coach.message;
+  if(words)this.said={words,until:t+(words===request?180:300)};
+  return this.said&&t<this.said.until&&!this.player?this.said.words:null;
+ }
  pushDue(kept){
   const s=this.state,a=this.ahead;if(!a||this.finished)return null;
-  let next=(90-s.tick%90)%90;if(next*SIM_DT<s.strokeTime-1e-9)next+=90;
+  const every=this.pushEvery();let next=(every-s.tick%every)%every;if(next*SIM_DT<s.strokeTime-1e-9)next+=every;
   // The feet take turns, and one that is off the ice pushes nothing: kept on the other, she waits for its own turn.
-  const idle=kept===s.strokeFoot;if(idle)next+=90;
+  const idle=kept===s.strokeFoot;if(idle)next+=every;
   // Cruise pushes only below 5.5 m/s, so this needs her speed by then: up there a push adds .7 m/s each second and a
   // glide loses .07+.0056v^2, both measured. Too close to call, it is coming: a foot in early can wait beside the other,
   // and one called late has to snap in.
@@ -1384,7 +1400,7 @@ export class IceEngine {
   return {iceshow:this.iceshow?{...this.iceshow.view(),replaying:Boolean(this.player),upcoming:this.tricks.upcomingAll(),activeSet:trickSetFor(s),picker:trickPickerBindings(this.controllerProfile,this.setup)}:null,pairEvent:this.partnerEvent?.view()??null,pairPartner:this.partnerEvent?.partner()??null,recordable:!this.unrecorded,contact:this.contactHits?.length?this.contactHits:null,pack:this.fx.view(motion),choreo:this.choreo.view(this.elapsed),element:this.lastElement,style:this.style,venue:this.venue??'grand-prix',sheet:this.sheetView(),studio:{skaters:this.studio.skaters,programs:this.studio.programs,dances:this.studio.dances},characters:this.characters(),
    arcade:this.arcade?{character:this.arcade.character,round:this.arcade.round,rounds:this.arcade.rounds.map(r=>({event:r.event,rival:r.rival,target:r.target,title:r.program.title})),lives:this.arcade.lives,points:this.arcade.points,over:this.arcade.over,cleared:this.arcade.cleared}:null,board:this.board.entries,
    showcase:this.showcase,pilotPad:this.pilot?this.pilotShown:null,who:this.who?{id:this.who.id,name:this.who.name,costume:this.who.costume,model:this.who.model??null}:null,
-   motion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),raceGhost:this.ownGhost?.status()??null,setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
+   motion,intro:this.intro?{clip:this.intro.clip,left:this.intro.left,seconds:this.intro.seconds}:null,danceStyle:this.danceStyle??null,runDance:this.runDance??null,warmup:this.warmup?this.warmup.snapshot():null,pairs:this.pairs?{...this.pairs.snapshot(),trace:this.partnerTrace}:null,ghost:this.ghostView(),ghostStatus:this.ghostSupport(),raceGhost:this.ownGhost?.status()??null,setup:this.setup,assistance:this.assistance,controllerRequest:this.steering.full?.request??null,says:this.says(),controllerProfile:this.controllerProfile,controllerBindings:ACTIONS.map(a=>({name:a.name,key:a.key,binding:bindingLabel(this.controllerProfile,a.id)})),state:this.intro?{...s,vel:{x:0,y:0},yawRate:0}:s,support:supportSignal(s),footPrep:footPrep(s,supportSignal(s)),elementCard:this.elements?.cards.at(-1)??null,elementCards:this.elements?.recent(8)??[],events:this.events,trace:this.trace,mode:this.mode,move,low:this.low,elapsed:this.elapsed,finished:this.finished,result:this.result&&this.runEasy?{...this.result,easy:true}:this.result,technical:this.technical,spinLevel:this.spinLevel,footChange:this.footChangeFlash>0,combo:this.comboFlash>0?this.comboLabel:'',track:this.runTrack??this.track,scheme:this.scheme,beginner:this.beginner,cruise:this.cruise,
    edge:s.blade.map(b=>codeToString(b.code)),jump:s.landed.tick<0?null:{tick:s.landed.tick,kind:JUMP_CODE[s.landed.kind]??'Hop',rotations:s.landed.turned,clean:!s.landed.fall&&!s.landed.stepOut},
    recover:recoverHow(words),
    practiceNote:this.practiceWatch&&!this.player?this.practiceWatch.note:null,

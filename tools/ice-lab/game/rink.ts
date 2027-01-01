@@ -10,6 +10,11 @@ import { FALL, EVENT } from "../sim/types.ts";
 import type { EdgeEvent } from "../sim/types.ts";
 import type { Params } from "../sim/params.ts";
 import type { Stone } from "./venues.ts";
+import { SIM_DT } from "../sim/params.ts";
+import { MOVE } from "../sim/types.ts";
+import { JUMP_PHASE } from "../sim/jump.ts";
+import { atan2, rotate } from "../sim/math.ts";
+import { squaresUp } from "./easy.ts";
 
 /** The rounded rectangle scene.ts's `ctx.roundRect(-28, -10, 56, 56, 9)` draws. */
 export const RINK = { minX: -28, maxX: 28, minY: -10, maxY: 46, corner: 9 };
@@ -84,6 +89,37 @@ export function pushOffBoards(s: SkaterState, hit: RinkHit): void {
   }
 }
 
+/** rad off her travel her body may be: a push swings her travel about 3 degrees each way, and that is not put right. */
+const SQUARE_WITHIN = 0.07;
+/** rad/s her body comes round at. AUTHORED: from facing the boards to along them in under half a second. */
+const SQUARE_RATE = 4;
+/** m/s below which her travel says nothing about where she faces. */
+const SQUARE_SPEED = 0.5;
+/** |angle| past which she is skating backward, rad: more than square across, since her own pushes go forward. */
+const SQUARE_BACKWARD = 2;
+
+/**
+ * Her body, brought round to the way she is going. With the blades never skidding (slipMode 0, Easy) nothing else does
+ * it: a foot lifted after a push kept pointing where it left the ice, and she turned to it as it came down; the boards
+ * turned her travel along them and left her facing them. Each stayed for good, and every push went that way too.
+ * MEASURED on the owner's settings (2026-12-31), A held and the stick over: 55 degrees off her travel after 7 s, and
+ * then down. Her speed and where she goes are not touched.
+ */
+function squareUp(s: SkaterState): void {
+  if (s.fallen || s.move !== MOVE.None || s.jump.phase !== JUMP_PHASE.None) return;
+  if (Math.hypot(s.vel.x, s.vel.y) > SQUARE_SPEED) {
+    const off = atan2(s.heading.x * s.vel.y - s.heading.y * s.vel.x, s.heading.x * s.vel.x + s.heading.y * s.vel.y);
+    const turn = Math.abs(off) > SQUARE_BACKWARD ? off - Math.sign(off) * Math.PI : off;
+    const over = Math.abs(turn) - SQUARE_WITHIN;
+    if (over > 0) {
+      const by = Math.sign(turn) * Math.min(over, SQUARE_RATE * SIM_DT);
+      s.heading = rotate(s.heading, by);
+      for (const b of s.blade) b.tangent = rotate(b.tangent, by);
+    }
+  }
+  for (const b of s.blade) if (!b.inContact) b.tangent = { ...s.heading };
+}
+
 /**
  * Push the skater back inside the boards and answer their velocity into the
  * wall: a bounce below `CRASH_SPEED`, a fall onto the ice above it. Mutates
@@ -92,7 +128,7 @@ export function pushOffBoards(s: SkaterState, hit: RinkHit): void {
  * game reads it the same way it reads any other fall.
  */
 export function resolveRinkCollision(s: SkaterState, events: EdgeEvent[],
-  options: Partial<Pick<Params, "boardsSnapInbound" | "boardsAssistMode" | "boardsUnstickMode">> = { boardsSnapInbound: 0 },
+  options: Partial<Pick<Params, "boardsSnapInbound" | "boardsAssistMode" | "boardsUnstickMode" | "slipMode" | "spinMinSpeed" | "staminaLegsPerPush">> = { boardsSnapInbound: 0 },
   stones: readonly Stone[] = []): void {
   if (s.fallen) return;
   const hit = rinkHit(s.pos.x, s.pos.y);
@@ -104,6 +140,7 @@ export function resolveRinkCollision(s: SkaterState, events: EdgeEvent[],
     const onStone = stoneHit(s.pos.x, s.pos.y, stone);
     if (onStone) answerHit(s, events, onStone, options);
   }
+  if (squaresUp(options)) squareUp(s);
 }
 
 /** m her centre keeps from a stone's face: about half her shoulders, so she doesn't sink into the rock. AUTHORED. */
