@@ -10,6 +10,7 @@ const AUTO_CAM_SECONDS := 10.0
 var venue := "gala"
 var track := 0
 var costume := -1
+var style := "classical"
 var saved := false
 var slow_active := false
 var replay_rate := 1.0
@@ -35,6 +36,7 @@ func start_options(default_costume: int) -> Dictionary:
 		"venue": venue,
 		"track": track,
 		"costume": ensure_costume(default_costume),
+		"style": style,
 		"intro": false,
 	}
 
@@ -303,6 +305,12 @@ func _cycle_track(host: Node, count: int) -> void:
 	host.show_page("iceshow")
 
 
+func _cycle_style(host: Node, styles: Array) -> void:
+	var ids: Array = styles.map(func(s): return str(s.id))
+	style = str(ids[(ids.find(style) + 1) % ids.size()])
+	host.show_page("iceshow")
+
+
 func _cycle_venue(host: Node, venue_ids: Array) -> void:
 	var idx := venue_ids.find(venue)
 	venue = str(venue_ids[(idx + 1) % venue_ids.size()])
@@ -327,6 +335,13 @@ func build_setup_page(host: Node) -> void:
 	var skin_count := skins.size()
 	var c_btn = host.button("Costume: %s" % worn_name, func(): _cycle_costume(host, skin_count))
 	host.menu.add_child(c_btn)
+	# game/choreo.ts: how she carries her arms and lands, and which bow she takes at the end.
+	var styles: Array = host.catalog.get("choreoStyles", [])
+	for s in styles:
+		if str(s.get("id", "")) == style:
+			var label := "Skating style: %s" % str(s.get("title", style))
+			host.menu.add_child(host.button(label, func(): _cycle_style(host, styles)))
+			host.menu.add_child(host.paragraph(str(s.get("blurb", "")), 12))
 	var tracks: Array = host.catalog.get("tracks", [])
 	if not tracks.is_empty():
 		track = clampi(track, 0, tracks.size() - 1)

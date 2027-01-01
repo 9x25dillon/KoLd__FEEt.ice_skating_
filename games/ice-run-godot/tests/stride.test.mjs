@@ -1,6 +1,7 @@
 // Forward stroking as it is drawn (scripts/stride.gd). Every stroke here is one the real engine took under a player's
 // controls (tools/stride_clip.mjs), posed by the real skater script and measured joint by joint (tools/stride_lab.gd).
 // Limits sit a little outside what was measured on 2026-12-26; where the old drawing's figure is known it is given.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';

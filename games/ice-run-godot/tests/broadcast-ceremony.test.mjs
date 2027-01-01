@@ -2,6 +2,7 @@
 // - Olympic Kiss & Cry set + multi-tier Medal Podium (preserving exact Unreal parity constants)
 // - Frosted-glass broadcast HUD + anamorphic lens post-FX shader uniforms
 // - Headless Godot behavioral checks for DirectorCam board clearance & InstantReplay peak ramping.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';
@@ -125,4 +126,32 @@ func _initialize() -> void:
  }finally{
   rmSync(probePath,{force:true});
  }
+});
+
+test('the bow is filmed from the front, and always from over the ice, wherever the show ends',{skip:!hasGodot()&&`no Godot (${godotBin})`},()=>{
+ const probePath=join(tmpdir(),`ew_bow_probe_${process.pid}.gd`);
+ writeFileSync(probePath,`extends SceneTree
+const DirectorCam = preload("res://scripts/director_cam.gd")
+func _initialize() -> void:
+	var spots := 0
+	var outside := 0
+	for x in range(-27, 28, 3):
+		for z in range(-27, 28, 3):
+			if DirectorCam.rink_boundary_sdf(Vector2(x, z)) > 8.6: continue
+			for h in 12:
+				var front := Vector3.FORWARD.rotated(Vector3.UP, h * TAU / 12.0)
+				var side: float = DirectorCam.bow_side(Vector3(x, 0, z), front, 0.3)
+				var p: Vector3 = Vector3(x, 0, z) + front.rotated(Vector3.UP, side) * DirectorCam.BOW_AWAY
+				spots += 1
+				if DirectorCam.rink_boundary_sdf(Vector2(p.x, p.z)) > DirectorCam.BOW_INSIDE: outside += 1
+	print("BOW_PROBE ", JSON.stringify({"spots": spots, "outside": outside, "centre": DirectorCam.bow_side(Vector3.ZERO, Vector3.FORWARD, 0.3)}))
+	quit()
+`);
+ try{
+  const out=execFileSync(godotBin,['--headless','--path',fileURLToPath(new URL('..',import.meta.url)),'--script',probePath],{encoding:'utf8',timeout:60000});
+  const r=JSON.parse(out.match(/BOW_PROBE (\{.*\})/)[1]);
+  assert.ok(r.spots>2000,`${r.spots} places tried`);
+  assert.equal(r.outside,0);
+  assert.equal(r.centre,.3);
+ }finally{rmSync(probePath,{force:true});}
 });

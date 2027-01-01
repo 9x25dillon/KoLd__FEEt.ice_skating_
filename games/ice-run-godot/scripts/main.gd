@@ -3781,6 +3781,13 @@ func capture() -> void:
 		return
 	if "--capture-iceshow" in OS.get_cmdline_user_args():
 		# Stills outside the repo (/tmp): setup, lights down, skating, slow, air, real bow, result, replay.
+		# --show-style=, --show-venue= and --show-track= skate another show; its stills carry the style and rink.
+		var shot := "/tmp/edgework-iceshow-"
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--show-style="): ice_show.style = arg.get_slice("=",1)
+			if arg.begins_with("--show-venue="): ice_show.venue = arg.get_slice("=",1)
+			if arg.begins_with("--show-track="): ice_show.track = int(arg.get_slice("=",1))
+			if arg.begins_with("--show-"): shot = "/tmp/edgework-iceshow-%s-%s-" % [ice_show.style,ice_show.venue]
 		var hw_btns := Array()
 		hw_btns.resize(16)
 		hw_btns.fill(0.0)
@@ -3788,11 +3795,11 @@ func capture() -> void:
 		show_page("iceshow")
 		await get_tree().create_timer(.8).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-setup.png")
+		get_viewport().get_texture().get_image().save_png(shot+"setup.png")
 		start_iceshow()
 		await get_tree().create_timer(1.1).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-lights.png")
+		get_viewport().get_texture().get_image().save_png(shot+"lights.png")
 		while ice_show.phase_of(frame) == "lights-down":
 			await get_tree().create_timer(0.15).timeout
 		link.send("chooseTrick",{"set":"skating","index":5})
@@ -3800,7 +3807,7 @@ func capture() -> void:
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":["m"],"connected":true}
 		await get_tree().create_timer(0.6).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-skating.png")
+		get_viewport().get_texture().get_image().save_png(shot+"skating.png")
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":["x"],"connected":true}
 		for _s in 60:
 			await get_tree().create_timer(0.05).timeout
@@ -3813,7 +3820,7 @@ func capture() -> void:
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":["m"],"connected":true}
 		await get_tree().create_timer(0.65).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-slow.png")
+		get_viewport().get_texture().get_image().save_png(shot+"slow.png")
 		var push_btns := hw_btns.duplicate()
 		push_btns[0] = 1.0
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":push_btns,"keys":[" "],"connected":true}
@@ -3831,7 +3838,7 @@ func capture() -> void:
 				if znow > 0.12 and znow < prev_z: break
 				prev_z = maxf(prev_z, znow)
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-air.png")
+		get_viewport().get_texture().get_image().save_png(shot+"air.png")
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":[],"connected":true}
 		print("GODOT_ICESHOW_TRICKS=",int(frame.get("iceshow",{}).get("tricksPerformed",0)))
 		for _b in 260:
@@ -3839,17 +3846,25 @@ func capture() -> void:
 			await get_tree().create_timer(0.3).timeout
 		await get_tree().create_timer(1.5).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-bow.png")
+		get_viewport().get_texture().get_image().save_png(shot+"bow.png")
 		for _e in 40:
 			if bool(frame.get("finished",false)): break
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(0.6).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-result.png")
+		get_viewport().get_texture().get_image().save_png(shot+"result.png")
 		watch_iceshow_replay()
 		await get_tree().create_timer(3.2).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-replay.png")
+		get_viewport().get_texture().get_image().save_png(shot+"replay.png")
+		# The jump in slow motion: wait for the replay to reach it, then the middle of the flight.
+		for _w in 1200:
+			if ice_show.slow_active and ice_show.replay_rate < 0.45 and int(frame.get("state",{}).get("jump",{}).get("phase",0)) == 2: break
+			if bool(frame.get("finished",false)): break
+			await get_tree().create_timer(0.05).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot+"slowmo.png")
+		print("GODOT_ICESHOW_SLOWMO rate=%.2f clip=%s" % [ice_show.replay_rate,ice_show.bow_clip_id(frame)])
 		benchmark_hardware = {}
 		print("GODOT_ICESHOW_CAPTURE_PASS tricks=",int(frame.get("iceshow",{}).get("tricksPerformed",0))," phase=",ice_show.phase_of(frame)," replaying=",ice_show.is_replaying(frame))
 		get_tree().quit()
@@ -4068,6 +4083,7 @@ func update_camera(dt: float) -> void:
 	shot = Shot.blend(shot,Shot.framing(s),1-exp(-dt*3.4))
 	apply_floating_tilt()
 	var cam_now := ice_show.replay_camera(frame,camera_mode) if active_mode == "iceshow" else camera_mode
+	director.bow = active_mode == "iceshow" and ice_show.phase_of(frame) == "bow"
 	var fx := director.step(camera,skater_world(),s,follow_direction,shot,cam_now,podium.visible,overlay.visible,presentation_clock,dt)
 	broadcast.set_screen_fx(fx)
 	update_carve_haptics(dt)

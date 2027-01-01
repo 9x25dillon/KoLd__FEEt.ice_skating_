@@ -2,6 +2,7 @@
 // striped Big Top tent canopy + gilded king-poles, stepped wooden bleachers, carnival bunting
 // bulbs, three-ring show-ice shader mode, and three circus ring pedestals/hoops at exact
 // Venue.stones coordinates with nothing outside the props piercing the skatable sheet.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';
