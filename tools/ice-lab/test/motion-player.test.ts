@@ -176,6 +176,22 @@ test("while she waits she is on a knee or her hands, not standing, and not froze
   assert.notEqual(a.pose.twist, b.pose.twist);
 });
 
+test("whatever she fell on, she waits on the ice: seated, or with a knee down", () => {
+  const held = new Set<string>();
+  for (const reason of Object.values(FALL).filter(r => r !== 0)) for (const side of [-0.9, 0, 0.9]) for (const speed of [1, 4, 8]) {
+    const p = new MotionPlayer(null, null, 120), s = createState(setupParams("simulation"), speed);
+    p.frame(s, 1);
+    s.fallen = true; s.fallReason = reason; s.lean = side; s.tick = 240;
+    p.frame(s, 1);
+    const f = p.frame(s, 9)!, hips = f.pose.pelvis!;
+    held.add(f.clip);
+    // Sat or lying, her hips are on the ice; any higher, a shin is flat on it.
+    const shin = Math.min(Math.abs(f.pose.seg!.shinL![1]), Math.abs(f.pose.seg!.shinR![1]));
+    assert.ok(hips < 0.25 || (hips <= 0.49 && shin < 0.3), `${f.clip}: hips ${hips.toFixed(2)}, flattest shin ${shin.toFixed(2)}`);
+  }
+  assert.ok(held.size >= 3, [...held].join(", "));
+});
+
 test("getting up gives way to a jump, and a second fall starts afresh", () => {
   const p = new MotionPlayer(null, null, 120), s = createState(setupParams("simulation"), 4);
   p.frame(s, 1);
