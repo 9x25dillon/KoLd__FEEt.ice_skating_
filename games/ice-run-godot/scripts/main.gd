@@ -2999,7 +2999,8 @@ func update_hud() -> void:
 			coach_progress.text = "%d / 250 m   ·   %.1f m/s%s" % [roundi(float(race.get("distance",0.0))),float(race.get("speed",0.0)),best_text]
 			hud_time.text = "%.2f s" % float(race.get("time",0.0))
 			hud_technical.text = "SERAC DESCENT"
-			if bool(race.get("finished",false)) and not serac_recorded:
+			# Watching a replay sets no record.
+			if bool(race.get("finished",false)) and not serac_recorded and not bool(race.get("replay",false)):
 				serac_recorded = true
 				var t := float(race.get("time",0.0))
 				if t > 0.0 and (serac_best <= 0.0 or t < serac_best):
@@ -3047,6 +3048,10 @@ func toggle_instant_replay() -> void:
 		if coach_box: coach_box.visible = false
 		hud_time.visible = false
 
+# The race restarts at once from the slope, its pause page and its result, and from no other page: active_mode outlives the run.
+func serac_can_restart() -> bool:
+	return active_mode == "serac" and (not overlay.visible or current_page == "result" or (current_page == "home" and can_resume()))
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
@@ -3069,7 +3074,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE, KEY_P: pause_game()
 		KEY_V: cycle_camera()
 		KEY_R:
-			if active_mode == "serac" or not overlay.visible:
+			if serac_can_restart() or not overlay.visible:
 				start_game(active_mode,event_index)
 		KEY_SLASH:
 			if not overlay.visible:
@@ -3285,7 +3290,7 @@ func _input(event: InputEvent) -> void:
 					navigate_back()
 				get_viewport().set_input_as_handled()
 			elif event.button_index == JOY_BUTTON_START:
-				if active_mode == "serac" and bool(frame.get("finished",false)):
+				if serac_can_restart() and bool(frame.get("finished",false)):
 					start_game("serac",event_index)
 				elif _has_open_file_dialog():
 					_close_open_popup()
@@ -3300,7 +3305,7 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_DPAD_LEFT: pair_hold_pending = true
 			JOY_BUTTON_DPAD_RIGHT: pair_lift_pending = true
 			JOY_BUTTON_START:
-				if active_mode == "serac" and bool(frame.get("finished",false)):
+				if serac_can_restart() and bool(frame.get("finished",false)):
 					start_game("serac",event_index)
 				else:
 					pause_game()

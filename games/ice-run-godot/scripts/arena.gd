@@ -863,9 +863,23 @@ func set_serac_view(active: bool) -> void:
 	if serac_slope == null:
 		serac_slope = MeshInstance3D.new()
 		serac_slope.mesh = serac_track.mesh()
-		serac_slope.material_override = mat(Color("858b90"),0.0,.92)
-		serac_slope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var painted := mat(Color.WHITE,0.0,.92)
+		painted.vertex_color_use_as_albedo = true
+		painted.vertex_color_is_srgb = true
+		serac_slope.material_override = painted
 		add_child(serac_slope)
+		var pole := BoxMesh.new()
+		pole.size = Vector3(.12,1.3,.12)
+		pole.material = mat(serac_track.EDGE,0.0,.5,.9)
+		var poles := MultiMesh.new()
+		poles.transform_format = MultiMesh.TRANSFORM_3D
+		poles.mesh = pole
+		var places: Array[Vector3] = serac_track.edge_places()
+		poles.instance_count = places.size()
+		for i in places.size(): poles.set_instance_transform(i,Transform3D(Basis(),places[i]+Vector3(0,.65,0)))
+		var fence := MultiMeshInstance3D.new()
+		fence.multimesh = poles
+		serac_slope.add_child(fence)
 	serac_slope.visible = true
 
 func set_course(mode: String, catalog: Dictionary) -> void:

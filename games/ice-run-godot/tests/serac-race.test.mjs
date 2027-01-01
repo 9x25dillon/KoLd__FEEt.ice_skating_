@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { IceEngine } from "../bridge/engine.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const godot = process.env.GODOT_BIN || "godot4";
+const none =
+  spawnSync(godot, ["--version"], { encoding: "utf8" }).status !== 0 &&
+  `no Godot (${godot})`;
 
 function hardware(push = false) {
   const buttons = Array(16).fill(0);
@@ -50,8 +58,33 @@ test("Serac replay uses the downhill surface", () => {
   const clip = engine.exportReplay();
   const replay = new IceEngine();
   replay.configure({ setup: "simulation", beginner: false, cruise: false });
-  replay.start({ mode: "serac" });
-  replay.replay(clip);
+  // Loaded from ordinary skating: the clip itself says it was skated on the slope.
+  replay.start({ mode: "free" });
+  const first = replay.replay(clip);
+  assert.equal(first.mode, "serac");
+  assert.equal(first.serac.replay, true);
+  assert.equal(engine.snapshot().serac.replay, false);
   while (!replay.finished && replay.player.index < 120) replay.advance({}, 1);
   assert.equal(replay.player.divergence, null);
+  const other = JSON.stringify({ ...JSON.parse(clip), track: "serac-act9" });
+  assert.throws(() => replay.replay(other), /another Serac track/);
+});
+
+// The first slope faced down and carried no normals: every rule above passed and the player saw nothing.
+test("the slope is drawn: facing up, lit, on the track's own fall and width", { skip: none }, () => {
+  const run = spawnSync(
+    godot,
+    ["--headless", "--path", root, "--script", "res://tools/serac_check.gd"],
+    { encoding: "utf8", timeout: 60000 },
+  );
+  const line = run.stdout.split("\n").find((l) => l.startsWith("RESULT "));
+  assert.ok(line, run.stdout + run.stderr);
+  const seen = JSON.parse(line.slice(7));
+  assert.ok(seen.triangles > 4000);
+  assert.equal(seen.up, seen.triangles);
+  assert.equal(seen.lit, seen.triangles);
+  assert.ok(Math.abs(seen.drop - seen.trackDrop) < 0.05, line);
+  assert.ok(Math.abs(seen.startWidth - seen.corridor) < 0.05, line);
+  assert.ok(seen.poles >= 60);
+  assert.ok(seen.past > 2.9, "she keeps moving past the last sample: " + line);
 });
