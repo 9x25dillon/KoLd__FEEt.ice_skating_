@@ -86,5 +86,7 @@ test("the slope is drawn: facing up, lit, on the track's own fall and width", { 
   assert.ok(Math.abs(seen.drop - seen.trackDrop) < 0.05, line);
   assert.ok(Math.abs(seen.startWidth - seen.corridor) < 0.05, line);
   assert.ok(seen.poles >= 60);
+  assert.ok(seen.outdoors, "starting a mode leaves the rink's own room alone");
+  assert.ok(seen.racing && seen.back, line);
   assert.ok(seen.past > 2.9, "she keeps moving past the last sample: " + line);
 });

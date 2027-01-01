@@ -171,18 +171,25 @@ AIceSkater::AIceSkater()
 	Sparkle->SetupAttachment(Root);
 	Breath = CreateDefaultSubobject<UIceBreath>(TEXT("Breath"));
 	Breath->SetupAttachment(Root);
-	// skater.gd contact_shadow: 0.8 m soft cool ice-blue grounding disc directly under the boots.
-	ContactShadow = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ContactShadow"));
+	// skater.gd contact_shadow: one tight grounding shadow per loaded blade.
+	ContactShadow = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ContactShadowLeft"));
 	ContactShadow->SetupAttachment(Root);
+	ContactShadowRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ContactShadowRight"));
+	ContactShadowRight->SetupAttachment(Root);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ShadowPlane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	if (ShadowPlane.Succeeded())
 	{
 		ContactShadow->SetStaticMesh(ShadowPlane.Object);
+		ContactShadowRight->SetStaticMesh(ShadowPlane.Object);
 	}
-	ContactShadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	ContactShadow->SetCastShadow(false);
-	ContactShadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2));
-	ContactShadow->SetRelativeScale3D(FVector(.8));
+	for (UStaticMeshComponent* Shadow : {ContactShadow.Get(), ContactShadowRight.Get()})
+	{
+		Shadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Shadow->SetCastShadow(false);
+		Shadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2));
+		Shadow->SetRelativeScale3D(FVector(.08, .27, 1.0));
+		Shadow->SetVisibility(false);
+	}
 	// skater.gd hero_rim: warm champagne rim/kick light separating hair, shoulders & pleats from dark stands.
 	HeroRim = CreateDefaultSubobject<UPointLightComponent>(TEXT("HeroRim"));
 	HeroRim->SetupAttachment(Root);
@@ -1073,26 +1080,6 @@ void AIceSkater::Pose(float Dt)
 	}
 	Facing = LerpAngle(Facing + S.YawRate * Dt, Heading + S.YawRate * FrameAge, Ease(24.0, Dt));
 	SetActorLocationAndRotation(Position, FRotator(0.0, -FMath::RadiansToDegrees(Facing), 0.0));
-	if (ContactShadow)
-	{
-		if (!bContactShadowDressed)
-		{
-			bContactShadowDressed = true;
-			if (UMaterialInterface* ShadowBase = GeneratedMaterial(TEXT("M_ContactShadow")))
-			{
-				ContactShadowMat = UMaterialInstanceDynamic::Create(ShadowBase, this);
-				ContactShadow->SetMaterial(0, ContactShadowMat);
-			}
-		}
-		// skater.gd contact_shadow: stays on the ice at 2.2 cm, spreads and fades smoothly with jump height.
-		const double HeightM = Position.Z / IceSimSpace::CmPerM;
-		ContactShadow->SetRelativeLocation(FVector(0.0, 0.0, 2.2 - Position.Z));
-		ContactShadow->SetRelativeScale3D(FVector(.8 * (1.0 + HeightM * .3)));
-		if (ContactShadowMat)
-		{
-			ContactShadowMat->SetScalarParameterValue(TEXT("Opacity"), float(1.0 - FMath::Clamp(HeightM * .25, 0.0, .8)));
-		}
-	}
 	FrameAge = FMath::Min(FrameAge + Dt, .05);
 	if (!bHasModel || Rest.Num() == 0)
 	{
@@ -1120,6 +1107,61 @@ void AIceSkater::Pose(float Dt)
 		Support = S.Support.Share[0] + S.Support.Share[1];
 		Base = BodyFromSim(S.Support.Cop.X - S.Pos.X, S.Support.Cop.Y - S.Pos.Y) * Support;
 	}
+
+	// Godot's contact shader gets one tread and one load for each blade. Unreal uses one small
+	// plane per blade so a loaded edge leaves a tight shadow at its own contact instead of a
+	// centered disc between the feet.
+	FVector ShadowTreads[2] = {Contacts[0], Contacts[1]};
+	FVector ShadowToes[2] = {FVector(0.0, 0.0, -1.0), FVector(0.0, 0.0, -1.0)};
+	double ShadowLoads[2] = {0.0, 0.0};
+	for (int32 I = 0; I < 2; ++I)
+	{
+		const FIceBlade& Blade = S.Blade[I];
+		const double Share = S.Support.bValid ? S.Support.Share[I] : Blade.Weight;
+		const bool bCarries = S.Support.bValid ? Share > 0.0 : Blade.bInContact;
+		ShadowLoads[I] = !bAir && !S.bFallen && bCarries ? FMath::Clamp(Share, 0.0, 1.0) : 0.0;
+	}
+	const auto UpdateContactShadows = [&]()
+	{
+		if (!bContactShadowDressed)
+		{
+			bContactShadowDressed = true;
+			if (UMaterialInterface* ShadowBase = GeneratedMaterial(TEXT("M_ContactShadow")))
+			{
+				ContactShadowMat = UMaterialInstanceDynamic::Create(ShadowBase, this);
+				ContactShadowRightMat = UMaterialInstanceDynamic::Create(ShadowBase, this);
+				ContactShadow->SetMaterial(0, ContactShadowMat);
+				ContactShadowRight->SetMaterial(0, ContactShadowRightMat);
+			}
+		}
+		const double HeightM = Position.Z / IceSimSpace::CmPerM;
+		const double HeightScale = 1.0 + HeightM * .3;
+		UStaticMeshComponent* Shadows[2] = {ContactShadow.Get(), ContactShadowRight.Get()};
+		UMaterialInstanceDynamic* Materials[2] = {ContactShadowMat.Get(), ContactShadowRightMat.Get()};
+		for (int32 I = 0; I < 2; ++I)
+		{
+			if (!Shadows[I])
+			{
+				continue;
+			}
+			FVector Relative = IceSimSpace::FromBody(ShadowTreads[I]);
+			Relative.Z = 2.2 - Position.Z;
+			const FVector Horizontal = FVector(ShadowToes[I].X, 0.0, ShadowToes[I].Z).GetSafeNormal();
+			const FVector PlaneDirection = IceSimSpace::DirFromBody(Horizontal);
+			// BasicShapes/Plane lies in local X/Y; its long local Y side must point down the blade.
+			const double PlaneYaw = FMath::RadiansToDegrees(FMath::Atan2(PlaneDirection.Y, PlaneDirection.X)) - 90.0;
+			Shadows[I]->SetRelativeLocation(Relative);
+			Shadows[I]->SetRelativeRotation(FRotator(0.0, PlaneYaw, 0.0));
+			Shadows[I]->SetRelativeScale3D(FVector(.08 * HeightScale, .27 * HeightScale, 1.0));
+			Shadows[I]->SetVisibility(ShadowLoads[I] > .001);
+			if (Materials[I])
+			{
+				const double HeightFade = 1.0 - FMath::Clamp(HeightM * .25, 0.0, .8);
+				Materials[I]->SetScalarParameterValue(TEXT("Opacity"), float(ShadowLoads[I] * HeightFade));
+			}
+		}
+	};
+	UpdateContactShadows();
 	const bool bGrounded = Support > 0.0 && !bAir && !S.bFallen;
 	TrackFall(Dt);
 	const double FallRoll = Smooth(FallRollFrom, FallRollTo, FallClock);
@@ -1571,6 +1613,10 @@ void AIceSkater::Pose(float Dt)
 			LooseUp = Up;
 		}
 		AimFoot(FName(TEXT("Foot") + Suffix), Ankle, LooseToe, LooseUp);
+		const double ShadowLoad = bOnIce ? FMath::Clamp(Share, 0.0, 1.0) : 0.0;
+		ShadowTreads[I] = Ankle - LooseUp * AnkleHeight;
+		ShadowToes[I] = LooseToe;
+		ShadowLoads[I] = ShadowLoad;
 		// skater.gd: frost from just under the ankle, thrown back and low, when this edge slips sideways
 		// at speed on the ice (the more the blade is loaded, the harder it throws), or on a deep loaded
 		// carve (a crisp low fan, harder the faster she goes).
@@ -1833,6 +1879,7 @@ void AIceSkater::Pose(float Dt)
 		}
 		bWasFallenBurst = S.bFallen;
 	}
+	UpdateContactShadows();
 	LastContacts = {Contacts[0], Contacts[1]};
 	ApplyMotion(Dt, Hip, Spine, Legs);
 	SwingSkirt(Dt, Hip, Spine, Legs);
