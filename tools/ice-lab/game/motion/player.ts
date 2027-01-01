@@ -93,14 +93,17 @@ const RISE = 0.7;
 /** Weight per second the client eases a fall in by: its usual 2.8 would still be easing when she hits the ice. */
 const FALL_RATE = 6;
 /**
- * Pelvis height (m) she waits below: sitting, on her hands, or on a knee. The quick pop's deep squat (0.5) is passed
+ * Whether she can wait in a pose: hips on the ice, or low with a shin flat on it. A crouch on her blades is passed
  * through, never held: from behind, her skirt hides the legs and she hangs in the air.
  */
-const GATHERED = 0.49;
+function gathered(pose: Clip["keys"][number]["pose"]): boolean {
+  const hips = pose.pelvis ?? 1, shins = [pose.seg?.shinL, pose.seg?.shinR];
+  return hips < 0.25 || (hips < 0.49 && shins.some(d => d !== undefined && Math.abs(d[1]) < 0.3));
+}
 /** Seconds into a getting-up clip where she waits for the push: the last key before she rises. */
 function gatheredAt(c: Clip): number {
   let at = 0;
-  for (const k of c.keys) { if ((k.pose.pelvis ?? 1) > GATHERED) break; at = k.t; }
+  for (const k of c.keys) { if (!gathered(k.pose)) break; at = k.t; }
   return at;
 }
 

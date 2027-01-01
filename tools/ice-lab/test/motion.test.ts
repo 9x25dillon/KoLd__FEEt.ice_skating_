@@ -252,3 +252,39 @@ test("her hips sit square across her trunk in every clip, and stay there between
     assert.ok(along < 0.05, `${c.id} at ${i}/40: hips ${along.toFixed(2)} along the trunk`);
   }
 });
+
+test("fall arms settle toward the ice and knees never bend backward through a fall", () => {
+  const cross = (a: readonly number[], b: readonly number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm3 = (v: readonly number[]) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const sub = (a: readonly number[], b: readonly number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  for (const f of FALLS) {
+    // Low settles with fling arms must let gravity drop both wrists near shoulder height or lower.
+    const end = sample(f, f.duration), ej = joints(end);
+    if (f.tags.includes("fling") && ej.pelvis[1] < 0.25) {
+      for (const s of ["L", "R"] as const) {
+        assert.ok(ej[`wrist${s}`][1] <= ej[`shoulder${s}`][1] + 0.12, `${f.id}: wrist${s} hovering at ${ej[`wrist${s}`][1].toFixed(2)} vs sh ${ej[`shoulder${s}`][1].toFixed(2)}`);
+      }
+    }
+    // Check buckle/impact/settle keys for anatomically backward knee flexion relative to pelvis forward.
+    for (const k of f.keys.slice(1)) {
+      const p = sample(f, k.t), j = joints(p);
+      const pr = norm3(p.pelvisRight ?? [1, 0, 0]);
+      const tr = norm3(sub(j.chest, j.pelvis));
+      const fwd = norm3(cross(tr, pr));
+      for (const s of ["L", "R"] as const) {
+        const th = norm3(sub(j[`knee${s}`], j[`hip${s}`]));
+        const sh = norm3(sub(j[`ankle${s}`], j[`knee${s}`]));
+        const ang = Math.acos(Math.max(-1, Math.min(1, dot(th, sh)))) * 180 / Math.PI;
+        const bendFwd = dot(sub(sh, th), fwd);
+        assert.ok(!(ang > 15 && bendFwd > 0.15), `${f.id} t=${k.t}: knee${s} bent forward ${ang.toFixed(0)} deg (${bendFwd.toFixed(2)})`);
+      }
+    }
+  }
+  // Mid-rise recovery crouches stay grounded near the ice (no floating feet).
+  for (const id of ["recover.push-up", "recover.quick-pop"]) {
+    const r = CLIP_BY_ID.get(id)!;
+    const mid = joints(sample(r, r.keys[1].t));
+    assert.ok(Math.min(mid.ankleL[1], mid.ankleR[1]) <= 0.16, `${id} mid ankle floating at ${Math.min(mid.ankleL[1], mid.ankleR[1]).toFixed(2)} m`);
+  }
+});
