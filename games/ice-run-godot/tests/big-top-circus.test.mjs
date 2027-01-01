@@ -16,7 +16,7 @@ const CIRCUS=venueById('big-top-circus');
 
 test('arena.gd builds the Big Top Circus and main.gd offers it in free skate',()=>{
  assert.ok(CIRCUS&&CIRCUS.circus&&CIRCUS.outdoor&&CIRCUS.stones?.length===3);
- const arena=readFileSync(new URL('../scripts/arena.gd',import.meta.url),'utf8');
+ const arena=['arena.gd','venue_circus.gd'].map(f=>readFileSync(new URL('../scripts/'+f,import.meta.url),'utf8')).join('\n');
  const main=readFileSync(new URL('../scripts/main.gd',import.meta.url),'utf8');
  const shader=readFileSync(new URL('../shaders/ice.gdshader',import.meta.url),'utf8');
  assert.match(arena,/func add_circus\(stones: Array\)/);

@@ -2288,14 +2288,26 @@ func apply_motion(dt: float) -> Array:
 		var carry := Quaternion(sim_trunk,trunk) if body_only and sim_trunk.dot(trunk) > -.999 else Quaternion.IDENTITY
 		var spine_at := pelvis+trunk*hips_length
 		var neck := spine_at+trunk*spine_length
+		# aim_bone lays a bone by the shortest turn from upright, which leaves her hips and chest facing wherever
+		# that turn does. The pose says which way they face: square to the trunk, and rolled about it to match.
+		var laid := Quaternion(Vector3.UP,trunk)*Vector3.RIGHT if trunk.y > -.999 else Vector3.RIGHT
+		right -= trunk*right.dot(trunk)
+		right = right.normalized() if motion_pose.has("pelvisRight") and right.length() > .3 else laid
+		var roll := laid.signed_angle_to(right,trunk)*w
+		var hips_was := hips_turn
+		hips_turn = roll
 		aim_bone("Hips",pelvis,spine_at)
+		hips_turn = hips_was
 		# game/motion twist: the shoulder line turned against the hips (positive: her right shoulder back).
 		var twist := deg_to_rad(clampf(float(motion_pose.get("twist",0.0)),-60.0,60.0))*w
 		var turned_was := upper_turn
-		upper_turn = -twist
+		upper_turn = roll-twist
 		aim_bone("Spine",spine_at,neck)
 		upper_turn = turned_was
+		var head_was := head_turn
+		head_turn += roll
 		aim_bone("Head",neck,neck+seg_dir("head",trunk)*.22)
+		head_turn = head_was
 		for side in [["L",-1.0],["R",1.0]]:
 			var s: String = side[0]
 			var hip_at: Vector3 = pelvis+right*hip_half_width*float(side[1])

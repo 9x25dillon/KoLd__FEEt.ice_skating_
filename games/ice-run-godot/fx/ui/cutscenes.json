@@ -8,7 +8,8 @@
     "ansa": { "name": "Ansa Merrow", "role": "District rival", "color": "#86e6bd", "pitch": 1.20 },
     "noor": { "name": "Noor Ashdown", "role": "Regional rival", "color": "#c9a6ff", "pitch": 1.00 },
     "remi": { "name": "Remi Castellan", "role": "Championship rival", "color": "#ff9fb2", "pitch": 0.96 },
-    "teodora": { "name": "Teodora Wynn", "role": "Two-time national champion", "color": "#f4e6c3", "pitch": 0.84 }
+    "teodora": { "name": "Teodora Wynn", "role": "Two-time national champion", "color": "#f4e6c3", "pitch": 0.84 },
+    "signe": { "name": "Signe Ashby", "role": "World champion", "color": "#8fe0c4", "pitch": 0.94 }
   },
   "scenes": {
     "season1_open": {
@@ -253,6 +254,81 @@
       "mood": "dusk",
       "lines": [
         { "speaker": "mara", "text": "Two seasons ago you couldn't stand on it. Look at the ice you skated this year." }
+      ]
+    },
+    "season3_open": {
+      "title": "By Invitation",
+      "location": "Rideau Arena · 06:00",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "A single sheet of paper is taped to the boards at eye height. It has been folded and unfolded so often it has gone soft." },
+        { "speaker": "mara", "text": "Two Grand Prix events, and the Final if they go well. Continentals in the new year. Worlds in March.", "stage": "Reads it out as if you might not have, and as if she hasn't, a hundred times." },
+        { "speaker": "mara", "text": "I've never coached anyone at any of these. So we'll both be new." },
+        { "speaker": "katya", "text": "Read the entry list. No, further down. Under Signe Ashby.", "stage": "Leaning over the gate, one glove off to point." },
+        { "speaker": "narrator", "text": "It is your name, in the same plain type as the world champion's." },
+        { "speaker": "mara", "text": "Edges before jumps. It worked on the way here." }
+      ]
+    },
+    "event_10_before": {
+      "title": "The Harbour",
+      "location": "Harbour Grand Prix · Dockside Hall",
+      "mood": "arena",
+      "lines": [
+        { "speaker": "narrator", "text": "Cranes stand in the tall windows. Under the ice, if you know where to look, run the old rails for the cargo cars." },
+        { "speaker": "signe", "text": "We haven't met. I'm Signe. I saw your free from Nationals. Twice.", "stage": "Holds the lift door with one skate bag." },
+        { "speaker": "mara", "text": "They invited you. Nobody invites a mistake. Go and be who they asked for." }
+      ]
+    },
+    "event_14_before": {
+      "title": "The Photograph",
+      "location": "World Championships · The Boards",
+      "mood": "arena",
+      "lines": [
+        { "speaker": "narrator", "text": "Mara unwraps a glove. Inside it is the photograph: the Old Hall, a girl of fifteen, a figure eight on clean ice." },
+        { "speaker": "mara", "text": "I never got to one of these. So look at it for me while you're out there.", "stage": "Props it against the boards, facing the ice." },
+        { "speaker": "remi", "text": "Last group. Are you coming?", "stage": "Already at the gate, one hand on it, holding it open." },
+        { "speaker": "narrator", "text": "Three names are called. One of them is yours." }
+      ]
+    },
+    "event_14_gold": {
+      "title": "The Shape",
+      "location": "World Championships · Centre Ice",
+      "mood": "spotlight",
+      "lines": [
+        { "speaker": "narrator", "text": "You finish where you started, at the end of a long curve that closes on itself. Twelve thousand people see a beautiful ending. One of them sees a figure eight." },
+        { "speaker": "mara", "text": "...", "stage": "Both hands over her mouth." },
+        { "speaker": "signe", "text": "Who taught you that?", "stage": "Beside you in the corridor, unlacing slowly." },
+        { "speaker": "narrator", "text": "You point." }
+      ]
+    },
+    "season3_finale_champion": {
+      "title": "Your Turn",
+      "location": "Rideau Arena · 06:00",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "The rink is dark and the ice is new. Mara unlocks the door. She has brought two coffees, and is drinking hers." },
+        { "speaker": "mara", "text": "Here.", "stage": "Holds out the worn spiral notebook, open at the first page." },
+        { "speaker": "narrator", "text": "One word, in pencil, three winters old: Patient." },
+        { "speaker": "mara", "text": "Your turn. Write down what you see." }
+      ]
+    },
+    "season3_finale_podium": {
+      "title": "Somebody",
+      "location": "Flight Home · Row 22",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "Mara falls asleep with the results sheet in her hand and your name under her thumb. The woman across the aisle leans over to ask if you are somebody." },
+        { "speaker": "mara", "text": "Yes.", "stage": "Without opening her eyes." }
+      ]
+    },
+    "season3_finale_field": {
+      "title": "The Hook on the Wall",
+      "location": "Rideau Arena · Office",
+      "mood": "dawn",
+      "lines": [
+        { "speaker": "narrator", "text": "There is a pale square on the office wall where a photograph used to hang. Mara pins your Worlds accreditation in the middle of it." },
+        { "speaker": "mara", "text": "Three years ago I asked if you could stand on it.", "stage": "Steps back to see if it is straight. It isn't. She leaves it." },
+        { "speaker": "mara", "text": "Same time tomorrow?" }
       ]
     }
   }

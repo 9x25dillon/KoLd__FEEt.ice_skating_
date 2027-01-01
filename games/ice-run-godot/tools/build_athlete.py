@@ -45,6 +45,10 @@ RIVALS={
  # orange tips read auburn, Remi's colour, on the studio renders.
  'lio':{'targets':[('caucasian-female-young',.6),('asian-female-young',.4),('universal-female-young-maxmuscle-minweight',.5),('universal-female-young-averagemuscle-averageweight',.25),('female-young-averagemuscle-averageweight-idealproportions',.35)],'height':1.55,
   'skin':'young_lightskinned_female_diffuse2.png','hair':'ponytail01','hair_png':'ponytail01_black.png','seed':20261202},
+ # The world champion (career season three): the tallest of the field, long and lean, a copper ponytail.
+ # The Brown paint's orange tips, wrong for Lio, are right here.
+ 'signe':{'targets':[('caucasian-female-young',1),('universal-female-young-averagemuscle-minweight',.6),('universal-female-young-maxmuscle-minweight',.35),('female-young-averagemuscle-averageweight-idealproportions',.45)],'height':1.70,
+  'skin':'young_lightskinned_female_diffuse3.png','hair':'ponytail01','hair_png':'ponytail01_Brown.png','seed':20261231},
 }
 # Create-a-skater's builds (game/backstories.ts BUILDS; owner, 2026-11-14: "build more character
 # models"): the athlete's skin, hair and height, only the body's shape changed. Athletic is the

@@ -61,7 +61,7 @@ is no motion capture.
 
 | Mode | What it is |
 | --- | --- |
-| **Career** | Two seasons, ten events: First ice to the Championship program, then Sectionals, Autumn Trophy, Northern Cup, Nationals and the medallists' gala. Medals by completion and falls; XP and training weeks; scored with ISU-style TES, spin and step levels and program components. |
+| **Career** | Three seasons, fifteen events: First ice to the Championship program; Sectionals, Autumn Trophy, Northern Cup, Nationals and the medallists' gala; then two Grand Prix events, the Final, Continentals and Worlds. Medals by completion and falls; XP and training weeks; scored with ISU-style TES, spin and step levels and program components. |
 | **Arcade** | A ladder of rounds against the rivals, with three lives. |
 | **Exhibition & Free skate** | Skate for the crowd in any venue, no required elements. |
 | **Creation** | Compose a program on the game's music in the Composer, then watch the computer skate it. |

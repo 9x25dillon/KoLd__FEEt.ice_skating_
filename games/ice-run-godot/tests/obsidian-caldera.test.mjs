@@ -19,7 +19,7 @@ test('arena.gd builds the obsidian caldera while keeping all prior venues intact
  for(const id of ['dawn-practice','club','grand-prix','championship','outdoor-night','frozen-river','alpine-tarn','water-treatment','gala','silicon-bus','glacier-fjord','aurora-lake','obsidian-caldera','big-top-circus','ai-on-ice'])
   assert.ok(venueById(id),`venue ${id} remains in the catalogue`);
  assert.ok(CALDERA&&CALDERA.caldera&&CALDERA.outdoor&&CALDERA.stones?.length===3);
- const arena=readFileSync(new URL('../scripts/arena.gd',import.meta.url),'utf8');
+ const arena=['arena.gd','venue_caldera.gd'].map(f=>readFileSync(new URL('../scripts/'+f,import.meta.url),'utf8')).join('\n');
  assert.match(arena,/func add_caldera\(stones: Array\)/);
  assert.match(arena,/func add_caldera_columns\(/);
  assert.match(arena,/func add_caldera_peaks\(/);

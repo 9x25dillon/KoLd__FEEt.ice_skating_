@@ -110,11 +110,21 @@ export const CAREER_EVENTS: readonly CareerEvent[] = [
   // plan a third (PLAN_EXTRA).
   { id: "nationals", title: "Nationals", venue: "Nationals Coliseum · six thousand seats", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 2, tier: "senior", trackEvent: "national/nat-championships" },
   { id: "gala", title: "Exhibition gala", venue: "Nationals Coliseum · the medallists' gala", seconds: 180, routine: ["glide", "edge", "spin", "pose"], discipline: "women", segment: "short", season: 2, exhibition: true, tier: "senior" },
+  // Season three, the World season: the Grand Prix that season two's endings promise, the continental
+  // championships and Worlds, all of data/competition-formats.json's international-isu track. Season
+  // two's rules hold: senior lengths, the six elements the pilot can skate, each jump out of an edge,
+  // two jumps at most. What it adds is steering between them: more edges and crossovers in the same time.
+  { id: "harbour-grand-prix", title: "Harbour Grand Prix", venue: "Grand Prix series · by invitation", seconds: 160, routine: ["glide", "crossover", "edge", "jump", "spin", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", season: 3, tier: "senior", trackEvent: "international-isu/isu-gp-series" },
+  { id: "lantern-grand-prix", title: "Lantern Grand Prix", venue: "Grand Prix series · the free skate", seconds: 240, routine: ["glide", "edge", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 3, tier: "senior", trackEvent: "international-isu/isu-gp-series" },
+  { id: "grand-prix-final", title: "Grand Prix Final", venue: "Grand Prix Final · the season's best", seconds: 160, routine: ["glide", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "pose"], discipline: "women", segment: "short", season: 3, tier: "senior", trackEvent: "international-isu/isu-gp-final" },
+  { id: "continentals", title: "Continental Championships", venue: "Continentals · skating for the team", seconds: 240, routine: ["glide", "crossover", "edge", "jump", "spin", "edge", "crossover", "edge", "jump", "spin", "crossover", "pose"], discipline: "women", segment: "free", season: 3, tier: "senior", trackEvent: "international-isu/isu-continental" },
+  { id: "worlds", title: "World Championships", venue: "Worlds · the last group to skate", seconds: 240, routine: ["glide", "edge", "crossover", "edge", "jump", "spin", "crossover", "edge", "jump", "spin", "edge", "crossover", "pose"], discipline: "women", segment: "free", season: 3, tier: "senior", trackEvent: "international-isu/isu-worlds" },
 ];
 /** Each season's events, as CAREER_EVENTS indices, first to last. */
 export const SEASONS = [
   { season: 1, first: 0, last: 4 },
   { season: 2, first: 5, last: 9 },
+  { season: 3, first: 10, last: 14 },
 ] as const;
 /** The season event `i` belongs to. */
 export function seasonOf(i: number): number { return CAREER_EVENTS[i]?.season ?? 1; }
@@ -212,7 +222,7 @@ export const PCS_XP_PER_POINT = 3;
  * between edge control and spring buys more by the finale (52.40 there, 54.80 by the gala), so training
  * the jump is no longer a cost against the gates. Were 0, 50.5, 51.35, 51.9, 52.5, 53.05, 53.6, 53.9, 54.45, 55.0.
  */
-export const EVENT_FLOORS = [0, 50.45, 51.15, 51.65, 52.15, 52.6, 53.1, 53.35, 53.8, 54.3] as const;
+export const EVENT_FLOORS = [0, 50.45, 51.15, 51.65, 52.15, 52.6, 53.1, 53.35, 53.8, 54.3, 54.5, 55, 55.25, 55.5, 55.95] as const;
 /** Training weeks a new career starts with, and what each improved medal tier adds. Authored. */
 export const START_WEEKS = 4, WEEKS_PER_TIER = 2;
 /**
@@ -731,13 +741,14 @@ export class CareerState {
     const career = new CareerState();
     try {
       const saved = JSON.parse(json ?? "null");
-      // A save from before season two holds season one's five events: it gains the rest, unplayed.
-      const one = SEASONS[0].last + 1, n = CAREER_EVENTS.length;
+      // A save from before a later season holds only the events up to an earlier one's end: it gains the rest, unplayed.
+      const n = CAREER_EVENTS.length;
       const fit = (a: unknown, fill: unknown): unknown[] | null =>
-        Array.isArray(a) && a.length === n ? a : Array.isArray(a) && a.length === one ? [...a, ...Array(n - one).fill(fill)] : null;
+        Array.isArray(a) && SEASONS.some(s => s.last + 1 === a.length) ? [...a, ...Array(n - a.length).fill(fill)] : null;
       if (saved && typeof saved === "object") {
         saved.medals = fit(saved.medals, 0) ?? saved.medals;
         for (const k of ["plans", "timelines", "dances", "best"]) if (saved[k] !== undefined) saved[k] = fit(saved[k], null) ?? saved[k];
+        if (saved.bestEasy !== undefined) saved.bestEasy = fit(saved.bestEasy, false) ?? saved.bestEasy;
       }
       // A created skater (game/creator.ts) may start under 50 in a stat; the original never did.
       const sheet = saved?.skater == null ? null : parseSheet(saved.skater);

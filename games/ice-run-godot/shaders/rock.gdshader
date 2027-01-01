@@ -2,6 +2,8 @@ shader_type spatial;
 // Granite boulders on the frozen river (scripts/arena.gd add_river): grey with dark and pale grains,
 // lichen in patches, snow lying where the top is flat enough to hold it, and white rime where the
 // rock meets the ice. Triplanar, from world position: the meshes are lumpy spheres with no UVs.
+// How level a face must be to hold snow. The tarn's split crags show more bare rock.
+uniform float snow_level = 0.0;
 varying vec3 wpos;
 varying vec3 wnorm;
 void vertex() {
@@ -45,7 +47,7 @@ void fragment() {
  float wet=1.0-smoothstep(.0,.28,wpos.y+(tri(wpos*5.0,w)-.5)*.08);
  col*=1.0-wet*.34;
  // Snow cap where the top holds it, with a faint cool subsurface edge shadow into bare rock.
- float snow_raw=wnorm.y+(tri(wpos*3.5,w)-.5)*.35;
+ float snow_raw=wnorm.y-snow_level+(tri(wpos*3.5,w)-.5)*.35;
  float snow=smoothstep(.48,.76,snow_raw)*smoothstep(.1,.4,wpos.y);
  float snow_lip=smoothstep(.36,.50,snow_raw)*(1.0-snow)*smoothstep(.1,.4,wpos.y);
  col=mix(col,col*vec3(.78,.84,.94),snow_lip*.35);
