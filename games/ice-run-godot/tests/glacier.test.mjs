@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {IceEngine} from '../bridge/engine.mjs';
+import {memoryFiles} from '../bridge/own-ghost.mjs';
 import {GLACIER_GATES} from '../runtime/game/glacier.js';
 import {venueById} from '../runtime/game/venues.js';
 import {STONE_BODY} from '../runtime/game/rink.js';
@@ -38,8 +39,8 @@ test('the iceberg on the route is solid, and she is warned before it',()=>{
 // Which way she leaves the start and each gate, as their angles say.
 const WAY=[[1,0],[1,0],[0,1],[-1,0],[-1,0],[-1,0],[0,1],[1,0],[1,0],[1,0],[.88,.48]];
 // A smooth line through the gates, followed with the stick alone. No trig: the same on every machine.
-function skate(look,gain){
- const e=new IceEngine();
+function skate(look,gain,files=null){
+ const e=new IceEngine();if(files)e.ghostFiles=files;
  e.configure({beginner:true,setup:null,scheme:1,cruise:true});e.start({mode:'glacier'});
  const n=[{x:0,y:0},...GLACIER_GATES],end=n.at(-1),line=[];
  for(let i=0;i<n.length-1;i++)for(let j=0;j<40;j++){
@@ -61,7 +62,7 @@ function skate(look,gain){
   const m=Math.hypot(1,off);
   e.advance({lx:(fx-fy*off)/m,ly:(fy+fx*off)/m,push:s.fallen&&k%10===0,cycleJump:near&&s.jump.phase===0&&k%5===0},4);
  }
- return {done:e.glacier.done,cleared:e.glacier.cleared,index:e.glacier.index,falls,seconds:e.elapsed};
+ return {done:e.glacier.done,cleared:e.glacier.cleared,index:e.glacier.index,falls,seconds:e.elapsed,race:e.snapshot().raceGhost,key:e.ownGhost.key};
 }
 
 test('a steady Beginner can finish the course, jumps and all',()=>{
@@ -72,6 +73,18 @@ test('a steady Beginner can finish the course, jumps and all',()=>{
   assert.ok(run.cleared>=9,`cleared ${run.cleared} of 10`);
   assert.ok(run.falls<=1,`${run.falls} falls`);
  }
+});
+
+test('the best crossing skates beside the next one, gate by gate, and only a quicker one replaces her',()=>{
+ const files=memoryFiles(),a=skate(4,4,files),b=skate(6,4,files);
+ assert.equal(a.race.best,null);assert.ok(a.done&&b.done);
+ assert.equal(b.race.message,'','she stopped matching her recording');
+ const first=JSON.parse(files.read(a.key)).entries[a.key],gap=b.race.gap.value;
+ assert.equal(first.timeline.length,GLACIER_GATES.length+1);
+ // The gap at the last gate is the difference between the two finishes, and the quicker run is the one kept.
+ assert.ok(Math.abs(b.seconds-a.seconds-gap)<.05,`gap ${gap}, times ${a.seconds} and ${b.seconds}`);
+ assert.ok(Math.abs(first.finishTime-Math.min(a.seconds,b.seconds))<.05);
+ assert.match(b.race.verdict,gap<0?/A new best/:/Your best is still/);
 });
 
 test('the Godot client has a door to it, draws it, coaches it and shows the warning',()=>{
