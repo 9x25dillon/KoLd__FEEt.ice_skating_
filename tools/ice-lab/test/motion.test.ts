@@ -241,3 +241,14 @@ test("round two trick animations (spins, slides, leaps, sequences) and nine more
     assert.ok(DANCE_STYLES.some(s => s.id === id), `style ${id}`);
   }
 });
+
+test("her hips sit square across her trunk in every clip, and stay there between keys", () => {
+  // Before this held: a side camel's legs left her hips level, 85 degrees from the pelvis they hang on.
+  for (const c of CLIPS) for (let i = 0; i <= 40; i++) {
+    const p = sample(c, c.duration * i / 40);
+    if (p.pelvis === undefined || !p.seg?.trunk) continue;
+    const r = p.pelvisRight ?? [1, 0, 0], t = p.seg.trunk;
+    const along = Math.abs(r[0] * t[0] + r[1] * t[1] + r[2] * t[2]);
+    assert.ok(along < 0.05, `${c.id} at ${i}/40: hips ${along.toFixed(2)} along the trunk`);
+  }
+});
