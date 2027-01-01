@@ -25,6 +25,7 @@ import { MOVE, FOOT, SPIN_POSITION, SPIN_VARIATION } from "../../sim/types.ts";
 import { JUMP_PHASE } from "../../sim/jump.ts";
 import { chooseFall } from "./falls.ts";
 import { fallSide } from "../wear.ts";
+import { GLIDING } from "../choreo.ts";
 import { choreograph, styleById } from "./dance.ts";
 import type { ChoreoCue } from "./dance.ts";
 import { CLIP_BY_ID } from "./library.ts";
@@ -118,6 +119,12 @@ export class MotionPlayer {
   /** The move clip playing, and when it began. */
   private moveClip: string | null = null;
   private moveAt = 0;
+  /**
+   * Everyday skating, not a program (game/choreo.ts glideOnly): the style has her arms on a glide, and her strokes have
+   * them while she pushes. Modern held a self-embrace on her through every sprint of the owner's playtest, 2026-12-31.
+   */
+  glideOnly = false;
+  private strokedAt = -Infinity;
   readonly cues: ChoreoCue[];
   private armCues: ChoreoCue[];
 
@@ -144,6 +151,7 @@ export class MotionPlayer {
   frame(s: SkaterState, elapsed: number): MotionFrame | null {
     if (s.landed.tick >= 0 && s.landed.tick !== this.lastLanding) { this.lastLanding = s.landed.tick; this.lastLandingAt = elapsed; }
     if (s.move === MOVE.Spin) this.lastSpinAt = elapsed;
+    if (s.strokeTime > 0) this.strokedAt = elapsed;
     if (s.fallen && !this.wasFallen) {
       const { fall, recover } = chooseFall({
         // game/wear.ts fallSide owns which hip takes it (+1 her left); chooseFall counts +1 as her right.
@@ -181,7 +189,7 @@ export class MotionPlayer {
     }
     this.moveClip = null;
     const free = s.jump.phase === JUMP_PHASE.None && s.move === MOVE.None;
-    if (!free || this.armCues.length === 0) return null;
+    if (!free || this.armCues.length === 0 || (this.glideOnly && elapsed - this.strokedAt < GLIDING)) return null;
     let cue: ChoreoCue | undefined;
     for (const c of this.armCues) { if (c.at <= elapsed) cue = c; else break; }
     if (!cue) return null;
