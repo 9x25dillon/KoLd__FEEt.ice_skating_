@@ -33,6 +33,15 @@ export interface ShowTrick {
   off?: boolean;
 }
 export type TrickSet = "skating" | "slow" | "air";
+export const TRICK_SETS: readonly TrickSet[] = ["skating", "slow", "air"];
+export type TrickChoices = Partial<Record<TrickSet, number | null>>;
+export interface UpcomingTrick {
+  set: TrickSet;
+  index: number;
+  clip: string;
+  name: string;
+  chosen: boolean;
+}
 export const SHOW_TRICKS: Record<TrickSet, readonly ShowTrick[]> = {
   skating: [
     { clip: "move.cartwheel", name: "Cartwheel", off: true },
@@ -113,12 +122,59 @@ function flightLeft(s: SkaterState): number {
   return Math.max(0, (v + Math.sqrt(v * v + 2 * G * z)) / G);
 }
 
+/** Which set matches what she is doing right now. Pure read of state. */
+export function trickSetFor(s: SkaterState): TrickSet {
+  if (s.jump.phase === JUMP_PHASE.Air || s.jump.phase === JUMP_PHASE.Load) return "air";
+  return len(s.vel) >= FAST ? "skating" : "slow";
+}
+
 export class ShowTricks {
   private now: { trick: ShowTrick; set: TrickSet; clip: Clip; t: number; mirror: boolean; speed: number } | null = null;
   private readonly next: Record<TrickSet, number> = { skating: 0, slow: 0, air: 0 };
+  private readonly chosen: Record<TrickSet, number | null> = { skating: null, slow: null, air: null };
+  private seq = 0;
+  private lastSet: TrickSet | null = null;
   private held = false;
   private queued = false;
   private flying = false;
+
+  /**
+   * Lock a set to one trick index, or pass null to return it to auto-cycle.
+   * With none chosen, behavior matches the original cycle exactly.
+   */
+  choose(set: TrickSet, index: number | null): void {
+    if (index === null) {
+      this.chosen[set] = null;
+      return;
+    }
+    if (!Number.isInteger(index)) return;
+    const n = SHOW_TRICKS[set].length;
+    this.chosen[set] = ((index % n) + n) % n;
+  }
+
+  /** Current explicit choice per set (null means auto-cycle). */
+  choices(): Record<TrickSet, number | null> {
+    return { skating: this.chosen.skating, slow: this.chosen.slow, air: this.chosen.air };
+  }
+
+  /** What the next press in `set` will perform. Changes nothing. */
+  upcoming(set: TrickSet): UpcomingTrick {
+    const list = SHOW_TRICKS[set], pick = this.chosen[set];
+    const index = pick !== null ? pick : this.next[set] % list.length;
+    const trick = list[index];
+    return { set, index, clip: trick.clip, name: trick.name, chosen: pick !== null };
+  }
+
+  /** Upcoming trick for every set. Changes nothing. */
+  upcomingAll(): Record<TrickSet, UpcomingTrick> {
+    return { skating: this.upcoming("skating"), slow: this.upcoming("slow"), air: this.upcoming("air") };
+  }
+
+  /** Monotonic counter incremented each time a trick begins. */
+  get trickSeq(): number { return this.seq; }
+
+  /** Set of the most recently started trick, or null before the first. */
+  get activeSet(): TrickSet | null { return this.lastSet; }
 
   /** After every solver tick. `allowed` false: nobody's button counts here (a pair, a program that has ended). */
   tick(s: SkaterState, held: boolean, dt: number, allowed = true): void {
@@ -163,8 +219,12 @@ export class ShowTricks {
     this.queued = false;
     const flight = flightLeft(s) * FLIGHT;
     if (set === "air" && flight < SHORTEST) return;
-    const list = SHOW_TRICKS[set], trick = list[this.next[set] % list.length];
-    this.next[set] = (this.next[set] + 1) % list.length;
+    const list = SHOW_TRICKS[set], pick = this.chosen[set];
+    const index = pick !== null ? pick % list.length : this.next[set] % list.length;
+    const trick = list[index];
+    if (pick === null) this.next[set] = (this.next[set] + 1) % list.length;
+    this.seq++;
+    this.lastSet = set;
     const clip = set === "air" ? flightClip(trick.clip) : CLIP_BY_ID.get(trick.clip)!;
     // Every clip is written on her left foot.
     const mirror = set !== "air" && s.supportMode === 1 && s.supportFoot === FOOT.Right;

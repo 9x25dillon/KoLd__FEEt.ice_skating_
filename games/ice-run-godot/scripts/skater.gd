@@ -653,7 +653,7 @@ func swing_skirt(dt: float, hip: Vector3, spine: Vector3, legs: Array[Vector3]) 
 			radius.y = 0
 			skirt_last[i] = skirt_tips[i]
 			skirt_tips[i] += moving+((rests[i]+wind-skirt_tips[i])*SKIRT_STIFFNESS+radius*spin_rate*spin_rate*SKIRT_FLARE)*step*step
-		for _relax in 3:
+		for _relax in 8:
 			# Neighbours stay one cloth; no panel leaves the waist or passes through a leg.
 			for i in count:
 				var next := (i+1)%count
@@ -679,6 +679,22 @@ func swing_skirt(dt: float, hip: Vector3, spine: Vector3, legs: Array[Vector3]) 
 				# Cloth does not stand above its own waist, however fast the spin.
 				hanging.y = minf(hanging.y,SKIRT_TOP)
 				skirt_tips[i] = from+hanging
+			# The lab checks the cloth between panels too; move both tips when that
+			# midpoint still intersects a leg so the visible hem follows the clearance.
+			for i in count:
+				var midpoint_next := (i+1)%count
+				for reach in [.5,.75,1.0]:
+					var between: Vector3 = (pivots[i].lerp(skirt_tips[i],reach)+pivots[midpoint_next].lerp(skirt_tips[midpoint_next],reach))*.5
+					for leg in range(0,thigh_world.size(),3):
+						var midpoint_push := (
+							push_off(between,thigh_world[leg],thigh_world[leg+1],THIGH_RADIUS+SKIRT_LEG_CLEAR)
+							+ push_off(between,thigh_world[leg+1],thigh_world[leg+2],SHIN_RADIUS+SKIRT_LEG_CLEAR)
+						)
+						if midpoint_push.length()>0.0:
+							skirt_pushed = maxf(skirt_pushed,midpoint_push.length())
+							var midpoint_adjustment: Vector3 = midpoint_push/reach
+							skirt_tips[i] += midpoint_adjustment
+							skirt_tips[midpoint_next] += midpoint_adjustment
 	if waiting>0:
 		skirt_centre_last = centre
 		skirt_yaw_last = rotation.y
@@ -1067,6 +1083,7 @@ func find_skeleton(node: Node) -> Skeleton3D:
 
 func apply_frame(frame: Dictionary, snap: bool = false) -> void:
 	state = frame.state
+	SimSpace.point(state.pos.x,state.pos.y)
 	var sent = frame.get("support")
 	support_signal = sent if sent is Dictionary else {}
 	var prep = frame.get("footPrep")

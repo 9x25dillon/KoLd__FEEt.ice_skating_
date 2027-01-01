@@ -1,6 +1,6 @@
-# Game audio — five operator-supplied tracks
+# Game audio — eight operator-supplied tracks
 
-`tracks.json` lists five tracks the operator chose for the rhythm layer
+`tracks.json` lists eight tracks the operator chose for the rhythm layer
 (`sim/music.ts`, `musicMode`), each an original recording supplied for this
 project — not licensed catalogue music, so bible §5.2's licensing concerns do
 not apply to lab use.
@@ -13,7 +13,9 @@ raw detection, landing each track in a slow-ballad 54–68 bpm range. `offset`
 is aubiotrack's first detected onset, unadjusted. Bible §5.2's own words:
 "let the player correct the grid by hand" — nobody has yet. Treat every
 number here as a starting point for the Composer's correction pass, not
-ground truth.
+ground truth. For the last three tracks (added with metadata stripped),
+`Coherence Waltz` uses `beatsPerBar: 3` from onset autocorrelation at half
+tempo (1.37× stronger than 4-beat grouping), still unverified by ear.
 
 | Track | File | bpm (est.) |
 | --- | --- | --- |
@@ -22,6 +24,9 @@ ground truth.
 | 摩擦の水面 (Friction's Water Surface) | `摩擦の水面.mp3` | 67.1 |
 | Borrowed Eyes | `Borrowed Eyes.mp3` | 65.8 |
 | Moonlit Alibi | `Moonlit Alibi.mp3` | 68.1 |
+| Hologram Dancefloor | `hologramdancefloor.mp3` | 65.4 |
+| Tenderness | `Tenderness.mp3` | 75.5 |
+| Coherence Waltz | `Coherence Waltz.mp3` | 64.0 (3/4 est.) |
 
 Playback is presentation-only, same rule as `app/audio.ts`'s procedural
 layer: the selected track's `bpm`/`offset`/`beatsPerBar`/`barsPerPhrase`
