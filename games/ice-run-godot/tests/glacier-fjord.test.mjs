@@ -15,7 +15,7 @@ const PROJECT_DIR=fileURLToPath(new URL('..',import.meta.url));
 const FJORD=venueById('glacier-fjord');
 
 test('arena.gd builds the fjord and main.gd offers it in free skate next to the Glacial Tarn',()=>{
- const arena=readFileSync(new URL('../scripts/arena.gd',import.meta.url),'utf8');
+ const arena=['arena.gd','venue_fjord.gd'].map(f=>readFileSync(new URL('../scripts/'+f,import.meta.url),'utf8')).join('\n');
  const main=readFileSync(new URL('../scripts/main.gd',import.meta.url),'utf8');
  assert.match(arena,/func add_fjord\(stones: Array\)/);
  assert.match(arena,/func add_fjord_glacier_wall\(/);
