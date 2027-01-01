@@ -2,6 +2,7 @@
 // entry, the calving glacier wall / fjord cliffs / three blue icebergs built under dressing by
 // apply_venue(), icebergs at the exact Venue.stones coordinates, and nothing piercing the ice
 // inside the 56 m skating clearing. Scenery only: collision stays with the bridge's stones.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';

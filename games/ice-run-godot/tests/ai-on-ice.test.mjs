@@ -2,6 +2,7 @@
 // obsidian GPU server monoliths, north prime-time broadcast stage arch & "AI ON ICE" marquee,
 // suspended overhead neural-network attention canopy, token-grid broadcast ice shader, and
 // three glowing tensor/mainframe beacons at exact Venue.stones coordinates.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';

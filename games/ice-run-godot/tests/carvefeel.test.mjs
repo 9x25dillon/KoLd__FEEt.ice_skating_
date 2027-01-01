@@ -2,6 +2,7 @@
 // game/tieroffer.ts; the owner 2026-12-16: tiers the player accepts or overrides, so D4's router accuracy
 // can be measured). The bridge skates the drill, keeps the router's records in router-v1.json, and the
 // result carries the reading; Godot draws the figure, and its result page offers the tiers.
+import './own-saves.mjs';
 import {QUIET_PADS} from './quiet-pads.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

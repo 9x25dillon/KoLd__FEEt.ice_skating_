@@ -2,6 +2,7 @@
 // The bridge's catalog and career snapshot, with a real history, drawn by scripts/main.gd's
 // story page in headless Godot (tests/review_controller.gd, REVIEW_MODE=story); and main.gd's
 // event briefing and result reading the bridge's memories, past, rolls and after-run lines.
+import './own-saves.mjs';
 import {QUIET_PADS} from './quiet-pads.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

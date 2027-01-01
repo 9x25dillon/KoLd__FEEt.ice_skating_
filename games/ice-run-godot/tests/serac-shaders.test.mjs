@@ -5,6 +5,7 @@
 //   1. Static regex proxy guard (110 / 45 / 60): catches accidental shader bloat anywhere, no tools needed.
 //   2. Real glslc -O SPIR-V math-op ceilings (220 / 130 / 145, 0 Ext:Sin): re-baselined regression ceilings
 //      from measured RTX 2080 SUPER 1920x1080 Vulkan Forward+ look-dev stills (docs/serac-descent-design.md §7.6).
+import './own-saves.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

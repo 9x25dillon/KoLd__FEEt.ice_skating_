@@ -2,6 +2,7 @@
 // the free-skate entry, the snow apron / glowing shore / Alaskan peaks / black spruce / stars /
 // aurora curtains / glow lights built under dressing by apply_venue(), and nothing piercing the
 // ice inside the 56 m skating clearing. Scenery only: no collision is added in GDScript.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';

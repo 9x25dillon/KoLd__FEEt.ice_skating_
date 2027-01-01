@@ -1,6 +1,7 @@
 // The router's tiers natively (game/tiers.ts; the owner, 2026-12-16: Club / Novice / Senior as their own
 // assist choice). The bridge takes a tier and lets it set the steadying hand and the boards assist inside
 // what the setup allows; main.gd's settings page cycles it and moves the balance assist to the tier's.
+import './own-saves.mjs';
 import {QUIET_PADS} from './quiet-pads.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

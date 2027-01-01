@@ -1,5 +1,6 @@
 // Routines measured from video (docs/video-routine.md): what the client is handed, and that the stage gives back
 // what it borrowed.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';

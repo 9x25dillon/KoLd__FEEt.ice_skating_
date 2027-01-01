@@ -2,6 +2,7 @@
 // - Olympic Kiss & Cry set + multi-tier Medal Podium (preserving exact Unreal parity constants)
 // - Frosted-glass broadcast HUD + anamorphic lens post-FX shader uniforms
 // - Headless Godot behavioral checks for DirectorCam board clearance & InstantReplay peak ramping.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';

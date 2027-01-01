@@ -1,6 +1,7 @@
 // Easy mode in the bridge (game/easy.ts; the owner, 2026-12-17): configure({easy}) lays the easy
 // params over whatever the setup, tier and mode chose, sets the firm hand unless the player picked
 // one, and Blade Explorer's lean assist at its top. Never the computer's showcase.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {IceEngine,emptyControls} from '../bridge/engine.mjs';
