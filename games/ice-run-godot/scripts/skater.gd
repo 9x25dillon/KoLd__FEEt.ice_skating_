@@ -320,6 +320,8 @@ var motion_layer := ""
 var motion_weight := 0.0
 # The clip, still while she eases out of it, is a trick (game/motion/showtricks.ts).
 var trick_stands := false
+# Her hips' height (m) as she fell, and the lowest since: a fall clip may not lift her above it.
+var fall_top := 9.0
 const MOTION_RATE := 2.8
 var fall_clock := -1.0
 var fall_side := 1.0
@@ -2239,6 +2241,7 @@ func _process(dt: float) -> void:
 	if not moved.is_empty():
 		hip = moved[0]
 		spine = moved[1]
+	if not is_fallen_now: fall_top = hip.y
 	swing_skirt(dt,hip,spine,legs)
 
 func seg_dir(name: String, fallback: Vector3) -> Vector3:
@@ -2342,6 +2345,10 @@ func apply_motion(dt: float) -> Array:
 		var right_v: Array = motion_pose.get("pelvisRight",[1,0,0])
 		var right := Vector3(float(right_v[0]),float(right_v[1]),float(right_v[2])).normalized()
 		var pelvis: Vector3 = mix.call("Hips",Vector3(0,float(motion_pose.pelvis),0))
+		# Every fall clip is written from standing. Out of a deep knee it starts where she is: a fall only goes down.
+		if str(motion.get("clip","")).begins_with("fall."):
+			fall_top = minf(fall_top,pelvis.y)
+			pelvis.y = fall_top
 		var trunk := seg_dir("trunk",Vector3.UP)
 		var carry := Quaternion(sim_trunk,trunk) if body_only and sim_trunk.dot(trunk) > -.999 else Quaternion.IDENTITY
 		var spine_at := pelvis+trunk*hips_length
