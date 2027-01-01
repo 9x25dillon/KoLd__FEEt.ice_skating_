@@ -4,14 +4,19 @@ extends RefCounted
 # a world whose fall line has the authored grade.
 
 const RINK_CENTRE_Y := 18.0
-const TRACK_PATH := "res://runtime/game/tracks/serac-act1-v2.json"
+const TRACK_FILE := "runtime/game/tracks/serac-act1-v2.json"
 
 var lut: Array = []
 var _along: Array[float] = []
 var _height: Array[float] = []
 var cursor_x := 0.0
 
-func _init(path: String = TRACK_PATH) -> void:
+# A packaged game carries runtime/ beside its program, not inside the package (tools/playtest.mjs, engine_link.gd).
+static func track_path() -> String:
+	var inside := "res://".path_join(TRACK_FILE)
+	return inside if FileAccess.file_exists(inside) else OS.get_executable_path().get_base_dir().path_join(TRACK_FILE)
+
+func _init(path: String = track_path()) -> void:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file == null:
 		push_error("Serac track is not packaged: %s" % path)

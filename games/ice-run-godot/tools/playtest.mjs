@@ -79,7 +79,7 @@ for (const target of targets) {
   writeFileSync(join(dir, 'README.txt'), target === 'windows' ? readme.replaceAll('\n', '\r\n') : readme);
 
   const pck = p.exe.replace(/\.[^.]+$/, '.pck');
-  for (const need of [p.exe, pck, 'bridge/host.mjs', 'runtime/sim/solver.js', 'runtime/tracks.json', 'runtime/source-manifest.json', `node/${node.bin}`, 'licenses/godot.txt']) {
+  for (const need of [p.exe, pck, 'bridge/host.mjs', 'runtime/sim/solver.js', 'runtime/tracks.json', 'runtime/game/tracks/serac-act1-v2.json', 'runtime/source-manifest.json', `node/${node.bin}`, 'licenses/godot.txt']) {
     if (!existsSync(join(dir, need))) throw Error(`Incomplete ${target} package: ${need} is missing`);
   }
   // The staged engine answers on its own Node. The Windows one needs Wine or Windows: checked separately.
