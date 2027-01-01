@@ -20,6 +20,9 @@ for(const folder of ['sim','app','game','game/motion']) {
  }
 }
 writeFileSync(join(root,'runtime/package.json'),'{"type":"module"}\n');
+mkdirSync(join(root,'runtime/game/tracks'),{recursive:true});
+for(const name of readdirSync(join(lab,'game/tracks')).filter(n=>n.endsWith('.json')))
+ copyFileSync(join(lab,'game/tracks',name),join(root,'runtime/game/tracks',name));
 mkdirSync(join(root,'runtime/data'),{recursive:true});
 for(const f of readdirSync(join(lab,'../../data')).filter(n=>/\.(json|csv)$/.test(n))) copyFileSync(join(lab,'../../data',f),join(root,'runtime/data',f));
 mkdirSync(join(root,'assets/generated/audio'),{recursive:true});

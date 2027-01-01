@@ -20,6 +20,7 @@ import type { Params } from "../sim/params.ts";
 import { REPLAY_SOLVER, parseReplay, verifyReplay } from "../sim/replay.ts";
 import type { Replay } from "../sim/replay.ts";
 import { DOWNHILL_OVERLAY } from "./serac.ts";
+import { act1Surface } from "./serac-act1v2.ts";
 
 export const RACE_GHOST_SCHEMA = "edgework-serac-ghost/1";
 export const SERAC_TRACK_ID = "serac-descent";
@@ -146,7 +147,7 @@ export function parseRaceGhost(json: string, expect: RaceGhostExpect): Replay {
   if (header.easy !== expect.easy)
     throw new RaceGhostRejected("namespace", `an ${header.easy ? "Easy" : "standard"} ghost in the ${expect.easy ? "Easy" : "standard"} namespace`);
 
-  const { divergence } = verifyReplay(replay);
+  const { divergence } = verifyReplay(replay, act1Surface());
   if (divergence) throw new RaceGhostRejected("divergence", `the replay diverges at tick ${divergence.tick}`);
   return replay;
 }

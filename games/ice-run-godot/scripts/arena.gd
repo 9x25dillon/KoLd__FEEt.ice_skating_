@@ -1,5 +1,6 @@
 extends Node3D
 const SimSpace = preload("res://scripts/sim_space.gd")
+const SeracTrack = preload("res://scripts/serac_track.gd")
 const TreatmentWorks = preload("res://scripts/treatment_works.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const FjordVenue = preload("res://scripts/venue_fjord.gd")
@@ -73,6 +74,8 @@ var board_leds: Node3D    # illuminated rinkside broadcast LED perimeter ribbon 
 var rink_board_labels: Array[Label3D] = []
 var floor_slab: MeshInstance3D
 var ice_sheet: MeshInstance3D
+var serac_slope: MeshInstance3D
+var serac_track
 var key_rotation := Vector3(-68,-32,0)
 var day_sky: Sky
 var night_sky: Sky
@@ -857,7 +860,50 @@ func add_traces(frames: Array) -> void:
 				trace_heading[i] = Vector3.ZERO
 			previous[i] = point if cutting else null
 
+var serac_view := false
+func set_serac_view(active: bool) -> void:
+	# Every mode's start comes through here. Only a change may touch the room: which of these a rink shows is its own
+	# (apply_venue), so after the race the rink is dressed again from nothing.
+	if not active and not serac_view:
+		return
+	serac_view = active
+	if not active:
+		venue_id = ""
+	for node in [roof,hall,dressing,rink_glass,boards,ice_sheet,floor_slab]:
+		if node != null:
+			node.visible = not active
+	if not active:
+		if serac_slope != null:
+			serac_slope.visible = false
+		SimSpace.set_serac(false)
+		return
+	if serac_track == null:
+		serac_track = SeracTrack.new()
+	SimSpace.set_serac(true,serac_track)
+	if serac_slope == null:
+		serac_slope = MeshInstance3D.new()
+		serac_slope.mesh = serac_track.mesh()
+		var painted := mat(Color.WHITE,0.0,.92)
+		painted.vertex_color_use_as_albedo = true
+		painted.vertex_color_is_srgb = true
+		serac_slope.material_override = painted
+		add_child(serac_slope)
+		var pole := BoxMesh.new()
+		pole.size = Vector3(.12,1.3,.12)
+		pole.material = mat(serac_track.EDGE,0.0,.5,.9)
+		var poles := MultiMesh.new()
+		poles.transform_format = MultiMesh.TRANSFORM_3D
+		poles.mesh = pole
+		var places: Array[Vector3] = serac_track.edge_places()
+		poles.instance_count = places.size()
+		for i in places.size(): poles.set_instance_transform(i,Transform3D(Basis(),places[i]+Vector3(0,.65,0)))
+		var fence := MultiMeshInstance3D.new()
+		fence.multimesh = poles
+		serac_slope.add_child(fence)
+	serac_slope.visible = true
+
 func set_course(mode: String, catalog: Dictionary) -> void:
+	set_serac_view(mode == "serac")
 	for child in markers.get_children():
 		child.queue_free()
 	targets.clear()

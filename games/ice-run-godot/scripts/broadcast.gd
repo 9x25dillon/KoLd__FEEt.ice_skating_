@@ -305,37 +305,39 @@ func _draw() -> void:
 			knee_bar_color = CORAL
 	text(Vector2(center_x+17.0,bottom-13.0),knee_label,9,knee_label_color)
 	meter(Vector2(bar_cx-bar_hw,bottom-21.0),bar_hw*2.0,clampf(float(s.knee),0,1),knee_bar_color)
-	# Rink navigator preserves the unusual rounded-square physical boundary.
-	var map_pos := Vector2(size.x-118.0,bottom-81.0)
-	plate(Rect2(size.x-210.0,bottom-182.0,178.0,182.0))
-	text(Vector2(size.x-194.0,bottom-159.0),"YOUR LINE",10,GOLD)
-	var line_stats = data.get("lineStats")
-	if line_stats is Dictionary and str(data.get("mode","")) != "free":
-		var cov_pct := roundi(clampf(float(line_stats.get("coverage",0.0)),0.0,1.0)*100.0)
-		draw_string(font,Vector2(size.x-194.0,bottom-159.0),"%d%% ICE" % cov_pct,HORIZONTAL_ALIGNMENT_RIGHT,146.0,9,MUTED)
-	var outline := PackedVector2Array()
-	for corner in 4:
-		var center := Vector2(19 if corner in [0,3] else -19,19 if corner<2 else -19)
-		for j in 25:
-			var a := float(corner)*PI*.5+float(j)*PI/48
-			outline.append(map_pos+(center+Vector2(cos(a),sin(a))*9)*2.12)
-	outline.append(outline[0])
-	draw_polyline(outline,Color("647e91"),1,true)
-	if rink_path.size()>1:
-		var points := PackedVector2Array()
-		for p in rink_path: points.append(map_pos+p*2.12)
-		draw_polyline(points,Color(.6,.77,.83,.4),1,true)
-	var ghost_data = data.get("ghost")
-	if ghost_data is Dictionary and ghost_data.has("state"):
-		var ga := clampf(float(ghost_data.get("alpha",1.0)),0.0,1.0)
-		if ga > 0.02:
-			var gs: Dictionary = ghost_data.state
-			var gp := map_pos+plan(gs.pos)*2.12
-			draw_circle(gp,3.0,Color(GHOST_CYAN,0.88*ga))
-			draw_line(gp,gp+Vector2(float(gs.heading.x),-float(gs.heading.y))*8.0,Color("dff4ff",0.88*ga),1.3,true)
-	var current := map_pos+plan(s.pos)*2.12
-	draw_circle(current,3,GOLD)
-	draw_line(current,current+Vector2(float(s.heading.x),-float(s.heading.y))*9,WHITE,1.5,true)
+	# The race is not on the rink this map draws.
+	if str(data.get("mode","")) != "serac":
+		# Rink navigator preserves the unusual rounded-square physical boundary.
+		var map_pos := Vector2(size.x-118.0,bottom-81.0)
+		plate(Rect2(size.x-210.0,bottom-182.0,178.0,182.0))
+		text(Vector2(size.x-194.0,bottom-159.0),"YOUR LINE",10,GOLD)
+		var line_stats = data.get("lineStats")
+		if line_stats is Dictionary and str(data.get("mode","")) != "free":
+			var cov_pct := roundi(clampf(float(line_stats.get("coverage",0.0)),0.0,1.0)*100.0)
+			draw_string(font,Vector2(size.x-194.0,bottom-159.0),"%d%% ICE" % cov_pct,HORIZONTAL_ALIGNMENT_RIGHT,146.0,9,MUTED)
+		var outline := PackedVector2Array()
+		for corner in 4:
+			var center := Vector2(19 if corner in [0,3] else -19,19 if corner<2 else -19)
+			for j in 25:
+				var a := float(corner)*PI*.5+float(j)*PI/48
+				outline.append(map_pos+(center+Vector2(cos(a),sin(a))*9)*2.12)
+		outline.append(outline[0])
+		draw_polyline(outline,Color("647e91"),1,true)
+		if rink_path.size()>1:
+			var points := PackedVector2Array()
+			for p in rink_path: points.append(map_pos+p*2.12)
+			draw_polyline(points,Color(.6,.77,.83,.4),1,true)
+		var ghost_data = data.get("ghost")
+		if ghost_data is Dictionary and ghost_data.has("state"):
+			var ga := clampf(float(ghost_data.get("alpha",1.0)),0.0,1.0)
+			if ga > 0.02:
+				var gs: Dictionary = ghost_data.state
+				var gp := map_pos+plan(gs.pos)*2.12
+				draw_circle(gp,3.0,Color(GHOST_CYAN,0.88*ga))
+				draw_line(gp,gp+Vector2(float(gs.heading.x),-float(gs.heading.y))*8.0,Color("dff4ff",0.88*ga),1.3,true)
+		var current := map_pos+plan(s.pos)*2.12
+		draw_circle(current,3,GOLD)
+		draw_line(current,current+Vector2(float(s.heading.x),-float(s.heading.y))*9,WHITE,1.5,true)
 	if int(data.get("spinLevel",-1))>=0:
 		# Gold on white ice is unreadable from the high camera: give it the same plate as the rest.
 		var spin_str := "LAST SPIN  /  LEVEL "+("B" if int(data.spinLevel)==0 else str(data.spinLevel))
