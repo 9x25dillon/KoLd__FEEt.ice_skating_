@@ -34,7 +34,7 @@ import { effectiveRocker } from "../sim/blade.ts";
 import { clamp, lerp, moveToward, tan } from "../sim/math.ts";
 import { Breath, breathWork } from "./breath.ts";
 import type { BreathView } from "./breath.ts";
-import { EASY_FROM_ASSISTED } from "./easy.ts";
+import { EASY_ARMS, EASY_FROM_ASSISTED } from "./easy.ts";
 import { safeLean } from "./steady.ts";
 import { Swing } from "./swing.ts";
 import type { SwingView } from "./swing.ts";
@@ -62,9 +62,10 @@ export const EFFORT = {
   sharpness: { by: 3, most: 3 },
 } as const;
 
-/** The most fluid the game skates: Easy's balance model (PRESETS.assisted) and, AUTHORED, the most forgiving falls and the fastest ice. */
+/** The most fluid the game skates: Easy's balance model (PRESETS.assisted and EASY_ARMS) and, AUTHORED, the most forgiving falls and the fastest ice. */
 export const FLUID = {
   ...Object.fromEntries(EASY_FROM_ASSISTED.map(k => [k, PRESETS.assisted[k]])) as Pick<Params, typeof EASY_FROM_ASSISTED[number]>,
+  ...EASY_ARMS,
   controlLatency: 0.02, landingShock: 0.3, fallError: 0.6, fallErrorTime: 0.9, muGlide: 0.0036, muTurn: 0.02,
 } as const;
 

@@ -23,7 +23,7 @@ import {BeginnerCoach,BEGINNER_PARAMS} from '../runtime/game/beginner.js';
 import {CareerState,Choreography,CAREER_EVENTS,ELEMENTS,MEDALS,EVENT_FLOORS,LESSON_XP,PLAN_EXTRA,SEASONS,seasonOf,seasonEnds,eventCompetition,promotionAt} from '../runtime/game/career.js';
 import {loadCompetitionFormats} from '../runtime/game/competition.js';
 import {Tutorial,STEPS as TRUST_STEPS,STAGES as TRUST_STAGES,entryState,entryOnBeat,tutorialGhost} from '../runtime/game/tutorial.js';
-import {Ghost,TRICKS} from '../runtime/game/ghost.js';
+import {Ghost,TRICKS,screenPad} from '../runtime/game/ghost.js';
 import {SteadyHand,STEADY_LEVELS,steadyDefault,isSteadyLevel,steadyStrength,steadyName,safeLean,SAFE_SHARE} from '../runtime/game/steady.js';
 import {SEASON,SEASONS_STORY,CHAPTERS,COACH,cast,outcome,finale,coachAdvice,STAT_TITLES} from '../runtime/game/story.js';
 // The story that remembers (owner, 2026-12-16): the career's history, and the world's.
@@ -121,6 +121,8 @@ export class IceEngine {
   // game/creator.ts and game/modes.ts: Creation's shelves, the sheet being made, the arcade's climb and board.
   this.studio=Studio.restore(studio,tracks.length);this.sheet=null;this.board=ArcadeBoard.restore(board);this.arcade=null;this.pilot=null;this.showcase=null;
   this.controllerProfile=defaultControllerProfile();this.setup=null;this.assistance=.75;
+  // Sideways on the stick is sideways on screen: bridge/host.mjs turns it on for a player's client. A script's pad keeps the sim's side.
+  this.screenSteer=false;
   this.career=CareerState.restore(save); this.track=0; this.scheme=1; this.beginner=true;
   this.profile=0; this.cruise=true; this.sequence=['glide','edge','jump','spin','pose'];
   // For kept(): the one foot she is on and the tick it began, and whether the player chose it.
@@ -538,7 +540,7 @@ export class IceEngine {
   const g=this.ghost;
   if(!g||!this.ghostEnabled||this.player||this.finished)return null;
   const sup=supportSignal(g.s);
-  return {id:g.trick.id,name:g.trick.name,how:g.trick.how,setup:g.trick.setup,pressing:g.pressing,alpha:g.alpha,t:g.t,over:g.over,failed:g.failed,state:g.s,support:sup,footPrep:footPrep(g.s,sup),low:false};
+  return {id:g.trick.id,name:g.trick.name,how:this.screenSteer&&g.trick.howScreen||g.trick.how,setup:g.trick.setup,pressing:g.pressing,alpha:g.alpha,t:g.t,over:g.over,failed:g.failed,state:g.s,support:sup,footPrep:footPrep(g.s,sup),low:false};
  }
  setAuroraReference(index){
   this.auroraReference=Number.isInteger(index)&&index>=0&&index<AURORA_REFERENCE_LIBRARY.length?index:-1;
@@ -714,7 +716,7 @@ export class IceEngine {
  tierAssists(){return this.tier?assistsFor(this.setup,tierTable[this.tier]):null;}
  advance(controls={},ticks=2,low=false) {
   if(!Number.isInteger(ticks)||ticks<1||ticks>12)throw Error('Tick batches must contain 1–12 ticks');
-  const c={...emptyControls(),...controls};
+  const c={...emptyControls(),...controls,steer:this.screenSteer?'screen':undefined};
   if(this.partnerEvent)PairRun.validate(c.seats);
   for(const key of ['pairHold','pairLift'])if(c[key]!==undefined&&typeof c[key]!=='boolean')throw Error('Invalid button '+key);
   if(!this.player&&this.scheme===3&&!validHardware(c.hardware))throw Error("Invalid raw controller input");
@@ -771,7 +773,7 @@ export class IceEngine {
     // game/pilot.ts: in a showcase the computer's pad replaces the player's, through Simulation's own mapping, unaided.
     const pad=this.pilot?{...emptyControls(),hardware:this.pilot.pad(s,this.routine?.current,SIM_DT)}:null;
     // The demonstration's controller: every button pressed in this batch stays lit (a 3-tick tap would fall between frames); sticks and triggers are the last tick's.
-    if(pad){const h=pad.hardware,shown=this.pilotShown;this.pilotShown={axes:[...h.axes],buttons:h.buttons.map((b,j)=>Math.max(b,i>0&&shown?shown.buttons[j]??0:0)),doing:this.pilot.doing};}
+    if(pad){const h=this.screenSteer?screenPad(pad.hardware,this.steering,s.vel.x*s.heading.x+s.vel.y*s.heading.y):pad.hardware,shown=this.pilotShown;this.pilotShown={axes:[...h.axes],buttons:h.buttons.map((b,j)=>Math.max(b,i>0&&shown?shown.buttons[j]??0:0)),doing:this.pilot.doing};}
     const mapped=pad?setupInput(pad,s,'simulation',this.steering,this.params,PILOT_PROFILE)
       :this.setup?setupInput(live,s,this.setup,this.steering,this.params,this.controllerProfile,this.leanAssistance())
       :gameInput(live,s,this.scheme,this.steering,low,this.params,this.controllerProfile);
@@ -780,7 +782,7 @@ export class IceEngine {
     const eased=this.boost.params(this.params),input=pad?coached:this.boost.shape(this.hand.apply(coached,s,eased),s,eased);
     this.low=mapped.cantilever;
     const skated=this.boost.params(this.params);
-    const partnered=this.partnerEvent?this.partnerEvent.input(input,s,c.seats):input;
+    const partnered=this.partnerEvent?this.partnerEvent.input(input,s,c.seats,this.screenSteer):input;
     const raceInput=this.mode==='serac'?{...partnered,push:partnered.push&&this.serac.pushingWorks,toe:false,turn:false,bracket:false,twizzle:false,spin:false,inaBauer:false,windup:0}:partnered;
     this.tick(this.rusty?this.rusty.apply(raceInput,s):raceInput,(c.pairHold?1:0)|(c.pairLift?2:0),skated);
     this.boost.after(this.state,skated);
@@ -982,7 +984,7 @@ export class IceEngine {
   const history=this.routineHistory(r);
   const protocol=this.routineProtocol(r);
   const season=this.routineSeason(r);
-  const stopped=r.complete?null:{element:ELEMENTS[r.current].title,how:elementHow(r.current,howContext(this.setup,this.controllerProfile))};
+  const stopped=r.complete?null:{element:ELEMENTS[r.current].title,how:elementHow(r.current,howContext(this.setup,this.controllerProfile,this.screenSteer))};
   return {...history,protocol,stopped,...season};
  }
  applyCareerVariant(r,data){
@@ -1080,6 +1082,7 @@ export class IceEngine {
  }
  updateGhost(){
   if(this.mode==='lesson')this.ghost=tutorialGhost(this.lesson?.step??null,this.ghost,this.state,this.ghostEnabled&&!this.finished);
+  if(this.ghost)this.ghost.screen=this.screenSteer;
   if(this.ghost&&!this.finished)this.ghost.tick(this.state);
   else if(this.finished)this.ghost=null;
  }
@@ -1350,7 +1353,7 @@ export class IceEngine {
   return 'Glide';
  }
  snapshot() {
-  const s=this.state,r=this.routine,l=this.lesson,words=howContext(this.setup,this.controllerProfile);
+  const s=this.state,r=this.routine,l=this.lesson,words=howContext(this.setup,this.controllerProfile,this.screenSteer);
   const trick=this.finished?null:this.tricks?.frame()??null;
   const move=this.moveLabel(s,words,trick);
   const baseMotion=this.motion?this.motion.frame(s,this.elapsed):null;

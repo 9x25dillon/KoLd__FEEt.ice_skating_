@@ -15,6 +15,8 @@ const pairPath=join(saveDir,'pair-programmes-v1.json');
 let pairPrograms=[];
 try{const raw=JSON.parse(readFileSync(pairPath,'utf8'));if(Array.isArray(raw))for(const item of raw.slice(0,16)){try{pairPrograms.push(PairRun.program(item));}catch{}}}catch{}
 const engine=new IceEngine(saved,worn,made,scores,routed,packed);
+// Both clients film her from behind her travel: a stick to the right is the screen's right (app/schemes.ts screenTurns).
+engine.screenSteer=true;
 function keep(path,data){writeFileSync(path+'.tmp',data);renameSync(path+'.tmp',path);}
 function save(){
  const data=engine.career.serialize();if(data!==saved){keep(savePath,data);saved=data;}

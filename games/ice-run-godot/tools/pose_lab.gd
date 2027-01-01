@@ -11,7 +11,7 @@ extends SceneTree
 # --shots=<empty dir> --sequence saves all 60 Hz pictures for tools/compare_poses.mjs.
 const DT := 1.0/60.0
 const ARRIVALS := [2,0,4,2,1,3,2,2]
-const LIMITS := {"roll_deg":1.0,"foot_off_line_m":.03,"hip_m":.02,"lean_deg":6.0,"crossed_frames":0,"wrong_way_frames":0,"skirt_reach_m":1.6,"skirt_pierce_m":.01}
+const LIMITS := {"roll_deg":1.0,"foot_off_line_m":.03,"hip_m":.02,"ankle_deg_tenth":20.0,"lean_deg":6.0,"crossed_frames":0,"wrong_way_frames":0,"skirt_reach_m":1.6,"skirt_pierce_m":.01}
 const Arena = preload("res://scripts/arena.gd")
 const Shot = preload("res://scripts/shot.gd")
 var args := {}
@@ -322,6 +322,10 @@ func measure(now: Dictionary, s: Dictionary) -> void:
 			var up := turned*Vector3.UP
 			var blade_left := direction(-float(blade.tangent.y),float(blade.tangent.x))
 			add(leg+"roll_deg",rad_to_deg(atan2(up.dot(blade_left),up.dot(Vector3.UP))-float(blade.tilt)))
+			# How far the boot is rolled from the shin above it, side to side: a laced boot gives about 15 degrees.
+			var shin := (joint("Shin"+suffix)-ankle).normalized()
+			if i==int(s.supportFoot) and Vector2(float(s.vel.x),float(s.vel.y)).length()>1.0:
+				add(leg+"ankle_deg",absf(rad_to_deg(wrapf(atan2(up.dot(blade_left),up.y)-atan2(shin.dot(blade_left),shin.y),-PI,PI))))
 			var c := point(now.blade[i].contact)
 			var lift := float(skater.ankle_height) if "ankle_height" in skater else .105
 			var horizontal := Vector2(ankle.x-up.x*lift,ankle.z-up.z*lift)
@@ -407,6 +411,11 @@ func report() -> void:
 	var result := {"frames":render,"samples":samples.get("roll_deg",[]).size(),"two_foot_frames":two_foot,"crossed_frames":crossed,"sim_crossed_frames":sim_crossed,"wrong_way_frames":wrong_way,"max_foot_step_m":snappedf(pop,.001),"skirt_leg_push_m":snappedf(skirt_worst,.001),"skirt_reach_m":snappedf(skirt_reach,.01)}
 	for name in ["skirt_sag_m","roll_deg","foot_off_line_m","foot_along_line_m","hip_m","lean_deg","lag_m","jerk"]:
 		result[name] = snappedf(rms(name),.001)
+	var ankles_sorted := Array(samples.get("ankle_deg",PackedFloat64Array()))
+	ankles_sorted.sort()
+	if not ankles_sorted.is_empty():
+		result["ankle_deg_half"] = snappedf(ankles_sorted[ankles_sorted.size()/2],.1)
+		result["ankle_deg_tenth"] = snappedf(ankles_sorted[int(ankles_sorted.size()*.9)],.1)
 	var offsets := {}
 	for name in ["hip_m","lean_deg","roll_deg","foot_off_line_m","foot_along_line_m"]:
 		if samples.has("stride_"+name):

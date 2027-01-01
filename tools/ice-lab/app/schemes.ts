@@ -125,6 +125,8 @@ export interface SchemeState {
    * the stick to the arms, the right blade keeps this command.
    */
   rightBlade: { x: number; y: number };
+  /** `screenTurns` only: the sign that makes a stick to the right curve her right on screen; see there. */
+  side?: -1 | 1;
 }
 
 export const newSchemeState = (): SchemeState => ({
@@ -340,6 +342,35 @@ export function latchTurns(scheme: Scheme, it: SkatingInput, st: SchemeState, fl
   if (st.mirror && Math.abs(it.lean) < LATCH_RELEASE && Math.abs(it.leanSplit) < LATCH_RELEASE) st.mirror = false;
   st.bladeMirror = [st.mirror, st.mirror];
   return st.mirror ? { ...it, lean: -it.lean, leanSplit: -it.leanSplit } : it;
+}
+
+/** Along-heading speed, m/s, under which the last known direction of travel stands (it jitters at a standstill). */
+const SIDE_SPEED = 0.15;
+
+/**
+ * STICK RIGHT, SHE GOES RIGHT ON SCREEN.
+ *
+ * For a client whose camera follows her travel (`Controls.steer` "screen").
+ * The sim's lean is positive toward her own left, so read as it stands a stick
+ * to the right curves a forward skater left: the sticks were laid out when the
+ * rink was drawn mirrored, and stayed so when the picture was put right
+ * (2026-10-31). And backward, her left is the screen's right, so the same stick
+ * changed sides whenever a turn's mirror let go (`latchTurns`).
+ *
+ * So the sign comes from her travel: against the sim's forward, with it
+ * backward, held or let go. During a move the heading swings through the
+ * travel, so there it changes only at the cusp (`flips`), as the latch does.
+ * One sign serves both blades, so it is the same for a stick per blade.
+ * The sticks' other jobs (arms, heel/toe, feet) keep theirs.
+ */
+export function screenTurns(it: SkatingInput, st: SchemeState, flips: number, along: number, inMove: boolean): SkatingInput {
+  const cusped = flips !== st.flips;
+  st.flips = flips; st.mirror = false; st.bladeMirror = [false, false];
+  let side = st.side ?? (along < -SIDE_SPEED ? 1 : -1);
+  if (inMove) { if (cusped) side = side === 1 ? -1 : 1; }
+  else if (Math.abs(along) > SIDE_SPEED) side = along < 0 ? 1 : -1;
+  st.side = side;
+  return { ...it, lean: side * it.lean + 0, leanSplit: side * it.leanSplit + 0 };   // + 0: never -0
 }
 
 /**

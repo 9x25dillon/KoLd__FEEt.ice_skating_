@@ -53,6 +53,8 @@ export interface Trick {
   name: string;
   /** How to do it, in the pad's words — shown while the ghost does it. */
   how: string;
+  /** The same where the sticks go by the screen (`Controls.steer`), for a trick whose sticks then differ. */
+  howScreen?: string;
   setup: Setup;
   /**
    * Entry speed, m/s; negative is backward (the tests' createState): where a
@@ -269,6 +271,7 @@ export const TRICKS: readonly Trick[] = [
     // hit it this reliably.
     id: "loop", name: "Backward double loop", setup: "experimental", speed: LOOP_SPEED, duration: 12,
     how: "Experimental · glide in at 5.25 m/s on a left curve, B + right stick right: forward inside edge, A: three-turn onto the back outside edge; both sticks far left, RT half, hold 1 s; RT full with B, X after a moment, let go at 0.4 s to take off; B in the air to check",
+    howScreen: "Experimental · glide in at 5.25 m/s on a left curve, B + right stick left: forward inside edge, A: three-turn onto the back outside edge; both sticks far left, RT half, hold 1 s; RT full with B, X after a moment, let go at 0.4 s to take off; B in the air to check",
     pad: routine([
       { name: "glide", for: 0.4, pad: h => { h.axes[0] = h.axes[2] = 0.5; } },
       ...threeTurn(1, 0.6, 0),
@@ -281,6 +284,7 @@ export const TRICKS: readonly Trick[] = [
     // test/setups.test.ts: the pad snowplow on inside edges, standing.
     id: "snowplow", name: "Snowplow stop", setup: "simulation", speed: 5, duration: 10, entry: "stride",
     how: "Simulation · A to push up to speed, then both bumpers (shared weight), hold L3 + D-pad ← for 1 s to toe both feet in, then ease both sticks apart: inside edges",
+    howScreen: "Simulation · A to push up to speed, then both bumpers (shared weight), hold L3 + D-pad ← for 1 s to toe both feet in, then ease both sticks toward each other: inside edges",
     pad: routine([
       { name: "push", max: 8,
         pad: (h, c) => { h.buttons[6] = h.buttons[7] = 0.65; if (ticks(c) % 60 < 3) h.buttons[A] = 1; },
@@ -302,6 +306,7 @@ export const TRICKS: readonly Trick[] = [
     // button) on the Experimental pad: Y is the spin family.
     id: "spin", name: "Upright spin", setup: "experimental", speed: 4.5, duration: 14, entry: "stride",
     how: "Experimental · stroke up, X + left stick right: onto the left forward outside edge, hold Y for 3 s: the edge hooks into a spin; let go to check out backward",
+    howScreen: "Experimental · stroke up, X + left stick left: onto the left forward outside edge, hold Y for 3 s: the edge hooks into a spin; let go to check out backward",
     pad: routine([
       ...strokesTo(4.5, 0.5),
       { name: "edge", max: 2,
@@ -316,6 +321,7 @@ export const TRICKS: readonly Trick[] = [
     // on the Experimental pad, out of strokes on a left curve.
     id: "three", name: "Three-turn", setup: "experimental", speed: 4, duration: 12, entry: "stride",
     how: "Experimental · stroke up, X + left stick right: the left forward outside edge; tap A: the blade turns on the rocker and you skate on backward on the inside edge",
+    howScreen: "Experimental · stroke up, X + left stick left: the left forward outside edge; tap A: the blade turns on the rocker and you skate on backward on the inside edge",
     pad: routine([
       ...strokesTo(4, 0.5),
       ...threeTurn(0, 0.6, 1.5),
@@ -346,6 +352,8 @@ export class Ghost {
   alpha = 0;
   /** What the ghost's virtual pad is pressing this tick, for the HUD. */
   pressing = "";
+  /** The player's sticks go by the screen, so the pad is shown as they would hold it. The ghost skates the same. */
+  screen = false;
   /** s since spawn this trick ended (done, fell, gave up or ran out of time); -1 while it runs. */
   over = -1;
   private st: GameControlState = newSchemeState();
@@ -414,8 +422,9 @@ export class Ghost {
       const done = this.trick.pad(h, { i: this.i, t: this.t, tookAt: this.tookAt, landedAt: this.landedAt, s: this.s, mem: this.mem });
       if (done === true && this.over < 0) this.over = this.t;
     }
-    this.pressing = padWords(h);
+    const along = this.s.vel.x * this.s.heading.x + this.s.vel.y * this.s.heading.y;
     const { input } = setupInput({ hardware: h } as Controls, this.s, this.trick.setup, this.st, this.p, this.profile);
+    this.pressing = padWords(this.screen ? screenPad(h, this.st, along) : h);
     const events: EdgeEvent[] = [];
     step(this.s, input, this.p, SIM_DT, events);
     if (this.tookAt < 0 && events.some(e => e.type === EVENT.Takeoff)) this.tookAt = this.t;
@@ -427,6 +436,17 @@ export class Ghost {
 }
 
 const BUTTON = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "L3", "R3", "↑", "↓", "←", "→"];
+
+/**
+ * A scripted pad, which speaks the sim's side, as a player whose sticks go by the screen would hold it:
+ * each blade's command (after the turn mirror, app/schemes.ts latchTurns) turned to the screen's side.
+ */
+export function screenPad(h: ControllerHardware, st: GameControlState, along: number): ControllerHardware {
+  const side = along < 0 ? 1 : -1, axes = [...h.axes];
+  axes[0] = axes[0] * side * (st.bladeMirror[0] ? -1 : 1) + 0;
+  axes[2] = axes[2] * side * (st.bladeMirror[1] ? -1 : 1) + 0;
+  return { ...h, axes };
+}
 
 /** The pad as words: held buttons, pulled triggers, pushed sticks. */
 export function padWords(h: ControllerHardware): string {

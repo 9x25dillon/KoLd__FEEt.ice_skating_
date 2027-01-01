@@ -14,7 +14,7 @@
 import { MOVE } from "../sim/types.ts";
 import { JUMP_PHASE } from "../sim/jump.ts";
 import type { SkaterState } from "../sim/types.ts";
-import { STEPS, LOOP_STEP, EDGE_SPEED, settled, speed, backward, onIce, skidding, wrap } from "./tutorial.ts";
+import { STEPS, LOOP_STEP, armsWay, insideEdges, EDGE_SPEED, settled, speed, backward, onIce, skidding, wrap } from "./tutorial.ts";
 import type { HowContext, TutorialStep } from "./tutorial.ts";
 import { STONE_BODY } from "./rink.ts";
 import { circleRadialError, figureById } from "./figures.ts";
@@ -25,11 +25,11 @@ import type { ElementId } from "./career.ts";
 import { jumpTurnFor } from "./career.ts";
 
 /** The words' context for a setup on a controller profile. */
-export function howContext(setup: Setup | null, profile: ControllerProfile): HowContext {
+export function howContext(setup: Setup | null, profile: ControllerProfile, screen = false): HowContext {
   const layer = setup === "experimental" || setup === "simulation" ? paddleLayer(profile, setup) : null;
   return {
     setup, push: bindingLabel(profile, "push"), three: bindingLabel(profile, "three"),
-    modifier: BUTTON_NAMES[profile.modifier], feet: profile.feet ?? "dpad",
+    modifier: BUTTON_NAMES[profile.modifier], feet: profile.feet ?? "dpad", screen,
     paddle: (action: PaddleAction) => {
       const b = layer && PADDLE_BUTTONS.find(x => layer[x] === action);
       return b ? `${PADDLE_POSITIONS[b]} paddle` : null;
@@ -244,7 +244,7 @@ const TARN_ORBIT_LEASH = 12;
 const steerTarn = (c: HowContext) => both(c) ? "both sticks a little to one side" : "the left stick a little to one side";
 const pushTarn = (c: HowContext) => exp(c) ? "snap LT and RT in turn to push" : `tap ${c.push} to push`;
 const stopTarn = (c: HowContext) => both(c)
-  ? (exp(c) ? "press X + B, turn toes in, and ease both sticks apart to snowplow" : "press both bumpers, turn toes in, and ease both sticks apart to snowplow")
+  ? (exp(c) ? `press X + B, turn toes in, and ease both sticks ${insideEdges(c)} to snowplow` : `press both bumpers, turn toes in, and ease both sticks ${insideEdges(c)} to snowplow`)
   : "hold LT to brake";
 
 const tarnGlideStep: TutorialStep = {
@@ -500,13 +500,13 @@ export function elementHow(id: ElementId, c: HowContext): string {
     // Half a turn, landed clean: career's JUMP_TURN since 2026-11-02, so these are the tutorial's
     // measured "Turn in the air" words (game/tutorial.ts), which start on an edge.
     case "jump": return c.setup === "simulation"
-      ? `On a curve, both sticks halfway to one side. Hold ${c.modifier} and push the right stick halfway the same way (the arms), and squeeze LT + RT deep for a third of a second. Let everything go, then squeeze the triggers about halfway for soft knees. Half a turn or more, landed clean.`
+      ? `On a curve, both sticks halfway to one side. Hold ${c.modifier} and push the right stick halfway ${armsWay(c)} (the arms), and squeeze LT + RT deep for a third of a second. Let everything go, then squeeze the triggers about halfway for soft knees. Half a turn or more, landed clean.`
       : exp(c) ? "The narrowest jump here: near 4.5 m/s, press B for the right foot and hold both sticks all the way to one side. Hold B + RT for a third of a second, then let go of everything and squeeze RT well past halfway for soft knees. Half a turn or more, landed clean."
       // MEASURED 2026-11-02, 432 scripted takeoffs: both land from 3, 4.5 and 5.5 m/s with soft knees after.
       // The tutorial's older words (no soft knees) had Blade Explorer at 0.03 rev at best.
       : c.setup === "explorer"
-      ? "On a curve, left stick halfway to one side. Push the right stick halfway the same way (the arms) and squeeze RT deep for a quarter of a second. Let go of both, then squeeze RT well past halfway for soft knees. Half a turn or more, landed clean."
-      : "On a gentle curve, left stick a little to one side. Push the right stick all the way the same way (the arms) and squeeze RT deep for a third of a second. Let go of both, then squeeze RT well past halfway for soft knees. Half a turn or more, landed clean.";
+      ? `On a curve, left stick halfway to one side. Push the right stick halfway ${armsWay(c)} (the arms) and squeeze RT deep for a quarter of a second. Let go of both, then squeeze RT well past halfway for soft knees. Half a turn or more, landed clean.`
+      : `On a gentle curve, left stick a little to one side. Push the right stick all the way ${armsWay(c)} (the arms) and squeeze RT deep for a third of a second. Let go of both, then squeeze RT well past halfway for soft knees. Half a turn or more, landed clean.`;
     case "spin": return `Carve with ${lean} at speed, then hold Y for a new full rotation. Let go to come out.`;
     case "step": return exp(c)
       ? "Chain five different steps, on both feet, inside 12 seconds. A asks for a turn; LB + A a bracket; LB + Y a twizzle."

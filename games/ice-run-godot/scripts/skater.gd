@@ -183,6 +183,18 @@ var backing := 0.0
 # Radians: how far the shoulders will hold against the hips, the sim's own twistMax.
 const SHOULDER_HOLD := .8
 const SHOULDERS_LEVEL := .62
+# A blade can run far deeper than the body over it (the solver's angulation, up to 40 degrees), and drawn as it stands
+# the ankle takes all of that. A laced boot gives about ANKLE_GIVES; past it a skater puts the hips inside the curve, so
+# the legs lean with the edge and the trunk stays up over it. Radians. Presentation only.
+const ANKLE_GIVES := .17
+const HIPS_INSIDE_MAX := .50
+const HIPS_INSIDE_QUICK := 13.0
+# While she strokes: nothing for the edge a push itself rolls onto, only a curve she leans into, and no more than her
+# reach has room for.
+const STROKE_ROLLS := .38
+const STROKE_INSIDE_MAX := .14
+var hips_inside := 0.0                                             # + to her left, as the lean is
+var hips_inside_rate := 0.0
 # Radians out from straight ahead; about 75 degrees, near a skater's real turnout.
 const FREE_TOE_TURNOUT := 1.3
 # A free foot's point, radians past a square ankle: a stiff boot's comfortable range, drawn in to fully extended.
@@ -1208,6 +1220,27 @@ func aim_foot(name: String, ankle: Vector3, toe: Vector3, up: Vector3) -> void:
 	var aimed := bone_frame(to_skeleton*toe,to_skeleton*up)*bone_frame(rest_toe,Vector3.UP).inverse()*rest.basis
 	skeleton.set_bone_global_pose_override(index,Transform3D(aimed,skeleton.to_local(to_global(ankle))),1.0,true)
 
+# How far inside the curve the hips belong: what the skating blades ask past her lean and the ankle. Stroking, the
+# blades are drawn close to her lean, so there the foot on the ice rolls in with her (below) and she carves it whole.
+func follow_edge(dt: float, stroke_w: float, edging: bool, waiting_w: float) -> void:
+	# Standing still a blade has no edge to follow: its boot is drawn upright the same way.
+	var rolls := lerpf(1.0,smoothstep(.02,.35,Vector2(state.vel.x,state.vel.y).length()),waiting_w)
+	var edge := 0.0
+	var load := 0.0
+	for i in 2:
+		var blade: Dictionary = state.blade[i]
+		if not bool(blade.inContact): continue
+		var share := maxf(float(blade.normalLoad),0.0)
+		edge += share*float(blade.tilt)*rolls
+		load += share
+	var past := edge/load-float(state.lean) if load>0.0 else 0.0
+	var wants := signf(past)*clampf(absf(past)-lerpf(ANKLE_GIVES,STROKE_ROLLS,stroke_w),0.0,lerpf(HIPS_INSIDE_MAX,STROKE_INSIDE_MAX,stroke_w)) if edging else 0.0
+	wants *= lerpf(1.0,smoothstep(.04,.12,float(state.lean)*signf(past)),stroke_w)
+	var quick := lerpf(HIPS_INSIDE_QUICK,HIPS_INSIDE_QUICK*.5,stroke_w)
+	# Critically damped: her weight crosses over from edge to edge, it does not jump.
+	hips_inside_rate += (quick*quick*(wants-hips_inside)-2.0*quick*hips_inside_rate)*minf(dt,.03)
+	hips_inside += hips_inside_rate*minf(dt,.03)
+
 func plant_leg(suffix: String, hip: Vector3, ankle: Vector3, pole: Vector3) -> Vector3:
 	var solved := LimbIK.solve(hip,ankle,pole,thigh,shin,leg_bend.get(suffix,Vector3.FORWARD))
 	var knee: Vector3 = solved.knee
@@ -1651,6 +1684,13 @@ func _process(dt: float) -> void:
 		spine = hip+(low_back+aside).normalized()*hips_length
 		neck = spine+(high_back+aside).normalized()*spine_length
 		head = neck+head_from_neck
+	# The hips go inside the curve, carrying the trunk, as far as the edge asks past the ankle.
+	follow_edge(dt,stroke_w,grounded and not spinning and not camel and int(state.move)==0 and not bool(state.fallen),waiting_w)
+	var inside := Vector3(-sin(hips_inside)*hip.y,-(1.0-cos(hips_inside))*hip.y*.5,0)
+	hip += inside
+	spine += inside
+	neck += inside
+	head += inside
 	aim_bone("Hips",hip,spine)
 	var ease_arm := 1.0-exp(-ARM_RATE*dt)
 	var ease_foot := 1.0-exp(-FOOT_RATE*dt)
@@ -1869,7 +1909,8 @@ func _process(dt: float) -> void:
 		trace_shift[i] = Vector3.ZERO
 		if leg_w>0.0:
 			down = stride.flat[i]
-			stroke_up = Vector3.UP*cos(stride.edge[i])+Vector3.UP.cross(stroke_toe)*sin(stride.edge[i])
+			var stroke_edge: float = stride.edge[i]+hips_inside*down
+			stroke_up = Vector3.UP*cos(stroke_edge)+Vector3.UP.cross(stroke_toe)*sin(stroke_edge)
 			var stroke_at: Vector3 = stride.stand+stride.at[i]
 			ankle = ankle.lerp(stroke_at+Vector3.UP.lerp(stroke_up,down).normalized()*ankle_height,leg_w)
 			# The knee over the toes of a foot with weight on it, or a little out from there while the legs are crossed;

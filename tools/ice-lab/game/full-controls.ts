@@ -2,7 +2,7 @@
 // It emits ordinary solver inputs. Recorded clips never need the mapping state.
 import type { ControllerHardware, Controls } from "../app/pad.ts";
 import { relievedPitch } from "../app/pad.ts";
-import { schemeA, latchTurns, SCHEME } from "../app/schemes.ts";
+import { schemeA, latchTurns, screenTurns, SCHEME } from "../app/schemes.ts";
 import type { SchemeState } from "../app/schemes.ts";
 import type { Params } from "../sim/params.ts";
 import { SIM_DT } from "../sim/params.ts";
@@ -912,7 +912,8 @@ export function fullInput(c: Controls, s: SkaterState, st: GameControlState, p: 
     if (f.transferTo !== undefined) mapped.weight = 0.5;
   }
   if (options.digGate) digGate(f, s, p, h.connected && down(4) && down(5) && !down(0) && !down(3), mapped);
-  const input = latchTurns(SCHEME.A, mapped, st, s.flips, options.twoFoot === true);
+  const input = c.steer === "screen" ? screenTurns(mapped, st, s.flips, dot(s.vel, s.heading), s.move !== MOVE.None)
+    : latchTurns(SCHEME.A, mapped, st, s.flips, options.twoFoot === true);
   if ((input.spin || s.move === MOVE.Spin) && (!options.twoFoot || modified)) input.pitch = Math.max(input.pitch, r.y);
   f.request = digStatus(f) || ACTIONS.filter(a => held.has(a.id)).map(a => a.name).join(" + ") || "Glide";
 
