@@ -1,3 +1,4 @@
+import './own-saves.mjs';
 import {test} from 'node:test';
 import {QUIET_PADS} from './quiet-pads.mjs';
 import assert from 'node:assert/strict';

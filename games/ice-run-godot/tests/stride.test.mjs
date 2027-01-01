@@ -1,6 +1,7 @@
 // Forward stroking as it is drawn (scripts/stride.gd). Every stroke here is one the real engine took under a player's
 // controls (tools/stride_clip.mjs), posed by the real skater script and measured joint by joint (tools/stride_lab.gd).
 // Limits sit a little outside what was measured on 2026-12-26; where the old drawing's figure is known it is given.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
@@ -259,7 +260,8 @@ test('no blade on the ice slips sideways, whatever the display and however ragge
     if (r.t < .2) continue; // The clip starts from a standing pose at full speed; the game never does.
     // Held on one foot, or down, she is drawn as the solver has her, and there a blade can really skid. The stride has
     // put an end to it within a tenth of a second of taking over.
-    if (r.fallen || ['edge', 'fall'].includes(scene) && r.stride.weight < .3) continue;
+    // Getting up, the clip has her legs: the stride answers for them from the frame it lets go.
+    if (r.fallen || r.rising || ['edge', 'fall'].includes(scene) && r.stride.weight < .3) continue;
     assert.ok(!(foot.skid > .15), `${scene} ${r.t} s: a blade goes ${foot.skid} m/s across itself (it was up to .35)`);
     if (foot.low < .004) assert.ok(foot.knee > 24, `${scene} ${r.t} s: a knee over a blade is nearly straight, ${foot.knee} degrees`);
   }
@@ -359,6 +361,8 @@ test('a fall in the middle of a stroke does not throw her feet, and she strokes 
   const far = furthest(fall);
   assert.ok(far.by < .19, `${far.t} s: a foot goes ${far.by} m in one frame (it was .16)`);
   const up = fall.rows.findLast(r => r.fallen).t, later = fall.rows.filter(r => r.t > up+1);
+  const rising = fall.rows.filter(r => r.rising).map(r => r.t);
+  assert.ok(rising.length && rising.at(-1)-up < 1, `getting up is drawn until ${rising.at(-1)} s, and she was up at ${up} s`);
   assert.ok(Math.max(...later.map(r => Math.abs(r.feet[0].sole[0]-r.feet[1].sole[0]))) > .3, 'no stroke after the fall');
 });
 

@@ -440,7 +440,29 @@ func _wrap_lines(value: String, max_w: float, height: int, max_lines: int) -> Pa
 		lines.append(current)
 	return lines
 
+# bridge/own-ghost.mjs: ahead of or behind the player's own best run. The sign and the word say it as well as the colour.
+func draw_race_gap(race: Dictionary) -> void:
+	var gap = race.get("gap")
+	if not bool(race.get("enabled",false)) or race.get("best") == null:
+		return
+	var best := ("%d points" % int(race.best)) if bool(race.get("points",false)) else "%.2f s" % float(race.best)
+	var w := 250.0
+	var x := size.x*.5-w*.5
+	plate(Rect2(x,20.0,w,58.0),true)
+	text(Vector2(x+16,39),"YOUR BEST  /  "+best,10,GHOST_CYAN)
+	if gap is Dictionary:
+		var ahead := bool(gap.get("ahead",false))
+		var behind := bool(gap.get("behind",false))
+		var word := "AHEAD" if ahead else "BEHIND" if behind else ""
+		text(Vector2(x+16,66),str(gap.get("label","")),21,GOLD if ahead else CORAL if behind else WHITE)
+		draw_string(font,Vector2(x+16,64),word,HORIZONTAL_ALIGNMENT_RIGHT,w-32.0,12,MUTED)
+	else:
+		text(Vector2(x+16,64),"Race her to the first mark",12,MUTED)
+
 func draw_ghost_plate() -> void:
+	if data.get("raceGhost") is Dictionary:
+		draw_race_gap(data.raceGhost)
+		return
 	var g = data.get("ghost")
 	var w := 520.0
 	var x := size.x * 0.5 - w * 0.5

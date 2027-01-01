@@ -71,6 +71,9 @@ var partner: Node3D
 var ghost_skater: Node3D
 var ghost_label: Label3D
 var ghost_enabled := false
+# bridge/own-ghost.mjs: the best run of a race, skated beside the player.
+var race_ghost := true
+var race_verdict := ""
 var last_ghost_id := ""
 var last_ghost_t := 999.0
 var pair_hold_pending := false
@@ -211,6 +214,7 @@ var last_result_tick := -1
 var boot_test := false
 var test_seconds := 0.0
 var screenshot_test := false
+var capture_race := ""   # --capture-race=<serac|glacier|timed>: stills of a race beside the saved ghost
 var screenshot_saved := false
 var tick_debt := 0.0
 # The debt clamp, counted. The game owes the solver 120 ticks a second and asks for at most 12 at
@@ -272,6 +276,8 @@ func _ready() -> void:
 		beginner = true
 		cruise = true
 	screenshot_test = "--capture" in OS.get_cmdline_user_args()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture-race="): capture_race = arg.get_slice("=",1)
 	if not boot_test and not screenshot_test and not ("--no-relaunch" in OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless":
 		# A wired Elite's paddles need SDL configured at launch: scripts/pad_map.gd. Joypads list after the first frames.
 		get_tree().create_timer(.25).timeout.connect(func():
@@ -785,6 +791,29 @@ func ghost_setup_note() -> String:
 		return "Free Skate and Lessons only. Runs a second skater through the real 120 Hz physics with live pad prompts; never alters your score, save, or replay. Press / during skating to toggle."
 	var current_name := setup_title(skating_setup) if not skating_setup.is_empty() else "Legacy controls"
 	return "Unsupported on %s in Free Skate (no authored routines for this setup yet). Switch to Experimental, Simulation, or Dig Gate, or use in Lessons where a step has a demonstration." % current_name
+
+func toggle_race_ghost() -> void:
+	race_ghost = not race_ghost
+	save_preferences()
+	link.send("configure",{"options":{"raceGhost":race_ghost}})
+	show_page("settings")
+
+# A saved ghost that was refused, or stopped matching: said once, when it happens.
+var race_message := ""
+func show_race_message() -> void:
+	var race = frame.get("raceGhost")
+	var message := str(race.get("message","")) if race is Dictionary else ""
+	if message != race_message and not message.is_empty():
+		notice.text = message
+	race_message = message
+
+# The finish of a race that plays on has no result page: her verdict is called out instead.
+func call_race_verdict() -> void:
+	var race = frame.get("raceGhost")
+	var verdict := str(race.get("verdict","")) if race is Dictionary else ""
+	if verdict != race_verdict and not verdict.is_empty() and not bool(frame.get("finished",false)):
+		broadcast.announce("COURSE COMPLETE",verdict)
+	race_verdict = verdict
 
 func toggle_ghost(from_menu: bool = false) -> void:
 	ghost_enabled = not ghost_enabled
@@ -1327,6 +1356,8 @@ func show_page(page: String) -> void:
 		menu.add_child(paragraph("A hand on your stick, never the physics: it keeps the lean you ask for to what your speed can carry. Off by default where a setup promises minimal assistance.",12))
 		menu.add_child(keyed(button("AI Ghost: "+("On" if ghost_enabled else "Off"),func():toggle_ghost(true)),"settings-ghost"))
 		menu.add_child(paragraph(ghost_setup_note(),12))
+		menu.add_child(keyed(button("Race your best run: "+("On" if race_ghost else "Off"),func():toggle_race_ghost()),"settings-race-ghost"))
+		menu.add_child(paragraph("Ice Run, Glacier crossing and Serac Descent. Your best finish skates beside you as a ghost, with how far ahead or behind you are. Each setup and Easy mode keeps its own. She never touches you or your score.",12))
 		# game/motion/dance.ts: cycle the dance styles; their arms dress a run while hers are free.
 		var styles: Array = catalog.get("motion",{}).get("styles",[])
 		var style_ids: Array = [""]
@@ -2379,7 +2410,7 @@ func start_game(mode: String, index: int = 0, challenge: bool = false, extra: Di
 	partner.visible = false
 	if ghost_skater: ghost_skater.visible = false
 	if ghost_label: ghost_label.visible = false
-	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled}})
+	link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"controllerProfile":controller_profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":false if boot_test else ghost_enabled,"raceGhost":race_ghost}})
 	# A career program opens with its warm-up group (game/warmup.ts); the tests skate straight in.
 	var warm := mode == "career" and not boot_test and (not screenshot_test or "--capture-warmup" in OS.get_cmdline_user_args())
 	# The moment before the music (game/motion/intro.ts): she stands at her start spot. The tests skate straight in.
@@ -2419,7 +2450,7 @@ func on_engine(op: String, data: Dictionary) -> void:
 			startup_controller_sync = true
 			link.send("controller",{"profile":saved_controller_profile})
 		if not boot_test and not screenshot_test:
-			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+			link.send("configure",{"options":{"setup":skating_setup if not skating_setup.is_empty() else null,"assistance":assistance,"scheme":scheme,"beginner":beginner,"cruise":cruise,"track":track,"profile":profile,"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled,"raceGhost":race_ghost}})
 		skater.apply_frame(frame,true)
 		show_page(current_page)
 		if probe_on and probe_menu_ms < 0:
@@ -2435,7 +2466,12 @@ func on_engine(op: String, data: Dictionary) -> void:
 			if "--capture-iceshow" in OS.get_cmdline_user_args():
 				start_iceshow()
 			else:
-				start_game("career" if "--capture-warmup" in OS.get_cmdline_user_args() else "floating" if "--capture-floating" in OS.get_cmdline_user_args() else "free")
+				if not capture_race.is_empty():
+					skating_setup = "simulation"
+					scheme = 3
+					beginner = false
+					benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"keys":[],"connected":true}
+				start_game("career" if "--capture-warmup" in OS.get_cmdline_user_args() else "floating" if "--capture-floating" in OS.get_cmdline_user_args() else capture_race if not capture_race.is_empty() else "free")
 		return
 	if op == "controller":
 		controller_profile = data.profile
@@ -2601,6 +2637,9 @@ func on_engine(op: String, data: Dictionary) -> void:
 		if not boot_test and not screenshot_test and DisplayServer.get_name() != "headless":
 			director.start_intro(skater.position,follow_direction)
 		notice.text = ""
+		race_verdict = ""
+		race_message = ""
+		show_race_message()
 	else:
 		# The warm-up ended inside this batch: the program starts fresh, from its own start.
 		var program_begins: bool = frame.get("warmup") == null and not warmup_skaters.is_empty()
@@ -2612,6 +2651,8 @@ func on_engine(op: String, data: Dictionary) -> void:
 		apply_partner(false)
 		apply_warmup(false)
 		apply_ghost(false)
+		call_race_verdict()
+		show_race_message()
 		# Out of a warm-up the program's intro begins inside a batch: the music starts again after it.
 		if frame.get("intro") != null and not music_waiting:
 			music_waiting = true
@@ -2765,7 +2806,8 @@ func apply_ghost(snap: bool) -> void:
 	if ghost_skater == null or ghost_label == null:
 		return
 	var g = frame.get("ghost") if not frame.is_empty() else null
-	if g == null or not (g is Dictionary) or not ghost_enabled or overlay.visible or (podium != null and podium.visible) or (kiss_cry != null and kiss_cry.visible):
+	var own: bool = g is Dictionary and str(g.get("kind","")) == "own"
+	if g == null or not (g is Dictionary) or not (race_ghost if own else ghost_enabled) or overlay.visible or (podium != null and podium.visible) or (kiss_cry != null and kiss_cry.visible):
 		ghost_skater.visible = false
 		ghost_label.visible = false
 		last_ghost_id = ""
@@ -2781,7 +2823,7 @@ func apply_ghost(snap: bool) -> void:
 	ghost_skater.update_ghost_alpha(alpha)
 	ghost_skater.apply_frame(g, respawned)
 	ghost_label.visible = alpha > 0.05
-	ghost_label.text = "GHOST · %s" % str(g.get("name", ""))
+	ghost_label.text = "YOUR BEST" if own else "GHOST · %s" % str(g.get("name", ""))
 	ghost_label.modulate = Color(0.87, 0.96, 1.0, alpha)
 	ghost_label.outline_modulate = Color(0.03, 0.08, 0.14, 0.92 * alpha)
 	ghost_label.position = ghost_skater.position + Vector3(0.0, 2.22, 0.0)
@@ -2916,7 +2958,7 @@ func resume_game() -> void:
 	elif current_page == "settings":
 		save_preferences()
 	if link != null and link.operational:
-		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled}})
+		link.send("configure",{"options":{"steady":steady_choice if not steady_choice.is_empty() else null,"tier":tier_choice if not tier_choice.is_empty() else null,"easy":easy_mode,"danceStyle":dance_style if not dance_style.is_empty() else null,"ghost":ghost_enabled,"raceGhost":race_ghost}})
 	# game/easy.ts: Easy changed while a free skate was paused; it restarts so the new params are felt at once.
 	if easy_restart:
 		easy_restart = false
@@ -3710,9 +3752,42 @@ func wear_venue() -> void:
 	if active_mode == "iceshow":
 		arena.set_show_lighting(true,ice_show.lights_down_of(frame))
 
+# A few stills of a race, a second and a half apart. On the slope the stick holds the middle of the track, a late push behind the ghost.
+func capture_race_stills() -> void:
+	var track = SimSpace.serac_track()
+	var held: Array = benchmark_hardware.buttons
+	for i in 90:
+		await get_tree().create_timer(.1).timeout
+		if track != null:
+			var ahead := Vector2(float(frame.state.pos.x)+float(frame.state.vel.x)*.9,float(frame.state.pos.y)+float(frame.state.vel.y)*.9)
+			var near := 0
+			for j in track.lut.size():
+				if ahead.distance_squared_to(Vector2(track.lut[j].x,track.lut[j].y)) < ahead.distance_squared_to(Vector2(track.lut[near].x,track.lut[near].y)): near = j
+			near = clampi(near,0,track.lut.size()-2)
+			var from := Vector2(track.lut[near].x,track.lut[near].y)
+			var along := (Vector2(track.lut[near+1].x,track.lut[near+1].y)-from).normalized()
+			benchmark_hardware.axes[0] = clampf(along.cross(ahead-from)*.6,-1.0,1.0)
+		held[0] = 1.0 if i%7==0 else 0.0
+		if i%15==14:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/edgework-godot-race-%s-%d.png" % [capture_race,i/15])
+	print("GODOT_RACE_CAPTURE: ghost %s, gap %s" % [frame.get("ghost") != null,JSON.stringify(frame.get("raceGhost"))])
+	print("GODOT_CAPTURE_PASS")
+	get_tree().quit()
+
 func capture() -> void:
+	if not capture_race.is_empty():
+		await capture_race_stills()
+		return
 	if "--capture-iceshow" in OS.get_cmdline_user_args():
 		# Stills outside the repo (/tmp): setup, lights down, skating, slow, air, real bow, result, replay.
+		# --show-style=, --show-venue= and --show-track= skate another show; its stills carry the style and rink.
+		var shot := "/tmp/edgework-iceshow-"
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--show-style="): ice_show.style = arg.get_slice("=",1)
+			if arg.begins_with("--show-venue="): ice_show.venue = arg.get_slice("=",1)
+			if arg.begins_with("--show-track="): ice_show.track = int(arg.get_slice("=",1))
+			if arg.begins_with("--show-"): shot = "/tmp/edgework-iceshow-%s-%s-" % [ice_show.style,ice_show.venue]
 		var hw_btns := Array()
 		hw_btns.resize(16)
 		hw_btns.fill(0.0)
@@ -3720,11 +3795,11 @@ func capture() -> void:
 		show_page("iceshow")
 		await get_tree().create_timer(.8).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-setup.png")
+		get_viewport().get_texture().get_image().save_png(shot+"setup.png")
 		start_iceshow()
 		await get_tree().create_timer(1.1).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-lights.png")
+		get_viewport().get_texture().get_image().save_png(shot+"lights.png")
 		while ice_show.phase_of(frame) == "lights-down":
 			await get_tree().create_timer(0.15).timeout
 		link.send("chooseTrick",{"set":"skating","index":5})
@@ -3732,7 +3807,7 @@ func capture() -> void:
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":["m"],"connected":true}
 		await get_tree().create_timer(0.6).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-skating.png")
+		get_viewport().get_texture().get_image().save_png(shot+"skating.png")
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":["x"],"connected":true}
 		for _s in 60:
 			await get_tree().create_timer(0.05).timeout
@@ -3745,7 +3820,7 @@ func capture() -> void:
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":["m"],"connected":true}
 		await get_tree().create_timer(0.65).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-slow.png")
+		get_viewport().get_texture().get_image().save_png(shot+"slow.png")
 		var push_btns := hw_btns.duplicate()
 		push_btns[0] = 1.0
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":push_btns,"keys":[" "],"connected":true}
@@ -3763,7 +3838,7 @@ func capture() -> void:
 				if znow > 0.12 and znow < prev_z: break
 				prev_z = maxf(prev_z, znow)
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-air.png")
+		get_viewport().get_texture().get_image().save_png(shot+"air.png")
 		benchmark_hardware = {"axes":[0.0,0.0,0.0,0.0],"buttons":hw_btns.duplicate(),"keys":[],"connected":true}
 		print("GODOT_ICESHOW_TRICKS=",int(frame.get("iceshow",{}).get("tricksPerformed",0)))
 		for _b in 260:
@@ -3771,17 +3846,25 @@ func capture() -> void:
 			await get_tree().create_timer(0.3).timeout
 		await get_tree().create_timer(1.5).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-bow.png")
+		get_viewport().get_texture().get_image().save_png(shot+"bow.png")
 		for _e in 40:
 			if bool(frame.get("finished",false)): break
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(0.6).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-result.png")
+		get_viewport().get_texture().get_image().save_png(shot+"result.png")
 		watch_iceshow_replay()
 		await get_tree().create_timer(3.2).timeout
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/edgework-iceshow-replay.png")
+		get_viewport().get_texture().get_image().save_png(shot+"replay.png")
+		# The jump in slow motion: wait for the replay to reach it, then the middle of the flight.
+		for _w in 1200:
+			if ice_show.slow_active and ice_show.replay_rate < 0.45 and int(frame.get("state",{}).get("jump",{}).get("phase",0)) == 2: break
+			if bool(frame.get("finished",false)): break
+			await get_tree().create_timer(0.05).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot+"slowmo.png")
+		print("GODOT_ICESHOW_SLOWMO rate=%.2f clip=%s" % [ice_show.replay_rate,ice_show.bow_clip_id(frame)])
 		benchmark_hardware = {}
 		print("GODOT_ICESHOW_CAPTURE_PASS tricks=",int(frame.get("iceshow",{}).get("tricksPerformed",0))," phase=",ice_show.phase_of(frame)," replaying=",ice_show.is_replaying(frame))
 		get_tree().quit()
@@ -4000,6 +4083,7 @@ func update_camera(dt: float) -> void:
 	shot = Shot.blend(shot,Shot.framing(s),1-exp(-dt*3.4))
 	apply_floating_tilt()
 	var cam_now := ice_show.replay_camera(frame,camera_mode) if active_mode == "iceshow" else camera_mode
+	director.bow = active_mode == "iceshow" and ice_show.phase_of(frame) == "bow"
 	var fx := director.step(camera,skater_world(),s,follow_direction,shot,cam_now,podium.visible,overlay.visible,presentation_clock,dt)
 	broadcast.set_screen_fx(fx)
 	update_carve_haptics(dt)
@@ -4100,6 +4184,7 @@ func load_preferences() -> void:
 		skates = saved.skates
 	cruise = bool(saved.get("cruise",true))
 	ghost_enabled = bool(saved.get("ghost",false))
+	race_ghost = bool(saved.get("raceGhost",true))
 	music_enabled = bool(saved.get("music",true))
 	rumble_enabled = bool(saved.get("rumble",true))
 	flashes_enabled = bool(saved.get("flashes",true))
@@ -4162,7 +4247,7 @@ func save_preferences() -> void:
 	var persisted_profile := controller_profile if not controller_profile.is_empty() else saved_controller_profile
 	var file := FileAccess.open(settings_path,FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"seracBest":serac_best,"seracBestEasy":serac_best_easy,"easy":easy_mode,"graphics":graphics_choice,"graphicsAuto":graphics_auto_level,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
+		file.store_string(JSON.stringify({"floatingBest":floating_best,"floatingBestEasy":floating_best_easy,"seracBest":serac_best,"seracBestEasy":serac_best_easy,"easy":easy_mode,"graphics":graphics_choice,"graphicsAuto":graphics_auto_level,"setup":skating_setup,"assistance":assistance,"steady":steady_choice,"tier":tier_choice,"danceStyle":dance_style,"beginner":beginner,"scheme":scheme,"controllerProfile":persisted_profile,"track":track,"profile":profile,"character":character,"costume":costume,"skates":skates,"cruise":cruise,"ghost":ghost_enabled,"raceGhost":race_ghost,"music":music_enabled,"rumble":rumble_enabled,"flashes":flashes_enabled,"paddles":paddle_layout,"sequence":sequence}))
 	else:
 		on_error("Preferences could not be saved.")
 

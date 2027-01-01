@@ -1,4 +1,5 @@
 // The playtest build: the feedback file the bridge writes, the graphics levels, and what each package says.
+import './own-saves.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';

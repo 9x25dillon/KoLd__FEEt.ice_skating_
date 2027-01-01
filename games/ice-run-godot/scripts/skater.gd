@@ -183,6 +183,18 @@ var backing := 0.0
 # Radians: how far the shoulders will hold against the hips, the sim's own twistMax.
 const SHOULDER_HOLD := .8
 const SHOULDERS_LEVEL := .62
+# A blade can run far deeper than the body over it (the solver's angulation, up to 40 degrees), and drawn as it stands
+# the ankle takes all of that. A laced boot gives about ANKLE_GIVES; past it a skater puts the hips inside the curve, so
+# the legs lean with the edge and the trunk stays up over it. Radians. Presentation only.
+const ANKLE_GIVES := .17
+const HIPS_INSIDE_MAX := .50
+const HIPS_INSIDE_QUICK := 13.0
+# While she strokes: nothing for the edge a push itself rolls onto, only a curve she leans into, and no more than her
+# reach has room for.
+const STROKE_ROLLS := .38
+const STROKE_INSIDE_MAX := .14
+var hips_inside := 0.0                                             # + to her left, as the lean is
+var hips_inside_rate := 0.0
 # Radians out from straight ahead; about 75 degrees, near a skater's real turnout.
 const FREE_TOE_TURNOUT := 1.3
 # A free foot's point, radians past a square ankle: a stiff boot's comfortable range, drawn in to fully extended.
@@ -308,7 +320,14 @@ var motion_layer := ""
 var motion_weight := 0.0
 # The clip, still while she eases out of it, is a trick (game/motion/showtricks.ts).
 var trick_stands := false
+# Her hips' height (m) as she fell, and the lowest since: a fall clip may not lift her above it.
+var fall_top := 9.0
 const MOTION_RATE := 2.8
+# Out of getting up, when a push may already be on its way.
+const RISEN_RATE := 4.0
+var motion_leaves := MOTION_RATE
+# The clip is a getting-up one, or she is still easing out of it.
+var getting_up := false
 var fall_clock := -1.0
 var fall_side := 1.0
 
@@ -1208,6 +1227,27 @@ func aim_foot(name: String, ankle: Vector3, toe: Vector3, up: Vector3) -> void:
 	var aimed := bone_frame(to_skeleton*toe,to_skeleton*up)*bone_frame(rest_toe,Vector3.UP).inverse()*rest.basis
 	skeleton.set_bone_global_pose_override(index,Transform3D(aimed,skeleton.to_local(to_global(ankle))),1.0,true)
 
+# How far inside the curve the hips belong: what the skating blades ask past her lean and the ankle. Stroking, the
+# blades are drawn close to her lean, so there the foot on the ice rolls in with her (below) and she carves it whole.
+func follow_edge(dt: float, stroke_w: float, edging: bool, waiting_w: float) -> void:
+	# Standing still a blade has no edge to follow: its boot is drawn upright the same way.
+	var rolls := lerpf(1.0,smoothstep(.02,.35,Vector2(state.vel.x,state.vel.y).length()),waiting_w)
+	var edge := 0.0
+	var load := 0.0
+	for i in 2:
+		var blade: Dictionary = state.blade[i]
+		if not bool(blade.inContact): continue
+		var share := maxf(float(blade.normalLoad),0.0)
+		edge += share*float(blade.tilt)*rolls
+		load += share
+	var past := edge/load-float(state.lean) if load>0.0 else 0.0
+	var wants := signf(past)*clampf(absf(past)-lerpf(ANKLE_GIVES,STROKE_ROLLS,stroke_w),0.0,lerpf(HIPS_INSIDE_MAX,STROKE_INSIDE_MAX,stroke_w)) if edging else 0.0
+	wants *= lerpf(1.0,smoothstep(.04,.12,float(state.lean)*signf(past)),stroke_w)
+	var quick := lerpf(HIPS_INSIDE_QUICK,HIPS_INSIDE_QUICK*.5,stroke_w)
+	# Critically damped: her weight crosses over from edge to edge, it does not jump.
+	hips_inside_rate += (quick*quick*(wants-hips_inside)-2.0*quick*hips_inside_rate)*minf(dt,.03)
+	hips_inside += hips_inside_rate*minf(dt,.03)
+
 func plant_leg(suffix: String, hip: Vector3, ankle: Vector3, pole: Vector3) -> Vector3:
 	var solved := LimbIK.solve(hip,ankle,pole,thigh,shin,leg_bend.get(suffix,Vector3.FORWARD))
 	var knee: Vector3 = solved.knee
@@ -1542,7 +1582,8 @@ func _process(dt: float) -> void:
 	# clip about. Its body stands on the solver's lean itself; the pressure above steps from foot to foot in a push.
 	var her_velocity: Vector3 = to_body*velocity
 	var raised = state.get("freeRaise")
-	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"])
+	# Getting up from a fall, the strokes run on under the clip, so her legs are already in step when it lets go.
+	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"] and not getting_up)
 	# Going forward is going the way she faces: thrown sideways, as off the boards, she does not stroke.
 	var forward := her_velocity.z<.2 and absf(her_velocity.x)<.4-her_velocity.z*.8
 	# Held, the stroke is held too: its clock is the solver's, and a leg that went on pushing without it never stopped.
@@ -1651,6 +1692,13 @@ func _process(dt: float) -> void:
 		spine = hip+(low_back+aside).normalized()*hips_length
 		neck = spine+(high_back+aside).normalized()*spine_length
 		head = neck+head_from_neck
+	# The hips go inside the curve, carrying the trunk, as far as the edge asks past the ankle.
+	follow_edge(dt,stroke_w,grounded and not spinning and not camel and int(state.move)==0 and not bool(state.fallen),waiting_w)
+	var inside := Vector3(-sin(hips_inside)*hip.y,-(1.0-cos(hips_inside))*hip.y*.5,0)
+	hip += inside
+	spine += inside
+	neck += inside
+	head += inside
 	aim_bone("Hips",hip,spine)
 	var ease_arm := 1.0-exp(-ARM_RATE*dt)
 	var ease_foot := 1.0-exp(-FOOT_RATE*dt)
@@ -1869,7 +1917,8 @@ func _process(dt: float) -> void:
 		trace_shift[i] = Vector3.ZERO
 		if leg_w>0.0:
 			down = stride.flat[i]
-			stroke_up = Vector3.UP*cos(stride.edge[i])+Vector3.UP.cross(stroke_toe)*sin(stride.edge[i])
+			var stroke_edge: float = stride.edge[i]+hips_inside*down
+			stroke_up = Vector3.UP*cos(stroke_edge)+Vector3.UP.cross(stroke_toe)*sin(stroke_edge)
 			var stroke_at: Vector3 = stride.stand+stride.at[i]
 			ankle = ankle.lerp(stroke_at+Vector3.UP.lerp(stroke_up,down).normalized()*ankle_height,leg_w)
 			# The knee over the toes of a foot with weight on it, or a little out from there while the legs are crossed;
@@ -2198,6 +2247,7 @@ func _process(dt: float) -> void:
 	if not moved.is_empty():
 		hip = moved[0]
 		spine = moved[1]
+	if not is_fallen_now: fall_top = hip.y
 	swing_skirt(dt,hip,spine,legs)
 
 func seg_dir(name: String, fallback: Vector3) -> Vector3:
@@ -2277,12 +2327,27 @@ func stand_on_ice(hip_at: Vector3, d1: Vector3, d2: Vector3) -> Array:
 # where the sim's pose put it by motion_weight, and the bones aimed between them.
 func apply_motion(dt: float) -> Array:
 	# A trick's own key poses are quick (game/motion/showtricks.ts), so it says how fast to ease into it.
-	if not motion.is_empty(): trick_stands = motion.has("rate")
-	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*float(motion.get("rate",MOTION_RATE)))
+	if not motion.is_empty():
+		trick_stands = motion.has("rate")
+		# Up from a fall she hands over to the skating sooner: a push may already be on its way.
+		getting_up = str(motion.get("clip","")).begins_with("recover.")
+		motion_leaves = RISEN_RATE if getting_up else MOTION_RATE
+	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*float(motion.get("rate",motion_leaves)))
 	if motion_weight <= 0.0 or motion_pose.is_empty():
 		return []
 	var w := smoothstep(0.0,1.0,motion_weight)
+	# Her feet are on the ice as it lets go: this curve flattens out, so its last frame does not slide a blade.
+	if getting_up: w = motion_weight*motion_weight*motion_weight*(motion_weight*(motion_weight*6.0-15.0)+10.0)
 	var mix := func(bone: String, target: Vector3) -> Vector3: return bone_head(bone).lerp(target,w)
+	# The joints ease by where they are. Feet, hands and head also have a way they point, eased from the sim's here.
+	var pointed := {}
+	for bone in ["FootL","FootR","HandL","HandR","Head"]:
+		if bone_ids.has(bone): pointed[bone] = skeleton.get_bone_global_pose(bone_ids[bone]).basis
+	var turn_end := func(bone: String) -> void:
+		if w>=1.0 or not pointed.has(bone): return
+		var pose := skeleton.get_bone_global_pose(bone_ids[bone])
+		var eased := (pointed[bone] as Basis).get_rotation_quaternion().slerp(pose.basis.get_rotation_quaternion(),w)
+		skeleton.set_bone_global_pose_override(bone_ids[bone],Transform3D(Basis(eased)*Basis.from_scale(pose.basis.get_scale()),pose.origin),1.0,true)
 	var limb := func(upper: String, lower: String, end: String, from: Vector3, d1: Vector3, l1: float, d2: Vector3, l2: float) -> Array:
 		var mid: Vector3 = mix.call(lower,from+d1*l1)
 		var tip: Vector3 = mix.call(end,mid+d2*l2) if bone_ids.has(end) else from+d1*l1+d2*l2
@@ -2301,6 +2366,10 @@ func apply_motion(dt: float) -> Array:
 		var right_v: Array = motion_pose.get("pelvisRight",[1,0,0])
 		var right := Vector3(float(right_v[0]),float(right_v[1]),float(right_v[2])).normalized()
 		var pelvis: Vector3 = mix.call("Hips",Vector3(0,float(motion_pose.pelvis),0))
+		# Every fall clip is written from standing. Out of a deep knee it starts where she is: a fall only goes down.
+		if str(motion.get("clip","")).begins_with("fall."):
+			fall_top = minf(fall_top,pelvis.y)
+			pelvis.y = fall_top
 		var trunk := seg_dir("trunk",Vector3.UP)
 		var carry := Quaternion(sim_trunk,trunk) if body_only and sim_trunk.dot(trunk) > -.999 else Quaternion.IDENTITY
 		var spine_at := pelvis+trunk*hips_length
@@ -2325,6 +2394,7 @@ func apply_motion(dt: float) -> Array:
 		head_turn += roll
 		aim_bone("Head",neck,neck+seg_dir("head",trunk)*.22)
 		head_turn = head_was
+		turn_end.call("Head")
 		for side in [["L",-1.0],["R",1.0]]:
 			var s: String = side[0]
 			var hip_at: Vector3 = pelvis+right*hip_half_width*float(side[1])
@@ -2332,12 +2402,14 @@ func apply_motion(dt: float) -> Array:
 			if trick_stands: bend = stand_on_ice(hip_at,bend[0],bend[1])
 			var leg: Array = limb.call("Thigh"+s,"Shin"+s,"Foot"+s,hip_at,bend[0],thigh,bend[1],shin)
 			aim_bone("Foot"+s,leg[1],leg[1]+seg_dir("foot"+s,Vector3(0,-.34,-.94))*.2)
+			turn_end.call("Foot"+s)
 			var across := (right-trunk*right.dot(trunk)).normalized().rotated(trunk,-twist)
 			var shoulder: Vector3 = neck-trunk*shoulder_rest.y+across*shoulder_rest.x*float(side[1])
 			var upper_d: Vector3 = carry*sim_arms[s][0] if body_only else seg_dir("upperArm"+s,Vector3.DOWN)
 			var fore_d: Vector3 = carry*sim_arms[s][1] if body_only else seg_dir("forearm"+s,Vector3.DOWN)
 			var arm: Array = limb.call("Arm"+s,"Forearm"+s,"Hand"+s,shoulder,upper_d,upper_arm,fore_d,forearm)
 			aim_bone("Hand"+s,arm[1],arm[1]+(arm[1]-arm[0]).normalized()*.1)
+			turn_end.call("Hand"+s)
 		return [pelvis,spine_at]
 	else:
 		# A layer over the skating: the shoulders stay where the sim's pose put them.
@@ -2348,6 +2420,7 @@ func apply_motion(dt: float) -> Array:
 			var shoulder := bone_head("Arm"+s)
 			var arm: Array = limb.call("Arm"+s,"Forearm"+s,"Hand"+s,shoulder,seg_dir("upperArm"+s,Vector3.DOWN),upper_arm,seg_dir("forearm"+s,Vector3.DOWN),forearm)
 			aim_bone("Hand"+s,arm[1],arm[1]+(arm[1]-arm[0]).normalized()*.1)
+			turn_end.call("Hand"+s)
 	return []
 
 ## All the grains born in a frame start at one point, so a moving blade leaves a bead a frame. A push's start

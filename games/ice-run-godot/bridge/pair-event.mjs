@@ -2,6 +2,8 @@
 import {supportSignal} from '../runtime/sim/support.js';
 import {footPrep} from '../runtime/game/footprep.js';
 import {SIM_DT} from '../runtime/sim/params.js';
+import {MOVE} from '../runtime/sim/types.js';
+import {newSchemeState,screenTurns} from '../runtime/app/schemes.js';
 let event,controls,devices,programs,elements,motion;
 try {
  [event,controls,devices,programs,elements,motion]=await Promise.all([
@@ -27,12 +29,14 @@ export class PairRun {
   if(!['pairs','dance'].includes(discipline))throw Error('Unknown pairs discipline');
   this.event=new event.PairEvent({lead,params,discipline,program:options.pairProgram??null});
   this.maps=[new controls.PairControls(),new controls.PairControls(),new controls.PairControls()];
-  this.seats=null;
+  this.seats=null;this.steer=[newSchemeState(),newSchemeState()];
  }
- input(fallback,lead,raw){
+ input(fallback,lead,raw,screen=false){
   PairRun.validate(raw);
   const samples=['lead','partner','coach'].map(k=>raw?.[k]??devices.quietPad());
   const mapped=samples.map((p,i)=>this.maps[i].read(p,devices.settingsFor(p.settings)));
+  // Each skater's stick by the screen, as the single skater's is (app/schemes.ts screenTurns).
+  if(screen)[lead,this.event.partner].forEach((s,i)=>{const k=mapped[i].skate;mapped[i].skate=screenTurns(k,this.steer[i],s.flips,s.vel.x*s.heading.x+s.vel.y*s.heading.y,s.move!==MOVE.None);});
   this.seats={lead:mapped[0].intent,partner:samples[1].connected?mapped[1].intent:null,
    partnerSkate:samples[1].connected?mapped[1].skate:null,coach:samples[2].connected?mapped[2].coach:null};
   return this.event.leadInput(samples[0].connected?mapped[0].skate:fallback,lead,this.seats);

@@ -185,6 +185,10 @@ function blend(a: Pose, b: Pose, u: number): Pose {
  * last. Settled onIce for the given body, hips square to the trunk: easing between two poses can leave either.
  */
 export function sample(c: Clip, t: number, rig: Rig = DEFAULT_RIG): Pose { return onIce(squareHips(sampleRaw(c, t)), rig); }
+/** One pose eased into another (u 0 to 1), settled the way sample() settles a clip: how one clip runs on into the next. */
+export function between(a: Pose, b: Pose, u: number, rig: Rig = DEFAULT_RIG): Pose {
+  return u >= 1 ? b : u <= 0 ? a : onIce(squareHips(blend(a, b, eased(u))), rig);
+}
 function sampleRaw(c: Clip, t: number): Pose {
   const keys = c.keys;
   if (keys.length === 1) return keys[0].pose;

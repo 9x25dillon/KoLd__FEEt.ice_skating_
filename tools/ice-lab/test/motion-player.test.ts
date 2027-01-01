@@ -28,7 +28,8 @@ test("a fall plays a fall chosen from the sim's own: its side, and from the mome
   assert.equal(later.clip, first.clip, "the same fall, playing on");
   assert.ok(Math.abs(later.t - 0.5) < 1e-9);
   s.fallen = false;
-  assert.notEqual(p.frame(s, 4)?.layer, "full", "up again: the sim's pose");
+  assert.match(p.frame(s, 4)!.clip, /^recover\./, "the sim has her up: she gets up");
+  assert.notEqual(p.frame(s, 5)?.layer, "full", "up again: the sim's pose");
 });
 
 test("a fall out of a spin plays a spin-out or a turn collapse", () => {
@@ -141,4 +142,67 @@ test("no move pose in the air, a fall, or a turn; a fall out of a spin still pla
 test("every pose a move can ask for is in the library", () => {
   for (const pos of [0, 1, 2]) for (const v of [0, 1, 2]) for (const sfx of ["", ".cw"]) assert.ok(CLIP_BY_ID.has(spinPoseId(pos, v) + sfx));
   for (const id of ["move.spiral.forward", "move.spiral.back", "move.spiral.forward.mirror", "move.spiral.back.mirror", "move.ina-bauer"]) assert.ok(CLIP_BY_ID.has(id), id);
+});
+
+test("down, she gathers herself and waits; up, she gets there from that pose, without a jump between frames", () => {
+  for (const [reason, side, speed] of [[FALL.LeanExceeded, 0.9, 4], [FALL.LeanExceeded, -0.9, 8], [FALL.BalanceTimeout, 0, 2], [FALL.ToePickTrip, 0, 7], [FALL.Pitched, -0.2, 5], [FALL.Collision, 0, 7]] as const)
+    for (const wait of [0.1, 0.5, 1.6, 2.1, 6]) {
+      const p = new MotionPlayer(null, null, 120), s = createState(setupParams("simulation"), speed);
+      p.frame(s, 1);
+      s.fallen = true; s.fallReason = reason; s.lean = side; s.tick = Math.round(wait * 50);
+      let was = p.frame(s, 1)!, last = was, rose = 0;
+      const what = `${was.clip} up after ${wait} s`, n = Math.round(wait * 120);
+      for (let i = 1; i < n + 240; i++) {
+        if (i === n) s.fallen = false;
+        const f = p.frame(s, 1 + i / 120);
+        if (!f) break;
+        if (i >= n) { rose++; assert.match(f.clip, /^recover\./, what); }
+        assert.ok(Math.abs(f.pose.pelvis! - was.pose.pelvis!) < 0.06, `${what}: hips jump at frame ${i}`);
+        was = last = f;
+      }
+      assert.ok(rose > 40 && rose <= 110, `${what}: getting up took ${rose} frames`);
+      assert.ok(last.pose.pelvis! > 0.8, `${what}: ends on her feet`);
+    }
+});
+
+test("while she waits she is on a knee or her hands, not standing, and not frozen", () => {
+  const p = new MotionPlayer(null, null, 120), s = createState(setupParams("simulation"), 4);
+  p.frame(s, 1);
+  s.fallen = true; s.fallReason = FALL.LeanExceeded; s.lean = 0.9; s.tick = 240;
+  p.frame(s, 1);
+  const a = p.frame(s, 9)!, b = p.frame(s, 9.6)!;
+  assert.match(a.clip, /^recover\./);
+  assert.ok(a.pose.pelvis! > 0.3 && a.pose.pelvis! <= 0.5, `${a.pose.pelvis}`);
+  assert.notEqual(a.pose.twist, b.pose.twist);
+});
+
+test("whatever she fell on, she waits on the ice: seated, or with a knee down", () => {
+  const held = new Set<string>();
+  for (const reason of Object.values(FALL).filter(r => r !== 0)) for (const side of [-0.9, 0, 0.9]) for (const speed of [1, 4, 8]) {
+    const p = new MotionPlayer(null, null, 120), s = createState(setupParams("simulation"), speed);
+    p.frame(s, 1);
+    s.fallen = true; s.fallReason = reason; s.lean = side; s.tick = 240;
+    p.frame(s, 1);
+    const f = p.frame(s, 9)!, hips = f.pose.pelvis!;
+    held.add(f.clip);
+    // Sat or lying, her hips are on the ice; any higher, a shin is flat on it.
+    const shin = Math.min(Math.abs(f.pose.seg!.shinL![1]), Math.abs(f.pose.seg!.shinR![1]));
+    assert.ok(hips < 0.25 || (hips <= 0.49 && shin < 0.3), `${f.clip}: hips ${hips.toFixed(2)}, flattest shin ${shin.toFixed(2)}`);
+  }
+  assert.ok(held.size >= 3, [...held].join(", "));
+});
+
+test("getting up gives way to a jump, and a second fall starts afresh", () => {
+  const p = new MotionPlayer(null, null, 120), s = createState(setupParams("simulation"), 4);
+  p.frame(s, 1);
+  s.fallen = true; s.fallReason = FALL.LeanExceeded; s.lean = 0.9; s.tick = 240;
+  p.frame(s, 1);
+  s.fallen = false;
+  assert.match(p.frame(s, 2)!.clip, /^recover\./);
+  s.fallen = true;
+  assert.match(p.frame(s, 2.1)!.clip, /^fall\./);
+  s.fallen = false;
+  assert.ok(p.frame(s, 2.2));
+  s.jump.phase = JUMP_PHASE.Load;
+  assert.equal(p.frame(s, 2.3), null);
 });

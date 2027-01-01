@@ -1,6 +1,7 @@
 import {createInterface} from 'node:readline';
 import {mkdirSync,readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
 import {resolve,join} from 'node:path';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {IceEngine} from './engine.mjs';
 import {PairRun} from './pair-event.mjs';
 const saveDir=resolve(process.argv[2]??'.');mkdirSync(saveDir,{recursive:true});
@@ -15,7 +16,16 @@ const pairPath=join(saveDir,'pair-programmes-v1.json');
 let pairPrograms=[];
 try{const raw=JSON.parse(readFileSync(pairPath,'utf8'));if(Array.isArray(raw))for(const item of raw.slice(0,16)){try{pairPrograms.push(PairRun.program(item));}catch{}}}catch{}
 const engine=new IceEngine(saved,worn,made,scores,routed,packed);
+// Both clients film her from behind her travel: a stick to the right is the screen's right (app/schemes.ts screenTurns).
+engine.screenSteer=true;
 function keep(path,data){writeFileSync(path+'.tmp',data);renameSync(path+'.tmp',path);}
+// bridge/own-ghost.mjs: one file for each race, setup and Easy choice. A run is a megabyte or more as text, so it is packed.
+// A file that will not open is handed on as it is: the store refuses it and says so.
+const ghostDir=join(saveDir,'best-ghosts'),ghostPath=key=>join(ghostDir,key.replace(/[^a-z0-9.-]+/gi,'_')+'.json.gz');
+engine.ghostFiles={
+ read(key){const path=ghostPath(key);if(!existsSync(path))return null;try{return gunzipSync(readFileSync(path),{maxOutputLength:64*1024*1024}).toString('utf8');}catch{return '';}},
+ write(key,text){try{mkdirSync(ghostDir,{recursive:true});keep(ghostPath(key),gzipSync(text));}catch(error){process.stderr.write('Could not save the ghost: '+error.message+'\n');}},
+};
 function save(){
  const data=engine.career.serialize();if(data!==saved){keep(savePath,data);saved=data;}
  const wardrobe=engine.wardrobe.serialize();if(wardrobe!==worn){keep(wardrobePath,wardrobe);worn=wardrobe;}

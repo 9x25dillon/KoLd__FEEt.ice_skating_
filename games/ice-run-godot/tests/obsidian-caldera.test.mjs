@@ -2,6 +2,7 @@
 // hexagonal basalt organ-pipe cliffs, caldera peaks, distant magma fissures, three hexagonal
 // basalt spires at exact Venue.stones coordinates, obsidian mirror-ice shader mode, and
 // nothing outside the spires piercing the 56 m skating clearing. Keeps all 12 prior venues intact.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,rmSync} from 'node:fs';

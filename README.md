@@ -123,6 +123,9 @@ is no motion capture.
 - **Element cards** read jumps and tricks from the physics, not from the buttons pressed.
 - **AI ghost**: a translucent skater shows a lesson's move beside you, from the shared `game/ghost.ts`
   ([contract](docs/ghost-parity.md)).
+- **Race your best run** (Godot): in Ice Run, Glacier crossing and Serac Descent your best finish skates beside you,
+  with how far ahead or behind you are. She is your recorded inputs skated again, never a guess, and is dropped with a
+  message if she no longer matches.
 
 ### Setups and controls
 
@@ -166,8 +169,8 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1632 tests: 1631 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 235 tests: 191 pass, 0 fail, 44 skipped |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1653 tests: 1652 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 252 tests: 207 pass, 0 fail, 45 skipped |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 50 tests: 47 pass, 0 fail, 3 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 44 cases: 17 pass, 0 fail, 25 unsourced, 2 unmodelled |

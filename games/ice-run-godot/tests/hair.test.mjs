@@ -1,4 +1,5 @@
 // Hair that swings (fx/hair.gd): what a ponytail and a braid do when their skater stands, glides and spins.
+import './own-saves.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
