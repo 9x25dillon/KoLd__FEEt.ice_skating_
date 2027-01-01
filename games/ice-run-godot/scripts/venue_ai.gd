@@ -22,7 +22,9 @@ func build(stones: Array) -> void:
 	var gold = arena.mat(Color("ffd166"), .35, .22, 1.6)
 	add_ai_apron(chassis)
 	add_ai_ring(rack, cyan, violet)
-	add_ai_monoliths(chassis, cyan, violet, gold)
+	add_ai_monoliths(cyan, violet, gold)
+	add_ai_floor(cyan, violet)
+	add_ai_uplights()
 	add_ai_stage(rack, cyan, violet, gold)
 	add_ai_neural_canopy(cyan, violet, gold)
 	for i in stones.size():
@@ -63,8 +65,8 @@ func add_ai_ring(rack: Material, cyan: Material, violet: Material) -> void:
 		led.rotation.y = yaw
 		led.layers = 1 | arena.MIRROR_LAYER
 
-# 24 towering obsidian accelerator server monoliths ringing the soundstage (radius 44..58 m, seed 9201).
-func add_ai_monoliths(chassis: Material, cyan: Material, violet: Material, gold: Material) -> void:
+# Server towers ringing the soundstage (seed 9201).
+func add_ai_monoliths(cyan: Material, violet: Material, gold: Material) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9201
 	var unit := BoxMesh.new()
@@ -73,35 +75,81 @@ func add_ai_monoliths(chassis: Material, cyan: Material, violet: Material, gold:
 	var cyan_t: Array[Transform3D] = []
 	var viol_t: Array[Transform3D] = []
 	var gold_t: Array[Transform3D] = []
-	for i in 24:
-		var a := TAU * float(i) / 24.0 + .12
-		var rad := 45.0 + float(i % 3) * 4.5
-		var ht := rng.randf_range(16.0, 32.0)
-		var wd := rng.randf_range(3.6, 5.4)
-		var px := cos(a) * rad
-		var pz := sin(a) * rad
-		var yaw := atan2(-px, -pz)
-		body_t.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(wd, ht, 3.2)), Vector3(px, ht * .5, pz)))
-		var inward := Vector3(-cos(a), 0.0, -sin(a)) * 1.66
-		for s in 3:
-			var sy := ht * (.24 + float(s) * .26)
-			var strip := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(wd * .82, .38, .18)), Vector3(px, sy, pz) + inward)
-			if (i + s) % 3 == 0:
-				cyan_t.append(strip)
-			elif (i + s) % 3 == 1:
-				viol_t.append(strip)
-			else:
-				gold_t.append(strip)
+	# Three ranks, tallest at the back, so the towers close the horizon like a city block.
+	for rank in 3:
+		var count: int = [24,30,36][rank]
+		for i in count:
+			var a := TAU*(float(i)+.5*float(rank))/float(count)+.12
+			var rad: float = [46.0,55.0,66.0][rank]
+			var pos := Vector3(cos(a)*rad,0,sin(a)*rad)
+			# The stage and its screen stand to the north; nothing in front of them.
+			if pos.z < -30.0 and absf(pos.x) < 27.0 and rank < 2: continue
+			var ht: float = rng.randf_range(9.0,17.0)+float(rank)*rng.randf_range(7.0,12.0)
+			var wd := rng.randf_range(3.6,5.8)
+			var yaw := atan2(-pos.x,-pos.z)
+			body_t.append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wd,ht,3.2)),pos+Vector3(0,ht*.5,0)))
+			var cap := Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(wd*1.01,.10,3.24)),pos+Vector3(0,ht,0))
+			[cyan_t,viol_t,gold_t][(i+rank)%3].append(cap)
 	var mono := Node3D.new()
 	mono.name = "AiMonoliths"
 	dressing.add_child(mono)
-	for batch in [[body_t, chassis], [cyan_t, cyan], [viol_t, violet], [gold_t, gold]]:
-		var ts: Array[Transform3D] = batch[0]
-		var colors: Array[Color] = []
-		colors.resize(ts.size())
-		colors.fill(Color.WHITE)
-		arena.instances(unit, ts, colors, batch[1], mono)
-		(mono.get_child(mono.get_child_count() - 1) as GeometryInstance3D).layers = 1 | arena.MIRROR_LAYER
+	var racks := ShaderMaterial.new()
+	racks.shader = load("res://shaders/server_rack.gdshader")
+	for batch in [[body_t, racks], [cyan_t, cyan], [viol_t, violet], [gold_t, gold]]:
+		lay(mono,unit,batch[0],batch[1])
+
+func lay(parent: Node3D, mesh: Mesh, ts: Array[Transform3D], material: Material) -> void:
+	var colors: Array[Color] = []
+	colors.resize(ts.size())
+	colors.fill(Color.WHITE)
+	arena.instances(mesh, ts, colors, material, parent)
+	(parent.get_child(parent.get_child_count() - 1) as GeometryInstance3D).layers = 1 | arena.MIRROR_LAYER
+
+# Light lines let into the floor, running from the ring out to the towers with a bend, like traces.
+func add_ai_floor(cyan: Material, violet: Material) -> void:
+	var floor_lines := Node3D.new()
+	floor_lines.name = "AiFloorLines"
+	dressing.add_child(floor_lines)
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	var sets: Array = [[] as Array[Transform3D],[] as Array[Transform3D]]
+	for i in 48:
+		var a := TAU*(float(i)+.5)/48.0
+		var b := a+(.07 if i%4 < 2 else -.07)
+		var points := [Vector3(cos(a)*31.0,.035,sin(a)*31.0),Vector3(cos(a)*36.0,.035,sin(a)*36.0),Vector3(cos(b)*40.0,.035,sin(b)*40.0),Vector3(cos(b)*44.5,.035,sin(b)*44.5)]
+		# Start clear of the sheet, whose corners reach further out than its sides.
+		while absf(points[0].x) < 28.4 and absf(points[0].z) < 28.4: points.remove_at(0)
+		for j in points.size()-1:
+			var d: Vector3 = points[j+1]-points[j]
+			sets[i%2].append(Transform3D(Basis.looking_at(d.normalized(),Vector3.UP).scaled_local(Vector3(.07,.02,d.length()+.05)),(points[j]+points[j+1])*.5))
+	lay(floor_lines,unit,sets[0],cyan)
+	lay(floor_lines,unit,sets[1],violet)
+
+# Beams of light rising from the floor behind the ring into the haze. They don't move.
+func add_ai_uplights() -> void:
+	var beams := Node3D.new()
+	beams.name = "AiUplights"
+	dressing.add_child(beams)
+	var cone := CylinderMesh.new()
+	cone.top_radius = 2.6
+	cone.bottom_radius = .22
+	cone.height = 30.0
+	cone.radial_segments = 20
+	cone.cap_top = false
+	cone.cap_bottom = false
+	for i in 12:
+		var a := TAU*(float(i)+.5)/12.0
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/volumetric_beam.gdshader")
+		m.set_shader_parameter("beam_color",Color("38dcff") if i%2 == 0 else Color("a45cff"))
+		m.set_shader_parameter("intensity",.20)
+		var node := MeshInstance3D.new()
+		node.mesh = cone
+		node.material_override = m
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.position = Vector3(cos(a)*44.5,15.0,sin(a)*44.5)
+		node.basis = Basis(Vector3(-sin(a),0,cos(a)),-.16 if i%2 == 0 else .14)
+		beams.add_child(node)
 
 # North prime-time TV special broadcast proscenium arch & "AI ON ICE · LIVE SPECIAL" marquee.
 func add_ai_stage(rack: Material, cyan: Material, violet: Material, gold: Material) -> void:
@@ -120,6 +168,23 @@ func add_ai_stage(rack: Material, cyan: Material, violet: Material, gold: Materi
 	top_bar.layers = 1 | arena.MIRROR_LAYER
 	var bot_bar = arena.box(Vector3(44.4, .36, 3.2), Vector3(0.0, 19.2, arch_z), gold, stage)
 	bot_bar.layers = 1 | arena.MIRROR_LAYER
+	var screen := MeshInstance3D.new()
+	screen.name = "AiScreen"
+	var pane := QuadMesh.new()
+	pane.size = Vector2(35.6,16.8)
+	screen.mesh = pane
+	var show := ShaderMaterial.new()
+	show.shader = load("res://shaders/ai_screen.gdshader")
+	screen.material_override = show
+	screen.position = Vector3(0.0, 10.3, arch_z)
+	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	screen.layers = 1 | arena.MIRROR_LAYER
+	stage.add_child(screen)
+	for k in 3:
+		var tread = arena.box(Vector3(38.0 - 2.0 * float(k), .5, 1.6), Vector3(0.0, .25 + .5 * float(k), arch_z + 5.2 - 1.6 * float(k)), rack, stage)
+		tread.layers = 1 | arena.MIRROR_LAYER
+		var nose = arena.box(Vector3(38.0 - 2.0 * float(k), .06, .06), Vector3(0.0, .5 + .5 * float(k), arch_z + 6.0 - 1.6 * float(k)), cyan if k % 2 == 0 else violet, stage)
+		nose.layers = 1 | arena.MIRROR_LAYER
 	var marquee := Label3D.new()
 	marquee.name = "AiMarquee"
 	marquee.text = "AI ON ICE  ·  LIVE SPECIAL"
