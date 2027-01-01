@@ -89,7 +89,7 @@ const REST = 0.35;
 /** s one clip takes to run into the next. */
 const JOIN = 0.35;
 /** s, at most, that getting up is drawn once the sim has her up: she can push at once, and the body must not lag it long. */
-const RISE = 0.9;
+const RISE = 0.7;
 /** Weight per second the client eases a fall in by: its usual 2.8 would still be easing when she hits the ice. */
 const FALL_RATE = 6;
 /** Pelvis height (m) she waits below: on a knee, or crouched with her hands down. */

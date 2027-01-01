@@ -12,7 +12,7 @@ function skate(setup,tricks){
   const m=tricks&&i%36<4,push=i<120&&i%12===0;
   const f=e.advance(setup?{hardware:pad(m?['m']:[],push?[0]:[])}:{push,trick:m},6);
   digest.update(JSON.stringify(e.state));
-  if(f.motion?.rate){names.add(f.move);assert.equal(f.motion.layer,'full');if(f.motion.off&&f.motion.t>.1)lines.push(...f.trace.flat());}
+  if(f.motion?.name){names.add(f.move);assert.equal(f.motion.layer,'full');if(f.motion.off&&f.motion.t>.1)lines.push(...f.trace.flat());}
  }
  return {digest:digest.digest('hex'),names,lines,replay:e.exportReplay()};
 }
@@ -24,7 +24,7 @@ for(const setup of [null,'simulation','explorer','experimental','repertoire'])te
 });
 test('a program that has ended, and a pair, take no tricks',()=>{
  const e=new IceEngine();e.start({mode:'pairs'});
- assert.equal(e.advance({trick:true},6).motion?.rate,undefined);
- e.start({mode:'free'});assert.ok(e.advance({trick:true},6).motion.rate);
- e.finished=true;assert.equal(e.snapshot().motion?.rate,undefined);
+ assert.equal(e.advance({trick:true},6).motion?.name,undefined);
+ e.start({mode:'free'});assert.ok(e.advance({trick:true},6).motion.name);
+ e.finished=true;assert.equal(e.snapshot().motion?.name,undefined);
 });

@@ -323,6 +323,9 @@ var trick_stands := false
 # Her hips' height (m) as she fell, and the lowest since: a fall clip may not lift her above it.
 var fall_top := 9.0
 const MOTION_RATE := 2.8
+var motion_leaves := MOTION_RATE
+# The clip is a getting-up one, or she is still easing out of it.
+var getting_up := false
 var fall_clock := -1.0
 var fall_side := 1.0
 
@@ -1577,7 +1580,8 @@ func _process(dt: float) -> void:
 	# clip about. Its body stands on the solver's lean itself; the pressure above steps from foot to foot in a push.
 	var her_velocity: Vector3 = to_body*velocity
 	var raised = state.get("freeRaise")
-	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"])
+	# Getting up from a fall, the strokes run on under the clip, so her legs are already in step when it lets go.
+	var busy := int(state.move)!=0 or int(state.jump.phase)!=0 or pose_low or takeoff_w>.02 or landing_w>.02 or finish>0.0 or checkout>.02 or (raised!=null and float(raised)>.02) or (motion_weight>.01 and motion_layer in ["full","body"] and not getting_up)
 	# Going forward is going the way she faces: thrown sideways, as off the boards, she does not stroke.
 	var forward := her_velocity.z<.2 and absf(her_velocity.x)<.4-her_velocity.z*.8
 	# Held, the stroke is held too: its clock is the solver's, and a leg that went on pushing without it never stopped.
@@ -2321,8 +2325,12 @@ func stand_on_ice(hip_at: Vector3, d1: Vector3, d2: Vector3) -> Array:
 # where the sim's pose put it by motion_weight, and the bones aimed between them.
 func apply_motion(dt: float) -> Array:
 	# A trick's own key poses are quick (game/motion/showtricks.ts), so it says how fast to ease into it.
-	if not motion.is_empty(): trick_stands = motion.has("rate")
-	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*float(motion.get("rate",MOTION_RATE)))
+	if not motion.is_empty():
+		trick_stands = motion.has("rate")
+		# Up from a fall she hands over to the skating as quickly: a push may already be on its way.
+		getting_up = str(motion.get("clip","")).begins_with("recover.")
+		motion_leaves = float(motion.get("rate",MOTION_RATE)) if getting_up else MOTION_RATE
+	motion_weight = move_toward(motion_weight,0.0 if motion.is_empty() else 1.0,dt*float(motion.get("rate",motion_leaves)))
 	if motion_weight <= 0.0 or motion_pose.is_empty():
 		return []
 	var w := smoothstep(0.0,1.0,motion_weight)
