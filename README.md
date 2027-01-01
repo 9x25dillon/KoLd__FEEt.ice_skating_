@@ -166,7 +166,7 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1620 tests: 1619 pass, 0 fail, 1 todo |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1621 tests: 1620 pass, 0 fail, 1 todo |
 | Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 221 tests: 178 pass, 0 fail, 43 skipped |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 50 tests: 47 pass, 0 fail, 3 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
