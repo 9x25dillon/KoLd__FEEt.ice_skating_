@@ -930,9 +930,11 @@ export class IceEngine {
  }
  routineSeason(r){
   const season=seasonOf(this.event);
-  if(this.mode!=='career'||!r.complete)return {story:'',last:false,season,place:0};
+  if(this.mode!=='career')return {story:'',last:false,season,place:0};
+  // game/story.ts: the chapter's ending, the short one too, when the music ran out.
   const story=outcome(this.event,r.medal,r.complete);
-  const last=seasonEnds(this.event);
+  // Each season's last event carries its last words, by your place in that season's table.
+  const last=r.complete&&seasonEnds(this.event);
   const place=last?seasonTable(this.career.best,season).find(x=>x.you)?.place??0:0;
   return {story,last,season,place};
  }
@@ -985,6 +987,17 @@ export class IceEngine {
   if(!data.last)return '';
   return finale(data.place,data.season);
  }
+ // Which authored scenes fit (fx/ui/cutscenes.json): a season's end, by the same place as its words.
+ routineSeasonEnd(data){
+  if(!data.last)return null;
+  return {season:data.season,place:data.place===1?'champion':data.place<=3?'podium':'field'};
+ }
+ // What the career opens next, once award() has paid: the following event, null when it is locked or there is none.
+ routineNext(r){
+  const up=this.event+1;
+  if(this.mode!=='career'||!r.complete||up>=CAREER_EVENTS.length||up>this.career.unlocked)return null;
+  return {event:up,title:CAREER_EVENTS[up].title,season:seasonOf(up)};
+ }
  routineTitle(r){
   return r.complete?MEDALS[r.medal]+' on ice':'One more rehearsal';
  }
@@ -1001,7 +1014,7 @@ export class IceEngine {
   return afterRun(this.career.history);
  }
  routineResult(r,data){
-  return {highlight:this.bestElement,story:data.story,finale:this.routineFinale(data),title:this.routineTitle(r),detail:this.routineDetail(r),protocol:data.protocol,xp:data.xp,complete:r.complete,stopped:data.stopped,body:this.bodyNote(),standings:this.routineStandings(r),memory:this.routineMemory(data)};
+  return {highlight:this.bestElement,medal:r.medal,seasonEnd:this.routineSeasonEnd(data),next:this.routineNext(r),story:data.story,finale:this.routineFinale(data),title:this.routineTitle(r),detail:this.routineDetail(r),protocol:data.protocol,xp:data.xp,complete:r.complete,stopped:data.stopped,body:this.bodyNote(),standings:this.routineStandings(r),memory:this.routineMemory(data)};
  }
  routinePodium(){
   if(!this.result.standings)return null;
@@ -1138,11 +1151,13 @@ export class IceEngine {
  skipStep(){if(!this.lesson||this.finished)throw Error('No lesson is running');this.lesson.skip();if(this.lesson.done)this.finishLesson();else this.syncGhost(false);return this.snapshot();}
  replay(json){
   if(typeof json!=='string'||json.length>MAX_REPLAY_BYTES)throw Error('Replay is too large');
-  const root=JSON.parse(json),paired=root?.format==='edgework-pairs/1';
-  const clip=parseReplay(paired?JSON.stringify(root.solo):json);
+  const root=JSON.parse(json),paired=root?.format==='edgework-pairs/1',racing=root?.format==='edgework-serac/1';
+  if(racing&&root.track!==SERAC_TRACK_ID)throw Error('This replay is for another Serac track');
+  const clip=parseReplay(paired||racing?JSON.stringify(root.solo):json);
   if(paired&&(!Array.isArray(root.partners)||root.partners.length!==clip.frames.length||typeof root.challenge!=='boolean'
    ||root.partners.some(f=>!f||!Number.isInteger(f.actions)||f.actions<0||f.actions>3||!Number.isInteger(f.digest)||f.digest<0||f.digest>0xffffffff)))throw Error('Invalid pairs replay');
-  const replayMode=this.mode==='serac'?'serac':'free';
+  // The clip says which ice it was skated on, whatever mode is open when it is loaded.
+  const replayMode=racing?'serac':'free';
   this.start({mode:replayMode});this.player=new ReplayPlayer(clip,replayMode==='serac'?this.surface:undefined);this.lesson=null;this.ghost=null;this.state=this.player.state;this.params=this.player.params;this.replayBase={...clip.initial.params};
   if(this.serac)this.serac.start(this.state);
   // A replay skates the params it recorded; nothing in them says Easy, so it is never tagged (and sets no record).
@@ -1155,6 +1170,7 @@ export class IceEngine {
  exportReplay(){
   if(this.mode==='pairevent'||this.contact==='soft')throw Error('This assisted run is not replay-recorded.');
   if(this.mode==='serac'&&!this.serac?.ghostable)throw Error('A Serac run with an edge reset cannot become a ghost.');
+  if(this.mode==='serac')return JSON.stringify({format:'edgework-serac/1',track:SERAC_TRACK_ID,solo:JSON.parse(this.recorder.toJson())});
   return this.pairs?JSON.stringify({format:'edgework-pairs/1',challenge:this.pairs.challenge,solo:JSON.parse(this.recorder.toJson()),partners:this.pairFrames}):this.recorder.toJson();
 }
  /** game/poster.ts: export "The Line" stylised SVG tracing poster for the current/finished run. */
@@ -1295,7 +1311,7 @@ export class IceEngine {
    rookie:{index:this.rookie.index,cleared:this.rookie.cleared,title:this.rookie.title,hint:this.rookie.hint,target:this.rookie.target},
    circuit:this.circuit?this.circuit.snapshot():null,
    glacier:this.glacier?this.glacier.snapshot():null,
-   serac:this.serac?{track:SERAC_TRACK_ID,...this.serac.snapshot(Math.hypot(s.vel.x,s.vel.y)),reset:this.serac.lastReset}:null,
+   serac:this.serac?{track:SERAC_TRACK_ID,replay:!!this.player,...this.serac.snapshot(Math.hypot(s.vel.x,s.vel.y)),reset:this.serac.lastReset}:null,
    // game/rink.ts: what she reaches in about a second if she changes nothing, for the client's warning.
    ahead:this.mode==='serac'?null:collisionAhead(s,this.stones),
    aurora:this.auroraView(),

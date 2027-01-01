@@ -112,6 +112,13 @@ export const RIVAL_BACKSTORIES: Record<(typeof RIVALS)[number]["name"], Backstor
     stats: st(64, 62, 66, 64, 66), build: "athletic", style: "endurance", dance: "tango",
     signature: ["jump", "spin", "step", "combo"],
   },
+  "Signe Ashby": {
+    origin: "An island with one rink",
+    story: "Signe comes from an island with nine hundred people and one rink, open from November until the roof leaks. Her father drove the ice machine and her mother ran the ferry, so she had the ice when the boats were in and nobody at all to copy. She taught herself off a box of old broadcast tapes, a different champion each winter, and the summer she left for the mainland she could skate like any of them. It took her two more years to find out how she skated. She has been world champion since.",
+    shaped: "Nothing missing and nothing borrowed. She wins on the ice between the jumps, where the others are getting ready for the next one.",
+    stats: st(66, 66, 69, 68, 67), build: "light", style: "finesse", dance: "neoclassical",
+    signature: ["edge", "step", "jump", "spiral"],
+  },
 };
 
 /** A rival's `overall` aims at this, from their game/rivals.ts level. AUTHORED mapping. */

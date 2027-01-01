@@ -61,7 +61,7 @@ is no motion capture.
 
 | Mode | What it is |
 | --- | --- |
-| **Career** | Two seasons, ten events: First ice to the Championship program, then Sectionals, Autumn Trophy, Northern Cup, Nationals and the medallists' gala. Medals by completion and falls; XP and training weeks; scored with ISU-style TES, spin and step levels and program components. |
+| **Career** | Three seasons, fifteen events: First ice to the Championship program; Sectionals, Autumn Trophy, Northern Cup, Nationals and the medallists' gala; then two Grand Prix events, the Final, Continentals and Worlds. Medals by completion and falls; XP and training weeks; scored with ISU-style TES, spin and step levels and program components. |
 | **Arcade** | A ladder of rounds against the rivals, with three lives. |
 | **Exhibition & Free skate** | Skate for the crowd in any venue, no required elements. |
 | **Creation** | Compose a program on the game's music in the Composer, then watch the computer skate it. |
@@ -166,8 +166,8 @@ them at a fixed commit, with the command for each, see
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1619 tests: 1618 pass, 0 fail, 1 todo |
-| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 221 tests: 178 pass, 0 fail, 43 skipped |
+| Ice Lab suite | `cd tools/ice-lab && node --test test/*.test.ts` | 1623 tests: 1622 pass, 0 fail, 1 todo |
+| Godot bridge tests | `node --test games/ice-run-godot/tests/*.test.mjs` | 223 tests: 180 pass, 0 fail, 43 skipped |
 | Unreal contract tests | `node --test games/ice-run-unreal/tests/*.test.mjs` | 50 tests: 47 pass, 0 fail, 3 skipped |
 | Replay fixture | `cd tools/ice-lab && node replay/verify.ts test/fixtures/replay-v1.json` | verified, 240 ticks |
 | Fidelity validator | `cd tools/ice-lab && node validate.mjs` | 44 cases: 17 pass, 0 fail, 25 unsourced, 2 unmodelled |

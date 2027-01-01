@@ -32,7 +32,11 @@ import { CAREER_EVENTS, seasonOf } from "./career.ts";
 // Northern Cup's own 30.9 (8/45) on the same engine; both sit under the borrowed 32.0 by about the 11-18 gap the owner
 // kept. Nothing here is re-pinned (the owner's call), nor the two larger drifts that report measures: Autumn Trophy
 // 12.8 (3 clean runs, 2026-11-11) now 15.8, and Club debut 16.7 now 10.6.
-export const BASELINE = [16.5, 16.7, 17.5, 16.0, 30.9, 15.5, 12.8, 32.0, 32.0, 16.4] as const;
+//
+// Season three's (2026-12-31), all five measured by the same tool and grid (`--from=10 --wide`), none borrowed.
+// Clean runs of 45: Harbour 12, Lantern 6, the Final 14, Continentals 8, Worlds 6. The Final's first routine
+// (two edges and a crossover before its first jump) gave 1; its order was changed for that.
+export const BASELINE = [16.5, 16.7, 17.5, 16.0, 30.9, 15.5, 12.8, 32.0, 32.0, 16.4, 15.0, 31.1, 15.7, 30.6, 30.8] as const;
 /** `season`: the first season a rival skates in. Their growth runs on through every event. */
 export const RIVALS = [
   { name: "Ansa Merrow", level: 0.8, growth: 0.02, season: 1 },
@@ -42,11 +46,14 @@ export const RIVALS = [
   { name: "Remi Castellan", level: 1.3, growth: 0.06, season: 1 },
   // AUTHORED: the senior who has held the national title; she grows least, she is already there.
   { name: "Teodora Wynn", level: 1.7, growth: 0.01, season: 2 },
+  // AUTHORED: the reigning world champion, from abroad (named in game/lore.ts's rolls since 2026-12-16).
+  // At Worlds she and Remi Castellan, grown, come out level.
+  { name: "Signe Ashby", level: 1.85, growth: 0.02, season: 3 },
 ] as const;
 /** Share of a rival's score their day can move it, each way. */
 export const FORM_SWING = 0.06;
 /** Points for each place in an event, best first. */
-export const PLACE_POINTS = [12, 9, 7, 5, 4, 3, 2] as const;
+export const PLACE_POINTS = [12, 9, 7, 5, 4, 3, 2, 1] as const;
 export const YOU = "You";
 
 /** A rival's day, -1..1: fixed for that rival and event, so a retry faces the same score. */

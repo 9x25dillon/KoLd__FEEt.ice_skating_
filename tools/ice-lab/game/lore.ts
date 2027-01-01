@@ -103,6 +103,46 @@ export const EVENT_PAST: Partial<Record<(typeof CAREER_EVENTS)[number]["id"], Ev
     history: "The medallists' gala, the night after Nationals. Nobody is judged. The Coliseum keeps the lights low and the crowd that stays is the crowd that loves the sport.",
     champions: [],
   },
+  "harbour-grand-prix": {
+    history: "The Harbour Grand Prix opens the series every autumn in a hall built for unloading ships. The ice is laid over the old rails, and on a cold night you can see the line of them under the far end.",
+    champions: [
+      { yearsAgo: 1, name: "Signe Ashby" },
+      { yearsAgo: 2, name: "Maren Oduya" },
+      { yearsAgo: 3, name: "Teodora Wynn", note: "her Grand Prix medal, the season before her injury" },
+    ],
+  },
+  "lantern-grand-prix": {
+    history: "The Lantern Grand Prix takes its name from the river outside. Every skater sends a lantern down it on the last night with one word on it, and nobody is supposed to ask which.",
+    champions: [
+      { yearsAgo: 1, name: "Ilka Soren" },
+      { yearsAgo: 2, name: "Signe Ashby", note: "her first Grand Prix" },
+      { yearsAgo: 3, name: "Maren Oduya" },
+    ],
+  },
+  "grand-prix-final": {
+    history: "The Grand Prix Final moves to a new city each year and takes only the best of the autumn. There is no qualifying round and no warm-up event: the first skater out is already one of the best in the world.",
+    champions: [
+      { yearsAgo: 1, name: "Signe Ashby" },
+      { yearsAgo: 2, name: "Ilka Soren" },
+      { yearsAgo: 3, name: "Maren Oduya", note: "by the smallest margin the Final has had" },
+    ],
+  },
+  continentals: {
+    history: "The Continental Championships are the oldest international on the calendar, and the one where skaters sit in team boxes and shout. More friendships in the sport began here than anywhere else.",
+    champions: [
+      { yearsAgo: 1, name: "Ilka Soren" },
+      { yearsAgo: 2, name: "Hedda Sorrel", note: "her last competition" },
+      { yearsAgo: 3, name: "Hedda Sorrel" },
+    ],
+  },
+  worlds: {
+    history: "The World Championships. The names of the winners are cut into the base of one trophy, which is on its third base. The compulsory figures were skated here for the last time in the same winter as Mara's Nationals.",
+    champions: [
+      { yearsAgo: 1, name: "Signe Ashby", note: "her second title running" },
+      { yearsAgo: 2, name: "Signe Ashby" },
+      { yearsAgo: 3, name: "Maren Oduya" },
+    ],
+  },
 };
 
 /** A competition's roll: the authored past, oldest first, then this career's winners, newest last. */
@@ -127,29 +167,39 @@ export const LIVES: Record<Name, Partial<Record<number, string>>> = {
   "Mara Ellison": {
     1: "Mara coaches four skaters out of the Rideau Arena and drives a car older than you. She doesn't talk about her own skating. The photo behind the office counter does: the Old Hall, a figure eight on clean ice, a girl of fifteen in a long skirt.",
     2: "One of Mara's skaters is going to Nationals, and she has started coming in at five instead of six. She took the photo down from the office wall over the summer and keeps it in her bag now. She hasn't said why.",
+    3: "Mara has a passport for the first time in twenty years, and a waiting list. She still coaches the Saturday beginners herself. The photo travels in her bag, wrapped in a glove.",
   },
   "Ansa Merrow": {
     1: "Thirteen, and skating like the ice owes her a jump. Her brothers come to every event and shout louder than the announcer.",
     2: "Ansa grew eight centimetres over the summer and lost her loop for three months. She got it back the week before Sectionals and landed it eleven times in a row to make sure.",
+    3: "Ansa is fifteen and has stopped growing, to everyone's relief. She has her own Grand Prix invitation taped inside her locker and lands the loop now without counting.",
   },
   "Lio Tarrant": {
     1: "The club's crowd favourite, with a banner in the stands at every event, painted by the circus family that raised Lio.",
     2: "Lio left the club in the summer for a jump coach two hours away and drives there and back four days a week. The crowd followed: the banner at Sectionals is bigger than last year's.",
+    3: "Lio's new coach asked for one season without the banner. It lasted a week. Her family are touring the Grand Prix cities this autumn, one town behind the skaters, and the tent is always full of them.",
   },
   "Katya Vell": {
     1: "Your rinkmate at six in the morning. Her grandmother watches every session from the same seat, the one by the vending machine.",
     2: "Katya's grandmother can't take the cold any more and hasn't come to the rink this autumn. Katya still traces her figures first every morning, and now she films them and sends them home.",
+    3: "Katya made the national team on the quality of her edges. Her grandmother watches every competition from home, on a screen the whole street clubbed together to buy, and rings afterwards with corrections.",
   },
   "Noor Ashdown": {
     1: "A training log for every session and the same warm-up to the second. Last year's regional champion, and not a missed element since.",
     2: "Noor's knee went again in August. She is skating the season taped, has taken the hardest jump out of her program, and hasn't mentioned it once.",
+    3: "Noor's knee is mended. The hard jump went back in on the first of August, as her log said it would. She has started leaving one line blank at the bottom of each page, for things she didn't plan.",
   },
   "Remi Castellan": {
     1: "Two-time winner of the championship program. The sport has been saying her name since spring.",
     2: "Remi spent the summer abroad with a coach who has made world champions, and came back skating senior internationals. The sport is still saying her name. Now it says it like a question.",
+    3: "Remi came home. She trains at the Coliseum now, with the coach she started with, and skates to music she chose herself. The sport has stopped asking the question.",
   },
   "Teodora Wynn": {
     2: "Two national titles, a Grand Prix medal and an injury year behind her. In September she told one reporter this would be her last season. Nobody in the sport believes her, and she hasn't said it again.",
+    3: "Teodora's last season has turned into one more. She told the same reporter she'd been misquoted. On Sundays the juniors' tango class is full, and she has started looking at coaching courses and leaving them open on her desk.",
+  },
+  "Signe Ashby": {
+    3: "Two world titles and a season of people asking about the third. Every August she goes home to the island and drives the ice machine for a month, so her father can have a holiday.",
   },
 };
 
@@ -196,6 +246,12 @@ export const RIVAL_SAYS: Record<(typeof RIVALS)[number]["name"], { unmet: string
     leading: "\"Two titles taught me what it feels like when someone's coming. It feels like this.\"",
     trailing: "\"Don't rush it. I didn't win my first until I'd lost here twice.\"",
     even: "\"One each. If this is my last season, I'm glad it's you.\"",
+  },
+  "Signe Ashby": {
+    unmet: "\"We haven't met. I'm Signe. I saw your free from Nationals. Twice.\"",
+    leading: "\"I used to watch tapes of whoever was best. I've asked for yours.\"",
+    trailing: "\"You wait for the jump. Try letting it wait for you.\"",
+    even: "\"On my island we'd have to share the rink. I think we'd manage.\"",
   },
 };
 

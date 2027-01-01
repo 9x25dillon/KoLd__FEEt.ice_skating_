@@ -24,6 +24,7 @@ const rows: readonly CastRow[] = [
   ["rival:Noor Ashdown","Noor Ashdown","Ink in water","contemporary","ink","a6d7d0","e6c5f0",-18],
   ["rival:Remi Castellan","Remi Castellan","The open circle","showman","petals","f3a5c5","ffe8a5",18],
   ["rival:Teodora Wynn","Teodora Wynn","A winter branch","classical","leaves","bad6b6","eed3a1",-10],
+  ["rival:Signe Ashby","Signe Ashby","Northern lights","contemporary","stars","8fe0c4","b7c4f5",12],
 ];
 
 function gesture(row: CastRow, finish: boolean): Heritage {

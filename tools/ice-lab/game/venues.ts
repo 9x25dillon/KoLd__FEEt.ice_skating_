@@ -249,7 +249,7 @@ export const VENUES: readonly Venue[] = [
     id: "big-top-circus", name: "The Big Top Circus",
     description: "Skate beneath a soaring crimson-and-cream striped Big Top canopy: warm carnival bunting lights, golden three-ring show ice, and three gilded circus pedestals and acrobatic hoops to carve around.",
     crowd: 0, banner: "", fascia: "", lighting: "gala", outdoor: true, kissAndCry: false, judges: false,
-    light: { sky: "1b0a12", ambient: "d8a882", ambientScale: 1.05, fog: "2c121a", fogScale: 0.28, key: "ffe5b8", keyScale: 1.75,
+    light: { sky: "1b0a12", ambient: "d8a882", ambientScale: 0.8, fog: "2c121a", fogScale: 0.28, key: "ffe5b8", keyScale: 0.95,
       fixtures: 0, fixtureColor: "ffcf66", fixtureScale: 0, exposure: 1.08, wash: ["e63946", "f6c453", "35c9e8"], stringLights: 0 },
     stones: [
       { x: -11.0, y: 17, r: 1.45, height: 2.3 },
@@ -292,6 +292,11 @@ export const EVENT_VENUE: Readonly<Record<string, string>> = {
   "northern-cup": "grand-prix",
   "nationals": "championship",
   "gala": "gala",
+  "harbour-grand-prix": "grand-prix",
+  "lantern-grand-prix": "grand-prix",
+  "grand-prix-final": "championship",
+  "continentals": "grand-prix",
+  "worlds": "championship",
 };
 
 /** Training happens on practice ice; free skating is outdoors; shows are galas. AUTHORED. */

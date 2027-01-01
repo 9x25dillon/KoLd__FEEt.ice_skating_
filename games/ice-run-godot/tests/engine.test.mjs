@@ -362,7 +362,7 @@ test('career prompts follow the setup, and every stat can be trained',()=>{
  e.configure({setup:'explorer'});
  assert.match(e.start({mode:'career',event:0}).routine.how,/A \/ Cross/);
  // Re-derived 2026-11-23 with the re-weighted overall (tools/ice-lab/game/career.ts EVENT_FLOORS).
- assert.deepEqual(e.snapshot().career.floors,[0,50.45,51.15,51.65,52.15,52.6,53.1,53.35,53.8,54.3]);
+ assert.deepEqual(e.snapshot().career.floors,[0,50.45,51.15,51.65,52.15,52.6,53.1,53.35,53.8,54.3,54.5,55,55.25,55.5,55.95]);
  assert.equal(e.snapshot().career.locks[0],'');
  e.career.profile={...e.career.profile,xp:1000};
  e.train('stamina');assert.equal(e.career.profile.stats.stamina,51);
@@ -465,9 +465,9 @@ test('the season has its story: chapters in the catalog, the coach in the snapsh
  const story=e.catalog().story;
  assert.equal(story.chapters.length,e.catalog().events.length);
  assert.equal(story.coach.name,'Mara Ellison');
- // Both seasons' field, best first: the national champion joins in season two.
- assert.deepEqual(story.cast.slice(0,2).map(c=>[c.name,c.season]),[['Teodora Wynn',2],['Remi Castellan',1]]);
- assert.deepEqual(story.seasons.map(x=>x.title),['Your first season','The Nationals season']);
+ // Every season's field, best first: the national champion joins in season two, the world champion in season three.
+ assert.deepEqual(story.cast.slice(0,3).map(c=>[c.name,c.season]),[['Signe Ashby',3],['Teodora Wynn',2],['Remi Castellan',1]]);
+ assert.deepEqual(story.seasons.map(x=>x.title),['Your first season','The Nationals season','The World season']);
  assert.equal(e.snapshot().career.seasonNumber,1);
  const advice=e.snapshot().career.advice;
  assert.ok(Array.isArray(advice)&&advice.length>=1&&advice.length<=2,JSON.stringify(advice));
@@ -556,6 +556,51 @@ test('season two: the gala places nobody, and its result carries season two\'s l
  assert.equal(r.podium,null,'and stands nobody on a podium');
  assert.ok(r.story.length>40);
  assert.match(r.finale,/Grand Prix|Nationals|two seasons/i,r.finale);
+});
+test('season three: Worlds is placed among all seven rivals, and its result carries the season\'s last words',()=>{
+ const e=new IceEngine(),last=e.catalog().events.length-1;
+ e.career.medals=e.career.medals.map((_,i)=>i<last?2:0);
+ e.career.profile={...e.career.profile,stats:{strength:60,spring:60,edgeControl:60,balance:60,stamina:60}};
+ assert.equal(e.career.unlocked,last);
+ assert.equal(e.snapshot().career.seasonNumber,3);
+ assert.equal(e.snapshot().career.season.length,8,'seven rivals and you');
+ e.configure({setup:null,scheme:1,beginner:true,cruise:true});e.start({mode:'career',event:last});
+ assert.equal(e.routine.event.id,'worlds');
+ e.routine.index=e.routine.event.routine.length;e.routine.elapsed=e.routine.event.seconds;
+ e.advance(emptyControls(),1,false);
+ const r=e.snapshot().result;
+ assert.equal(r.standings.length,8);
+ assert.ok(r.podium,'a judged event has a podium');
+ assert.match(r.finale,/World season/,r.finale);
+});
+test('a career result says which written scenes fit it, and what is open next',()=>{
+ const scenes=JSON.parse(readFileSync(new URL('../fx/ui/cutscenes.json',import.meta.url),'utf8')).scenes;
+ const finish=(event,medals)=>{
+  const e=new IceEngine();
+  e.career.medals=e.career.medals.map((_,i)=>i<medals?2:0);
+  e.career.profile={...e.career.profile,stats:{strength:60,spring:60,edgeControl:60,balance:60,stamina:60}};
+  e.configure({setup:null,scheme:1,beginner:true,cruise:true});e.start({mode:'career',event});
+  e.routine.index=e.routine.event.routine.length;e.routine.elapsed=e.routine.event.seconds;
+  e.advance(emptyControls(),1,false);
+  return e.snapshot().result;
+ };
+ // Until 2026-12-31 no medal was sent, so every gold and silver scene went unseen, and any event
+ // without a scene of its own offered the season's last one instead.
+ const mid=finish(6,6);
+ assert.equal(mid.medal,3,'no falls is gold');
+ assert.equal(mid.seasonEnd,null,'the middle of a season is not its end');
+ assert.deepEqual([mid.next.event,mid.next.title,mid.next.season],[7,'Northern Cup',2]);
+ const end=finish(4,4);
+ assert.equal(end.seasonEnd.season,1);
+ assert.ok(['champion','podium','field'].includes(end.seasonEnd.place));
+ assert.equal(end.next.season,2,'a finished season opens the next');
+ const worlds=finish(14,14);
+ assert.equal(worlds.next,null,'nothing after Worlds');
+ // Every place a season can end on has its scene, and every scene belongs to a real event or season.
+ for(const season of [1,2,3])for(const place of ['champion','podium','field'])assert.ok(scenes[`season${season}_finale_${place}`],`${season} ${place}`);
+ const events=new IceEngine().catalog().events.length;
+ for(const id of Object.keys(scenes))assert.match(id,/^(season[123]_(open|finale_(champion|podium|field))|event_\d+_(before|gold|silver|bronze|short))$/,id);
+ for(const id of Object.keys(scenes))if(id.startsWith('event_'))assert.ok(Number(id.split('_')[1])<events,id);
 });
 
 test('the warm-up group: the field skates with you, no program runs, and the program starts fresh after',()=>{

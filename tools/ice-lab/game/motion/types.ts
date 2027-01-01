@@ -92,6 +92,32 @@ function slerp(a: Vec3, b: Vec3, u: number): Vec3 {
   return norm([na[0] * ka + nb[0] * kb, na[1] * ka + nb[1] * kb, na[2] * ka + nb[2] * kb]);
 }
 
+/**
+ * Her right axis at the hips when the pelvis tilts with the trunk: the shortest turn from upright to
+ * `trunk`, which is how the client lays the pelvis mesh (scripts/skater.gd aim_bone). A trunk laid
+ * sideways needs it as the pose's pelvisRight: left level, the thighs start out of the tilted pelvis.
+ * Straight down has no shortest turn; keep a sideways trunk a few degrees off it.
+ */
+export function hipsWith(trunk: Vec3): Vec3 {
+  const [x, y, z] = norm(trunk), k = 1 / Math.max(1e-6, 1 + y);
+  return norm([1 - x * x * k, -x, -x * z * k]);
+}
+
+/**
+ * A pose whose hips sit square across its trunk, as a pelvis does on a spine. Without a pelvisRight, or
+ * with one that runs along the trunk, they take hipsWith; one the author gave keeps its roll about the
+ * trunk. Clients lay the hips and chest by it. Near-square poses are returned as they came.
+ */
+export function squareHips(pose: Pose): Pose {
+  const trunk = pose.seg?.trunk;
+  if (pose.pelvis === undefined || !trunk) return pose;
+  const t = norm(trunk), own = pose.pelvisRight, r = norm(own ?? RIGHT);
+  const along = r[0] * t[0] + r[1] * t[1] + r[2] * t[2];
+  if (Math.abs(along) < 0.03) return pose;
+  const right = own && Math.abs(along) < 0.9 ? norm([r[0] - t[0] * along, r[1] - t[1] * along, r[2] - t[2] * along]) : hipsWith(t);
+  return { ...pose, pelvisRight: right };
+}
+
 // ── mirroring and turning, for generating variants ───────────────────────────
 
 const MIRROR_SEG: Record<Segment, Segment> = {
@@ -156,9 +182,9 @@ function blend(a: Pose, b: Pose, u: number): Pose {
 }
 /**
  * The clip's pose at time t (seconds), eased between its keys; a loop wraps, a one-shot holds its
- * last. Settled onIce for the given body: easing between two poses on the ice can pass through it.
+ * last. Settled onIce for the given body, hips square to the trunk: easing between two poses can leave either.
  */
-export function sample(c: Clip, t: number, rig: Rig = DEFAULT_RIG): Pose { return onIce(sampleRaw(c, t), rig); }
+export function sample(c: Clip, t: number, rig: Rig = DEFAULT_RIG): Pose { return onIce(squareHips(sampleRaw(c, t)), rig); }
 function sampleRaw(c: Clip, t: number): Pose {
   const keys = c.keys;
   if (keys.length === 1) return keys[0].pose;
@@ -281,17 +307,27 @@ export function trunkAsTwist(c: Clip, throughTurn: boolean): Clip {
   const keys = c.keys.map(k => {
     const t = k.pose.seg?.trunk;
     if (!t || k.pose.twist !== undefined) return k;
-    const n = norm(t), e = Math.asin(n[1]) / RAD;
+    // Clamped: another platform's hypot may leave an upright trunk a hair over 1, and asin of that is NaN.
+    const n = norm(t), e = Math.asin(Math.max(-1, Math.min(1, n[1]))) / RAD;
     if (e < 80) return k;
     let b = Math.atan2(n[0], -n[2]) / RAD;
     if (Math.abs(b) < 1) return k;
     if (Math.abs(b) > 90) { if (!throughTurn) return k; b = b > 0 ? b - 180 : b + 180; }
-    return { ...k, pose: { ...k.pose, twist: Math.max(-TWIST_LIMIT, Math.min(TWIST_LIMIT, b)), seg: { ...k.pose.seg, trunk: dir(0, e) } } };
+    return { ...k, pose: { ...k.pose, ...(k.pose.pelvisRight ? { pelvisRight: hipsWith(dir(0, e)) } : {}), twist: Math.max(-TWIST_LIMIT, Math.min(TWIST_LIMIT, b)), seg: { ...k.pose.seg, trunk: dir(0, e) } } };
   });
   return { ...c, keys };
 }
 
-/** A clip from keys, with its duration taken from the last key unless given; every key settled onIce. */
+/** A clip from keys, with its duration taken from the last key unless given; every key's hips square to its trunk and settled onIce. */
 export function clip(id: string, name: string, category: Category, keys: Key[], o: { loop?: boolean; tags?: string[]; note: string; duration?: number }): Clip {
-  return { id, name, category, loop: o.loop ?? false, duration: o.duration ?? Math.max(...keys.map(k => k.t), 0.01), keys: keys.map(k => ({ ...k, pose: onIce(k.pose) })), tags: o.tags ?? [], note: o.note };
+  // Written over level hips, a sideways trunk now tilts them: she comes up by what the lower hip went down,
+  // so the leg she stands on stays as straight as it was written.
+  const square = keys.map(({ pose }) => {
+    const p = squareHips(pose);
+    if (p === pose || pose.pelvisRight || p.pelvis === undefined || category === "fall") return p;   // a fall is on its way down
+    return { ...p, pelvis: p.pelvis + Math.max(0, lowestPoint(pose) - lowestPoint(p)) };
+  });
+  // blend() gives a key without hips its neighbour's: if one key has them, all do.
+  const hips = square.some(p => p.pelvisRight), full = (p: Pose): Pose => !hips || p.pelvisRight || !p.seg?.trunk ? p : { ...p, pelvisRight: hipsWith(p.seg.trunk) };
+  return { id, name, category, loop: o.loop ?? false, duration: o.duration ?? Math.max(...keys.map(k => k.t), 0.01), keys: keys.map((k, i) => ({ ...k, pose: onIce(full(square[i])) })), tags: o.tags ?? [], note: o.note };
 }

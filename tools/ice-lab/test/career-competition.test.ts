@@ -31,14 +31,15 @@ test("every career event names a tier, and every competitive one a real track ev
   }
 });
 
-test("one tier per season, and each season climbs the ladder (canAdvanceTier)", () => {
+test("one tier per season, and a season climbs the ladder or stays at its top (canAdvanceTier)", () => {
   for (const s of SEASONS) {
     const tiers = new Set(CAREER_EVENTS.slice(s.first, s.last + 1).map(e => e.tier));
     assert.equal(tiers.size, 1, `season ${s.season} is skated at one tier`);
   }
   for (let i = 1; i < SEASONS.length; i++) {
     const from = seasonTier(SEASONS[i - 1].season)!, to = seasonTier(SEASONS[i].season)!;
-    assert.ok(canAdvanceTier(formats, from, to), `season ${SEASONS[i].season}: ${from} -> ${to} climbs`);
+    // Senior is the top rung: season three is skated there too, on the international track.
+    assert.ok(canAdvanceTier(formats, from, to) || (from === "senior" && to === "senior"), `season ${SEASONS[i].season}: ${from} -> ${to}`);
   }
 });
 

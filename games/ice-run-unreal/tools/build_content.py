@@ -33,6 +33,7 @@ SKATERS = [
     ("skater-rival-remi.glb", "skater-rival-remi"),
     ("skater-rival-teodora.glb", "skater-rival-teodora"),
     ("skater-rival-lio.glb", "skater-rival-lio"),
+    ("skater-rival-signe.glb", "skater-rival-signe"),
     # The pairs partner (tools/build_athlete.py --partner): the man who skates pairs with you.
     ("skater-partner.glb", "skater-partner"),
     # Coach Mara Ellison (tools/build_athlete.py --coach): seated beside the skater on the kiss-and-cry bench.
