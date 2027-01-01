@@ -309,6 +309,7 @@ export const MODE_VENUE: Readonly<Record<string, string>> = {
   composer: "dawn-practice",
   exhibition: "gala",
   showcase: "gala",
+  iceshow: "gala",
   pairs: "grand-prix",
   circuit: "silicon-bus",
   glacier: "glacier-fjord",

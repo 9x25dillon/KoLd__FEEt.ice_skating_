@@ -93,6 +93,17 @@ var follow_spot: SpotLight3D
 var follow_beam: MeshInstance3D
 var follow_aim := Vector3.ZERO
 var follow_base_energy := 7.0
+var show_active := false
+var show_applied_down := -1.0
+var show_saved_ambient := .16
+var show_saved_key: Array[float] = []
+var show_saved_fix_vis: Array[bool] = []
+var show_saved_fix_energy: Array[float] = []
+var show_saved_spot_vis := true
+var show_saved_spot_energy := 7.0
+var show_saved_spot_angle := 21.0
+var show_saved_spot_fog := 1.65
+var show_saved_spot_color := Color("f6f9ff")
 var celebrate_pulse := 0.0
 var ovation_strength := 0.0
 var ovation_phase := 0.0
@@ -735,7 +746,7 @@ func update_crowd(skater_at: Vector3, dt: float) -> void:
 	if follow_spot != null and follow_spot.visible:
 		follow_aim = follow_aim.lerp(Vector3(skater_at.x,.85,skater_at.z),1.0-exp(-dt*5.5))
 		follow_spot.look_at(follow_aim,Vector3.UP)
-		follow_spot.light_energy = follow_base_energy*(1.0+celebrate_pulse*.42)
+		follow_spot.light_energy = follow_base_energy*(1.0+celebrate_pulse*.42*flash_policy)
 	if wear_dirty and wear_texture != null:
 		wear_upload_clock += dt
 		if wear_upload_clock >= .05:
@@ -764,7 +775,8 @@ func update_jumbotron(frame: Dictionary, dt: float) -> void:
 		var move_names := ["GLIDE","EDGE","FOOTWORK","SPIN","SPIRAL","INA BAUER"]
 		var m_idx := clampi(int(s.get("move",0)),0,move_names.size()-1)
 		call_str = move_names[m_idx]
-	var headline := "%s  /  %s\n%.1f KM/H   ·   SCORE %.1f" % [venue_title,call_str,speed_kmh,score if score > 0.0 else tech]
+	var tail := "ICE SHOW" if str(frame.get("mode","")) == "iceshow" else ("SCORE %.1f" % (score if score > 0.0 else tech))
+	var headline := "%s  /  %s\n%.1f KM/H   ·   %s" % [venue_title,call_str,speed_kmh,tail]
 	if headline == jumbotron_last:
 		return
 	jumbotron_last = headline
@@ -1447,9 +1459,61 @@ func apply_venue(v: Dictionary) -> void:
 	if crowd_material != null:
 		flash_base = 0.0 if outdoor else (1.0 if lighting == "broadcast" else (.78 if lighting == "arena" else (.55 if lighting == "gala" else 0.0)))
 		refresh_flashes()
+	show_saved_ambient = env.ambient_light_energy
+	show_saved_key.clear()
+	for pair in key_lights:
+		show_saved_key.append(float((pair[0] as DirectionalLight3D).light_energy))
+	show_saved_fix_vis.clear()
+	show_saved_fix_energy.clear()
+	for fx_light in fixtures:
+		show_saved_fix_vis.append(fx_light.visible)
+		show_saved_fix_energy.append(fx_light.light_energy)
+	if follow_spot != null:
+		show_saved_spot_vis = follow_spot.visible
+		show_saved_spot_energy = follow_base_energy
+		show_saved_spot_angle = follow_spot.spot_angle
+		show_saved_spot_fog = follow_spot.light_volumetric_fog_energy
+		show_saved_spot_color = follow_spot.light_color
+	show_applied_down = -1.0
 	# fx/venues: a rink from the venue pack builds over what the table described. Without it the table stands.
 	if v.has("pack"):
 		dress_from_pack(v)
+
+func set_show_lighting(active: bool, lights_down: float) -> void:
+	var d := clampf(lights_down, 0.0, 1.0)
+	if active == show_active and (not active or absf(d - show_applied_down) < .005):
+		return
+	show_active = active
+	show_applied_down = d if active else -1.0
+	if arena_environment == null:
+		return
+	if not active:
+		arena_environment.ambient_light_energy = show_saved_ambient
+		for k in mini(key_lights.size(), show_saved_key.size()):
+			(key_lights[k][0] as DirectionalLight3D).light_energy = show_saved_key[k]
+		for i in mini(fixtures.size(), show_saved_fix_energy.size()):
+			fixtures[i].visible = show_saved_fix_vis[i]
+			fixtures[i].light_energy = show_saved_fix_energy[i]
+		if follow_spot != null:
+			follow_spot.visible = show_saved_spot_vis
+			follow_base_energy = show_saved_spot_energy
+			follow_spot.spot_angle = show_saved_spot_angle
+			follow_spot.light_volumetric_fog_energy = show_saved_spot_fog
+			follow_spot.light_color = show_saved_spot_color
+			follow_spot.light_energy = follow_base_energy
+		return
+	arena_environment.ambient_light_energy = lerpf(show_saved_ambient, minf(show_saved_ambient, .045), d)
+	for k in mini(key_lights.size(), show_saved_key.size()):
+		(key_lights[k][0] as DirectionalLight3D).light_energy = show_saved_key[k] * (1.0 - .80 * d)
+	for i in mini(fixtures.size(), show_saved_fix_energy.size()):
+		fixtures[i].light_energy = show_saved_fix_energy[i] * (1.0 - .85 * d)
+	if follow_spot != null:
+		follow_spot.visible = true
+		follow_base_energy = lerpf(show_saved_spot_energy, maxf(show_saved_spot_energy, 38.0), d)
+		follow_spot.spot_angle = lerpf(show_saved_spot_angle, 13.5, d)
+		follow_spot.light_volumetric_fog_energy = lerpf(show_saved_spot_fog, 4.2, d)
+		follow_spot.light_color = show_saved_spot_color.lerp(Color("fff6e8"), d)
+		follow_spot.light_energy = follow_base_energy * (1.0 + celebrate_pulse * .42 * flash_policy)
 
 func dress_from_pack(v: Dictionary) -> void:
 	if not ResourceLoader.exists("res://fx/venues/venue_pack.gd"):

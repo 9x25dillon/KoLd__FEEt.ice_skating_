@@ -155,13 +155,15 @@ func meter(at: Vector2, width: float, fill: float, color: Color, height: float =
 
 func draw_live_bug() -> void:
 	var mode_lbl := str(data.get("mode","free")).to_upper()
-	var bug_str := "LIVE   ·   EDGEWORK  /  " + mode_lbl
+	var sh = data.get("iceshow")
+	var rep := str(data.get("mode","")) == "iceshow" and sh is Dictionary and bool(sh.get("replaying",false))
+	var bug_str := ("REPLAY" if rep else "LIVE") + "   ·   EDGEWORK  /  " + mode_lbl
 	var bw := font.get_string_size(bug_str,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x + 40.0
 	var rect := Rect2(32.0,22.0,bw,24.0)
 	draw_rect(rect,Color(INK.r,INK.g,INK.b,0.82))
 	draw_rect(rect,Color(.4,.6,.7,.35),false,1.0)
 	draw_rect(Rect2(rect.position,Vector2(3.0,rect.size.y)),GOLD)
-	draw_circle(Vector2(47.0,34.0),3.5,Color(0.28,0.92,0.68,0.92))
+	draw_circle(Vector2(47.0,34.0),3.5,Color(0.85,0.74,0.52,0.92) if rep else Color(0.28,0.92,0.68,0.92))
 	text(Vector2(57.0,38.0),bug_str,10,WHITE)
 
 func _draw() -> void:
@@ -216,7 +218,11 @@ func _draw() -> void:
 	var mode_str := str(data.get("mode",""))
 	var pairs_data = data.get("pairs")
 	var routine_data = data.get("routine")
-	if mode_str == "pairs" and pairs_data is Dictionary:
+	if mode_str == "iceshow":
+		var sh = data.get("iceshow")
+		var rep := sh is Dictionary and bool(sh.get("replaying",false))
+		text(Vector2(48.0,bottom-31.0),"REPLAY   ·   NO SCORE" if rep else "NO SCORE   ·   SHOW",14,GOLD)
+	elif mode_str == "pairs" and pairs_data is Dictionary:
 		text(Vector2(48.0,bottom-31.0),"PAIRS %d · %d%%" % [int(pairs_data.get("score",0)),roundi(float(pairs_data.get("sync",0.0))*100.0)],15)
 	else:
 		var pcs_data = routine_data.get("pcsScore") if routine_data is Dictionary else null
