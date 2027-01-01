@@ -942,7 +942,7 @@ func show_page(page: String) -> void:
 		menu_scroll.set_deferred("scroll_vertical",0)
 	if page == "home":
 		clear_menu("Your time on the ice", "One rink. Every edge. A season to make your own.")
-		set_preview("EDGEWORK · HUB","The Season","Two full seasons, rivals who grow alongside you, and written story scenes.")
+		set_preview("EDGEWORK · HUB","The Season","Three full seasons, rivals who grow alongside you, and written story scenes.")
 		var resumable := can_resume()
 		if resumable:
 			var resume_btn := button("Continue skating →",resume_game,true)
@@ -966,7 +966,7 @@ func show_page(page: String) -> void:
 		if newcomer:
 			menu.add_child(button("New here? Learn to skate   /   Balance first, jumps last →",func():start_lesson("trust",skating_setup)))
 		var season_btn := button("The Season   /   Career & story →",func():show_page("career"),not resumable)
-		_bind_preview(season_btn,"CAREER · SEASONS 1 & 2","The Season","Ten events, Mara Ellison's coaching, rival progression, and playable Watch scene story moments.")
+		_bind_preview(season_btn,"CAREER · SEASONS 1 TO 3","The Season","Fifteen events, Mara Ellison's coaching, rival progression, and playable Watch scene story moments.")
 		menu.add_child(season_btn)
 		if newcomer: preferred_focus = season_btn
 		var play_btn := button("Play   /   Free skate, pairs, arcade & courses →",func():show_page("play"))
@@ -976,7 +976,7 @@ func show_page(page: String) -> void:
 		_bind_preview(books_btn,"CRAFT & REFERENCE","Learn & Books","Guided control lessons, Easy mode, carving feel drill, and live demonstrations.")
 		menu.add_child(books_btn)
 		var cast_btn := button("Skaters & Cast   /   Rivals & origins →",func():show_page("cast"))
-		_bind_preview(cast_btn,"THE FIELD","Skaters & Cast","Meet Katya, Lio, Ansa, Noor, Remi, and Teodora — their origins and season arcs.")
+		_bind_preview(cast_btn,"THE FIELD","Skaters & Cast","Meet Katya, Lio, Ansa, Noor, Remi, Teodora, and Signe — their origins and season arcs.")
 		menu.add_child(cast_btn)
 		add_easy_line()
 		var settings_btn := button("Controls, graphics, music & assists",func():show_page("settings"))
@@ -1518,9 +1518,13 @@ func show_page(page: String) -> void:
 					var rec := bool(c.get("recommended",false))
 					menu.add_child(button(("Skate as %s (recommended)" if rec else "%s") % str(c.get("name",cid)),func():choose_offered_tier(cid),rec))
 		if active_mode == "career" and cutscene != null:
-			var post_scene := _result_scene_id()
-			if not post_scene.is_empty():
-				menu.add_child(button("Watch scene   /   After the skate",func():watch_scene(post_scene)))
+			for scene in result_scenes():
+				menu.add_child(button(str(scene[0]),func():watch_scene(str(scene[1]))))
+			# The event after this one, when the career has it open: its briefing, plan and warm-up.
+			var next_up = frame.result.get("next")
+			if next_up is Dictionary:
+				var next_index := int(next_up.event)
+				menu.add_child(keyed(button("Next up   /   %s →" % str(next_up.title),func():focus_event = next_index;show_page("event")),"result-next"))
 		if active_mode != "carvefeel":
 			menu.add_child(button("Continue your career →",func():show_page("career"),not frame.result.get("lesson",false)))
 		menu.add_child(button("Skate again",func():start_game(active_mode,event_index)))
@@ -4022,17 +4026,20 @@ func watch_scene(scene_id: String) -> void:
 	cutscene.reduced_motion = not flashes_enabled
 	cutscene.play(scene_id)
 
-func _result_scene_id() -> String:
-	if cutscene == null or frame.is_empty():
-		return ""
+## The authored scenes a career result can show, [button words, scene id]: the event's own ending by its
+## medal, and after a season's last event the season's, by your place in its table (bridge seasonEnd).
+func result_scenes() -> Array:
+	var out := []
+	if cutscene == null or frame.is_empty() or frame.get("result") == null:
+		return out
 	var medal := int(frame.result.get("medal",0))
-	var complete := bool(frame.result.get("complete",true))
-	var suffix := "short" if not complete else ("gold" if medal >= 3 else ("silver" if medal == 2 else "bronze"))
-	var candidate := "event_%d_%s" % [event_index,suffix]
-	if cutscene.has_scene(candidate):
-		return candidate
-	var season_now := int(frame.career.get("seasonNumber",1)) if frame.has("career") else 1
-	var finale_id := "season%d_finale_%s" % [season_now,"champion" if medal >= 3 else ("podium" if medal == 2 else "field")]
-	if cutscene.has_scene(finale_id):
-		return finale_id
-	return ""
+	var suffix := "short" if not bool(frame.result.get("complete",true)) else ("gold" if medal >= 3 else ("silver" if medal == 2 else "bronze"))
+	var ending := "event_%d_%s" % [event_index,suffix]
+	if cutscene.has_scene(ending):
+		out.append(["Watch scene   /   After the skate",ending])
+	var season_end = frame.result.get("seasonEnd")
+	if season_end is Dictionary:
+		var last_scene := "season%d_finale_%s" % [int(season_end.season),str(season_end.place)]
+		if cutscene.has_scene(last_scene):
+			out.append(["Watch scene   /   The season's end",last_scene])
+	return out

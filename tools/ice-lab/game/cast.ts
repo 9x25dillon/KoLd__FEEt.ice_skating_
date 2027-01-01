@@ -6,7 +6,8 @@
 // dresses them as it does the player. Their costumes are game/appearance.ts Skin fields,
 // so the same recolouring applies; nothing here changes a score or a medal.
 //
-// AUTHORED looks. A model is null where none is built yet. All six are built: Lio Tarrant's on
+// AUTHORED looks. A model is null where none is built yet. All seven are built, Signe Ashby's
+// with season three; Lio Tarrant's on
 // 2026-12-02, when the owner left Lio's part to Claude ("lio can be what ever you want it to be"):
 // she skates in this women's field, like everyone else in it.
 
@@ -47,6 +48,9 @@ export const RIVAL_LOOKS: Record<(typeof RIVALS)[number]["name"], RivalLook> = {
   "Teodora Wynn": { model: "skater-rival-teodora", height: 1.68, costume: dress("rival-teodora", "Teodora Wynn", "Black velvet · champion's gold · cropped", {
     bodice: "#121116", highlight: "#3a3742", trim: "#e6c25a", sleeve: "#4a4452", sleeveShade: "#2a2630",
     skirt: "#1b1a21", skirtShade: "#0b0a0e", tights: "#8c5a3c", tightsShade: "#5f3b26", hair: "#2a1a12", skin: "#9a6646" }) },
+  "Signe Ashby": { model: "skater-rival-signe", height: 1.7, costume: dress("rival-signe", "Signe Ashby", "Midnight blue · aurora green · copper ponytail", {
+    bodice: "#16244f", highlight: "#4a63a8", trim: "#7fe3c0", sleeve: "#3d7f86", sleeveShade: "#24535a",
+    skirt: "#1f3672", skirtShade: "#101c40", tights: "#e6c0a6", tightsShade: "#b8957d", hair: "#a5532c", skin: "#f0c7ab" }) },
 };
 
 /** The look for a rival by name; every RIVALS entry has one (test/cast.test.ts). */

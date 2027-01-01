@@ -670,7 +670,11 @@ export class IceEngine {
    // Each season's last event carries its last words, by your place in that season's table.
    const last=this.mode==='career'&&r.complete&&seasonEnds(this.event),season=seasonOf(this.event);
    const place=last?seasonTable(this.career.best,season).find(x=>x.you)?.place??0:0;
-   this.finished=true;this.result={highlight:this.bestElement,story,finale:last?finale(place,season):'',title:r.complete?`${MEDALS[r.medal]} on ice`:'One more rehearsal',detail:`${r.index}/${r.event.routine.length} elements · ${r.falls} falls${r.cues?` · ${r.cueResults.filter(x=>x==='on').length}/${r.cues.length} on the music`:''}`,protocol,xp,complete:r.complete,stopped,body:this.bodyNote(),standings:this.mode==='career'&&r.complete&&!CAREER_EVENTS[this.event].exhibition?standings(this.event,r.segmentScore):null,memory:this.mode==='career'&&this.career.history.at(-1)!==lastOuting?afterRun(this.career.history):[]};
+   // Which authored scenes fit (fx/ui/cutscenes.json): the medal, and a season's end by the same place as its words.
+   const seasonEnd=last?{season,place:place===1?'champion':place<=3?'podium':'field'}:null;
+   // What the career opens next, once award() has paid: the following event, null when it is locked or there is none.
+   const up=this.event+1,next=this.mode==='career'&&r.complete&&up<CAREER_EVENTS.length&&up<=this.career.unlocked?{event:up,title:CAREER_EVENTS[up].title,season:seasonOf(up)}:null;
+   this.finished=true;this.result={highlight:this.bestElement,medal:r.medal,seasonEnd,next,story,finale:last?finale(place,season):'',title:r.complete?`${MEDALS[r.medal]} on ice`:'One more rehearsal',detail:`${r.index}/${r.event.routine.length} elements · ${r.falls} falls${r.cues?` · ${r.cueResults.filter(x=>x==='on').length}/${r.cues.length} on the music`:''}`,protocol,xp,complete:r.complete,stopped,body:this.bodyNote(),standings:this.mode==='career'&&r.complete&&!CAREER_EVENTS[this.event].exhibition?standings(this.event,r.segmentScore):null,memory:this.mode==='career'&&this.career.history.at(-1)!==lastOuting?afterRun(this.career.history):[]};
    // game/podium.ts: the top three as standing sim states, for a client to pose like any skater.
    this.result.podium=this.result.standings?podium(this.result.standings,this.params):null;
    // game/kisscry.ts: the bench, the marks and her reaction, before the podium. Career events only.

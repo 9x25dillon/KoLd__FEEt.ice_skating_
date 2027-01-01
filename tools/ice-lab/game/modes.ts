@@ -26,7 +26,7 @@ import type { Params } from "../sim/params.ts";
 import { buildModel, parseSheet, sheetProfile, type SkaterSheet } from "./creator.ts";
 
 export const MODES = [
-  { id: "career", title: "Career", tagline: "The main game", blurb: "Your skater, your coach, two seasons from a community rink to the Nationals Coliseum. Train, drill, rest, and earn every medal." },
+  { id: "career", title: "Career", tagline: "The main game", blurb: "Your skater, your coach, three seasons from a community rink to the World Championships. Train, drill, rest, and earn every medal." },
   { id: "arcade", title: "Arcade", tagline: "Beat the field", blurb: "Six programs, six rivals, three lives. Pick any skater and climb the ladder to Teodora Wynn." },
   { id: "exhibition", title: "Exhibition & Free skate", tagline: "Skate for the crowd", blurb: "A gala under the lights with nobody judging, or quiet ice with nothing on it but you." },
   { id: "creation", title: "Creation", tagline: "Make it, then watch it", blurb: "Create skaters, costumes, programs and dance sequences, then watch the computer skate them." },

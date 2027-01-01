@@ -112,9 +112,9 @@ const median=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2
 
 if(import.meta.url===`file://${process.argv[1]}`){
  const derived=[];
- const from=Number(process.argv.find(a=>a.startsWith('--from='))?.slice(7)??0);
+ const from=Number(process.argv.find(a=>a.startsWith('--from='))?.slice(7)??0),to=Number(process.argv.find(a=>a.startsWith('--to='))?.slice(5)??CAREER_EVENTS.length-1);
  for(const [i,ev] of CAREER_EVENTS.entries()){
-  if(i<from)continue;
+  if(i<from||i>to)continue;
   const runs=[];
   for(const R of RADII)for(const j of ev.routine.includes('jump')?JUMP_ENTRIES:[3])runs.push(skate(i,R,j));
   const clean=runs.filter(x=>x.complete&&x.falls.length===0).map(x=>x.total);
