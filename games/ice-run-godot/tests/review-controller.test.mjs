@@ -5,7 +5,7 @@
 // The tests below named defects (D2, D3, D4, diggate cruise parity) found in review; the fixes
 // landed with the vertical slice (#134), so they now stand as regressions.
 import {QUIET_PADS} from './quiet-pads.mjs';
-import {test} from 'node:test';
+import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
@@ -89,10 +89,24 @@ test('D-parity: configure forces cruise off for diggate as it does for simulatio
 
 // ---- GDScript harness orchestration ----
 
+const harnessTemps = [];
+after(() => {
+  for (const d of harnessTemps) rmSync(d, {recursive: true, force: true});
+});
+
+function isolatedXdg() {
+  const base = mkdtempSync(join(tmpdir(), 'edgework-review-xdg-'));
+  const xdg = join(base, '.local', 'share');
+  mkdirSync(xdg, {recursive: true});
+  harnessTemps.push(base);
+  return {base, xdg};
+}
+
 function runHarness(mode, extraArgs = [], env = {}) {
+  const dataHome = env.XDG_DATA_HOME ?? isolatedXdg().xdg;
   return new Promise((resolve, reject) => {
     const child = spawn(godot, ['--headless', '--path', root, '--script', 'res://tests/review_controller.gd', ...extraArgs], {
-      env: {...process.env, ...QUIET_PADS, REVIEW_MODE: mode, ...env},
+      env: {...process.env, ...QUIET_PADS, XDG_DATA_HOME: dataHome, REVIEW_MODE: mode, ...env},
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -117,9 +131,13 @@ function infoLine(out, key) {
 }
 
 let mainRun = null;
+let mainXdg = null;
 function mainResult() {
-  // REVIEW_DUMP=<file> keeps the whole harness output, for a failure that only shows in a full parallel run.
-  mainRun ??= runHarness('main').then(r => { if (process.env.REVIEW_DUMP) writeFileSync(process.env.REVIEW_DUMP, r.out); return r; });
+  if (!mainRun) {
+    mainXdg = isolatedXdg();
+    // REVIEW_DUMP=<file> keeps the whole harness output, for a failure that only shows in a full parallel run.
+    mainRun = runHarness('main', [], {XDG_DATA_HOME: mainXdg.xdg}).then(r => { if (process.env.REVIEW_DUMP) writeFileSync(process.env.REVIEW_DUMP, r.out); return r; });
+  }
   return mainRun;
 }
 
@@ -178,6 +196,9 @@ test('save directory matches the documented Linux path', {timeout: 200000, skip:
   const {out} = await mainResult();
   const dir = infoLine(out, 'user_data_dir');
   assert.ok(dir.endsWith('/.local/share/godot/app_userdata/EDGEWORK · Ice Run'), `unexpected user data dir: ${dir}`);
+  if (process.platform === 'linux') {
+    assert.ok(dir.startsWith(mainXdg.base + '/'), `harness must stay isolated from real saves: ${dir}`);
+  }
 });
 
 test('bridge failures: early exit, stderr surfacing, timeout, child cleanup', {timeout: 200000, skip: needsGodot}, async () => {
