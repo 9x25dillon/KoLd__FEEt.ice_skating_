@@ -108,3 +108,29 @@ test('without the coach the toe pick is only a toe pick',()=>{
  const e=gliding(4,{beginner:false});
  for(let k=0;k<300;k++){e.advance(pad(0,k<8?{[R3]:1}:{}),1);assert.equal(e.state.jump.phase,0);}
 });
+
+test('her strokes have her arms in everyday skating, and a dance style waits for a glide',()=>{
+ const e=gliding(4,{danceStyle:'modern'});let pushed=0;
+ for(let k=0;k<120*6;k++){
+  if(k%200===0){e.state.pos.x=(RINK.minX+RINK.maxX)/2;e.state.pos.y=(RINK.minY+RINK.maxY)/2;}
+  e.advance(pad(.3,{[A]:1}),1);
+  if(k<120||k%10)continue;
+  const f=e.snapshot();pushed++;
+  assert.equal(f.motion,null,`${k/120} s: ${f.motion?.clip}`);
+  assert.equal(f.choreo.base,null,`${k/120} s: ${f.choreo.base?.label}`);
+ }
+ assert.ok(pushed>50);
+ let danced=false;
+ for(let k=0;k<120*4;k++){e.advance(pad(),1);danced||=e.snapshot().motion?.layer==='arms';}
+ assert.ok(danced,'on a glide the style has her arms');
+});
+
+test('a jump taken off forward is a hop, and she is told how to make it a jump',()=>{
+ const e=gliding(4);let was=0,said=null;
+ for(let k=0;k<360&&!said;k++){
+  e.advance({hardware:{axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>i===7&&k<50?1:0),keys:[],connected:true}},1);
+  if(was===2&&e.state.jump.phase!==2){e.advance(pad(),2);said=e.snapshot().says;}
+  was=e.state.jump.phase;
+ }
+ assert.match(said,/hop.*backward/i);
+});

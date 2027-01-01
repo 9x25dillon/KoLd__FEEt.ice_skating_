@@ -107,9 +107,12 @@ export const POSITIONS = {
   /** Hanging, soft: what the procedural pose does unasked. */
   rest: arm(v(0.10, -0.26, 0.01), v(0.14, -0.46, -0.10), 0.3),
   /** Bras bas: low and rounded, the hands near each other in front of the hips. */
-  brasBas: arm(v(0.09, -0.24, -0.08), v(-0.07, -0.42, -0.15), 0.4),
-  /** First: rounded in front at the stomach. */
-  first: arm(v(0.16, -0.12, -0.17), v(-0.06, -0.20, -0.34), 0.4),
+  brasBas: arm(v(0.14, -0.23, -0.06), v(0.03, -0.43, -0.19), 0.4),
+  /**
+   * First: rounded in front at the stomach, the fingertips nearly meeting. The point is the WRIST, and a hand's length
+   * goes on past it: at -0.06 (until 2026-12-31) the hands crossed and lay folded on her chest.
+   */
+  first: arm(v(0.20, -0.16, -0.12), v(0.07, -0.29, -0.32), 0.4),
   /** Demi-seconde: halfway open, low. */
   demiSeconde: arm(v(0.20, -0.17, -0.06), v(0.34, -0.33, -0.12), 0.5),
   /** Second: open to the side, a little below the shoulder and in front of it, rounded. */
@@ -117,7 +120,7 @@ export const POSITIONS = {
   /** Allongé: second lengthened, the line through the fingers. */
   allonge: arm(v(0.30, -0.03, -0.02), v(0.52, -0.05, -0.04), 1),
   /** Fifth en haut: rounded overhead, the hands in front of the crown. */
-  fifthHigh: arm(v(0.16, 0.18, -0.09), v(-0.06, 0.43, -0.12), 0.4),
+  fifthHigh: arm(v(0.18, 0.17, -0.09), v(0.03, 0.42, -0.13), 0.4),
   /** Arabesque: the front arm forward at the shoulder, the back arm long behind the side. */
   arabesqueFront: arm(v(0.05, 0.01, -0.28), v(0.03, 0.06, -0.53), 1),
   arabesqueBack: arm(v(0.26, 0, 0.10), v(0.46, 0.02, 0.24), 1),
@@ -684,12 +687,19 @@ export interface ChoreoContext {
   bows: boolean;
   /** The run's params.fallError: balance is judged against how far from a fall she is. Default 0.35. */
   fallError?: number;
+  /**
+   * Everyday skating, not a program: her arms swing with her strokes, and dance only once she glides. (The owner, playing,
+   * 2026-12-31: "the arms feel awkward... alot". They were being folded and opened in ballet positions as she sprinted.)
+   */
+  glideOnly?: boolean;
 }
 
 /** Radians a jump has turned in the air before the style's air position shows: three-quarters of a revolution. AUTHORED. */
 export const AIR_POSITION_TURN = 1.5 * Math.PI;
 /** A combination's next takeoff within this long of a landing turns the landing into a rebound. AUTHORED. */
 export const REBOUND_WINDOW = 0.5;
+/** Seconds after a push before she is gliding, and not between two of them. AUTHORED: over the 0.75 s a held push comes again at. */
+export const GLIDING = 1;
 /** Seconds of being free to dance before a phrase begins. AUTHORED. */
 export const PHRASE_SETTLE = 0.4;
 /**
@@ -712,6 +722,8 @@ export class Choreographer {
   private wasAir = false;
   private wasMove = 0;
   private freeSince = -1;
+  /** When a push last moved her, on the same clock as ctx.time. */
+  private strokedAt = -Infinity;
   private phraseIndex = 0;
   private bowed = false;
   private lastLanding: { start: number; result: JumpResult } | null = null;
@@ -735,6 +747,7 @@ export class Choreographer {
     const now = ctx.time;
     const fatigue = clamp(1 - Math.min(s.wind ?? 1, s.legs ?? 1), 0, 1);
     const air = s.jump.phase === JUMP_PHASE.Air;
+    if (s.strokeTime > 0) this.strokedAt = now;
     if (air || s.move === MOVE.Spin) this.lastYaw = s.yawRate;
     // The physics owns the arms in the air: whatever the top plan was, it lets go.
     if (air && !this.wasAir) this.cut("top", now, 0.1);
@@ -810,7 +823,8 @@ export class Choreographer {
       const need = Math.abs(s.balanceError) / Math.max(ctx.fallError ?? 0.35, 1e-3);
       const moving = Math.hypot(s.vel.x, s.vel.y);
       const keep = !s.fallen && s.move === MOVE.None && s.jump.phase === JUMP_PHASE.None && moving > 0.6
-        && need < PHRASE_BALANCE_KEEP && !this.topLive(now) && !ctx.finished;
+        && need < PHRASE_BALANCE_KEEP && !this.topLive(now) && !ctx.finished
+        && !(ctx.glideOnly && now - this.strokedAt < GLIDING);
       const free = keep && moving > 1.0 && need < PHRASE_BALANCE_START;
       if (!keep) {
         this.freeSince = -1;
@@ -855,6 +869,7 @@ export class Choreographer {
     this.wasFallen = this.wasAir = false;
     this.wasMove = 0;
     this.freeSince = -1;
+    this.strokedAt = -Infinity;
     this.phraseIndex = 0;
     this.bowed = false;
     this.lastLanding = null;

@@ -1,7 +1,7 @@
 import type { Params } from "../sim/params.ts";
 import type { SkaterState, SkatingInput } from "../sim/types.ts";
 import { MOVE, FOOT } from "../sim/types.ts";
-import { JUMP_PHASE, JUMP } from "../sim/jump.ts";
+import { JUMP_PHASE, JUMP, JUMP_NONE } from "../sim/jump.ts";
 import { GAME_PARAMS } from "./controls.ts";
 
 // Explicit game assists; the lab preset and solver remain unchanged.
@@ -102,7 +102,9 @@ export class BeginnerCoach {
       }
       input.carriage=(lo+hi)/2; input.knee=0.9; input.weight=1; input.lean=0; input.pitch=0;
       this.message="Flying! Landing assist is checking your rotation";
-    } else if(this.wasAir) this.message=s.landed.fall ? "You went for it. Tap Space / A and try again" : "Stuck the landing — build speed for another!";
+    } else if(this.wasAir) this.message=s.landed.fall ? "You went for it. Tap Space / A and try again"
+      // 28 of the owner's 35 takeoffs on 2026-12-31 were hops, and nothing said why.
+      : this.full && s.landed.kind===JUMP_NONE ? "That was a hop. Turn backward first and it becomes a jump" : "Stuck the landing — build speed for another!";
     else if(this.loading<0 && !this.toeLoop) {
       // Reduce excessive digital lean demands while retaining the blade's real carve.
       const limit=this.full ? coachLean(speed) : Math.min(0.38,0.12+speed*0.032);

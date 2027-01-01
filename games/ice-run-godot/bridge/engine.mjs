@@ -419,6 +419,8 @@ export class IceEngine {
   this.spinTracker=new SpinLevelTracker();this.wasSpinning=false;this.spinLevel=-1;
   this.lastChangeCompletedTick=-1;this.footChangeFlash=0;this.combo=new ComboTracker();this.comboFlash=0;this.comboLabel='';
  }
+ /** Skating that is no program: her arms go with her strokes, and dance only on a glide (game/choreo.ts glideOnly). */
+ everyday(mode){return mode==='free'||mode==='timed'||mode==='glacier';}
  danceStyleFor(context){
   if(context.dance)return context.dance.style;
   const eventDance=context.mode==='career'?this.career.dances[context.index]??null:null;
@@ -462,7 +464,7 @@ export class IceEngine {
   const runTrack=tracks[this.runTrack];
   const danceStyle=this.danceStyleFor(context);
   this.runDance=danceStyle;
-  this.motion=new MotionPlayer(danceStyle,this.motionTrackOptions(runTrack),this.routine?.event.seconds??180,this.motionSeed(context));
+  this.motion=new MotionPlayer(danceStyle,this.motionTrackOptions(runTrack),this.routine?.event.seconds??180,this.motionSeed(context));this.motion.glideOnly=this.everyday(context.mode);
   this.tricks=new ShowTricks();
   this.iceshow=mode==='iceshow'?new IceShowSession({venue:this.venue,track:this.runTrack,costume:Number.isInteger(options.costume)&&options.costume>=0&&options.costume<=100?options.costume:0}):null;
   this.showCharacter=mode==='iceshow'?(typeof options.character==='string'&&options.character.length>0?options.character:'career'):'career';
@@ -1203,7 +1205,7 @@ export class IceEngine {
  /** game/choreo.ts on the state this tick left: presentation only, so a replay of the same states dances the same. */
  dance(){
   const t=tracks[this.runTrack??this.track];
-  this.choreo.sample(this.state,{time:this.elapsed,beat:t?{bpm:t.bpm,offset:t.offset}:null,combo:this.comboLinked??'',expression:this.armStyle??1,finished:this.finished||(this.mode==='iceshow'&&this.iceshow?.phase==='bow'),bows:this.mode==='career'||this.mode==='composer'||this.mode==='iceshow',fallError:this.params.fallError,boost:this.boost.level});
+  this.choreo.sample(this.state,{time:this.elapsed,beat:t?{bpm:t.bpm,offset:t.offset}:null,combo:this.comboLinked??'',expression:this.armStyle??1,finished:this.finished||(this.mode==='iceshow'&&this.iceshow?.phase==='bow'),bows:this.mode==='career'||this.mode==='composer'||this.mode==='iceshow',fallError:this.params.fallError,boost:this.boost.level,glideOnly:this.everyday(this.mode)});
   this.comboLinked='';
  }
  finishLesson(){
